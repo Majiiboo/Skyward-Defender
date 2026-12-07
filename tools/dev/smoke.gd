@@ -196,6 +196,9 @@ func _initialize() -> void:
 	# ---- FIGHT TOP: announcements take turns, the planet at the top of the Campaign sky (REVIEW-fight-top.md) ----
 	_check_fight_top()
 	# ---- end FIGHT TOP ----
+	# ---- HOMEINFO: 7 Dec Home notes 6, 7, 10-14 (REVIEW-homeinfo.md) ----
+	await _check_homeinfo()
+	# ---- end HOMEINFO ----
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -8662,7 +8665,7 @@ func _check_supplies_page() -> void:
 	for c in page.get_children():
 		if String(c.name).begins_with("Head"):
 			heads.append(String(c.name))
-	_expect(heads == ["HeadSale", "HeadCoins", "HeadParts", "HeadSpecial"], "Supplies: one page, Daily sale, Coin packs, Parts, Special parts in order (%s)" % str(heads))
+	_expect(heads == ["HeadSale", "HeadCoins", "HeadFuel", "HeadParts", "HeadSpecial"], "Supplies: one page, Daily sale, Coin packs, Fuel, Parts, Special parts in order (%s)" % str(heads))
 	var clock := page.find_child("SaleClock", true, false) as Label
 	_expect(clock != null and clock.text.begins_with("New in "), "Supplies: the daily sale says when the next one comes")
 	var ks := KineticScroll.of(page)
@@ -12039,7 +12042,7 @@ func _check_pn5b_patrol() -> void:
 	var f1 := Patrol.fill(fs)
 	var p1 := Patrol.read(fs)
 	_expect(not f1.is_empty() and int(fs.energy) == 25 and int(fs.coins) >= int(floor(float(full.coins))) and int(floor(float(full.coins))) > 0, "pn5b patrol: a fill pays a full store at once for 5 Fuel (coins %d, full %.0f)" % [int(fs.coins), float(full.coins)])
-	_expect(absf(float(p1.stored_s) - 2.0 * h) < 5.0 and absf(float(p1.day_w) - 2.0 * h) < 5.0 and float(p1.store.coins) >= 7.5, "pn5b patrol: a fill leaves what is stored, the store's clock and the day's limits alone")
+	_expect(absf(float(p1.stored_s) - 2.0 * h) < 5.0 and absf(float(p1.day_w) - 2.0 * h) < 5.0 and int(floor(float(p1.store.coins))) == 7, "pn5b patrol: a fill leaves what is stored (its whole amounts), the store's clock and the day's limits alone")
 	_expect(Patrol.fill_cost(p1) == 10, "pn5b patrol: the second fill costs 10")
 	var f2 := Patrol.fill(fs)
 	var e2 := int(fs.energy)
@@ -12077,7 +12080,7 @@ func _check_pn5b_patrol() -> void:
 	await process_frame
 	var col: Button = hub.find_child("PatrolCollect", true, false) as Button
 	var fil: Button = hub.find_child("PatrolFill", true, false) as Button
-	_expect(col != null and not col.disabled and fil != null and not fil.disabled and _texts_of(fil).contains("Fill now") and _texts_of(fil).contains("5"), "pn5b patrol: the sheet shows COLLECT and Fill now · 5 (%s)" % (_texts_of(fil) if fil != null else "none"))
+	_expect(col != null and not col.disabled and fil != null and not fil.disabled and _texts_of(fil).contains("Claim again") and _texts_of(fil).contains("5"), "pn5b patrol: the sheet shows COLLECT and Claim again · 5 (%s)" % (_texts_of(fil) if fil != null else "none"))
 	if fil != null:
 		fil.pressed.emit()
 		await process_frame
@@ -12089,7 +12092,7 @@ func _check_pn5b_patrol() -> void:
 		var f3b: Button = hub.find_child("PatrolFill", true, false) as Button
 		_expect(f3b != null and f3b.disabled and _texts_of(f3b).contains("Back tomorrow") and int(Progress.read().energy) == Energy.MAX - 15, "pn5b patrol: both fills used: Back tomorrow, greyed")
 		var body_t := _texts_of(hub.get("_patrol_body") as Node)
-		_expect(not body_t.contains("Fill now") and body_t.contains("Fills are back tomorrow"), "pn5b patrol: with both fills used the sheet's line no longer offers Fill now (%s)" % body_t)
+		_expect(not body_t.contains("Claim again") and body_t.contains("More claims tomorrow"), "pn5b patrol: with both fills used the sheet's line no longer offers Claim again (%s)" % body_t)
 	hub.queue_free()
 	await process_frame
 	Progress.write(keep)
@@ -12358,3 +12361,124 @@ func _check_rec_level() -> void:
 	rm.free()
 	_expect(FileAccess.get_file_as_string("res://modes.gd").contains("line2_node = Runs.rec_tag(_save, Runs.open_n(_save), 15)"), "the Modes card shows it when the expedition can be started")
 	print("expedition recommended level: checked")
+
+# ==== HOMEINFO (7 Dec phone notes 6, 7, 10-14, SETTLED-2026-12-07.md, REVIEW-homeinfo.md) ====
+# 6 the Next line names a building / slot with its picture and "beat this stage"; 7 the enemy list is "Enemies" with no
+# "Good against" and no element line; 10 the Patrol chips wrap; 11 "Claim again" and no crumb COLLECT after a fill;
+# 12 the Fuel sheet: bar, one line, "Full in"; 13 the crystal top-up there and in Store > Supplies; 14 coins go to
+# Supplies > Coin packs, the Crystals tab shows (packs "Coming soon" while nothing is sold).
+func _check_homeinfo() -> void:
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	var now := Time.get_unix_time_from_system()
+	# 6. buildings and slots
+	var rs := {"stage_unlocked": 20, "pilot_xp": Turrets.xp_for_level(60), "heroes": {"owned": ["rook", "sparks"]}}
+	var radar: Dictionary = {}
+	var later: Dictionary = {}
+	for m in Unlocks.milestones(rs):
+		if String(m.id) == "bld_radar":
+			radar = m
+		elif String(m.id) == "bld_refinery":
+			later = m
+	_expect(String(radar.get("lead", "")) == "New building:" and String(radar.get("name", "")) == "Radar" and String(radar.get("when", "")) == "beat this stage" and radar.get("pic", null) == Base.pic("radar") and bool(radar.get("art", false)),
+		"homeinfo: on stage 20 the Radar reads New building: Radar · beat this stage, with its picture (%s)" % str(radar))
+	_expect(String(later.get("when", "")) == "after stage %d" % int(Base.BUILDINGS.refinery.from), "homeinfo: a building further on still says after stage N (%s)" % str(later.get("when", "")))
+	var slot: Dictionary = {}
+	for m in Unlocks.milestones({"stage_unlocked": 3, "heroes": {"owned": ["rook"]}}):
+		if String(m.id) == "slot_1":
+			slot = m
+	_expect(String(slot.get("lead", "")) == "New base slot:" and String(slot.get("when", "")) == "after stage %d" % int(Base.SLOT_OPENS_AFTER[1]), "homeinfo: a base slot says what it is (%s)" % str(slot))
+	var nl := UIKit.next_line(radar)
+	_expect(nl != null and _texts_of(nl).contains("New building:") and not _texts_of(nl).contains("Next"), "homeinfo: the Home line leads with New building, not Next (%s)" % (_texts_of(nl) if nl != null else "none"))
+	if nl != null:
+		nl.free()
+	# 11. a fill never lights COLLECT for a crumb: the store's whole amounts stay as they were
+	var fs := {"stage_unlocked": 40, "coins": 0, "energy": 30, "energy_t": now,
+		"patrol": {"stage": 39, "since": now, "stored_s": 0.0, "store": {"coins": 0.95, "alloy": 0.95, "cell": 0.95, "barrel": 0.95, "rotor": 0.95}, "day": Patrol.today(), "day_s": 0.0, "day_w": 0.0}}
+	_expect(Patrol.ready(Patrol.read(fs)).is_empty(), "homeinfo: nothing whole stored before the fill")
+	var fg := Patrol.fill(fs)
+	_expect(not fg.is_empty() and Patrol.ready(Patrol.read(fs)).is_empty(), "homeinfo: after a fill COLLECT stays grey (stored %s)" % str(Patrol.read(fs).store))
+	# 12. Fuel words
+	_expect(Energy.full_text({"energy": Energy.MAX}) == "Full" and Energy.full_text({"energy": Energy.MAX + 20}) == "Full", "homeinfo: a full bar (or more) says Full")
+	_expect(Energy.full_text({"energy": 37, "energy_t": now}) == "Full in 2h 18m", "homeinfo: 37 of 60 is full in 2h 18m (%s)" % Energy.full_text({"energy": 37, "energy_t": now}))
+	var rich := {}
+	Energy.refill_offer(rich, {"crystals": 100}, Callable())
+	var poor := {}
+	Energy.refill_offer(poor, {"crystals": 10}, Callable())
+	_expect(rich.has("main") and not rich.has("chips") and not poor.has("main") and poor.has("chips") and Color((poor.chips as Array)[1][2]) == UIKit.RED, "homeinfo: the top-up is the gold button, or its price red when he cannot pay")
+	# the Home sheets: Fuel, Patrol with a full store of every kind, Enemies
+	var keep := Progress.read()
+	var full_store := {}
+	for k in Patrol.per_wave(49):
+		full_store[k] = 12345.0
+	var sv := {"stage_unlocked": 50, "selected_stage": 49, "coins": 0, "crystals": 100, "energy": 37, "energy_t": now, "hints_on": false,
+		"last_seen": now, "seen_build": BuildInfo.BUILD, "patrol": {"stage": 49, "since": now, "stored_s": 6.0 * 3600.0, "store": full_store, "day": Patrol.today()}}
+	Progress.write(sv)
+	var hub: Control = (load("res://hub.tscn") as PackedScene).instantiate()
+	root.add_child(hub)
+	for i in 3:
+		await process_frame
+	var eb: Button = hub._find_button(hub, "EnergyButton")
+	if eb != null:
+		eb.pressed.emit()
+	await process_frame
+	var fl: Node = hub.get("_popup_layer")
+	var ft := _texts_of(fl) if fl != null else ""
+	_expect(fl != null and ft.contains("+1 every 6 minutes, up to 60.") and ft.contains("Full in") and not ft.contains("Elite") and not ft.contains("A stage"), "homeinfo: the Fuel sheet is the bar, one line and Full in (%s)" % ft)
+	var topup: Button = null
+	if fl != null:
+		for b in fl.find_children("*", "Button", true, false):
+			if (b as Button).text.begins_with("+%d" % Energy.REFILL):
+				topup = b
+	_expect(topup != null, "homeinfo: the Fuel sheet's gold button is the crystal top-up")
+	if topup != null:
+		topup.pressed.emit()
+		await process_frame
+		var after := Progress.read()
+		_expect(int(after.energy) == 37 + Energy.REFILL and int(after.crystals) == 100 - Energy.REFILL_PRICE, "homeinfo: the top-up pays +%d Fuel for %d crystals" % [Energy.REFILL, Energy.REFILL_PRICE])
+	await create_timer(0.5).timeout
+	hub.call("_patrol_open")
+	await process_frame
+	await process_frame
+	var pb: Control = hub.get("_patrol_body")
+	var have := hub.find_child("PatrolHave", true, false)
+	_expect(have is HFlowContainer and have.get_child_count() >= 9, "homeinfo: the Patrol chips sit in a wrapping row (%d chips)" % (have.get_child_count() if have != null else -1))
+	_expect(pb != null and pb.get_combined_minimum_size().x <= 440.0, "homeinfo: a full store of every kind keeps the Patrol sheet inside a 480 screen (needs %.0f)" % (pb.get_combined_minimum_size().x if pb != null else -1.0))
+	var hsrc := FileAccess.get_file_as_string("res://hub.gd")
+	_expect(not hsrc.contains("\"Fill now"), "homeinfo: no Fill now left on Home")
+	_expect(hsrc.contains("set_meta(\"supply_kind\", \"Coins\")"), "homeinfo: the coin counter opens Supplies at the coin packs")
+	hub.call("_intel_sheet")
+	await process_frame
+	var isheet := hub.find_child("IntelSheet", true, false)
+	var it := _texts_of(isheet) if isheet != null else ""
+	_expect(it.contains("Enemies") and not it.contains("Good against") and not it.contains("Bring") and not it.contains("This stage"), "homeinfo: the enemy list is Enemies, no Good against, no element line (%s)" % it.left(120))
+	hub.queue_free()
+	await process_frame
+	# 13 + 14. the Store: Coin packs, Fuel, the Crystals tab
+	Progress.write({"stage_unlocked": 27, "selected_stage": 26, "coins": 0, "crystals": 100, "energy": 10, "energy_t": now, "hints_on": false})
+	root.set_meta("store_tab", 2)
+	root.set_meta("supply_kind", "Coins")
+	var st: Control = (load("res://store.tscn") as PackedScene).instantiate()
+	root.add_child(st)
+	for i in 4:
+		await process_frame
+	var fuel_card := st.find_child("FuelRefill", true, false)
+	_expect(int(st.get("tab")) == 2 and st.find_child("HeadCoins", true, false) != null and fuel_card != null, "homeinfo: coins open Store > Supplies, which sells Fuel too")
+	await st.call("_buy_fuel")
+	_expect(int(Progress.read().energy) == 10 + Energy.REFILL and int(Progress.read().crystals) == 100 - Energy.REFILL_PRICE, "homeinfo: the Store's Fuel card is the same top-up")
+	st.queue_free()
+	await process_frame
+	root.set_meta("store_tab", 4)
+	var st2: Control = (load("res://store.tscn") as PackedScene).instantiate()
+	root.add_child(st2)
+	for i in 4:
+		await process_frame
+	var cp: Node = (st2.get("_tab_pages") as Array)[4]
+	var ct := _texts_of(cp)
+	_expect(int(st2.get("tab")) == 4 and (BuildInfo.REAL_PURCHASES or (ct.contains("Coming soon") and not ct.contains("$"))), "homeinfo: tapping crystals lands on the Crystals tab, its packs Coming soon while nothing is sold (%s)" % ct.left(100))
+	st2.queue_free()
+	await process_frame
+	Progress.write(keep)
+	DevTools.on = dev0
+	print("homeinfo: checked")
+# ==== END HOMEINFO ====

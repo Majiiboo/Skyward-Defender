@@ -469,8 +469,8 @@ func _build() -> void:
 	var hide_tabs: Array = []   # a tab with nothing in it yet is hidden, not greyed (2026-12-02)
 	if Skins.store_items(d).is_empty():
 		hide_tabs.append(T_LOOKS)
-	if not REAL_MONEY:   # no prices nobody can pay (BuildInfo.REAL_PURCHASES)
-		hide_tabs.append(T_CRYSTALS)
+	# (Rudy's 7 Dec note 14: the Crystals tab shows even without real purchases, its packs "Coming soon" and not
+	# buyable, so Home's crystal counter lands on it instead of on Supply Pods)
 	if not Events.open(d):   # the Event tab only once the weekly event is open
 		hide_tabs.append(T_EVENT)
 	if offers_shown(d).is_empty():   # Offers holds weekly / monthly / stage only since the daily pack and spin moved to Supplies (item 7)
@@ -2020,11 +2020,10 @@ func _fill_shop_clean() -> void:
 		g.add_child(b)
 		n += 1
 
-# Crystals (real money; only while BuildInfo.REAL_PURCHASES): the Starter Pack as one wide card, the six crystal packs
-# three across (each with its bonus), the Speed Pack as one wide card. A tap is the stand-in until billing.
+# Crystals (real money): the Starter Pack as one wide card, the six crystal packs
+# three across (each with its bonus), the Speed Pack as one wide card. A tap is the stand-in until billing. Without real
+# purchases (BuildInfo.REAL_PURCHASES false) the same tiles show "Coming soon" in place of a price, dimmed, not buyable.
 func _fill_crystals_clean() -> void:
-	if not REAL_MONEY:
-		return   # no tiles with prices nobody can pay (BuildInfo.REAL_PURCHASES)
 	var soon := func(): _toast("Opens with the Google Play release")
 	var g: GridContainer = null
 	var n := 0
@@ -2032,7 +2031,7 @@ func _fill_crystals_clean() -> void:
 	for p in PACKS:
 		var name: String = p[0]
 		if name.begins_with("Starter"):
-			var wide := _wide_card(UIKit.ic(Rewards.pack_pic("starter"), "starter"), name, _reward_row({"coins": 1500, "crystals": 100}), _state_pill(String(p[2]), "plain", null, UIKit.TEXT))
+			var wide := _wide_card(UIKit.ic(Rewards.pack_pic("starter"), "starter"), name, _reward_row({"coins": 1500, "crystals": 100}), _pack_tag(String(p[2])))
 			wide.pressed.connect(soon)
 			_page.add_child(wide)
 			continue
@@ -2048,15 +2047,21 @@ func _fill_crystals_clean() -> void:
 		var extra: Control = null
 		if bonus > 0:
 			extra = UIKit.label("+%d%% bonus" % bonus, 12, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
-		var b := _item_square(crystal_pile(amount), "Best" if String(p[1]).begins_with("best") else "", full_num(amount), _state_pill(String(p[2]), "plain", null, UIKit.TEXT), extra, 176.0, 66.0, n * 0.25)
+		var b := _item_square(crystal_pile(amount), "Best" if String(p[1]).begins_with("best") else "", full_num(amount), _pack_tag(String(p[2])), extra, 176.0, 66.0, n * 0.25)
 		b.pressed.connect(soon)
 		g.add_child(b)
 		n += 1
 	if not speed_row.is_empty():
-		var sw := _wide_card(UIKit.ic("ic_energy", "ui_energy"), String(speed_row[0]), _small("x2 game speed, forever"), _state_pill(String(speed_row[2]), "plain", null, UIKit.TEXT))
+		var sw := _wide_card(UIKit.ic("ic_energy", "ui_energy"), String(speed_row[0]), _small("x2 game speed, forever"), _pack_tag(String(speed_row[2])))
 		sw.pressed.connect(soon)
 		_page.add_child(sw)
 	_page.add_child(_small("Opens with the Google Play release"))
+
+# a real-money tile's price, or "Coming soon" while nothing can be bought (BuildInfo.REAL_PURCHASES)
+func _pack_tag(price: String) -> PanelContainer:
+	if REAL_MONEY:
+		return _state_pill(price, "plain", null, UIKit.TEXT)
+	return _state_pill("Coming soon", "plain", null, UIKit.SOFT)
 
 func _fill_exchange_clean() -> void:
 	var g := _wide_grid()
@@ -2333,6 +2338,8 @@ func _fill_supplies() -> void:
 		_fill_sale()
 	_supply_head("Coins", "Coin packs")
 	_fill_coins(crystals)
+	_supply_head("Fuel", Energy.WORD)   # (Rudy's 7 Dec note 13; not in SUPPLY_KINDS, so the places "supply_tab" counts stay)
+	_fill_fuel(crystals)
 	if Unlocks.open(d, "workshop"):   # parts once the Workshop is open
 		var ph := _supply_head("Parts", "Parts")
 		_new_here("parts", ph, true)
@@ -2436,6 +2443,31 @@ func _sale_tag(dl: Dictionary) -> HBoxContainer:
 	h.add_child(off)
 	h.add_child(UIKit.label("was %s" % full_num(int(dl.was)), 11, UIKit.MUTED))
 	return h
+
+# Supplies > Fuel (Rudy's 7 Dec note 13: a way to buy more when it runs out): the crystal top-up the Fuel sheets offer
+# (Energy.refill: +REFILL Fuel for REFILL_PRICE crystals, may go past the cap), one wide card
+func _fill_fuel(crystals: int) -> void:
+	var have := Energy.update(d)
+	var w := _wide_card(load("res://icons/ic_bolt.svg"), "+%d %s" % [Energy.REFILL, Energy.WORD], _small("You have %d / %d" % [have, Energy.MAX]),
+		_price_pill(Energy.REFILL_PRICE, crystals >= Energy.REFILL_PRICE))
+	w.name = "FuelRefill"
+	w.pressed.connect(_buy_fuel)
+	_page.add_child(w)
+
+func _buy_fuel() -> void:
+	d = Progress.read()
+	if int(d.get("crystals", 0)) < Energy.REFILL_PRICE:
+		Sfx.play("locked"); _toast("Not enough crystals")
+		return
+	if not await _spend_ok(Energy.REFILL_PRICE, "Buy +%d %s?" % [Energy.REFILL, Energy.WORD], "Buy"):
+		return
+	d = Progress.read()   # (the save as it is after the question)
+	if not Energy.refill(d):
+		return
+	Progress.write(d)
+	Sfx.play("buy")
+	_toast("+%d %s" % [Energy.REFILL, Energy.WORD])
+	_fill()
 
 # Supplies > Coin packs: six coin packs three across (crystals), then the Speed Pack as one wide card
 func _fill_coins(crystals: int) -> void:

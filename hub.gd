@@ -696,15 +696,13 @@ func _build_home_clean() -> void:
 	# the fuel counter (Energy.WORD): hidden while every stage the player can pick is free (fuel_shown)
 	_energy_btn = _chip_button("EnergyButton", load("res://icons/ic_bolt.svg"), "")
 	_energy_btn.visible = fuel_shown(Progress.read())
-	_energy_btn.pressed.connect(func():
-		var bolt: Texture2D = load("res://icons/ic_bolt.svg")
-		var es := Progress.read()
-		_side_popup(Energy.WORD, "+1 every 6 minutes, up to %d." % Energy.MAX, [], {"pic": bolt, "pic_px": 56, "pic_col": Color(0.44, 0.94, 0.72),
-			"bar": [float(Energy.update(es)), float(Energy.MAX), "%d / %d" % [Energy.update(es), Energy.MAX]],
-			"rows": [[bolt, "A stage (stages 1-%d are free)" % Energy.FREE_STAGES, str(Energy.STAGE_COST)], [bolt, "An Elite stage", str(Energy.ELITE_COST)], [bolt, "A Patrol fill", "%d / %d" % [int(Energy.PATROL_FILL[0]), int(Energy.PATROL_FILL[1])]]]}))
+	_energy_btn.pressed.connect(_fuel_sheet)
 	top.add_child(_energy_btn)
 	_coin_btn = _chip_button("CoinButton", UIKit.ic("ic_coin", "ui_coin"), _fmt(coins))
-	_coin_btn.pressed.connect(func(): _side_popup("Coins", "Dropped by enemies.\nSpend them on upgrades.", [], {"pic": UIKit.ic("coins_3", "ic_coin"), "pic_px": 80, "pic_col": GOLD, "chips": [[UIKit.ic("ic_coin", "ui_coin"), UIKit.num(coins), GOLD]]}))
+	_coin_btn.pressed.connect(func():   # (Rudy's 7 Dec note 14: coins go to the Store's coin packs, no info box)
+		get_tree().root.set_meta("store_tab", 2)   # Store > Supplies (store.gd T_SUPPLIES) ...
+		get_tree().root.set_meta("supply_kind", "Coins")   # ... opened at Coin packs
+		_on_nav_tap("NavStore", NAV_PATHS["NavStore"]))
 	top.add_child(_coin_btn)
 	_crystal_btn = _chip_button("CrystalButton", UIKit.ic("ic_crystal", "ui_crystal"), _fmt(crystals))
 	_crystal_btn.pressed.connect(func():
@@ -1619,6 +1617,8 @@ func _paint_goal(s: Dictionary) -> void:
 		var nu := Unlocks.next_up(s)
 		if not nu.is_empty() and int(_goal.get("stage", -1)) == int(nu.stage) and _goal_btn.visible:
 			nu = {}
+		if not nu.is_empty() and String(nu.when) == "beat this stage" and (stage != int(nu.stage) or mode == "Elite"):   # (Home shows a replay or Elite: "this stage" is not the one that opens it)
+			nu["when"] = "after stage %d" % int(nu.stage)
 		var key := "" if nu.is_empty() else "%s|%s" % [String(nu.get("name", "")), String(nu.get("when", ""))]
 		if key != String(_next_slot.get_meta("key", "-")):
 			_next_slot.set_meta("key", key)
@@ -2397,7 +2397,7 @@ func _patrol_fill() -> void:
 	Progress.write(save)
 	var cleared := int(save.get("stage_unlocked", 1)) > 1
 	# the clean Patrol box (consistency pass, 2026-11-10): what is stored, big; a bar to the cap; one
-	# gold COLLECT (free) and a dark Fill now (Fuel); the hourly rate small underneath
+	# gold COLLECT (free) and a dark Claim again (Fuel); the hourly rate small underneath
 	var v := _patrol_body
 	var drone_pic: Texture2D = load("res://icons/drone_body.png")
 	if not cleared:
@@ -2408,9 +2408,13 @@ func _patrol_fill() -> void:
 		UIKit.sheet_head(v, {"title": "Patrol", "pic": drone_pic, "pic_px": 72, "pic_col": UIKit.CYAN, "sub": "Stage %d  ·  %s" % [st, StageData.stage_name(st)]})
 		# what has built up
 		var got := Patrol.ready(p)
-		var have := HBoxContainer.new()
-		have.alignment = BoxContainer.ALIGNMENT_CENTER
-		have.add_theme_constant_override("separation", 8)
+		# (Rudy's 7 Dec note 10: one row of 9+ chips was wider than the phone and pushed the whole sheet, buttons and
+		# words, past the screen's edges: the chips now wrap onto a second line, centred)
+		var have := HFlowContainer.new()
+		have.name = "PatrolHave"
+		have.alignment = FlowContainer.ALIGNMENT_CENTER
+		have.add_theme_constant_override("h_separation", 8)
+		have.add_theme_constant_override("v_separation", 8)
 		# EVERYTHING COLLECT PAYS (night round 4): the chips showed a weapon icon for "gear" (Patrol.claim turns it
 		# into coins) and never the barrels, rotors and essence it also pays. Gear now shows as "+" on the coins.
 		var keys: Array = ["coins", "alloy", "cell", "core"]
@@ -2426,9 +2430,13 @@ func _patrol_fill() -> void:
 					amt += "+"   # salvage coins on top, rolled at COLLECT
 				chip.add_child(_patrol_amount(String(k), amt))
 				have.add_child(chip)
-		if got.is_empty():
-			have.add_child(UIKit.label("Nothing more today. Back tomorrow." if done_today else "Nothing yet. The drone has only just left.", 14, UIKit.SOFT))
-		v.add_child(have)
+		if got.is_empty():   # (the empty line wraps too, under the picture)
+			var el := UIKit.label("Nothing more today. Back tomorrow." if done_today else "Nothing yet. The drone has only just left.", 14, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+			el.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			v.add_child(el)
+			have.free()   # (never shown: no orphan left behind)
+		else:
+			v.add_child(have)
 		# stored time, as a bar to the cap
 		var hrs := float(p.stored_s) / 3600.0
 		var brow := HBoxContainer.new()
@@ -2447,7 +2455,7 @@ func _patrol_fill() -> void:
 		brow.add_child(UIKit.title("%dh %02dm / %dh" % [int(hrs), int(fmod(hrs, 1.0) * 60.0), roundi(Patrol.CAP_S / 3600.0)], 12, UIKit.SOFT))   # (the store's size, Patrol.CAP_S: 12 h since the two-collect day)
 		v.add_child(brow)
 		# COLLECT ANY TIME, FILL WITH FUEL (Rudy 2026-12-05, REVIEW-pn5b-patrol.md): collecting is free and not counted
-		# (gold, the one main button, whenever something is stored); "Fill now" (dark, second) pays a full store at
+		# (gold, the one main button, whenever something is stored); "Claim again" (dark, second, called Fill now until Rudy's 7 Dec note 11) pays a full store at
 		# once for Fuel, twice a day (5, then 10), then "Back tomorrow"
 		var claim := UIKit.gold_button("", 18)
 		claim.name = "PatrolCollect"
@@ -2483,7 +2491,7 @@ func _patrol_fill() -> void:
 		fb.alignment = BoxContainer.ALIGNMENT_CENTER
 		fb.add_theme_constant_override("separation", 8)
 		fb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		fb.add_child(UIKit.title("Fill now" if cost > 0 else "Back tomorrow", 15, UIKit.TEXT if cost > 0 else UIKit.SOFT))
+		fb.add_child(UIKit.title("Claim again" if cost > 0 else "Back tomorrow", 15, UIKit.TEXT if cost > 0 else UIKit.SOFT))
 		if cost > 0:
 			fb.add_child(UIKit.iconed(load("res://icons/ic_bolt.svg"), str(cost), 15, UIKit.TEXT, 18.0))
 		fill.add_child(fb)
@@ -2514,14 +2522,14 @@ func _patrol_fill() -> void:
 				rate.append([UIKit.ic("ic_coin", "ui_coin") if k == "coins" else Parts.icon(k), (UIKit.num(roundi(per_h)) if k == "coins" else "%.1f" % per_h), UIKit.SOFT])
 		v.add_child(UIKit.label("An hour here brings", 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 		v.add_child(UIKit.chip_row(rate))
-		# one small line: what Fill now does, or that today's patrol is done (the day's limit: Patrol.DAY_WORTH_S)
-		# (review 2026-12-05: with both fills used the line still advertised "Fill now" under a greyed Back tomorrow,
+		# one small line: what Claim again does, or that today's patrol is done (the day's limit: Patrol.DAY_WORTH_S)
+		# (review 2026-12-05: with both fills used the line still advertised the fill under a greyed Back tomorrow,
 		# and a drone stopped by DAY_CAP_S never said it was done)
-		var line := "Fill now: a full store at once."
+		var line := "Claim again: a full store now."
 		if done_today:
-			line = "Done for today. More tomorrow." if cost <= 0 else "The drone rests till tomorrow. Fill now still works."
+			line = "Done for today. More tomorrow." if cost <= 0 else "The drone rests. Claim again still works."
 		elif cost <= 0:
-			line = "Collect any time. Fills are back tomorrow."
+			line = "Collect any time. More claims tomorrow."
 		v.add_child(UIKit.label(line, 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 	var close := UIKit.ghost_button("Close", 13)
 	close.custom_minimum_size = Vector2(0, 40)
@@ -2798,7 +2806,7 @@ func _intel_sheet() -> void:
 	layer.name = "IntelSheet"
 	var v: VBoxContainer = fr.body
 	v.add_theme_constant_override("separation", 8)
-	v.add_child(UIKit.popup_title("This stage"))
+	v.add_child(UIKit.popup_title("Enemies"))   # (Rudy's 7 Dec note 7: "Enemies"; no "Good against it", no element line: both said elsewhere)
 	v.add_child(UIKit.label("%s %d  ·  %s" % ["Elite" if mode == "Elite" else "Stage", stage, StageData.stage_name(stage)], 11, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 	var tags := StageIntel.tags(stage)
 	if not tags.is_empty():
@@ -2869,39 +2877,12 @@ func _intel_sheet() -> void:
 	sc.custom_minimum_size = Vector2(0, minf(all.size() * 59.0, 400.0))
 	sc.set_content(rows)
 	v.add_child(sc)
-	var sug := StageIntel.suggest(stage)
-	if not sug.is_empty():
-		v.add_child(UIKit.label("Good against it:", 11, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
-		var gr := HBoxContainer.new()
-		gr.alignment = BoxContainer.ALIGNMENT_CENTER
-		gr.add_theme_constant_override("separation", 10)
-		for id in sug:
-			var card := PanelContainer.new()
-			card.add_theme_stylebox_override("panel", UIKit.box(Color(UIKit.CARD_HI, 0.6), Color(Base.BUILDINGS[id].col, 0.6), 16, 1))
-			var ch := HBoxContainer.new()
-			ch.add_theme_constant_override("separation", 8)
-			var bp := TextureRect.new()
-			bp.texture = Base.pic(String(id))
-			bp.custom_minimum_size = Vector2(38, 38)
-			bp.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			bp.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			bp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			ch.add_child(bp)
-			var bn := UIKit.label(String(Base.BUILDINGS[id].name), 12, UIKit.TEXT)
-			bn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			bn.custom_minimum_size = Vector2(100, 0)
-			bn.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-			ch.add_child(bn)
-			card.add_child(ch)
-			gr.add_child(card)
-		v.add_child(gr)
-	v.add_child(ElementsChart.bring_row(stage, Progress.read()))   # the element to bring, and how the hero on duty fares (the weakness icon s sheet says the rest)
 	var close := UIKit.ghost_button("Close", 13)
 	close.custom_minimum_size = Vector2(0, 38)
 	close.pressed.connect(func(): UIKit.close_sheet(layer))
 	(fr.foot as VBoxContainer).add_child(close)
 
-# capture hook (tools/dev/capture.gd CAP_CALL="_dbg_intel"): the "This stage" sheet
+# capture hook (tools/dev/capture.gd CAP_CALL="_dbg_intel"): the "Enemies" sheet
 func _dbg_intel() -> void:
 	_intel_sheet()
 
@@ -2942,6 +2923,19 @@ func _resume_ask(rz: Dictionary) -> void:
 
 func _dbg_power() -> void:   # capture hook: the "not enough fuel" sheet
 	Energy.show_short(self, 99)
+
+# THE FUEL COUNTER'S SHEET (Rudy's 7 Dec notes 12-13): the bar, how it builds, when it is full; no per-stage rows.
+# The crystal top-up (Energy.refill) is its gold button, its price red as a chip when he cannot pay (Energy.refill_offer).
+func _fuel_sheet() -> void:
+	var bolt: Texture2D = load("res://icons/ic_bolt.svg")
+	var es := Progress.read()
+	var e := Energy.update(es)
+	var o := {"pic": bolt, "pic_px": 56, "pic_col": Color(0.44, 0.94, 0.72),
+		"bar": [float(mini(e, Energy.MAX)), float(Energy.MAX), "%d / %d  ·  %s" % [e, Energy.MAX, Energy.full_text(es)]]}
+	Energy.refill_offer(o, es, func():
+		_on_energy_changed()
+		UIKit.toast(self, "+%d %s" % [Energy.REFILL, Energy.WORD], bolt, Color(0.44, 0.94, 0.72)))
+	_side_popup(Energy.WORD, "+1 every %d minutes, up to %d." % [int(Energy.REGEN_S / 60.0), Energy.MAX], [], o)
 
 func _dbg_fuel() -> void:   # capture hook: the fuel counter's own sheet (a tap on it)
 	if _energy_btn != null:

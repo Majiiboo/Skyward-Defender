@@ -235,14 +235,16 @@ static func milestones(save: Dictionary) -> Array:
 		var s := stage_of(id)
 		out.append({"id": id, "name": String(u.name), "stage": s, "when": "after stage %d" % s, "pic": pic(id), "where": String(u.get("where", "home"))})
 	var have_bld: Dictionary = Base.read(save).levels   # (every base starts with the Shield Generator: never "next" when it stands)
+	# (Rudy's 7 Dec note 6: "Next Radar after stage 20" did not say what Radar is: a building and a slot now say so
+	# themselves, "lead" in place of "Next", with the building's own picture shown as it is, "art")
 	for bid in Base.ORDER:   # a new building (the Base tab)
 		var bf := int(Base.BUILDINGS[bid].from)
 		if su <= bf and not have_bld.has(String(bid)):
-			out.append({"id": "bld_" + String(bid), "name": String(Base.BUILDINGS[bid].name), "stage": bf, "when": "after stage %d" % bf, "pic": UIKit.ic(String(Base.BUILDINGS[bid].icon)), "where": "base"})
+			out.append({"id": "bld_" + String(bid), "lead": "New building:", "name": String(Base.BUILDINGS[bid].name), "stage": bf, "when": "after stage %d" % bf, "pic": Base.pic(String(bid)), "art": true, "where": "base"})
 	for i in Base.SLOT_OPENS_AFTER.size():   # a base slot
 		var ss := int(Base.SLOT_OPENS_AFTER[i])
 		if ss > 0 and su <= ss:
-			out.append({"id": "slot_%d" % i, "name": "Base slot %d" % (i + 1), "stage": ss, "when": "after stage %d" % ss, "pic": UIKit.ic("ic_base"), "where": "base"})
+			out.append({"id": "slot_%d" % i, "lead": "New base slot:", "name": "Slot %d" % (i + 1), "stage": ss, "when": "after stage %d" % ss, "pic": UIKit.ic("ic_base"), "where": "base"})
 	for a in range(1, StageData.AREAS.size()):   # a new planet
 		if su <= a * 10:
 			out.append({"id": "planet_%d" % a, "name": String(StageData.AREAS[a].name), "stage": a * 10, "when": "after stage %d" % (a * 10), "pic": UIKit.ic("modes_planet"), "where": "home"})
@@ -260,6 +262,8 @@ static func milestones(save: Dictionary) -> Array:
 			out.append({"id": "chips_" + String(r), "name": "%s chips" % String(Chips.RARITY[r].name), "stage": rs, "when": "after stage %d" % rs, "pic": UIKit.ic("chip_core"), "where": "heroes"})
 	for i in out.size():   # (a tie keeps the order above, the systems first: sort_custom alone may swap equal stages)
 		(out[i] as Dictionary)["n"] = i
+		if int((out[i] as Dictionary).stage) == su and String((out[i] as Dictionary).when).begins_with("after stage"):
+			(out[i] as Dictionary)["when"] = "beat this stage"   # (note 6: "after stage 20" read oddly while ON stage 20)
 	out.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return int(x.stage) < int(y.stage) or (int(x.stage) == int(y.stage) and int(x.n) < int(y.n)))
 	return out
 
