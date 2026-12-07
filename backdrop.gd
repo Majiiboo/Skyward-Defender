@@ -345,6 +345,29 @@ static func draw_crown(c: CanvasItem, tex: Texture2D, width: float, rim_y: float
 	c.draw_arc(centre, CROWN_R + 1.5, a0, PI - a0, 48, Color(gc, CROWN_GLOW_A * 0.35), 5.0)   # (no AA: it stays one batch)
 	c.draw_arc(centre, CROWN_R - 0.5, a0, PI - a0, 48, Color(gc, CROWN_GLOW_A), 1.5)
 
+# THE PLANET AT THE TOP OF HOME (Rudy's phone notes 7 Dec, item 1; SETTLED-2026-12-07.md): the stage's planet as a quarter
+# disc at the top centre, cut by the screen's top edge, at about half of Luna's brightness with a soft haze on its rim
+# (all baked into skies/crown_home_<planet>.webp by tools/cut_planet_crowns.gd, CROWNS=home). One picture, drawn still,
+# scaled with the screen's width; the top bar sits over it, the Home fight's bugs are drawn over it (always brighter).
+const HOME_R := 270.0      # the disc's radius on the 480-wide screen (tools/cut_planet_crowns.gd: keep them equal)
+const HOME_SHOW := 0.6     # how much of the radius shows under the top edge
+const HOME_HAZE := 22.0    # the baked haze around the rim
+
+static func crown_home(key: String) -> Texture2D:
+	return _sky("crown_home_%s.webp" % planet_of(key))
+
+# the rim's lowest point on screen (Home's own measure: where the disc ends, haze not counted)
+static func home_planet_rim(width: float) -> float:
+	return HOME_SHOW * HOME_R * width / 480.0
+
+static func draw_home_planet(c: CanvasItem, tex: Texture2D, width: float, alpha: float = 1.0) -> void:
+	if tex == null or alpha <= 0.0:
+		return
+	var k: float = width / 480.0
+	var w: float = (HOME_R + HOME_HAZE) * 2.0 * k
+	var h: float = (HOME_SHOW * HOME_R + HOME_HAZE) * k
+	c.draw_texture_rect(tex, Rect2((width - w) * 0.5, 0.0, w, h), false, Color(1, 1, 1, alpha))
+
 static func draw_world(c: CanvasItem, size: Vector2, bottom_y: float, key: String, stars: Array, t: float, shift: float = 0.0, alpha: float = 1.0, calm: bool = false) -> void:
 	if has_sky_layers(key):   # Luna's layered sky when it exists (Home round 2)
 		draw_sky_layers(c, size, bottom_y, key, t, shift, alpha, calm)

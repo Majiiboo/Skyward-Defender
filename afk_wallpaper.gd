@@ -3,7 +3,7 @@ extends Control
 # The "live wallpaper" behind the Home screen.
 # A fake battle for atmosphere: the soldier sways above his base and shoots
 # incoming enemies, enemies burst on the shield,
-# asteroids and a distant ship drift by. It cannot be touched, deals no damage,
+# Luna's floaters and a distant ship drift by, and the stage's planet hangs at the top (draw_home_planet). It cannot be touched, deals no damage,
 # awards nothing and writes no saves.
 #
 # hub.gd tells it where it may fly (fly_top / fly_bottom) and which mood to
@@ -68,11 +68,9 @@ var _enemies: Array[Dictionary] = []
 var _bullets: Array[Dictionary] = []
 var _sparks: Array[Dictionary] = []
 var _rings: Array[Dictionary] = []
-var _rocks: Array[Dictionary] = []
 var _streaks: Array[Dictionary] = []
 var _ship: Dictionary = {}
 var _ship_timer := 14.0
-var _rock_timer := 1.0
 var _streak_timer := 6.0
 var _stars: Array = []
 var _city: Array = []
@@ -473,23 +471,8 @@ func _burst(p: Vector2, radius: float, col: Color) -> void:
 		_sparks.append({"pos": p, "vel": Vector2(randf_range(-110, 110), randf_range(-110, 110)), "life": 0.4, "col": col})
 
 func _ambient(dt: float) -> void:
-	# slow asteroids
-	_rock_timer -= dt
-	if _rock_timer <= 0.0:
-		_rock_timer = randf_range(4.0, 7.0)
-		var shape: Array[float] = []
-		for k in 8:
-			shape.append(randf_range(0.65, 1.0))
-		_rocks.append({"pos": Vector2(randf_range(20.0, size.x - 20.0), -30.0), "vel": Vector2(randf_range(-6.0, 6.0), randf_range(9.0, 17.0)),
-			"r": randf_range(9.0, 20.0), "rot": randf() * TAU, "spin": randf_range(-0.4, 0.4), "shape": shape})
-	var i := _rocks.size() - 1
-	while i >= 0:
-		var r: Dictionary = _rocks[i]
-		r.pos += r.vel * dt
-		r.rot += r.spin * dt
-		if r.pos.y >= _horizon_y() - 30.0:
-			_rocks.remove_at(i)
-		i -= 1
+	# (the code-drawn asteroids are gone: Rudy's phone notes 7 Dec, item 2, read them as outlines with a dark-blue
+	# middle. Luna's painted floaters, Backdrop.draw_sky_layers, are the only drifting pieces now.)
 	# a distant ship now and then
 	_ship_timer -= dt
 	if _ship.is_empty() and _ship_timer <= 0.0:
@@ -505,7 +488,7 @@ func _ambient(dt: float) -> void:
 	if _streak_timer <= 0.0:
 		_streak_timer = randf_range(6.0, 12.0)
 		_streaks.append({"pos": Vector2(randf_range(0.0, size.x), randf_range(20.0, size.y * 0.3)), "vel": Vector2(randf_range(-160, -90), randf_range(120, 190)), "life": 0.7})
-	i = _streaks.size() - 1
+	var i := _streaks.size() - 1
 	while i >= 0:
 		var s: Dictionary = _streaks[i]
 		s.pos += s.vel * dt
@@ -537,12 +520,12 @@ func _draw() -> void:
 			Backdrop.draw_world(self, size, bottom, _world, _stars, _t, shift, smoothstep(0.0, 1.0, _world_fade))
 		else:
 			Backdrop.draw_world(self, size, bottom, _world, _stars, _t, shift)
+		draw_home_planet()
 	else:
 		Backdrop.draw_sky(self, size, elite, _stars, _t, shift)
 	for s in _streaks:
 		draw_line(s.pos, s.pos - s.vel.normalized() * 34.0, Color(1, 1, 1, clampf(s.life, 0.0, 0.8)), 1.5, true)
 	_draw_ship()
-	_draw_rocks()
 	if DISTANT:
 		if _world == "":
 			Backdrop.draw_horizon(self, size, size.y * FAR_FLOOR, elite, _city, _t)
@@ -551,6 +534,21 @@ func _draw() -> void:
 	if _world == "":
 		Backdrop.draw_horizon(self, size, _horizon_y(), elite, _city, _t)
 	draw_fight(self, false)
+
+# THE STAGE'S PLANET AT THE TOP (Rudy's phone notes 7 Dec, item 1; SETTLED-2026-12-07.md "Home"): a quarter disc at the
+# top centre, cut by the screen's edge, about half of Luna's brightness with a soft haze on its rim (Backdrop.crown_home,
+# cut by tools/cut_planet_crowns.gd). Always the selected stage's planet; a planet change cross-fades with the world
+# (_world_prev / _world_fade). Drawn over the sky and under the far fight (a child layer), so every bug is drawn over it;
+# the top bar and the stage block sit over it.
+func draw_home_planet() -> void:
+	if not DISTANT:
+		return
+	var f: float = smoothstep(0.0, 1.0, _world_fade)
+	if f < 1.0 and _world_prev != "" and Backdrop.planet_of(_world_prev) != Backdrop.planet_of(_world):
+		Backdrop.draw_home_planet(self, Backdrop.crown_home(_world_prev), size.x)   # (same disc: the new one over it is a true cross-fade)
+		Backdrop.draw_home_planet(self, Backdrop.crown_home(_world), size.x, f)
+	else:
+		Backdrop.draw_home_planet(self, Backdrop.crown_home(_world), size.x)
 
 # The fight itself (bugs, bolts, hits, the pilot) onto canvas c: this node, or the FarFight layer.
 func draw_fight(c: CanvasItem, boss: bool = true) -> void:
@@ -609,18 +607,6 @@ func _draw_ship() -> void:
 	Backdrop.dot(self, p + Vector2(-72 * d, -3), 3.0, Color(CYAN, 0.55))
 	Backdrop.dot(self, p + Vector2(-72 * d, 4), 3.0, Color(CYAN, 0.55))
 	Backdrop.dot(self, p + Vector2(20 * d, -1), 1.6, Color(1.0, 0.4, 0.4, 0.7))
-
-func _draw_rocks() -> void:
-	for r in _rocks:
-		var pts := PackedVector2Array()
-		var shape: Array = r.shape
-		for i in shape.size():
-			var a: float = r.rot + TAU * float(i) / float(shape.size())
-			pts.append(r.pos + Vector2(cos(a), sin(a)) * r.r * float(shape[i]))
-		draw_colored_polygon(pts, Color(0.06, 0.07, 0.13, 0.85))
-		var edge := PackedVector2Array(pts)
-		edge.append(pts[0])
-		draw_polyline(edge, Color(CYAN, 0.18), 1.2, true)
 
 # The hero on duty, read from the save on Home: his weapon, look and build.
 func _load_pilot() -> void:

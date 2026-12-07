@@ -196,6 +196,9 @@ func _initialize() -> void:
 	# ---- FIGHT TOP: announcements take turns, the planet at the top of the Campaign sky (REVIEW-fight-top.md) ----
 	_check_fight_top()
 	# ---- end FIGHT TOP ----
+	# ---- HOMELOOK (7 Dec Home notes 1, 2, 9, 15, 16: Home planet, no code rocks, still pod, beacon glow, What's New timeline) ----
+	_check_homelook()
+	# ---- end HOMELOOK ----
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -12358,3 +12361,130 @@ func _check_rec_level() -> void:
 	rm.free()
 	_expect(FileAccess.get_file_as_string("res://modes.gd").contains("line2_node = Runs.rec_tag(_save, Runs.open_n(_save), 15)"), "the Modes card shows it when the expedition can be started")
 	print("expedition recommended level: checked")
+
+# ---- HOMELOOK (Rudy's phone notes 7 Dec, Home items 1, 2, 9, 15, 16; SETTLED-2026-12-07.md; REVIEW-homelook.md) ----
+# The planet at the top of Home (a quarter disc cut from Luna's Expedition bodies, dimmed), the code rocks gone, the
+# Home pod still, the Recruit beacon glowing while beacons wait, What's New as a timeline of builds.
+func _check_homelook() -> void:
+	# 1. the Home planet: one picture a Campaign planet, its numbers equal to the cutter's, dimmer than the bugs
+	var cut: GDScript = load("res://tools/cut_planet_crowns.gd")
+	var cm: Dictionary = cut.get_script_constant_map()
+	_expect(is_equal_approx(float(cm.HOME_R), Backdrop.HOME_R) and is_equal_approx(float(cm.HOME_SHOW), Backdrop.HOME_SHOW) and is_equal_approx(float(cm.HOME_HAZE), Backdrop.HOME_HAZE), "homelook: Backdrop's Home planet numbers match the cutter's")
+	_expect(float(cm.HOME_LUMA_MAX) < Color((load("res://afk_wallpaper.gd") as GDScript).get_script_constant_map().FAR_SHADE).get_luminance(), "homelook: the Home planet is capped darker than the Home fight's shade")
+	for p in (cm.BODY_FOR as Dictionary):
+		var tex: Texture2D = Backdrop.crown_home(String(p))
+		_expect(tex != null, "homelook: skies/crown_home_%s.webp is there" % p)
+		var im := Image.load_from_file(ProjectSettings.globalize_path("res://skies/crown_home_%s.webp" % p))
+		if im == null or im.is_empty():
+			continue
+		var want := Vector2((Backdrop.HOME_R + Backdrop.HOME_HAZE) * 2.0, Backdrop.HOME_SHOW * Backdrop.HOME_R + Backdrop.HOME_HAZE) * float(cm.HOME_PX)
+		_expect(absf(im.get_width() - want.x) <= 1.0 and absf(im.get_height() - want.y) <= 1.0, "homelook: crown_home_%s is %d x %d (want %d x %d)" % [p, im.get_width(), im.get_height(), int(want.x), int(want.y)])
+		var top := 0.0
+		for y in range(0, im.get_height(), 7):
+			for x in range(0, im.get_width(), 7):
+				var c := im.get_pixel(x, y)
+				if c.a > 0.98:
+					top = maxf(top, c.r * 0.3 + c.g * 0.59 + c.b * 0.11)
+		_expect(top <= float(cm.HOME_LUMA_MAX) + 0.06, "homelook: crown_home_%s stays dim (brightest %.2f)" % [p, top])
+	for st in [1, 15, 26, 35, 45, 55]:
+		var key := String(StageData.sector(st).get("bg", ""))
+		_expect(Backdrop.crown_home(key) != null, "homelook: stage %d has a Home planet (%s)" % [st, Backdrop.planet_of(key)])
+	var wall_src := FileAccess.get_file_as_string("res://afk_wallpaper.gd")
+	_expect(wall_src.contains("draw_home_planet()") and wall_src.contains("Backdrop.crown_home(_world)") and wall_src.contains("Backdrop.crown_home(_world_prev)"), "homelook: the wallpaper draws the stage's planet and cross-fades it")
+	# 2. the code-drawn rocks are gone (Luna's floaters stay)
+	var wall: Object = (load("res://afk_wallpaper.gd") as GDScript).new()   # (loaded, not named: it needs the Motion autoload)
+	_expect(wall.get("_rocks") == null and not wall_src.contains("_draw_rocks") and not wall_src.contains("_rock_timer"), "homelook: no code-drawn rocks on Home")
+	wall.free()
+	# 9. the Home pod stands still, the Patrol drone keeps its float
+	_expect(FileAccess.get_file_as_string("res://hub.gd").contains("prop.still = kind == \"chest\""), "homelook: the Home pod is made still, the drone is not")
+	var pod := HomeProp.new()
+	pod.kind = "chest"
+	pod.still = true
+	pod.size = Vector2(42, 42)
+	root.add_child(pod)
+	pod.t = 0.0
+	var r0: Rect2 = pod._pod_rect()
+	pod.t = 0.87
+	var r1: Rect2 = pod._pod_rect()
+	_expect(r0.is_equal_approx(r1), "homelook: a still pod does not bob (%s vs %s)" % [r0, r1])
+	pod.free()
+	# 16. the Recruit beacon glows while any beacon is held (any kind, any count), the luck hum stays on top
+	var bp := BeaconProp.new()
+	bp.size = Vector2(84, 108)
+	root.add_child(bp)
+	bp.set_state({})
+	_expect(bp.ready_glow() == 0.0, "homelook: no beacon held, no ready glow")
+	bp.set_state({"materials": {"beacon_l": 1}})
+	_expect(bp.ready_glow() == 1.0 and bp.held == 1, "homelook: one Legendary beacon held lights the glow")
+	bp.set_state({"materials": {"beacon": 10}})
+	_expect(bp.ready_glow() == 1.0 and bp.hum() >= 0.0, "homelook: ten beacons, the same glow (the hum adds on its own)")
+	bp.free()
+	# 15. What's New: a timeline of builds
+	var now := WhatsNew.build_number(BuildInfo.BUILD)
+	var last := 1 << 30
+	var sorted_ok := true
+	var lines_ok := true
+	var kinds_ok := true
+	var words_ok := true
+	for e in WhatsNewHistory.ENTRIES:
+		if int(e.n) >= last:
+			sorted_ok = false
+		last = int(e.n)
+		if (e.lines as Array).size() > 4 or (e.lines as Array).is_empty():
+			lines_ok = false
+		for ln in e.lines:
+			if not WhatsNew.KINDS.has(String(ln[0])):
+				kinds_ok = false
+			var s := String(ln[1]) + " " + String(ln[2])
+			if s.contains("REVIEW-") or s.contains(".gd") or s.contains("long check"):
+				words_ok = false
+	_expect(WhatsNewHistory.ENTRIES.size() > 0, "homelook: the What's New history has builds")
+	_expect(sorted_ok, "homelook: the history is sorted newest first, no build twice")
+	_expect(lines_ok, "homelook: every build has 1 to 4 lines")
+	_expect(kinds_ok, "homelook: every line's kind is one of WhatsNew.KINDS")
+	_expect(words_ok, "homelook: no developer words (REVIEW-, .gd, long check) in the history")
+	_expect(WhatsNewHistory.ENTRIES.is_empty() or int(WhatsNewHistory.ENTRIES[0].n) <= now, "homelook: nothing in the history is newer than this build")
+	_expect(WhatsNew.NOTES.size() <= 8, "homelook: this build's notes keep the eight-line rule")
+	var readme := FileAccess.get_file_as_string("res://README-RUDY.md")
+	if readme != "":
+		var re := RegEx.create_from_string("(?m)^## dev(\\d+):")
+		var blocks := 0
+		for m in re.search_all(readme):
+			if int(m.get_string(1)) >= WhatsNewHistory.FROM:
+				blocks += 1
+		_expect(blocks == WhatsNewHistory.ENTRIES.size(), "homelook: the history has every README block from dev%d (%d of %d: run tools/make_whats_new.gd)" % [WhatsNewHistory.FROM, WhatsNewHistory.ENTRIES.size(), blocks])
+	_expect(WhatsNew.kind_of("Two leaks closed") == "fix" and WhatsNew.kind_of("Modes re-tuned") == "balance" and WhatsNew.kind_of("Six new heroes") == "hero" and WhatsNew.kind_of("Leaving a fight on purpose") == "world", "homelook: kinds guessed from words (at a word's start)")
+	var keep := Progress.read()
+	var host := Control.new()
+	host.size = Vector2(480, 960)
+	root.add_child(host)
+	WhatsNew.show(host)
+	var top_card := host.find_child("ThisBuild", true, false)
+	_expect(top_card != null and top_card.find_child("NewChip", true, false) != null, "homelook: this build's card is on top with a NEW chip")
+	_expect(top_card != null and _homelook_lines(top_card) == WhatsNew.NOTES.size(), "homelook: this build's card shows every note")
+	var list := host.find_child("Earlier", true, false)
+	var old := WhatsNew.earlier()
+	if WhatsNew.history_on() and not old.is_empty():
+		_expect(list != null and list.get_child_count() == old.size(), "homelook: one Earlier row a build (%d)" % old.size())
+		if list != null and list.get_child_count() > 0:
+			var row: Node = list.get_child(0)
+			_expect(row.find_child("Body", true, false) == null, "homelook: an earlier build's lines are built only when opened")
+			(row.find_child("Head", true, false) as Button).pressed.emit()
+			var body := row.find_child("Body", true, false)
+			_expect(body != null and _homelook_lines(body) == (old[0].lines as Array).size(), "homelook: a tap opens the build's lines")
+			(row.find_child("Head", true, false) as Button).pressed.emit()
+			_expect(body != null and not (body as Control).visible, "homelook: a second tap folds it")
+	else:
+		_expect(list == null, "homelook: a store build shows this build's notes only")
+	host.queue_free()
+	Progress.write(keep)
+	print("homelook: checked")
+
+# the What's New lines under n (each line wears its kind as a meta; sibling names are made unique by Godot)
+func _homelook_lines(n: Node) -> int:
+	var k := 0
+	for c in n.find_children("*", "HBoxContainer", true, false):
+		if c.has_meta("kind"):
+			k += 1
+	return k
+# ---- end HOMELOOK ----
