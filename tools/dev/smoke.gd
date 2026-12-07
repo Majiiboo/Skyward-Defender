@@ -8092,12 +8092,19 @@ func _check_drone_tab() -> void:
 		use.pressed.emit()
 	_expect(String(DroneData.read(Progress.read()).pod) == "beam" and dt._slot == -1, "drone tab: USE keeps the pick in the save and closes the drawer")
 	# 5. the body drawer: owned first, the ones for sale after
+	var page_sz: Vector2 = dt._page.size
+	dt._page.size = Vector2(480, 640)   # (a 480 x 800 phone's page under the top bar: the drawer must fit its cap there)
 	dt._open_drawer(0)
 	var names: Array = []
 	for c in dt.find_children("Part_*", "", true, false):
 		names.append(String(c.name))
 	_expect(names.has("Part_spark") and names.find("Part_scout") < names.find("Part_spark") and names.find("Part_striker") < names.find("Part_spark"), "drone tab: owned bodies before the ones for sale (%s)" % str(names))
+	# (review-kit4) the parts scroll in a list, so the drawer's content fits under its cap and its button stays on screen
+	var dmin: float = dt._drawer.get_combined_minimum_size().y
+	_expect(dt.find_child("PartList", true, false) is KineticScroll and dmin <= dt._page.size.y * dt.DRAWER_CAP + 1.0,
+		"drone tab: the body drawer fits its cap (%.0f of %.0f), the parts scroll" % [dmin, dt._page.size.y * dt.DRAWER_CAP])
 	dt._close_drawer(false)
+	dt._page.size = page_sz
 	# 6. a Hangar and no wingman: "Pick a wingman"
 	var d := Progress.read()
 	d["base"] = {"slots": ["shield_gen", "hangar", "", ""], "levels": {"shield_gen": 1, "hangar": 1}}

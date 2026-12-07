@@ -235,6 +235,7 @@ func _pod_card(data: Dictionary, b: Dictionary, from_lv: int) -> PanelContainer:
 		v.add_child(UIKit.title("Pod %d is empty" % (slot + 1), 22, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER))
 		var pick := UIKit.gold_button("CHOOSE A BUILDING", 20)   # the same gold bar as LEVEL UP (gear.gd LEVEL_BTN_PX / _H), standing still
 		pick.custom_minimum_size = Vector2(0, 56)
+		UIStates.gold_corners(pick)   # (the card's ONE main action while the pod is empty: the shared kit's gold corners)
 		pick.pressed.connect(func(): _picker(slot))
 		v.add_child(pick)
 		return p

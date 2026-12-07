@@ -5976,6 +5976,8 @@ func _ascend_btn(why: String, cap_text: String) -> Button:
 	var b := UIKit.gold_button(txt, 15) if ready else UIKit.ghost_button(txt, 12)
 	b.custom_minimum_size = Vector2(132, 50)
 	b.disabled = not ready
+	if ready:   # (the Drone card's main action at the cap: the shared kit's gold corners, as LEVEL UP's)
+		UIStates.gold_corners(b)
 	UIKit.dot(b, ready)
 	return b
 

@@ -1375,10 +1375,11 @@ func _slot_col(i: int) -> Color:
 	return UIKit.CYAN
 
 # the drawer sits on the page's bottom edge, as tall as what it holds (it rises with SPATIAL)
+const DRAWER_CAP := 0.7   # the drawer never covers more of the page than this (the drone stays in view above it)
 func _place_drawer() -> void:
 	if not is_instance_valid(_drawer) or not is_instance_valid(_page):
 		return
-	var h: float = minf(_drawer.get_combined_minimum_size().y, _page.size.y * 0.7)
+	var h: float = minf(_drawer.get_combined_minimum_size().y, _page.size.y * DRAWER_CAP)
 	_drawer.size = Vector2(_page.size.x, h)
 	var y: float = _page.size.y - h
 	if DisplayServer.get_name() == "headless":
@@ -1466,7 +1467,17 @@ func _build_drawer(fresh: bool = false) -> void:
 		_:
 			for sid in DroneData.SUPPORT_ORDER:
 				owned.append(String(sid))
-	v.add_child(_part_grid(kind, owned, shown, data))
+	# the part grids sit in the house list: on a short phone (480 x 800) the drawer's 70% cap is shorter than every
+	# Chassis card + the comparison + the button, and the button fell off the bottom (review-kit4). The comparison and
+	# the one button stay put under the list; the list scrolls only when it must.
+	var grids := VBoxContainer.new()
+	grids.name = "PartGrids"
+	grids.add_theme_constant_override("separation", 10)
+	var room := Control.new()   # room above the first row for a SELECTED card's lift (the list clips)
+	room.custom_minimum_size = Vector2(0, 4)
+	room.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	grids.add_child(room)
+	grids.add_child(_part_grid(kind, owned, shown, data))
 	var more: Array = sale.duplicate()
 	if next_id != "":
 		more.append(next_id)
@@ -1475,10 +1486,18 @@ func _build_drawer(fresh: bool = false) -> void:
 		line.color = Color(1, 1, 1, 0.08)
 		line.custom_minimum_size = Vector2(0, 1)
 		line.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		v.add_child(line)
-		v.add_child(_part_grid(kind, more, shown, data))
+		grids.add_child(line)
+		grids.add_child(_part_grid(kind, more, shown, data))
+	var ks := KineticScroll.new()
+	ks.name = "PartList"
+	ks.set_content(grids)
+	v.add_child(ks)
 	v.add_child(_compare_row(kind, shown, data))
 	v.add_child(_drawer_foot(kind, shown, data))
+	var need: float = grids.get_combined_minimum_size().y + 4.0
+	var cap: float = (_page.size.y * DRAWER_CAP) if is_instance_valid(_page) else 0.0
+	var rest: float = v.get_combined_minimum_size().y + 24.0   # (the drawer's own margins: 12 a side)
+	ks.custom_minimum_size = Vector2(0, need if cap <= 0.0 else clampf(cap - rest, minf(need, 150.0), need))
 	if fresh:   # (only as it rises: a pick rebuilds it in place, no blink of the whole drawer)
 		UIKit.fade_rows(v)
 
