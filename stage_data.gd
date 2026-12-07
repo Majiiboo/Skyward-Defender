@@ -23,6 +23,8 @@ const AREAS := [
 	{"name": "Sentinel World", "boss": "Sentinel",
 		"brief": "A dead machine planet. Something here is still awake, and it has been waiting for us."},
 ]
+# what each planet is, in a few words (the Campaign's planet boxes; Rudy's phone notes 7 Dec, Modes 10)
+const AREA_TAGS := ["Bug nests", "Ship graveyard", "Lava and ash", "Frozen crystal spires", "A lightning storm", "A dead machine world"]
 
 # Zones: 5 stages each, two per area. Colours tint the sky, rim and shield (used only if a
 # zone has no painting); "bg" is Luna's painted world (backdrops/<bg>.webp).

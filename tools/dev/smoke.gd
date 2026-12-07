@@ -196,6 +196,9 @@ func _initialize() -> void:
 	# ---- FIGHT TOP: announcements take turns, the planet at the top of the Campaign sky (REVIEW-fight-top.md) ----
 	_check_fight_top()
 	# ---- end FIGHT TOP ----
+	# ---- CAMPAIGN 7 DEC (REVIEW-campaign.md): the Map chip, the story once, no hero, planet boxes, bounties ----
+	await _check_campaign_7dec()
+	# ---- end CAMPAIGN 7 DEC ----
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -3252,7 +3255,7 @@ func _check_goals() -> void:
 	var pre := {"coins": 0, "stage_unlocked": 9, "pilot_xp": 0, "store_free": nofree}
 	var pre_t := String(Goals.next(pre).text)
 	_expect(pre_t == "Beat the Hive Mother: a new hero joins you" or not pre_t.begins_with("Clear stage"), "before the first boss the stage goal names the hero it gives (%s)" % pre_t)
-	var post := {"coins": 0, "stage_unlocked": 11, "pilot_xp": 0, "store_free": nofree, "boss_gift": 2, "hero": {"selected": "rook", "owned": ["rook", "sparks"], "levels": {"rook": 20, "sparks": 10}, "tiers": {"rook": 1}}}
+	var post := {"coins": 0, "stage_unlocked": 11, "pilot_xp": 0, "store_free": nofree, "campaign": {"seen_upto": 11}, "boss_gift": 2, "hero": {"selected": "rook", "owned": ["rook", "sparks"], "levels": {"rook": 20, "sparks": 10}, "tiers": {"rook": 1}}}
 	_expect(Goals.next(post).text == "Scrap Belt is weak to Sparks: fly him", "planet 2 with the gift hero at Lv.10: fly him (%s)" % Goals.next(post).text)
 	post.hero.levels["sparks"] = 1
 	post["coins"] = 200
@@ -6994,7 +6997,7 @@ func _check_home_tidy() -> void:
 	_expect(goal != null and not goal.visible, "home tidy: no 'ready to ASCEND' line on Home (%s)" % (goal.text if goal != null else "none"))
 	var nb := hub.find_child("NameBlock", true, false)
 	var ns := hub.find_child("NextSlot", true, false) as Control
-	_expect(nb != null and ns != null and ns.get_parent() == nb and (nb.get_child(0) as Control) == hub._stage_btn, "home tidy: NEXT sits in the stage name's block, under the name")
+	_expect(nb != null and ns != null and ns.get_parent() == nb and (nb.get_child(0) as Control) == hub._stage_btn.get_parent(), "home tidy: NEXT sits in the stage name's block, under the name (the name row: the name and its Map chip)")
 	var nu := Unlocks.next_up(Progress.read())
 	_expect(nu.is_empty() or (ns.visible and ns.get_child_count() == 1 and not (ns.get_child(0) is PanelContainer)), "home tidy: the next unlock shows as a quiet line, no pill")
 	var rows := 0
@@ -12358,3 +12361,120 @@ func _check_rec_level() -> void:
 	rm.free()
 	_expect(FileAccess.get_file_as_string("res://modes.gd").contains("line2_node = Runs.rec_tag(_save, Runs.open_n(_save), 15)"), "the Modes card shows it when the expedition can be started")
 	print("expedition recommended level: checked")
+
+# ==== CAMPAIGN 7 DEC (Rudy's phone notes 7 Dec, Modes 6-10; SETTLED-2026-12-07.md Modes 7; REVIEW-campaign.md) ====
+# Home's Map chip with its gold dot, the story opens by itself only when fresh (once), the replay button, no hero on the
+# map, bosses centred, planet boxes without "weak to" (picture, tag, bigger faces, a sheet on tap), the bounty row
+# above "Set as my stage on Home", the goal line and the one-step guide to the chip.
+func _check_campaign_7dec() -> void:
+	var was_dev := DevTools.on
+	DevTools.on = false
+	var keep := Progress.read()
+	# 1. the story: only a fresh note opens by itself, once; older unread notes are marked read on the visit
+	var s := {"stage_unlocked": 21, "campaign": {"read": []}}
+	_expect(Campaign.fresh_note(s) == [2, 0], "campaign 7dec: never visited, the newest note is fresh (%s)" % str(Campaign.fresh_note(s)))
+	var f1 := Campaign.visit(s)
+	_expect(f1 == [2, 0] and Campaign.seen_upto(s) == 21 and Campaign.note_read(s, 1, 2) and Campaign.note_read(s, 0, 0) and not Campaign.note_read(s, 2, 0), "campaign 7dec: a visit opens the newest note once, the older ones are read, the visit is kept")
+	_expect(Campaign.visit(s).is_empty() and not Campaign.note_read(s, 2, 0), "campaign 7dec: the next visit opens nothing; the unread note waits on the trail")
+	Campaign.mark_read(s, 2, 0)
+	_expect(Campaign.seen_upto(s) == 21, "campaign 7dec: reading a note keeps the visit mark")
+	s["stage_unlocked"] = 26
+	_expect(Campaign.visit(s) == [2, 1] and Campaign.seen_upto(s) == 26, "campaign 7dec: a note that opened since the last visit opens by itself")
+	_expect(Campaign.latest_note(s) == [2, 1], "campaign 7dec: the replay button reopens the latest note")
+	# 2. new bounties since the last visit: the Map chip's dot and, from BOUNTY_GOAL_AT, the goal line
+	var b := {"stage_unlocked": 21, "campaign": {"read": [], "seen_upto": 16}}
+	_expect(Campaign.new_bounties(b) == 5 and Campaign.map_dot(b), "campaign 7dec: five bounties cleared since the last visit (%d), the chip's dot is on" % Campaign.new_bounties(b))
+	Campaign.visit(b)
+	Campaign.mark_read(b, 2, 0)
+	_expect(Campaign.new_bounties(b) == 0 and not Campaign.map_dot(b), "campaign 7dec: after a visit nothing new waits, no dot")
+	var gs := FileAccess.get_file_as_string("res://goals.gd")
+	_expect(gs.find("Campaign.new_bounties(save) >= BOUNTY_GOAL_AT") > gs.find("A star chest is waiting in the Campaign") and gs.find("Campaign.new_bounties(save)") < gs.find("var free_go := free_store_go(save)"), "campaign 7dec: 'New bounties are waiting' sits under the star chest in the goal chain")
+	var gl := Goals.next({"coins": 0, "stage_unlocked": 21, "pilot_xp": 0, "campaign": {"seen_upto": 1}})
+	_expect(String(gl.get("text", "")) == "New bounties are waiting" and String(gl.get("scene", "")) == "res://stage_map.tscn", "campaign 7dec: the bounty line opens the map (%s)" % str(gl))
+	_expect(Hints.TOURS.has("map_bounty") and String(Hints.TOURS.map_bounty[0].at) == "map", "campaign 7dec: a one-step guide points at the Map chip")
+	# 3. planet tags: a few words each
+	_expect(StageData.AREA_TAGS.size() == StageData.AREAS.size(), "campaign 7dec: a tag per planet")
+	for t in StageData.AREA_TAGS:
+		_expect(String(t) != "" and String(t).split(" ").size() <= 5, "campaign 7dec: '%s' is a few words" % t)
+	# 4. the map's code: no hero, no "weak to", bosses centred
+	var ms := FileAccess.get_file_as_string("res://stage_map.gd")
+	_expect(not ms.contains("PilotRigView") and not ms.contains("PilotRig.set_gear") and not ms.contains("_draw_jets"), "campaign 7dec: the hero is gone from the map")
+	_expect(not ms.contains("weak_%d") and not ms.contains("\"Weak to") and not ms.contains("\"weak to\""), "campaign 7dec: no 'weak to' on the box, the header or the stage sheet")
+	_expect(ms.contains("var bc := p + Vector2(0.0, -bh * 0.5 - 6.0 + bob)"), "campaign 7dec: the boss stands centred on its deck")
+	# 5. the page: a save at stage 21 with every note unread
+	Progress.write({"stage_unlocked": 21, "selected_stage": 20, "hints_on": false, "campaign": {"read": []}})
+	var sm: Control = (load("res://stage_map.tscn") as PackedScene).instantiate()
+	sm.set("_dbg_no_note", 1)
+	root.add_child(sm)
+	for k in 4:
+		await process_frame
+	var sv := Progress.read()
+	_expect(Campaign.seen_upto(sv) == 21 and Campaign.note_read(sv, 0, 0) and not Campaign.note_read(sv, 2, 0), "campaign 7dec: opening the map keeps the visit and marks the older notes read")
+	var rp := sm.find_child("StoryReplay", true, false) as Button
+	_expect(rp != null, "campaign 7dec: the map has the story replay button")
+	if rp != null:
+		rp.pressed.emit()
+		await process_frame
+		_expect(bool(sm.call("_card_open")) and Campaign.note_read(Progress.read(), 2, 0), "campaign 7dec: the replay button opens the latest note")
+	sm.call("_close_card")
+	await process_frame
+	sm.call("_open_card", 8)   # a cleared stage with a bounty
+	await process_frame
+	await process_frame
+	var layer: Control = sm.get("_card_layer")
+	var bounty_i := -1
+	var sel_i := -1
+	if layer != null:
+		var i := 0
+		for n in layer.find_children("*", "", true, false):
+			if n is Button and (n as Button).text == "BOUNTY" and bounty_i < 0:
+				bounty_i = i
+			if n is Button and (n as Button).text == "Set as my stage on Home":
+				sel_i = i
+			i += 1
+	_expect(bounty_i >= 0 and sel_i > bounty_i, "campaign 7dec: the bounty row sits above 'Set as my stage on Home' (%d, %d)" % [bounty_i, sel_i])
+	var weak_left := false
+	if layer != null:
+		for l in layer.find_children("*", "Label", true, false):
+			weak_left = weak_left or (l as Label).text.begins_with("Weak to")
+	_expect(not weak_left, "campaign 7dec: no 'Weak to' chip in the stage sheet")
+	sm.call("_open_planet", 1)
+	await process_frame
+	await process_frame
+	layer = sm.get("_card_layer")
+	_expect(layer != null and layer.find_child("PlanetPicture", true, false) != null and layer.find_child("StarChests", true, false) != null and _gold_buttons(layer).is_empty(), "campaign 7dec: the planet sheet shows the picture and the star chests, no gold button")
+	var names := []
+	if layer != null:
+		for l in layer.find_children("*", "Label", true, false):
+			names.append((l as Label).text)
+	_expect(names.has(StageIntel.name_of(StageData.boss_id(11, false))) and names.has(String(StageData.AREA_TAGS[1])), "campaign 7dec: the planet sheet names its boss and says its tag (%s)" % str(names))
+	sm.call("_close_card")
+	await process_frame
+	# a tap on the box (not on a pod or a stage) opens the planet sheet
+	var br: Rect2 = sm.call("_banner_rect", 0)
+	sm.call("_tap_at", br.position + Vector2(br.size.x * 0.5, 40.0))
+	await process_frame
+	layer = sm.get("_card_layer")
+	_expect(layer != null and layer.find_child("PlanetPicture", true, false) != null, "campaign 7dec: a tap on a planet's box opens its sheet")
+	sm.queue_free()
+	await process_frame
+	# 6. Home: the Map chip right of the stage name, its gold dot follows Campaign.map_dot
+	Progress.write({"stage_unlocked": 21, "selected_stage": 20, "hints_on": false, "campaign": {"read": [], "seen_upto": 16}})
+	var hub: Control = (load("res://hub.tscn") as PackedScene).instantiate()
+	root.add_child(hub)
+	for k in 4:
+		await process_frame
+	var chip := hub.find_child("MapChip", true, false) as Button
+	_expect(chip != null and chip.get_parent() == (hub._stage_btn as Control).get_parent(), "campaign 7dec: the Map chip sits beside the stage name")
+	hub._on_energy_changed()
+	var dot: Control = chip.get_node_or_null("MapDot") as Control if chip != null else null
+	_expect(dot != null and dot.visible, "campaign 7dec: new bounties light the chip's gold dot")
+	var d2 := Progress.read()
+	Campaign.visit(d2)
+	Campaign.mark_read(d2, 2, 0)
+	hub._paint_map_chip(d2)
+	_expect(dot != null and not dot.visible, "campaign 7dec: nothing waiting, no dot")
+	hub.queue_free()
+	await process_frame
+	Progress.write(keep)
+	DevTools.on = was_dev
