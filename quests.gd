@@ -585,7 +585,7 @@ static func stat_pic(stat: String, _goal: float = 0.0) -> Texture2D:
 # short names (four words at most) where the rule's own text is long
 const SHORT := {
 	"d_perfect1": "Win with 3 stars", "d_time10": "Fight 10 minutes", "d_boss1": "Beat a boss", "d_turret1": "Upgrade the base",
-	"d_merge1": "Merge parts", "d_divers10": "Down 10 Divers", "d_cards8": "Pick 8 cards", "d_spitters15": "Destroy 15 Spitters",
+	"d_merge1": "Refine parts", "d_divers10": "Down 10 Divers", "d_cards8": "Pick 8 cards", "d_spitters15": "Destroy 15 Spitters",
 	"c_planet1": "Finish Hive World", "c_planet2": "Finish Scrap Belt", "c_planet3": "Finish Magma World",
 	"c_level5": "Pilot level 5", "c_level10": "Pilot level 10",
 }

@@ -13396,6 +13396,33 @@ func _check_forge_7dec() -> void:
 	fg2.queue_free()
 	host.queue_free()
 	await process_frame
+	# (review 7 Dec) the chip's Go, on the real Heroes page: a building need opens the Base tab, a hero need the Hero tab
+	s["hints_on"] = false
+	Progress.write(s)
+	root.set_meta("gear_page", 3)
+	var gear: Control = (load("res://gear.tscn") as PackedScene).instantiate()
+	root.add_child(gear)
+	for i in 6:
+		await process_frame
+	var gfg: Control = gear.get("_forge")
+	var strip: Object = gear.get("_tabs_row")
+	_expect(gfg != null and strip != null and int(strip.get("current")) == 3, "forge 7dec: the Heroes page opens on its Forge tab")
+	if gfg != null and strip != null:
+		gfg._go_to("base")
+		await process_frame
+		_expect(int(strip.get("current")) == 1, "forge 7dec: the chip's Go for a building opens the Base tab (%d)" % int(strip.get("current")))
+		gfg._go_to("weapon")
+		await process_frame
+		_expect(int(strip.get("current")) == 0, "forge 7dec: the chip's Go for his weapon opens the Hero tab (%d)" % int(strip.get("current")))
+	# (review 7 Dec) the machine's idle breathing is an ambient loop: Battery saver parks it (no step, nothing drawn)
+	var amb := false
+	var mo: Node = root.get_node_or_null("Motion")
+	for a in (mo.get("_ambient") as Array if mo != null else []):
+		if gfg != null and int(a["id"]) == (gfg.get("_box") as Object).get_instance_id():
+			amb = true
+	_expect(amb, "forge 7dec: the machine's idle motion is registered with Motion (it parks under Battery saver)")
+	gear.queue_free()
+	await process_frame
 	DevTools.on = dev0
 	Progress.write(keep)
 	print("forge 7 dec: checked (%d failures in all so far)" % fails)

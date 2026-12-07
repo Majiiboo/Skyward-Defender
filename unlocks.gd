@@ -89,7 +89,7 @@ const UNLOCKS := {
 		"text": "Permanent upgrades that keep working while you are away."},
 	# (unlock pacing 2026-12-02: 8 -> 11; stage 8 already opens the Season Pass and the Armory, and 11-14 had nothing)
 	"workshop":  {"stage": 11, "name": "Forge",  "go": ["NavGear", "gear_page", 3], "pic": "tab_workshop", "where": "heroes",
-		"text": "Merge three parts into a better one, and craft what high levels need."},
+		"text": "Refine three parts into a better one, and craft what high levels need."},
 	"repeat":    {"stage": 3,  "quiet": true, "name": "Repeat quests", "go": ["NavQuests", "quests_tab", 1], "pic": "tab_repeat", "where": "quests",
 		"text": "Goals that come back bigger every time you claim them."},
 	"elite":     {"stage": 40, "name": "Elite",     "go": ["NavModes", "", 0], "pic": "ic_elite", "where": "modes",

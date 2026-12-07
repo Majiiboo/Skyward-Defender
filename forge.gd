@@ -4,6 +4,8 @@ extends Control
 # Craft more visually distinct; clearly show what the player can craft NOW (no exploring each resource to find out)."
 #
 # ONE PAGE, top to bottom (no Merge / Craft tabs any more):
+#   (1 and 2 trade places on screen since the review of 7 Dec: the machine, the page's star, stands at the top and the
+#   needs right under it)
 #   1. WHAT YOU NEED, the headline: have / need of the next upgrades of the hero on duty (weapon, hero level, star)
 #      and of the building to level next; at most NEED_ROWS_MAX rows, the short ones first; a tap says where it drops.
 #   2. THE MACHINE, a short wide stage (ForgeBox, at most STAGE_H_MAX tall): it reads left to right, in -> forge -> out:
@@ -156,25 +158,26 @@ func _ready() -> void:
 	nsb.content_margin_bottom = 2
 	_need_box.add_theme_stylebox_override("panel", nsb)
 	UIKit.surface(_need_box)
-	outer.add_child(_need_box)
-	# 2. the machine: the stage everything happens on
+	# 2. the machine: the stage everything happens on. It is the page's star and stands at the top; the needs sit
+	# right under it (the page grammar, rule 1: the top belongs to the star; review 7 Dec)
 	_box = ForgeBox.new()
 	_box.slot_down.connect(_on_slot_down)
 	_box.result_out.connect(_on_result_out)
 	_box.left_out.connect(_on_left_out)
 	_box.finished.connect(_end_moment)
 	outer.add_child(_box)
+	outer.add_child(_need_box)
 	_fit_box()
 	resized.connect(_fit_box)
 	_help = UIKit.ghost_button("?", 14)
 	_help.name = "ForgeHelp"
 	_help.focus_mode = Control.FOCUS_NONE
-	_help.custom_minimum_size = Vector2(32, 32)
+	_help.custom_minimum_size = Vector2(36, 36)
 	_help.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_help.offset_left = -34.0
+	_help.offset_left = -38.0
 	_help.offset_right = -2.0
 	_help.offset_top = 2.0
-	_help.offset_bottom = 34.0
+	_help.offset_bottom = 38.0
 	_help.pressed.connect(func(): _guide(true))
 	_box.add_child(_help)
 	# 2b. the goal in one line (until its guide has played) and, for the essence, the Elements explainer
@@ -187,7 +190,7 @@ func _ready() -> void:
 	_goal_row.add_child(_goal)
 	_el_btn = UIKit.ghost_button("Elements", 12)
 	_el_btn.focus_mode = Control.FOCUS_NONE
-	_el_btn.custom_minimum_size = Vector2(0, 32)
+	_el_btn.custom_minimum_size = Vector2(0, 44)
 	_el_btn.pressed.connect(func(): ElementsChart.show(_ui(), int(d.get("selected_stage", d.get("stage_unlocked", 1))), 1))
 	_goal_row.add_child(_el_btn)
 	outer.add_child(_goal_row)
@@ -935,11 +938,16 @@ func _section_head(text: String, col: Color, n: int) -> Control:
 		h.add_child(b)
 	return h
 
-# a card's face: dark, its section's colour as a stripe on the left, lit in it when the machine shows it
+# a card's face: dark, its section's colour as a stripe on the left. The card the machine shows wears the house
+# SELECTED state (SETTLED-2026-12-07 grammar addendum: a lit frame and a slight lift in cool light; cyan = selected,
+# UIKit's colour rule), never the warm fill of IN USE, whatever its section's colour
 func _card_style(b: Button, accent: Color, lit: bool) -> void:
-	var sb := UIKit.box(Color(UIKit.CARD, 0.94), Color(accent, 0.95) if lit else Color(1, 1, 1, 0.06), 16, 2 if lit else 1)
+	var sb := UIKit.box(Color(UIKit.CARD, 0.94), Color(UIKit.CYAN, 0.9) if lit else Color(1, 1, 1, 0.06), 16, 2 if lit else 1)
 	if lit:
-		sb.bg_color = Color(0.04 + accent.r * 0.09, 0.07 + accent.g * 0.09, 0.12 + accent.b * 0.09, 0.96)
+		sb.bg_color = Color(0.06, 0.11, 0.17, 0.97)
+		sb.shadow_color = Color(UIKit.CYAN, 0.16)   # the lift: a soft cool shadow under it
+		sb.shadow_size = 6
+		sb.shadow_offset = Vector2(0, 3)
 	sb.set_content_margin_all(0)
 	for st in ["normal", "hover", "pressed", "disabled"]:
 		b.add_theme_stylebox_override(st, sb)
@@ -1137,7 +1145,7 @@ func _ladder() -> Control:
 	_all_btn = UIKit.teal_button("All spare", 13)
 	_all_btn.name = "AllSpare"
 	_all_btn.focus_mode = Control.FOCUS_NONE
-	_all_btn.custom_minimum_size = Vector2(96, 40)
+	_all_btn.custom_minimum_size = Vector2(96, 44)
 	_all_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_all_btn.pressed.connect(func(): _load_plan(true))
 	kh.add_child(_all_btn)
@@ -1214,7 +1222,7 @@ func _step(k: String) -> Control:
 	var rb := UIKit.teal_button("Refine", 13)
 	rb.name = "Refine_" + k
 	rb.focus_mode = Control.FOCUS_NONE
-	rb.custom_minimum_size = Vector2(84, 40)
+	rb.custom_minimum_size = Vector2(84, 44)
 	rb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	rb.pressed.connect(func(): _load_refine(k, true))
 	h.add_child(rb)
@@ -1248,12 +1256,12 @@ func _recipe_card(id: String) -> Control:
 	info.name = "Info"
 	info.flat = true
 	info.focus_mode = Control.FOCUS_NONE
-	info.custom_minimum_size = Vector2(36, 44)
+	info.custom_minimum_size = Vector2(44, 44)
 	info.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	for st in ["normal", "hover", "pressed", "focus"]:
 		info.add_theme_stylebox_override(st, StyleBoxEmpty.new())
 	var dot := _info_dot()
-	dot.position = Vector2(7, 11)
+	dot.position = Vector2(11, 11)
 	dot.size = Vector2(22, 22)
 	info.add_child(dot)
 	info.pressed.connect(func(): _where(id))
@@ -1339,7 +1347,7 @@ func _recipe_info(r: Dictionary) -> void:
 	foot.add_child(wb)
 	var x := UIKit.ghost_button("Close", 13)
 	x.focus_mode = Control.FOCUS_NONE
-	x.custom_minimum_size = Vector2(0, 40)
+	x.custom_minimum_size = Vector2(0, 44)
 	x.pressed.connect(func(): UIKit.close_sheet(layer))
 	foot.add_child(x)
 
@@ -1662,17 +1670,28 @@ func _foot_craft() -> Control:
 	if bool(r.get("pick", false)):
 		nm.text = Materials.name_of(pk).get_slice(" ", 0)   # "Laser": the pictures beside it say the rest
 		for el in Heroes.ELEMENTS:
+			# a finger-sized button (44: the device pass) round the small pill the line has room for
 			var eb := Button.new()
 			eb.focus_mode = Control.FOCUS_NONE
-			eb.custom_minimum_size = Vector2(34, 30)
-			eb.icon = UIKit.element_icon(String(el))
-			eb.expand_icon = true
-			eb.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			eb.custom_minimum_size = Vector2(44, 44)
+			eb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			for st in ["normal", "hover", "pressed", "focus", "disabled"]:
+				eb.add_theme_stylebox_override(st, StyleBoxEmpty.new())
 			var on: bool = String(el) == _el
-			var es := UIKit.pill(UIKit.CARD_HI if on else Color(UIKit.CARD, 0.6), 14, Vector2(4, 3))
-			for st in ["normal", "hover", "pressed"]:
-				eb.add_theme_stylebox_override(st, es)
-			eb.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+			var pp := Panel.new()
+			pp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			pp.position = Vector2(5, 7)
+			pp.size = Vector2(34, 30)
+			pp.add_theme_stylebox_override("panel", UIKit.pill(UIKit.CARD_HI if on else Color(UIKit.CARD, 0.6), 14, Vector2(4, 3)))
+			eb.add_child(pp)
+			var ic := TextureRect.new()
+			ic.texture = UIKit.element_icon(String(el))
+			ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			ic.position = Vector2(4, 3)
+			ic.size = Vector2(26, 24)
+			pp.add_child(ic)
 			eb.modulate = Color(1, 1, 1, 1.0 if on else 0.5)
 			var elid := String(el)
 			eb.pressed.connect(func(): _set_el(elid))
@@ -2127,15 +2146,18 @@ func _ready_chip(row: Array) -> void:
 	var b := Button.new()
 	b.name = "ReadyChip"
 	b.focus_mode = Control.FOCUS_NONE
-	var sb := UIKit.pill(Color(UIKit.GOLD, 0.96), 18, Vector2(16, 6))
+	# dark, with a gold edge and gold words: the page keeps ONE gold button (the page grammar; review 7 Dec)
+	var sb := UIKit.pill(Color(0.03, 0.05, 0.1, 0.97), 18, Vector2(16, 6))
+	sb.set_border_width_all(2)
+	sb.border_color = Color(UIKit.GOLD, 0.95)
 	for st in ["normal", "hover", "pressed", "focus"]:
 		b.add_theme_stylebox_override(st, sb)
 	b.add_theme_font_override("font", UIKit.title_font())
 	b.add_theme_font_size_override("font_size", 14)
 	for cn in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
-		b.add_theme_color_override(cn, UIKit.GOLD_INK)
+		b.add_theme_color_override(cn, UIKit.GOLD)
 	b.text = "Ready: %s · Go" % String(row[0])
-	b.custom_minimum_size = Vector2(0, 40)
+	b.custom_minimum_size = Vector2(0, 44)
 	var go := String(row[1])
 	b.pressed.connect(func():
 		b.queue_free()
@@ -2143,8 +2165,8 @@ func _ready_chip(row: Array) -> void:
 	add_child(b)
 	b.reset_size()
 	var w := minf(b.get_combined_minimum_size().x, size.x - 16.0)
-	b.size = Vector2(w, 40.0)
-	b.position = Vector2((size.x - w) * 0.5, _at(_need_box, _need_box.size * 0.5).y - 20.0)   # over the needs it completed
+	b.size = Vector2(w, 44.0)
+	b.position = Vector2((size.x - w) * 0.5, _at(_need_box, _need_box.size * 0.5).y - 22.0)   # over the needs it completed
 	b.pivot_offset = b.size * 0.5
 	b.scale = Vector2(0.6, 0.6)
 	b.modulate.a = 0.0
@@ -2486,6 +2508,7 @@ class ForgeBox extends Control:
 
 	func _ready() -> void:
 		_layout()
+		Motion.ambient(self, _idle_step, _redraw_all)   # (parked: one last still picture)
 
 	func _layout() -> void:
 		_stage.size = size
@@ -2573,6 +2596,7 @@ class ForgeBox extends Control:
 			old.queue_free()
 		if c != null:
 			foot.add_child(c)
+		_redraw_all()   # (the page repainted the machine's state: a parked machine draws it once)
 
 	func punch(i: int) -> void:   # one more went into slot i
 		if i >= 0 and i < SLOTS:
@@ -2655,25 +2679,44 @@ class ForgeBox extends Control:
 		if what == NOTIFICATION_VISIBILITY_CHANGED and is_visible_in_tree():
 			set_process(true)
 
+	# AT REST THE MACHINE'S BREATHING IS AN AMBIENT LOOP (review 7 Dec, the grammar addendum: idle motion lives on the
+	# star only and parks under Battery saver): Motion runs it while the screen is in use and parks it after, and
+	# never in Battery saver or reduced motion. What answers a tap (a kick, a part landing in a socket, the heat
+	# settling to a new charge) and the moment itself still draw from _process; a still machine draws nothing.
+	func _idle_step(delta: float) -> void:
+		if playing:
+			return   # (the moment runs its own clock in _process)
+		t += delta
+		_spin(delta)
+		_redraw_all()
+
+	func _spin(delta: float) -> void:
+		_spin_ring += delta * (0.3 + 5.0 * _heat)
+		_spin_swirl -= delta * (0.45 + 13.0 * _heat * _heat)
+		_core_f = fposmod(_core_f + delta * (9.0 + 14.0 * _heat), float(CORE_N))
+
 	func _process(delta: float) -> void:
 		if not playing and not is_visible_in_tree():
 			set_process(false)
 			return
-		t += delta
+		var settling := _kick > 0.0 or _idle_a < 1.0 or _ghost_a < 1.0 or absf(_heat - charge * 0.42) > 0.003
 		for i in SLOTS:
+			settling = settling or float(_punch[i]) > 0.0
 			_punch[i] = maxf(0.0, float(_punch[i]) - delta * 5.0)
 		_kick = maxf(0.0, _kick - delta * 3.5)
 		if playing:
+			t += delta
 			_advance(delta)
+			_spin(delta)
 		else:
 			_heat = lerpf(_heat, charge * 0.42, minf(1.0, delta * 5.0))
 			_idle_a = minf(1.0, _idle_a + delta * 2.5)
 			_ghost_a = minf(1.0, _ghost_a + delta * 4.0)
-			if Perf.lite() and Engine.get_process_frames() % 3 != 0:
-				return   # battery saver: at rest the forge redraws a few times a second less
-		_spin_ring += delta * (0.3 + 5.0 * _heat)
-		_spin_swirl -= delta * (0.45 + 13.0 * _heat * _heat)
-		_core_f = fposmod(_core_f + delta * (9.0 + 14.0 * _heat), float(CORE_N))
+			if not settling:
+				return   # still: nothing to draw (the ambient loop draws the breathing while it runs)
+		_redraw_all()
+
+	func _redraw_all() -> void:
 		_back.queue_redraw()
 		_glow.queue_redraw()
 		_front.queue_redraw()

@@ -80,3 +80,45 @@ opens the Hero tab, or the Base tab for a building.
   and crafted at once?
 - The chip leads to the Hero tab for a weapon need. If the new weapon page gets its own way in, the chip can go
   straight there.
+
+## Review (7 Dec, a second pair of eyes)
+I merged the build onto today's main, read the page against SETTLED-2026-12-07.md (the page grammar, its addendum
+and the Forge section) and looked at 20 pictures of it (captures_review/rv_forge/: 480 x 800, 960 and 1100; the
+Forge tab of the Heroes page and the Forge on its own; a rich save and an empty one) next to the old screens
+(captures_review/base_now/forge_merge.png, forge_craft.png).
+
+**What holds up.** Everything the Forge section settled is there: one page; READY NOW with its count and its own
+Load on each card; the teal REFINE ladder with the reserve line and "All spare"; the amber CRAFT groups with what is
+missing in red and "Back tomorrow"; the short stage (200 px instead of 291) that answers a pick; the moment flying
+from the card and back. No price, limit or rule changed. The save is written before anything moves, the button is
+off while the moment plays and a full-screen catcher takes every tap, so nothing can be paid twice. An old empty
+save opens. Luna's machine is not redrawn: the stage shows a crop of her picture. The fight is untouched (no fight
+file changed).
+
+**Fixed:**
+1. **The machine stands at the top again, the needs right under it.** The build put the needs strip above the
+   machine; the grammar's first rule gives the top of every page to its star.
+2. **The picked card wore warm amber** (the colour of IN USE). It now wears the house SELECTED look: a cyan frame
+   and a slight cool lift, whatever its section's colour (the addendum's sixth state; cyan = selected in UIKit).
+3. **The "Ready: ... · Go" chip was a second gold button** on a page that keeps one. It is now dark with a gold
+   edge and gold words.
+4. **The machine's idle motion now parks.** Its breathing ran every frame for as long as the page was open (a third
+   of the frames under Battery saver). It is now one of Motion's ambient loops: it runs while the screen is in use,
+   stops a few seconds after the last touch, and never runs under Battery saver or reduced motion. A tap still
+   makes it answer, and the moment plays as before.
+5. **Touch targets** the build had shrunk are back to a finger's size (44, the device pass): the six element
+   buttons (the small pill stays, the touch area round it is 44), Elements, the "i" on the recipe cards, Refine,
+   All spare, the chip, the sheet's Close. The "?" is 36 again, as before the build.
+6. **"Merge" left in other pages' words:** the where-to-find line now says "Forge: refine 3 Alloy Scrap", and the
+   Forge's unlock line and the daily quest say Refine (sources.gd, unlocks.gd, quests.gd).
+7. Smoke: new checks. The chip's Go on the real Heroes page opens the Base tab for a building and the Hero tab for
+   his weapon (now seen working, not only shown), and the machine's idle loop is registered with Motion.
+   SMOKE OK.
+
+**Still open (not this area's, or needs a phone):**
+- The Heroes page's top bar on the Forge tab shows crystals as well as coins (gear.gd: the Heroes page's area).
+- At 480 x 800 the list shows about two and a half cards under the machine and the needs; it scrolls and nothing is
+  hidden, but a short phone should be tried by finger.
+- The Load buttons are the house dark second button, not teal; the cards' left stripe carries the section colour.
+- Not tried on a phone, sound not heard, modes_check not run (the Forge is not on a fight path).
+- Luna's 3:1 forge is still an art slot; its socket positions must be measured when it comes.
