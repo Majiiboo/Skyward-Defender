@@ -9,6 +9,7 @@ extends RefCounted
 # what clearing a Standard stage opens, beyond the Unlocks table: the battle buttons (battle.gd
 # ABILITY_FROM / AUTO_FROM / RUNNER_FROM), the daily twists (Promotion.TWIST_FROM), speed x1.5
 const STAGE_OPENS := {3: "the AUTO pilot", 7: "the Core Pulse", 10: "game speed x1.5"}
+const BOUNTY_GOAL_AT := 5   # new bounties (Campaign.new_bounties) before the goal line names them
 
 # keep_spot: this Home visit already shows the Spotlight line (hub.gd _paint_goal), so it stays for the visit
 static func next(save: Dictionary, keep_spot: bool = false) -> Dictionary:
@@ -42,6 +43,10 @@ static func next(save: Dictionary, keep_spot: bool = false) -> Dictionary:
 	for ca in StageData.AREAS.size():   # a planet's star chest (Campaign)
 		if Campaign.chest_ready(save, ca):
 			return {"text": "A star chest is waiting in the Campaign", "go": [], "scene": "res://stage_map.tscn"}
+	# NEW BOUNTIES (Rudy's phone notes 7 Dec, Modes 6: he never found them): a few stages cleared since the last map visit,
+	# each with a bounty still to win. Not after every win (one new bounty a stage would hold the line): from BOUNTY_GOAL_AT
+	if Campaign.new_bounties(save) >= BOUNTY_GOAL_AT:
+		return {"text": "New bounties are waiting", "go": [], "scene": "res://stage_map.tscn", "bounty": true}
 	# a free POD sends him to the Pods tab; a free PACK (Daily / Weekly / Monthly) to Offers on its own section
 	# (night round 2: a ready Daily Pack said "A free supply pod is waiting" and opened the Pods tab, where nothing was free)
 	var free_go := free_store_go(save)

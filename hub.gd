@@ -100,6 +100,7 @@ var _goal := {}
 var _intel_btn: Button   # what the selected stage throws at you: a row of small enemy portraits (StageIntel)
 var _weak_icon: TextureRect   # the element the stage is weak to, beside the tag
 var _stage_btn: Button
+var _map_chip: Button   # "Map" beside the stage name: the Campaign map (_make_map_chip)
 var _std_btn: Button
 var _elite_btn: Button
 var _coin_btn: Button
@@ -782,7 +783,19 @@ func _build_home_clean() -> void:
 	name_box.name = "NameBlock"
 	name_box.add_theme_constant_override("separation", -4)
 	name_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	name_box.add_child(_stage_btn)
+	# THE MAP CHIP (Rudy's phone notes 7 Dec, Modes 6: he never knew the Campaign map existed; the stage name opened it
+	# but nothing said it could be tapped): a small trail icon + "Map" right of the name, a gold dot while a star chest,
+	# a fresh story note or new bounties wait there (Campaign.map_dot)
+	var name_row := HBoxContainer.new()
+	name_row.name = "NameRow"
+	name_row.add_theme_constant_override("separation", 8)
+	name_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	name_row.custom_minimum_size = Vector2(368.0, 0)   # (a little wider than the block's 330, up to the side column: the name keeps about its old room)
+	_stage_btn.custom_minimum_size = Vector2(368.0 - MAP_CHIP_W - 8.0, 0)   # (fitted to the name in _paint_map_chip: the chip follows it)
+	name_row.add_child(_stage_btn)
+	_map_chip = _make_map_chip()
+	name_row.add_child(_map_chip)
+	name_box.add_child(name_row)
 	_next_slot = VBoxContainer.new()   # ONE quiet "Next" line: the very next unlock (Unlocks.next_up, UIKit.next_line), painted with the goal
 	_next_slot.name = "NextSlot"
 	_next_slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1495,6 +1508,7 @@ func _update_stage_label() -> void:
 	_paint_weak(psv)
 	_mode_tag.add_theme_color_override("font_color", PURPLE if is_elite else CYAN)
 	_stage_btn.text = StageData.stage_name(stage)
+	_paint_map_chip(psv)   # (the Map chip follows the name's width)
 	_stage_btn.modulate.a = 1.0 if stage <= _top_stage() else 0.5
 	_paint_twist(0 if is_elite else Heat.for_fight(psv, stage))
 	_paint_intel()
@@ -1971,6 +1985,81 @@ func _spawn_spark_burst(btn: Button) -> void:
 		tw.parallel().tween_property(dot, "modulate:a", 0.0, 0.35)
 	tw.tween_callback(func(): burst.queue_free())
 
+# ---- THE MAP CHIP (Rudy's phone notes 7 Dec, Modes 6; SETTLED-2026-12-07.md Modes 7) ----
+# A dark pill right of the stage name: Luna's trail icon (icons/map_chip.png; the stage icon until she paints it) and
+# "Map". It opens the Campaign map (Back comes Home). A gold dot while a star chest, a fresh story note or new
+# bounties wait there (Campaign.map_dot, painted with the red dots). Once the bounties open, a one-step guide points
+# at it (Hints "map_bounty").
+const MAP_CHIP_W := 74.0
+const MAP_TOUR_WAIT := 1.3   # (after the visit's moments, which start at 0.5-0.7 s)
+
+func _make_map_chip() -> Button:
+	var b := Button.new()
+	b.name = "MapChip"
+	b.custom_minimum_size = Vector2(MAP_CHIP_W, 44)
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	b.focus_mode = Control.FOCUS_NONE
+	for st in ["normal", "hover", "focus", "disabled"]:
+		b.add_theme_stylebox_override(st, UIKit.pill(Color(UIKit.CARD, 0.85), 16, Vector2.ZERO))
+	b.add_theme_stylebox_override("pressed", UIKit.pill(UIKit.CARD_HI, 16, Vector2.ZERO))
+	var row := UIKit.iconed(UIKit.ic("map_chip", "q_stage"), "Map", 14, UIKit.TEXT, 20.0)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.set_anchors_preset(Control.PRESET_FULL_RECT)
+	row.offset_top = 7.0   # (44 tall to the finger, the pill drawn 30)
+	row.offset_bottom = -7.0
+	b.add_child(row)
+	UIKit.tap_tall(b, 44.0, 30.0)
+	UIKit.press_fx(b)
+	var dot := Panel.new()   # the gold "something waits" dot (not the red claim dot: nothing is claimed on Home)
+	dot.name = "MapDot"
+	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ds := StyleBoxFlat.new()
+	ds.bg_color = UIKit.GOLD
+	ds.set_corner_radius_all(6)
+	ds.set_border_width_all(2)
+	ds.border_color = UIKit.INK
+	ds.anti_aliasing = true
+	dot.add_theme_stylebox_override("panel", ds)
+	dot.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	dot.offset_left = -14.0
+	dot.offset_right = -2.0
+	dot.offset_top = 3.0
+	dot.offset_bottom = 15.0
+	dot.visible = false
+	b.add_child(dot)
+	b.pressed.connect(func(): _smooth_change_scene("res://stage_map.tscn"))
+	return b
+
+func _paint_map_chip(s: Dictionary) -> void:
+	if _map_chip == null or not is_instance_valid(_map_chip):
+		return
+	# the name takes its own width (up to the row's room, then it wraps), so the chip sits right after it
+	var nw := UIKit.title_font().get_string_size(_stage_btn.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 44).x + 8.0
+	var room := 368.0 - MAP_CHIP_W - 8.0
+	if nw > room:   # a name on two lines ("Crown of Storms"): as wide as its longest line, so the chip stays beside it
+		# (review 7 Dec: the button took the whole room and the chip stood off by itself against the side column)
+		nw = UIKit.title_font().get_multiline_string_size(_stage_btn.text, HORIZONTAL_ALIGNMENT_LEFT, room - 8.0, 44).x + 8.0
+	if absf(_stage_btn.custom_minimum_size.x - minf(nw, room)) > 0.5:
+		_stage_btn.custom_minimum_size.x = minf(nw, room)
+	var dot := _map_chip.get_node_or_null("MapDot") as Control
+	if dot != null:
+		dot.visible = Campaign.map_dot(s)
+
+# the one-step guide to the chip, once the first bounty is open (stage 6 cleared); not over a page or a pop-up.
+# It waits until the visit's own moments have had their turn (the new hero at 0.6 s, a stage offer, NEW at 0.7 s:
+# review 7 Dec, it opened in the first frame and the hero's moment came up on top of it) and gives way to any of them.
+func _map_tour() -> void:
+	if _map_chip == null or not is_instance_valid(_map_chip) or _current_view != null or _popup_open():
+		return
+	await get_tree().create_timer(MAP_TOUR_WAIT).timeout
+	if not is_inside_tree() or _map_chip == null or not is_instance_valid(_map_chip) or _current_view != null or _popup_open() \
+			or not _map_chip.is_visible_in_tree() or not _modals_up().is_empty() or _transitioning:
+		return
+	var s := Progress.read()
+	if Bounties.waiting(s) > 0 and Hints.tour_due(s, "map_bounty"):
+		Hints.tour(self, "map_bounty", {"map": _map_chip})
+
 func _smooth_change_scene(path: String) -> void:
 	if _transitioning: return
 	_transitioning = true
@@ -2342,6 +2431,7 @@ static func ascend_mark(s: Dictionary) -> bool:
 func _refresh_dots(s: Dictionary) -> void:
 	_paint_weak(s)
 	_paint_goal(s)
+	_paint_map_chip(s)   # the gold dot on the Map chip (Campaign.map_dot)
 	var at := Progress.attention(s)
 	var want := home_marks(s, at)
 	var asc := ascend_mark(s)
@@ -2584,6 +2674,7 @@ func _home_tips() -> void:
 	if Progress.attention(s).quests:
 		list.append(["red_dots", _nav_btn("NavQuests")])
 	Tips.first(get_tree(), list)
+	_map_tour()   # the Map chip's one-step guide, once the bounties open
 
 # The Home chest (dev167): Luna's chest opens and STAYS open while this overlay shows the
 # Store's chests, opened right here with crystals; it closes when the overlay goes.

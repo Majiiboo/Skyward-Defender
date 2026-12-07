@@ -167,6 +167,12 @@ const TOURS := {
 		{"title": "His element", "at": "element", "pic": "@el",
 			"text": "Tap his element to see what it beats."},
 	],
+	# Home, once the bounties open (stage 6 cleared): the Map chip beside the stage name (Rudy's phone notes 7 Dec,
+	# Modes 6: he never found the Campaign map, its bounties, stars and story)
+	"map_bounty": [
+		{"title": "Campaign map", "at": "map", "pic": "q_stage",
+			"text": "Replay stages for bounties and stars."},
+	],
 }
 
 static func tour_due(save: Dictionary, id: String) -> bool:

@@ -5,11 +5,11 @@ extends Control
 # anything that could be redone to look better"): every stage is one of Luna's PLATFORMS (route/
 # platform.png, cut for the Expedition's board; the boss decks route/platform_boss.png) with its number
 # on the deck, joined by her STEPPING STONES. Cleared = a rim lit in the planet's colour and its stars
-# in gold under it; the NEXT stage = the one bright thing on the screen: a gold rim that breathes, the
-# hero standing on it under a PLAY chip; locked = dark with a padlock. A boss stage carries the boss's
-# own picture (a dark shape until you get there).
-# Each planet starts (at its bottom) with a BANNER: name, the element it is weak to, its enemy family,
-# and its stars as a bar with the three star-chest pods on it. A slim header under the top bar names
+# in gold under it; the NEXT stage = the one bright thing on the screen: a gold rim that breathes, a
+# beam and a PLAY chip over it (no hero since 7 Dec); locked = dark with a padlock. A boss stage carries
+# the boss's own picture, centred (in colour on planets reached, a dark shape beyond).
+# Each planet starts (at its bottom) with a BOX: its picture, name and few words, its enemy family, and
+# its stars as a bar with the three star-chest pods on it; a tap opens its sheet. A slim header under the top bar names
 # the planet you are scrolling through. The painted skies sit on a layer behind the trail that moves
 # a little slower (parallax) and still blend into each other with no dividing line.
 # CALM (the design bar, 2026-11-30): only what is ready to tap moves (the next stage, a ready chest, an
@@ -22,8 +22,8 @@ extends Control
 
 const STEP := 122.0           # vertical distance between stages
 const K_EXTRA := [0.0, 0.0, 0.0, 0.0, 26.0, 72.0, 72.0, 72.0, 72.0, 104.0]   # more room round the mini-boss (5th) and the boss (10th)
-const BAN_H := 156.0          # the banner zone at the start (the bottom) of each planet
-const BAN_CARD := 128.0
+const BAN_H := 214.0          # the banner zone at the start (the bottom) of each planet
+const BAN_CARD := 186.0        # (was 128: the planet box grew its picture, its tag and bigger faces, phone notes 7 Dec)
 const FIRST_UP := 80.0        # a planet's first stage sits this far above its banner zone
 const TOP_ROOM := 140.0       # above the boss: its picture
 const BAND_H := BAN_H + FIRST_UP + 9.0 * STEP + 104.0 + TOP_ROOM
@@ -42,8 +42,7 @@ const PLAT_TOP_Y := 0.43      # the middle of the deck's top oval, down the cut 
 const PLAT_SQUASH := 0.52     # how flat that oval is
 const BOSS_TOP_Y := 0.415
 const BOSS_SQUASH := 0.56
-const RIG_H := 58.0           # the hero on his platform
-const RIG_UP := 24.0
+const CHIP_UP := 54.0         # the PLAY chip over the next stage's deck (over the boss on a boss stage: _play_at)
 const CYAN := Color(0.31, 0.88, 1.0)
 const GOLD := Color(1.0, 0.78, 0.27)
 const ELITE := Color(0.73, 0.6, 1.0)
@@ -73,8 +72,6 @@ var _over: Control               # drawn over the hero: the PLAY chip
 var _sticky: Control
 var _card_layer: Control = null  # the open sheet (stage card, story note): the house sheet, UIKit.sheet_frame
 var _dbg_no_note := 0             # capture: CAP_SET="_dbg_no_note=1" keeps the unread story note shut
-var _rig: PilotRigView           # the hero himself on the next stage's platform (as on the Expedition's board)
-var _jets: Node2D
 var _press_pos := Vector2.ZERO
 var _font: Font = preload("res://fonts/inter_text.tres")
 var _title_font: Font = preload("res://fonts/oxanium_heavy.tres")
@@ -141,20 +138,7 @@ func _ready() -> void:
 	_trail.gui_input.connect(_on_trail_input)
 	_scroll.set_content(_trail)
 	_make_chunks()   # the trail in pieces that draw once and are only moved (MOTION-STANDARD 3.3)
-	# the hero on the next stage's platform: his jets (light, behind him), himself, then the PLAY chip
-	PilotRig.set_gear(_d)
-	var jp := "res://heroes/%s/fight/flame.png" % PilotRig.fight_hero
-	_tex["jet"] = _kl(jp)
-	_jets = Node2D.new()
-	var jm := CanvasItemMaterial.new()
-	jm.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-	_jets.material = jm
-	_jets.draw.connect(_draw_jets)
-	_trail.add_child(_jets)
-	_rig = PilotRigView.new()
-	_rig.height = RIG_H
-	_rig.spin_override = 0.25   # facing the player
-	_trail.add_child(_rig)
+	# the PLAY chip over the next stage (the hero no longer stands there: Rudy's phone notes 7 Dec, Modes 8)
 	_over = Control.new()
 	_over.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_over.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -168,6 +152,8 @@ func _ready() -> void:
 	_sticky.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_sticky.draw.connect(_draw_sticky)
 	add_child(_sticky)
+	if not elite:
+		_build_replay()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 77
 	for i in 10:
@@ -195,15 +181,21 @@ func _ready() -> void:
 		if is_inside_tree() and not _card_open():
 			_open_heat(heat_a)
 		return   # (no hint or story note on top of the sheet: they wait for a later visit)
-	if not elite and Campaign.unread(Progress.read()).is_empty():   # not on top of a story message
-		Hints.show(self, ["campaign", "bounty"])
-	# the newest story note nobody has read opens by itself, once
+	# THE STORY (Rudy's phone notes 7 Dec, Modes 7: "the story pops up every time I open Campaign"): only a FRESH note
+	# (opened since the last visit) opens by itself, once; the older unread ones are marked read and stay on the trail
+	# as faces to tap (Campaign.visit). The replay button in the corner opens the latest note again.
+	var fresh: Array = []
 	if not elite:
-		var nr := Campaign.unread(Progress.read())
-		if not nr.is_empty():
-			await get_tree().create_timer(0.7).timeout
-			if is_inside_tree() and not _card_open() and _dbg_no_note == 0:
-				_open_note(int(nr[0]), int(nr[1]))
+		var vd := Progress.read()
+		fresh = Campaign.visit(vd)
+		Progress.write(vd)
+		_refresh_marks()
+	if not elite and fresh.is_empty():   # not on top of a story message
+		Hints.show(self, ["campaign", "bounty"])
+	if not fresh.is_empty():
+		await get_tree().create_timer(0.7).timeout
+		if is_inside_tree() and not _card_open() and _dbg_no_note == 0:
+			_open_note(int(fresh[0]), int(fresh[1]))
 
 # a planet's bug pictures (its five faces and both bosses), loaded OUTSIDE draw: for the selected stage's
 # planet on open, then from _process for each planet as it nears the screen (and one ahead), so the draw
@@ -221,6 +213,12 @@ func _preload_area(a: int) -> void:
 		var bid := StageData.boss_id(a * 10 + 1, mini)
 		if not _tex.has("foe_" + bid):
 			_tex["foe_" + bid] = Codex.enemy_tex(bid)
+	# the planet's own picture for its box (Luna's horizon of it, as the fight's sky shows it)
+	var pp := _planet_path(a)
+	_tex["planet_%d" % a] = load(pp) if ResourceLoader.exists(pp) else null
+
+func _planet_path(a: int) -> String:
+	return "res://skies/%s_planet.webp" % Backdrop.planet_of(String(StageData.SECTORS[a * 2].get("bg", "hive_a")))
 
 # every picture the trail draws, loaded before the first draw (a texture first loaded while drawing shows white)
 # the trail's fixed pictures kept for the run (night round 6; the planet backdrops are not: they are big):
@@ -250,8 +248,6 @@ func _load_art() -> void:
 	for who in ["calm", "urgent", "helmet_calm"]:
 		var cp := "res://ui/commander_%s.png" % who
 		_tex["cmd_" + who] = _kl(cp)
-	for a in StageData.AREAS.size():
-		_tex["weak_%d" % a] = UIKit.element_icon(String(Heroes.FAMILIES[a].weak))
 	var sa := StageData.area_index(selected)   # the page opens on the selected stage: its planet's bugs (and the neighbours')
 	for a in [sa - 1, sa, sa + 1]:
 		_preload_area(a)
@@ -280,7 +276,7 @@ func _area_col(a: int) -> Color:
 
 func _process(delta: float) -> void:
 	t += delta
-	if _scroll == null or _trail == null or _rig == null:
+	if _scroll == null or _trail == null or _over == null:
 		return
 	var sv := _scroll.scroll_y   # (the float offset: the parallax and the chunks follow it to the pixel)
 	var moved := absf(sv - _last_sv) > 0.001
@@ -306,14 +302,6 @@ func _process(delta: float) -> void:
 	if live:
 		_redraw_live(sv)   # only the pieces with something breathing redraw; a scroll only moves them
 	_over.queue_redraw()
-	# the hero hovers on the next stage's platform
-	var hp := _hero_at()
-	var on: bool = hp.y > float(sv) - 120.0 and hp.y < float(sv) + _scroll.size.y + 120.0
-	_rig.visible = on
-	_jets.visible = on
-	if on:
-		_rig.update(delta, hp + Vector2(0.0, -RIG_UP + sin(t * 2.1) * 2.0), -PI * 0.5, 0.0, 1.4, 0.0)
-		_jets.queue_redraw()
 
 # is anything that breathes on screen (the next stage, a ready chest, an unread note)?
 func _live_in_view(sv: float) -> bool:
@@ -379,12 +367,31 @@ func _banner_rect(a: int) -> Rect2:
 func _scroll_for(s: int) -> int:
 	return clampi(int(_node_pos(s).y - _scroll.size.y * 0.56), 0, int(maxf(_total_h() - _scroll.size.y, 0.0)))
 
-# where the hero stands: the middle of the next stage's deck (beside the boss when a boss waits there)
-func _hero_at() -> Vector2:
+# the middle of the PLAY chip: over the next stage's deck, over the boss's head on a boss stage
+func _play_at() -> Vector2:
 	var p := _node_pos(unlocked)
-	if StageData.boss_kind(unlocked) != "":
-		p += Vector2(-_pw(unlocked) * 0.25, 6.0)
-	return p
+	var kind := StageData.boss_kind(unlocked)
+	if kind != "":
+		return p + Vector2(0.0, -6.0 - _boss_size(unlocked).y - 20.0)
+	return p + Vector2(0.0, -CHIP_UP)
+
+# a boss stage's picture and its size on the deck: centred on it, a little bigger since the hero left (phone notes 7
+# Dec, Modes 8), never wider than the deck
+func _boss_tex(s: int) -> Texture2D:
+	var bt: Texture2D = _tex.get("foe_" + StageData.boss_id(s, StageData.boss_kind(s) == "mini"))
+	return bt if bt != null else _tex.get("emblem_boss")
+
+func _boss_size(s: int) -> Vector2:
+	var bh := 104.0 if StageData.boss_kind(s) == "boss" else 78.0
+	var bt := _boss_tex(s)
+	if bt == null:
+		return Vector2(bh, bh)
+	var bw: float = bh * float(bt.get_width()) / float(bt.get_height())
+	var cap := _pw(s) * 0.95
+	if bw > cap:
+		bw = cap
+		bh = bw * float(bt.get_height()) / float(bt.get_width())
+	return Vector2(bw, bh)
 
 # a platform stands still; it dips under a tap
 func _lift(s: int) -> float:
@@ -430,11 +437,20 @@ func _refresh_marks() -> void:
 
 # the star bar on a planet's banner and the place of chest k (0..2) on it
 const BAR_END_IN := 48.0
+const BAR_X := 104.0   # the bar starts here in from the card's left edge (the stars count sits before it)
+const BAR_Y := 160.0   # and this far down (under the picture, the name and the faces)
+# the planet box's rows (Rudy's phone notes 7 Dec, Modes 10): the planet's picture on the left, its number, name and
+# tag beside it, then its enemies' faces, then the stars and the three star chests
+const BOX_PIC_R := 38.0   # the planet picture, a round window
+const BOX_TEXT_X := 104.0 # where the words and the faces start
+const BOX_FACE := 36.0    # one enemy face (round)
+const BOX_FACE_GAP := 41.0
+const BOX_FACE_Y := 100.0
 func _bar(a: int) -> Rect2:
 	var r := _banner_rect(a)
 	# (ends 48 px in from the card's right edge: the 30-star pod stands on its end, and its ready ring and glow spilled
 	# past the card at 32: overnight UI review 2026-12-05)
-	return Rect2(r.position.x + 100.0, r.position.y + 102.0, r.size.x - 100.0 - BAR_END_IN, 6.0)
+	return Rect2(r.position.x + BAR_X, r.position.y + BAR_Y, r.size.x - BAR_X - BAR_END_IN, 7.0)
 
 func _pod_pos(a: int, k: int) -> Vector2:
 	var b := _bar(a)
@@ -752,27 +768,30 @@ func _draw_node(s: int) -> void:
 	if current:   # a soft beam of light up from the deck
 		_cv.draw_polygon(PackedVector2Array([p + Vector2(-pw * 0.3, 0), p + Vector2(pw * 0.3, 0), p + Vector2(pw * 0.2, -150), p + Vector2(-pw * 0.2, -150)]),
 			PackedColorArray([Color(GOLD, 0.2 + 0.06 * breathe), Color(GOLD, 0.2 + 0.06 * breathe), Color(GOLD, 0.0), Color(GOLD, 0.0)]))
-	# a BOSS stage: the boss itself over its deck (a dark shape until you get there)
+	# a BOSS stage: the boss itself, centred over its deck. In colour on a planet already reached (dimmed while its
+	# stage is locked, so you see what is coming); a dark shape only on planets not reached yet (phone notes 7 Dec)
 	if boss:
-		var bid := StageData.boss_id(s, kind == "mini")
-		var bt: Texture2D = _tex.get("foe_" + bid)
-		if bt == null:
-			bt = _tex.get("emblem_boss")
+		var bt := _boss_tex(s)
 		if bt != null:
-			var bh := 88.0 if kind == "boss" else 64.0
-			var bw: float = bh * float(bt.get_width()) / float(bt.get_height())
-			if bw > pw * 0.86:
-				bw = pw * 0.86
-				bh = bw * float(bt.get_height()) / float(bt.get_width())
+			var bsz := _boss_size(s)
+			var bw := bsz.x
+			var bh := bsz.y
 			var bob := sin(t * 1.7) * 2.4 if current else 0.0   # only the one you are about to fight stirs
-			var bc := p + Vector2(pw * 0.17 if current else 0.0, -bh * 0.5 - 6.0 + bob)
+			var bc := p + Vector2(0.0, -bh * 0.5 - 6.0 + bob)
 			var bcol := BOSS_COL if kind == "boss" else MINI_COL
+			var reached := StageData.area_index(unlocked) >= StageData.area_index(s) or _all_done
 			_cv.draw_set_transform(Vector2(bc.x, p.y + 2.0), 0.0, Vector2(1.0, 0.4))
 			_cv.draw_circle(Vector2.ZERO, bw * 0.34, Color(0, 0, 0, 0.4))
 			_cv.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-			if not locked:
-				Backdrop.soft_glow(_cv, bc, bh * 0.75, Color(bcol, 0.22 if current else 0.1))
-			var bm := Color(0.15, 0.18, 0.26, 0.97) if locked else (Color(0.66, 0.68, 0.76, 0.95) if cleared else Color.WHITE)
+			if reached:
+				Backdrop.soft_glow(_cv, bc, bh * 0.75, Color(bcol, 0.22 if current else (0.06 if locked else 0.1)))
+			var bm := Color.WHITE
+			if not reached:
+				bm = Color(0.15, 0.18, 0.26, 0.97)
+			elif locked:
+				bm = Color(0.5, 0.52, 0.6, 0.92)
+			elif cleared:
+				bm = Color(0.86, 0.87, 0.92, 1.0)
 			_cv.draw_texture_rect(bt, Rect2(bc.x - bw * 0.5, bc.y - bh * 0.5, bw, bh), false, bm)
 	# the NUMBER: big on the deck; on a small plate at the front lip when something stands on the deck
 	var label := str(s)
@@ -820,18 +839,21 @@ func _draw_node(s: int) -> void:
 	var n := _stars_of(s)
 	for k in 3:
 		_star(Vector2(p.x + (k - 1) * 18.0, foot_y + (2.5 if k == 1 else 0.0)), 7.6, k < n)
-	# the stage's BOUNTY, one small medal at the deck's shoulder: a hollow gold ring = still to win, gold with a tick = won
+	# the stage's BOUNTY, a medal at the deck's shoulder. Still to win: a gold-rimmed medal with a gold star in a soft
+	# gold light (bigger and clearer since Rudy's phone notes 7 Dec, Modes 9); won: a small gold disc with a tick
 	if s >= Bounties.BOUNTY_FROM:
-		var mc := p + Vector2(pw * 0.4, -ph * 0.3)
-		_cv.draw_circle(mc, 9.0, Color(NIGHT, 0.95))
+		var mc := p + Vector2(pw * 0.42, -ph * 0.32)
 		if _bounty_won.has(s):
-			_cv.draw_circle(mc, 7.5, GOLD)
+			_cv.draw_circle(mc, 9.0, Color(NIGHT, 0.95))
+			_cv.draw_circle(mc, 7.5, Color(GOLD, 0.75))
 			var tk: Texture2D = _tex.get("tick")
 			if tk != null:
 				_cv.draw_texture_rect(tk, Rect2(mc - Vector2(6, 6), Vector2(12, 12)), false, Color(0.2, 0.13, 0.0))
 		else:
-			_cv.draw_arc(mc, 7.0, 0.0, TAU, 24, Color(GOLD, 0.8), 1.5, true)
-			_cv.draw_circle(mc, 2.0, Color(GOLD, 0.8))
+			Backdrop.soft_glow(_cv, mc, 22.0, Color(GOLD, 0.22))
+			_cv.draw_circle(mc, 12.0, Color(NIGHT, 0.97))
+			_cv.draw_arc(mc, 11.0, 0.0, TAU, 32, GOLD, 2.2, true)
+			_star(mc + Vector2(0.0, 0.6), 6.4, true)
 
 func _star(c: Vector2, rad: float, on: bool) -> void:
 	var pts := PackedVector2Array()
@@ -872,6 +894,28 @@ func _round_face(tex: Texture2D, c: Vector2, r: float, mod: Color) -> void:
 		cols.append(mod)
 	_cv.draw_polygon(pts, cols, uvs, tex)
 
+# the planet's few words (StageData.AREA_TAGS)
+func _tag(a: int) -> String:
+	return String(StageData.AREA_TAGS[a]) if a < StageData.AREA_TAGS.size() else ""
+
+# the window on a planet's painting: Luna's horizon of it (skies/<p>_planet.webp, wide, the planet's curve near its
+# top) cut to a circle round the curve, so the round window shows the rim of the world and its ground under it
+const PLANET_CROP := Vector3(0.5, 0.58, 0.36)   # the crop's middle (x, y share of the picture) and its side (share of the width)
+func _planet_disc(tex: Texture2D, c: Vector2, r: float, mod: Color) -> void:
+	var ts: Vector2 = tex.get_size()
+	var side: float = ts.x * PLANET_CROP.z
+	var mid := Vector2(ts.x * PLANET_CROP.x, ts.y * PLANET_CROP.y)
+	var pts := PackedVector2Array()
+	var uvs := PackedVector2Array()
+	var cols := PackedColorArray()
+	for i in 40:
+		var an := TAU * float(i) / 40.0
+		var dv := Vector2(cos(an), sin(an))
+		pts.append(c + dv * r)
+		uvs.append((mid + dv * side * 0.5) / ts)
+		cols.append(mod)
+	_cv.draw_polygon(pts, cols, uvs, tex)
+
 # a STORY NOTE beside its platform: the commander calling. Unread = a gold ring that breathes and a
 # gold "!"; read = quiet
 func _draw_note(n: Dictionary) -> void:
@@ -893,65 +937,74 @@ func _draw_note(n: Dictionary) -> void:
 		_cv.draw_circle(bc, 6.6, GOLD)
 		_cv.draw_string(_title_font, bc + Vector2(-8.0, 4.4), "!", HORIZONTAL_ALIGNMENT_CENTER, 16.0, 12, UIKit.GOLD_INK)
 
-# A PLANET'S BANNER, at its start: number, name, what it is weak to, its enemy family, and its stars as
-# a bar with the three star-chest pods standing on it (a ready pod breathes in a gold light: tap it)
+# A PLANET'S BOX, at its start (rebuilt from Rudy's phone notes 7 Dec, Modes 10: "a simpler box: what the planet is,
+# what unlocks it, its enemies"; no weakness line any more, Home says it): the planet's own picture in a round window, its
+# number, its name big and a few words on what it is; its enemies' faces (the boss last, edged red); its stars as a
+# bar with the three star-chest pods standing on it (a ready pod breathes in a gold light: tap it). A tap anywhere
+# else on the box opens the planet's sheet (_open_planet).
 func _draw_banner(a: int) -> void:
 	var r := _banner_rect(a)
-	var reached := StageData.area_index(unlocked) >= a
+	var reached := StageData.area_index(unlocked) >= a or _all_done
 	var col := _area_col(a)
 	var al := 1.0 if reached else 0.6
 	# the planet's card: quiet depth lit in the planet's colour from its top edge (rule 7), calmer when not reached
 	_deep_box(r, 20, Color(0.035, 0.06, 0.12, 0.9 if reached else 0.72), col, Color(col, 0.5 * al), 0.7 if reached else 0.3)
-	var x := r.position.x + 18.0
+	var x := r.position.x + 16.0
 	var y := r.position.y
+	# the planet's picture: a round window on Luna's painting of it (a dark, cool copy when not reached)
+	var pc := Vector2(x + BOX_PIC_R, y + 14.0 + BOX_PIC_R)
+	Backdrop.soft_glow(_cv, pc, BOX_PIC_R * 1.45, Color(col, 0.16 * al))
+	_cv.draw_circle(pc, BOX_PIC_R + 1.5, Color(0.01, 0.02, 0.05, 0.98))
+	var ptx: Texture2D = _tex.get("planet_%d" % a)
+	if ptx != null:
+		_planet_disc(ptx, pc, BOX_PIC_R, Color.WHITE if reached else Color(0.3, 0.33, 0.42))
+	_cv.draw_arc(pc, BOX_PIC_R, 0.0, TAU, 48, Color(col, 0.85 * al), 1.6, true)
+	# the words: PLANET n, the name, what it is
+	var tx := r.position.x + BOX_TEXT_X
+	var tw := r.end.x - 14.0 - tx
 	var head := "PLANET %d" % (a + 1)
-	_cv.draw_string(_font, Vector2(x, y + 26.0), head, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(col, al))
-	var hx := x + _font.get_string_size(head, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + 12.0
-	var wk: Texture2D = _tex.get("weak_%d" % a)
-	_cv.draw_string(_font, Vector2(hx, y + 26.0), "weak to", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(MUTED, 0.85 * al))
-	hx += _font.get_string_size("weak to", HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + 5.0
-	if wk != null:
-		_cv.draw_texture_rect(wk, Rect2(hx, y + 13.0, 17.0, 17.0), false, Color(1, 1, 1, al))
+	_cv.draw_string(_font, Vector2(tx, y + 26.0), head, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(col, al))
 	if _heat_on(a):   # HEAT: the planet's dial once all its stages are cleared (tap it: _open_heat)
 		_draw_heat_chip(a)
-	_cv.draw_string(_title_font, Vector2(x, y + 56.0), String(StageData.AREAS[a].name).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 200.0, 23, Color(1, 1, 1, al))
-	# who lives here: the family's five faces (dark shapes on a planet not reached yet)
+	_cv.draw_string(_title_font, Vector2(tx, y + 54.0), String(StageData.AREAS[a].name).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, tw, 24, Color(1, 1, 1, al))
+	_cv.draw_string(_font, Vector2(tx, y + 75.0), _tag(a), HORIZONTAL_ALIGNMENT_LEFT, tw, 13, Color(MUTED, al))
+	# who lives here: the family's five faces, the boss last (dark shapes on a planet not reached yet)
 	var fam := _family(a)
-	var fx := r.end.x - 16.0 - fam.size() * 34.0 + 2.0
+	var fr := BOX_FACE * 0.5
 	for i in fam.size():
-		var c := Vector2(fx + i * 34.0 + 16.0, y + 38.0)
+		var c := Vector2(tx + fr + i * BOX_FACE_GAP, y + BOX_FACE_Y)
 		var is_boss: bool = i == fam.size() - 1
-		_cv.draw_circle(c, 15.5, Color(0.015, 0.03, 0.065, 0.95))
-		_cv.draw_arc(c, 15.5, 0.0, TAU, 28, Color(BOSS_COL, 0.9 * al) if is_boss else Color(1, 1, 1, 0.14), 1.4 if is_boss else 1.0, true)
+		_cv.draw_circle(c, fr, Color(0.015, 0.03, 0.065, 0.95))
+		_cv.draw_arc(c, fr, 0.0, TAU, 32, Color(BOSS_COL, 0.9 * al) if is_boss else Color(1, 1, 1, 0.16), 1.8 if is_boss else 1.0, true)
 		var ft: Texture2D = _tex.get("foe_" + String(fam[i]))
 		if ft != null:
 			var fs: Vector2 = ft.get_size()
-			var k: float = 23.0 / maxf(fs.x, fs.y)
+			var k: float = (BOX_FACE - 9.0) / maxf(fs.x, fs.y)
 			_cv.draw_texture_rect(ft, Rect2(c - fs * k * 0.5, fs * k), false, Color.WHITE if reached else Color(0.16, 0.2, 0.28))
 	# the foot of the card
 	var bar := _bar(a)
 	if not reached:   # locked: a padlock and the one condition
 		var pl: Texture2D = _tex.get("padlock")
 		if pl != null:
-			_cv.draw_texture_rect(pl, Rect2(x, bar.position.y - 12.0, 13.0, 17.5), false, Color(1, 1, 1, 0.6))
-		_cv.draw_string(_font, Vector2(x + 22.0, bar.position.y + 2.0), "Beat the %s" % String(StageData.AREAS[a - 1].boss), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(MUTED, 0.9))
+			_cv.draw_texture_rect(pl, Rect2(x, bar.position.y - 10.0, 14.0, 19.0), false, Color(1, 1, 1, 0.6))
+		_cv.draw_string(_font, Vector2(x + 24.0, bar.position.y + 5.0), "Beat the %s" % String(StageData.AREAS[a - 1].boss), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(MUTED, 0.95))
 		return
 	if elite:   # Elite has no stars: how far up this planet you are
 		var done := clampi(_cleared - a * 10, 0, 10)
-		_cv.draw_string(_title_font, Vector2(x, bar.position.y + 9.0), "%d / 10" % done, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, ELITE)
+		_cv.draw_string(_title_font, Vector2(x, bar.position.y + 9.0), "%d / 10" % done, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, ELITE)
 		_bar_fill(bar, float(done) / 10.0, ELITE)
 		return
 	var have := int(_pstars[a]) if a < _pstars.size() else 0
-	_star(Vector2(x + 8.0, bar.position.y + 3.0), 8.0, true)
-	_cv.draw_string(_title_font, Vector2(x + 21.0, bar.position.y + 9.0), "%d / 30" % have, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, GOLD)
+	_star(Vector2(x + 8.0, bar.position.y + 3.0), 9.0, true)
+	_cv.draw_string(_title_font, Vector2(x + 22.0, bar.position.y + 9.0), "%d/30" % have, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, GOLD)
 	_bar_fill(bar, float(have) / 30.0, GOLD)
 	var taken := int(_taken[a]) if a < _taken.size() else 0
 	var earned := int(_earned[a]) if a < _earned.size() else 0
 	for k in 3:
 		var c := _pod_pos(a, k)
 		var key := String(POD_KEYS[k])
-		_cv.draw_string(_font, Vector2(c.x - 20.0, bar.end.y + 14.0), str(Campaign.STAR_MARKS[k]), HORIZONTAL_ALIGNMENT_CENTER, 40.0, 11, Color(MUTED, 0.9))
-		var sz := 30.0 + 3.0 * k
+		_cv.draw_string(_font, Vector2(c.x - 20.0, bar.end.y + 15.0), str(Campaign.STAR_MARKS[k]), HORIZONTAL_ALIGNMENT_CENTER, 40.0, 13, Color(MUTED, 0.95))
+		var sz := 32.0 + 3.0 * k
 		if k < taken:   # opened
 			var ot: Texture2D = _tex.get("pod_open_" + key)
 			if ot != null:
@@ -1014,12 +1067,13 @@ func _bar_fill(bar: Rect2, share: float, col: Color) -> void:
 	if share > 0.0:
 		_cv.draw_rect(Rect2(bar.position, Vector2(bar.size.x * clampf(share, 0.0, 1.0), bar.size.y)), col)
 
-# over the hero: the PLAY chip, rising and settling above his head
+
+# THE PLAY CHIP over the next stage, rising and settling: over its deck, over the boss's head on a boss stage (the hero
+# no longer stands there: Rudy's phone notes 7 Dec, Modes 8)
 func _draw_over() -> void:
-	if _scroll == null or _rig == null or not _rig.visible or _all_done:
+	if _scroll == null or _all_done:
 		return
-	var hp := _hero_at()
-	var c := hp + Vector2(0.0, -RIG_UP - RIG_H * 0.62 - 12.0 - sin(t * 3.0) * 2.5)
+	var c := _play_at() + Vector2(0.0, -sin(t * 3.0) * 2.5)
 	var w := 60.0
 	var r := Rect2(c.x - w * 0.5, c.y - 11.0, w, 22.0)
 	_over.draw_colored_polygon(PackedVector2Array([c + Vector2(-6, 10), c + Vector2(6, 10), c + Vector2(0, 17)]), GOLD)
@@ -1027,30 +1081,7 @@ func _draw_over() -> void:
 	_over.draw_colored_polygon(PackedVector2Array([c + Vector2(-21, -5), c + Vector2(-21, 5), c + Vector2(-13, 0)]), UIKit.GOLD_INK)
 	_over.draw_string(_title_font, Vector2(r.position.x + 10.0, c.y + 5.0), "PLAY", HORIZONTAL_ALIGNMENT_CENTER, w - 12.0, 13, UIKit.GOLD_INK)
 
-# HIS JETS (a layer of light under him), as on the Expedition's board: two flames from his pack; a hero
-# who drifts or flies on wings has a soft light under him instead
-func _draw_jets() -> void:
-	if _rig == null or not _rig.visible:
-		return
-	var h := RIG_H * PilotRig.SIZE
-	var at := _rig.pos
-	var col: Color = Heroes.element_color(Heroes.element_of(PilotRig.hero))
-	var kit: Dictionary = HeroFight.SETS.get(PilotRig.fight_hero, {})
-	var tx: Texture2D = _tex.get("jet")
-	if (kit.get("jets", []) as Array).is_empty() or tx == null:
-		Backdrop.soft_glow(_jets, at + Vector2(0, h * 0.5), h * 0.4, Color(col, 0.22 + 0.1 * sin(t * 3.0)))
-		return
-	for k in 2:
-		var s := -1.0 if k == 0 else 1.0
-		var flick := 0.86 + 0.14 * sin(t * 31.0 + k * 2.1) + 0.06 * sin(t * 53.0 + k)
-		var ln := h * 0.4 * flick
-		var wd := h * 0.2
-		_jets.draw_set_transform(at + Vector2(s * h * 0.115, h * 0.3), 0.0, Vector2.ONE)
-		_jets.draw_texture_rect(tx, Rect2(-wd * 0.5, -ln * 0.04, wd, ln), false, Color(1, 1, 1, 0.75 + 0.25 * flick))
-	_jets.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	Backdrop.soft_glow(_jets, at + Vector2(0, h * 0.42), h * 0.36, Color(col, 0.16))
-
-# the slim header under the top bar: the planet you are scrolling through
+# the slim header under the top bar: the planet you are scrolling through (no weakness icon since 7 Dec)
 func _draw_sticky() -> void:
 	var a := maxi(_cur_area, 0)
 	var w := _sticky.size.x
@@ -1059,10 +1090,6 @@ func _draw_sticky() -> void:
 	_sticky.draw_rect(Rect2(0, STICKY_H - 1.5, w, 1.5), Color(col, 0.6))
 	var name := "%d  ·  %s" % [a + 1, String(StageData.AREAS[a].name).to_upper()]
 	_sticky.draw_string(_title_font, Vector2(SIDE, 19.0), name, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color.WHITE)
-	var nx := SIDE + _title_font.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 10.0
-	var wk: Texture2D = _tex.get("weak_%d" % a)
-	if wk != null:
-		_sticky.draw_texture_rect(wk, Rect2(nx, 6.0, 16.0, 16.0), false)
 	if elite:
 		_sticky.draw_string(_title_font, Vector2(w - SIDE - 120.0, 19.0), "%d / 10" % clampi(_cleared - a * 10, 0, 10), HORIZONTAL_ALIGNMENT_RIGHT, 120.0, 13, ELITE)
 	elif StageData.area_index(unlocked) >= a:
@@ -1102,6 +1129,12 @@ func _tap_at(at: Vector2) -> void:
 	var s := _stage_at(at)
 	if s > 0:
 		_tap_stage(s)
+		return
+	for ba in StageData.AREAS.size():   # the rest of a planet's box: its sheet
+		if _banner_rect(ba).has_point(at):
+			Sfx.play("tap")
+			_open_planet(ba)
+			return
 
 # the stage whose platform (and what stands on it) is under a point of the trail, 0 = none
 func _stage_at(at: Vector2) -> int:
@@ -1112,9 +1145,9 @@ func _stage_at(at: Vector2) -> int:
 		if absf(at.y - p.y) > 150.0:
 			continue
 		var kind := StageData.boss_kind(s)
-		var up := 34.0 if kind == "" else (104.0 if kind == "boss" else 78.0)
+		var up := 34.0 if kind == "" else (_boss_size(s).y + 12.0)
 		if s == unlocked:
-			up = maxf(up, 96.0)   # the hero and his PLAY chip count too
+			up = maxf(up, p.y - _play_at().y + 14.0)   # its PLAY chip counts too
 		if absf(at.x - p.x) < _pw(s) * 0.5 + 6.0 and at.y > p.y - up and at.y < p.y + _under(s) + 24.0:
 			var dd := at.distance_to(p)
 			if dd < best_d:
@@ -1245,12 +1278,7 @@ func _open_card(s: int) -> void:
 		chips.add_child(UIKit.chip("Boss", BOSS_COL))
 	elif kind == "mini":
 		chips.add_child(UIKit.chip("Mini-boss", MINI_COL))
-	var el := String(Heroes.FAMILIES[a].weak)
-	var weak := PanelContainer.new()
-	weak.add_theme_stylebox_override("panel", UIKit.pill(Color(Heroes.element_color(el), 0.16), 11, Vector2(9, 2)))
-	weak.add_child(UIKit.iconed(_tex.get("weak_%d" % a), "Weak to %s" % Heroes.element_name(el), 11, UIKit.TEXT, 14.0))
-	chips.add_child(weak)
-	v.add_child(chips)
+	v.add_child(chips)   # (no weakness chip since Rudy's phone notes 7 Dec, Modes 10: Home says the element)
 	if locked:
 		var lk := UIKit.iconed(_tex.get("padlock"), "Clear %sstage %d first" % ["Elite " if elite else "", s - 1], 13, UIKit.SOFT, 14.0)
 		lk.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -1308,14 +1336,14 @@ func _open_card(s: int) -> void:
 		if Energy.try_play(self, elite, s):   # a stage costs power tokens (stages 1-5 free)
 			_leave("res://battle.tscn"))
 	v.add_child(play)
+	if not elite and Bounties.open(Progress.read(), s):   # the bounty right under PLAY, not last under two buttons (phone notes 7 Dec, Modes 9)
+		v.add_child(_bounty_row(s))
 	var sel := UIKit.ghost_button("Set as my stage on Home", 13)
 	sel.custom_minimum_size = Vector2(0, 40)
 	sel.pressed.connect(func():
 		_select(s)
 		_leave("res://hub.tscn"))
 	v.add_child(sel)
-	if not elite and Bounties.open(Progress.read(), s):
-		v.add_child(_bounty_row(s))
 
 # the stage's bounty (Bounties): its restriction, what it pays once, and the button that starts it
 func _bounty_row(s: int) -> PanelContainer:
@@ -1414,6 +1442,176 @@ func _open_note(a: int, i: int) -> void:
 	v.add_child(go)
 	_refresh_marks()
 
+# THE PLANET SHEET (Rudy's phone notes 7 Dec, Modes 10: a tap on a planet's box): its picture, its name and few words,
+# its brief, its enemies with their names, its two bosses, what opens it, and its three star chests. No button: it is a
+# page to read (the box's chests and stages are where you act).
+func _open_planet(a: int) -> void:
+	var v := _sheet()
+	_preload_area(a)
+	var reached := StageData.area_index(unlocked) >= a or _all_done
+	var col := _area_col(a)
+	# the picture: a wide strip of Luna's painting, the world's curve and its ground, in a frame lit in its colour
+	var pt: Texture2D = _tex.get("planet_%d" % a)
+	if pt != null:
+		var frame := PanelContainer.new()
+		frame.name = "PlanetPicture"
+		var fs := UIKit.box(Color(0.01, 0.02, 0.05), Color(col, 0.55), 16, 1)
+		fs.set_content_margin_all(0)
+		frame.add_theme_stylebox_override("panel", fs)
+		frame.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
+		frame.custom_minimum_size = Vector2(0, 118)
+		frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var at := AtlasTexture.new()
+		at.atlas = pt
+		var ts: Vector2 = pt.get_size()
+		at.region = Rect2(ts.x * 0.04, ts.y * 0.3, ts.x * 0.92, ts.y * 0.46)
+		var pic := TextureRect.new()
+		pic.texture = at
+		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		frame.add_child(pic)
+		if reached:
+			v.add_child(frame)
+		else:   # a planet not reached: a dark, cool veil laid over the framed picture (review 7 Dec: a modulate on the
+			# picture, or a veil inside the clipping frame, is lost on this renderer: the locked planet showed in full colour)
+			var stack := PanelContainer.new()
+			stack.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+			stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			stack.add_child(frame)
+			var veil := Panel.new()
+			veil.name = "LockedVeil"
+			veil.add_theme_stylebox_override("panel", UIKit.box(Color(0.02, 0.035, 0.08, 0.78), Color(col, 0.3), 16, 1))
+			veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			stack.add_child(veil)
+			v.add_child(stack)
+	var head := VBoxContainer.new()
+	head.add_theme_constant_override("separation", 1)
+	head.add_child(UIKit.label("PLANET %d" % (a + 1), 12, col, HORIZONTAL_ALIGNMENT_CENTER))
+	head.add_child(UIKit.title(String(StageData.AREAS[a].name).to_upper(), 24, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER))
+	head.add_child(UIKit.label(_tag(a), 13, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+	v.add_child(head)
+	var brief := UIKit.label(String(StageData.AREAS[a].brief), 13, Color(0.87, 0.9, 0.97), HORIZONTAL_ALIGNMENT_CENTER)
+	brief.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(brief)
+	# who lives here: the four kinds, then the two bosses, each face with its name (dark shapes when not reached)
+	var fam := _family(a)
+	var kinds := fam.slice(0, fam.size() - 1)
+	var bosses := [StageData.boss_id(a * 10 + 1, true), StageData.boss_id(a * 10 + 1, false)]
+	v.add_child(_planet_faces("Enemies", kinds, false, reached))
+	v.add_child(_planet_faces("Bosses", bosses, true, reached))
+	# what opens it (a planet not reached yet), else its stages
+	var lk := UIKit.iconed(_tex.get("padlock") if not reached else null,
+		("Beat the %s" % String(StageData.AREAS[a - 1].boss)) if not reached else ("Stages %d - %d" % [a * 10 + 1, a * 10 + 10]), 13, UIKit.SOFT, 14.0)
+	lk.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_child(lk)
+	if not elite:
+		v.add_child(_planet_chests(a))
+
+# a titled row of round faces with their names under them (the planet sheet)
+func _planet_faces(title: String, ids: Array, boss: bool, seen: bool) -> VBoxContainer:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 6)
+	box.add_child(UIKit.title(title, 14, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 10)
+	for id in ids:
+		var cell := VBoxContainer.new()
+		cell.add_theme_constant_override("separation", 3)
+		cell.custom_minimum_size = Vector2(86, 0)
+		var fc := CenterContainer.new()
+		fc.add_child(_face({"id": String(id), "boss": boss}, 56.0 if boss else 50.0, seen))
+		cell.add_child(fc)
+		var nm := UIKit.label(StageIntel.name_of(String(id)) if seen else "?", 12, UIKit.TEXT if seen else UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+		nm.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		cell.add_child(nm)
+		row.add_child(cell)
+	box.add_child(row)
+	return box
+
+# the planet's three star chests: Luna's pod at its tier, its star mark, and its state (opened, ready, still to earn)
+func _planet_chests(a: int) -> VBoxContainer:
+	var box := VBoxContainer.new()
+	box.name = "StarChests"
+	box.add_theme_constant_override("separation", 6)
+	box.add_child(UIKit.title("Star chests", 14, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 22)
+	var taken := Campaign.chests_taken(_d, a)
+	var earned := Campaign.chests_earned(_d, a)
+	for k in 3:
+		var cell := VBoxContainer.new()
+		cell.add_theme_constant_override("separation", 2)
+		var pod := TextureRect.new()
+		pod.texture = _tex.get(("pod_open_" if k < taken else "pod_") + String(POD_KEYS[k]))
+		pod.custom_minimum_size = Vector2(56, 56)
+		pod.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pod.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		pod.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if k < taken:
+			pod.modulate = Color(0.6, 0.63, 0.7)
+		cell.add_child(pod)
+		cell.add_child(UIKit.label("★ %d" % int(Campaign.STAR_MARKS[k]), 13, GOLD, HORIZONTAL_ALIGNMENT_CENTER))
+		var state := "Opened" if k < taken else ("Ready" if k < earned else "+%d crystals" % int(Campaign.chest_reward(a, k).get("crystals", 0)))
+		cell.add_child(UIKit.label(state, 12, GREEN if k < taken else (GOLD if k < earned else UIKit.SOFT), HORIZONTAL_ALIGNMENT_CENTER))
+		row.add_child(cell)
+	box.add_child(row)
+	return box
+
+# THE REPLAY BUTTON (phone notes 7 Dec, Modes 7): the commander's face in the map's bottom-left corner; a tap opens the
+# latest story note again (the story no longer pops up on every visit)
+func _build_replay() -> void:
+	var b := Button.new()
+	b.name = "StoryReplay"
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(52, 52)
+	b.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	b.offset_left = SIDE
+	b.offset_right = SIDE + 52.0
+	b.offset_top = -52.0 - 28.0   # (clear of the gesture strip)
+	b.offset_bottom = -28.0
+	for st in ["normal", "hover", "focus", "disabled"]:
+		b.add_theme_stylebox_override(st, UIKit.box(Color(UIKit.CARD, 0.92), Color(CYAN, 0.55), 26, 1))
+	b.add_theme_stylebox_override("pressed", UIKit.box(UIKit.CARD_HI, Color(CYAN, 0.8), 26, 1))
+	b.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
+	var face := TextureRect.new()
+	face.texture = _tex.get("cmd_calm")
+	face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	face.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	face.set_anchors_preset(Control.PRESET_FULL_RECT)
+	face.offset_left = 3.0
+	face.offset_top = 3.0
+	face.offset_right = -3.0
+	face.offset_bottom = -3.0
+	face.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(face)
+	b.pressed.connect(func():
+		var ln := Campaign.latest_note(Progress.read())
+		if not ln.is_empty():
+			Sfx.play("tap")
+			_open_note(int(ln[0]), int(ln[1])))
+	UIKit.press_fx(b)
+	add_child(b)
+	# a small replay mark on its corner (drawn: a circle arrow on a dark disc), outside the clipped face
+	var mark := Control.new()
+	mark.name = "ReplayMark"
+	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mark.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	mark.offset_left = b.offset_right - 16.0
+	mark.offset_right = b.offset_right + 4.0
+	mark.offset_top = b.offset_top - 4.0
+	mark.offset_bottom = b.offset_top + 16.0
+	mark.draw.connect(func():
+		var c := mark.size * 0.5
+		mark.draw_circle(c, 10.0, Color(NIGHT, 0.98))
+		mark.draw_circle(c, 8.5, CYAN)
+		mark.draw_arc(c, 4.6, -PI * 0.15, PI * 1.45, 18, NIGHT, 1.8, true)
+		var tip := c + Vector2(cos(-PI * 0.15), sin(-PI * 0.15)) * 4.6
+		mark.draw_colored_polygon(PackedVector2Array([tip + Vector2(-2.6, -2.8), tip + Vector2(2.8, -0.6), tip + Vector2(-0.4, 2.6)]), NIGHT))
+	add_child(mark)
+
 # a planet's next star chest: pay it out and show what was in it
 func _claim_chest(a: int) -> void:
 	var d := Progress.read()
@@ -1479,6 +1677,8 @@ func _go_home() -> void:
 func _leave(path: String) -> void:
 	if get_tree().root.has_meta("campaign_elite"):   # the next visit starts on Standard unless Modes says Elite
 		get_tree().root.remove_meta("campaign_elite")
+	if get_tree().root.has_meta("campaign_back"):   # (review 7 Dec: Modes > map > PLAY left it behind, so Home's Map chip
+		get_tree().root.remove_meta("campaign_back")   # later sent Back to the Modes tab instead of Home)
 	UIKit.go(self, path)
 
 # capture hooks (tools/dev/capture.gd passes strings)
@@ -1487,6 +1687,10 @@ func _dbg_card(s) -> void:
 
 func _dbg_note(a, i) -> void:
 	_open_note(int(a), int(i))
+
+func _dbg_planet(a) -> void:   # capture hook: planet a's sheet (CAP_CALL="_dbg_planet|2")
+	_dbg_stage(int(a) * 10 + 1)
+	_open_planet(int(a))
 
 func _dbg_chest(a) -> void:
 	_claim_chest(int(a))
@@ -1516,13 +1720,12 @@ func _heat_text(a: int) -> String:
 	var h := Heat.pick(_d, a)
 	return ("HEAT %d" % h) if h > 0 else "HEAT"
 
-# the chip right of "weak to" on the banner's top line
+# the chip right of "PLANET n" on the box's top line
 func _heat_chip_rect(a: int) -> Rect2:
 	var r := _banner_rect(a)
-	var x := r.position.x + 18.0 + _font.get_string_size("PLANET %d" % (a + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + 12.0
-	x += _font.get_string_size("weak to", HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + 5.0 + 17.0 + 12.0
+	var x := r.position.x + BOX_TEXT_X + _font.get_string_size("PLANET %d" % (a + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 12.0
 	var w := _title_font.get_string_size(_heat_text(a), HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 22.0
-	return Rect2(x, r.position.y + 10.0, w, 22.0)
+	return Rect2(x, r.position.y + 9.0, w, 22.0)
 
 func _draw_heat_chip(a: int) -> void:
 	if _heat_sb == null:

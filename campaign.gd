@@ -41,7 +41,11 @@ static func _state(save: Dictionary) -> Dictionary:
 		s = {}
 	var chests = s.get("chests", {})
 	var read = s.get("read", [])
-	return {"chests": chests if typeof(chests) == TYPE_DICTIONARY else {}, "read": read if typeof(read) == TYPE_ARRAY else []}
+	var out := {"chests": chests if typeof(chests) == TYPE_DICTIONARY else {}, "read": read if typeof(read) == TYPE_ARRAY else []}
+	for k in s:   # (any other key, "seen_upto", rides along: a claim or a read note writes the whole state back)
+		if not out.has(k):
+			out[k] = s[k]
+	return out
 
 # ------------------------------------------------------------------ stars and chests
 
@@ -137,3 +141,63 @@ static func waiting(save: Dictionary) -> bool:
 		if chest_ready(save, a):
 			return true
 	return not unread(save).is_empty()
+
+# ------------------------------------------------------------------ visits (Rudy's phone notes 7 Dec, Modes 6-7)
+# "campaign".seen_upto = the save's stage_unlocked when the map was last opened. A story note that opened AFTER that
+# visit is FRESH: it may open by itself, once. Older unread notes stay on the trail as faces to tap, marked read (the
+# story popped up on every visit while a backlog of old notes waited: one each visit, newest first). The same mark
+# says which bounties are NEW (their stage cleared since the last visit): the Home Map chip's dot and goal line.
+
+static func seen_upto(save: Dictionary) -> int:
+	var s = save.get("campaign", {})
+	return int(s.get("seen_upto", 0)) if typeof(s) == TYPE_DICTIONARY else 0
+
+# the save's stage_unlocked value from which note i of planet a is open
+static func note_opens_at(a: int, i: int) -> int:
+	return a * 10 + int(STORY[a][i].at) + 1
+
+# the newest unread note that opened after the last visit: [planet, note], or []
+static func fresh_note(save: Dictionary) -> Array:
+	var nr := unread(save)
+	if nr.is_empty() or note_opens_at(int(nr[0]), int(nr[1])) <= seen_upto(save):
+		return []
+	return nr
+
+# the map was opened: returns the note to open by itself ([] = none). Every open note OLDER than the newest unread one is
+# marked read (they stay on the trail, quiet, to tap and read again) and the visit is remembered. The newest stays as it
+# is (a gold "!" on the trail until tapped; it opens by itself only while fresh) and is marked read when it opens.
+static func visit(save: Dictionary) -> Array:
+	var fresh := fresh_note(save)
+	var newest := unread(save)
+	for a in STORY.size():
+		for i in STORY[a].size():
+			if note_open(save, a, i) and not (newest.size() == 2 and int(newest[0]) == a and int(newest[1]) == i):
+				mark_read(save, a, i)
+	var s := _state(save)
+	s["seen_upto"] = int(save.get("stage_unlocked", 1))
+	save["campaign"] = s
+	return fresh
+
+# the newest open note, read or not: [planet, note] (the map's replay button)
+static func latest_note(save: Dictionary) -> Array:
+	for a in range(STORY.size() - 1, -1, -1):
+		for i in range(STORY[a].size() - 1, -1, -1):
+			if note_open(save, a, i):
+				return [a, i]
+	return []
+
+# bounties whose stage was cleared since the last visit, still to win (the Map chip's dot, the goal line)
+static func new_bounties(save: Dictionary) -> int:
+	var su := seen_upto(save)
+	var n := 0
+	for s in range(maxi(Bounties.BOUNTY_FROM, su), StageData.MAX_STAGE + 1):
+		if Bounties.open(save, s) and not Bounties.done(save, s):
+			n += 1
+	return n
+
+# the gold dot on Home's Map chip: a chest, a fresh note or a new bounty
+static func map_dot(save: Dictionary) -> bool:
+	for a in StageData.AREAS.size():
+		if chest_ready(save, a):
+			return true
+	return not fresh_note(save).is_empty() or new_bounties(save) > 0
