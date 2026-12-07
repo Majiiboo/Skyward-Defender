@@ -196,6 +196,9 @@ func _initialize() -> void:
 	# ---- PHONE NOTES 5 DEC, TASK B: Base "Themes" -> "Sets", the Core tab gone (its pulse a row on Loadout) ----
 	await _check_pn5b_base_sets()
 	# ---- end PHONE NOTES 5 DEC, TASK B ----
+	# ---- BASE TAB 7 DEC: the deck the star, three looks a building, the four-row pod card (REVIEW-base.md) ----
+	await _check_base_tab_7dec()
+	# ---- end BASE TAB 7 DEC ----
 	# ---- FIGHT TOP: announcements take turns, the planet at the top of the Campaign sky (REVIEW-fight-top.md) ----
 	_check_fight_top()
 	# ---- end FIGHT TOP ----
@@ -12273,6 +12276,115 @@ func _check_pn5b_base_sets() -> void:
 	Progress.write(keep)
 	print("pn5b base sets: checked")
 # ==== END PHONE NOTES 5 DEC, TASK B ====
+
+# ==== BASE TAB 7 DEC (SETTLED-2026-12-07.md "BASE TAB", REVIEW-base.md) ====
+# The deck is the star (drawn 1.3x on the Base tab only), three looks a building (Base.pic(id, lv), today's picture
+# until Luna paints them), the pod card in four rows (picture + name + bar + swap / i, one big line, the Next strip,
+# one gold LEVEL UP), the tier-up moments at Lv.5 and Lv.10.
+func _bt7_card(bt: Node) -> Control:
+	var slot: Node = bt.get("_card_slot")
+	return (slot as Node).get_child(0) as Control if slot != null and slot.get_child_count() > 0 else null
+
+func _check_base_tab_7dec() -> void:
+	# 1. the three looks: the tiers sit on the perk and the evolution levels; no painting yet = today's picture
+	_expect(Base.tier(1) == 1 and Base.tier(4) == 1 and Base.tier(5) == 2 and Base.tier(9) == 2 and Base.tier(10) == 3, "base 7 dec: looks I / II / III at Lv.1-4 / 5-9 / 10")
+	_expect(Base.next_tier_level(1) == 5 and Base.next_tier_level(4) == 5 and Base.next_tier_level(5) == 10 and Base.next_tier_level(10) == 0, "base 7 dec: the next look comes at Lv.5, then Lv.10, then none")
+	for bid in Base.ORDER:
+		var id := String(bid)
+		for n in [1, 2, 3]:
+			if not Base.has_tier_pic(id, n):
+				var lv := int(Base.TIER_FROM[n - 1])
+				var below: Texture2D = Base.pic(id, int(Base.TIER_FROM[n - 2])) if n > 1 else Base.pic(id)
+				_expect(Base.pic(id, lv) == below, "base 7 dec: %s has no look %d painted: Lv.%d shows the look below it" % [id, n, lv])
+		_expect(Base.has_tier_pic(id, 1) or Base.pic(id).resource_path == "res://base/bld_%s.png" % id, "base 7 dec: %s's first look is today's picture until Luna paints bld_%s_t1" % [id, id])
+	var bsrc := FileAccess.get_file_as_string("res://battle.gd")
+	_expect(bsrc.contains("_tex[\"bld_\" + id] = Base.pic(id, lv)"), "base 7 dec: the fight draws each building at the look of its level")
+	_expect(bsrc.contains("Backdrop.draw_core_base(self, FIELD_W, BASE_Y, FIELD_H, time_alive, pods, shield / maxf(shield_max, 1.0), _theme_col)"), "base 7 dec: the fight draws the base at its own size (no scale argument)")
+	var csrc := FileAccess.get_file_as_string("res://tools/cut_base2.gd")
+	_expect(csrc.contains("func _cut_tiers(") and csrc.contains("\"b_%s_t%d\"") and csrc.contains("\"bld_%s_t%d\"") and csrc.contains("_over"), "base 7 dec: cut_base2.gd cuts b_<id>_t2 / _t3 (whole or _over pieces) into bld_<id>_t<n>")
+	# 2. the deck: bigger on this page only, the fight's layout unchanged, the outer pods stay on the page when lifted
+	_expect(BaseDeck.H >= 250.0 and is_equal_approx(BaseDeck.S, 1.3), "base 7 dec: the deck is about 270 px and draws the base 1.3x (%.0f px, %.2fx)" % [BaseDeck.H, BaseDeck.S])
+	for w in [440.0, 456.0, 480.0]:
+		var k: float = w / 480.0
+		var same := true
+		for i in 4:
+			same = same and Backdrop.pod_pos(i, w, 100.0).is_equal_approx(Vector2(w * 0.5, 100.0) + Backdrop.POD_OFFS[i] * k)
+		_expect(same and Backdrop.core_eye(w, 100.0).is_equal_approx(Vector2(w * 0.5, 100.0) + Backdrop.CORE_EYE * k), "base 7 dec: at size 1 the pods and the core sit where the fight always had them (%.0f px)" % w)
+		var r: float = Backdrop.POD_D * 0.5 * k * BaseDeck.S * 1.12
+		_expect(Backdrop.pod_pos(0, w, 100.0, BaseDeck.S).x - r >= 0.0 and Backdrop.pod_pos(3, w, 100.0, BaseDeck.S).x + r <= w, "base 7 dec: a lifted outer pod stays on a %.0f px page" % w)
+		var d := Backdrop.pod_pos(0, w, 100.0, BaseDeck.S).distance_to(Backdrop.pod_pos(1, w, 100.0, BaseDeck.S))
+		_expect(d >= Backdrop.POD_D * k * BaseDeck.S, "base 7 dec: the bigger pods do not overlap their neighbours (%.0f px apart)" % d)
+	# 3. the pod card in four rows
+	var keep := Progress.read()
+	var s := {"hints_on": false, "stage_unlocked": 30, "selected_stage": 25, "coins": 999999, "crystals": 0, "pilot_xp": 0,
+		"parts": {"alloy": 9999, "cell": 999, "core": 999},
+		"hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 3}, "tiers": {"rook": 1}},
+		"base": {"slots": ["shield_gen", "plating", "repair_bay", "reactor"], "levels": {"shield_gen": 4, "plating": 9, "repair_bay": 10, "reactor": 3}}}
+	Progress.write(s)
+	BaseTab.sub = 0
+	var gp: Control = load("res://gear.tscn").instantiate()
+	root.add_child(gp)
+	await process_frame
+	await process_frame
+	gp.call("_dbg_base", "pod", "0")
+	await process_frame
+	var bt: Node = gp.get("_base_tab")
+	var card := _bt7_card(bt)
+	var rows: Node = card.get_child(0) if card != null and card.get_child_count() > 0 else null
+	var t := _pn5b_texts(card) if card != null else ""
+	_expect(rows != null and rows.get_child_count() == 4, "base 7 dec: the pod card has four rows (%d)" % (rows.get_child_count() if rows != null else -1))
+	_expect(card != null and card.find_child("Change", true, false) is Button and card.find_child("Details", true, false) is Button, "base 7 dec: Change and Details are two small icon buttons in the card's head")
+	_expect(t.contains("Shield Generator") and t.contains("Next: Lv.5") and t.contains("1 level to go") and t.contains(String(Base.PERK_SHORT["shield_gen"])), "base 7 dec: a Lv.4 building's Next strip names its Lv.5 perk and '1 level to go' (%s)" % t.replace("\n", " | "))
+	_expect(not t.contains("Fortress set") and not t.contains("Pulse +") and not t.contains(Base.line("shield_gen")), "base 7 dec: the set chips, the pulse chip and the line of what it does moved to Details")
+	var big: Node = card.find_child("BigLine", true, false) if card != null else null
+	var nl: Label = big.find_child("Next", true, false) as Label if big != null else null
+	_expect(nl != null and nl.text == Base.gain("shield_gen", 5) and nl.get_theme_font_size("font_size") > (big.get_child(1) as Label).get_theme_font_size("font_size"), "base 7 dec: ONE big line, the next value larger (and green)")
+	var lb := 0
+	for n in card.find_children("*", "Button", true, false):
+		if (n as Button).get_node_or_null("LevelCost") != null:
+			lb += 1
+	_expect(lb == 1, "base 7 dec: one gold LEVEL UP on the card (%d)" % lb)
+	gp.call("_dbg_base", "pod", "1")   # Lv.9: the evolution next, by name
+	await process_frame
+	t = _pn5b_texts(_bt7_card(bt))
+	_expect(t.contains("Next: Lv.10 " + Base.evo_name("plating")) and t.contains("1 level to go"), "base 7 dec: a Lv.9 building's Next strip names its evolution (%s)" % t.replace("\n", " | "))
+	gp.call("_dbg_base", "pod", "2")   # Lv.10: the final form, no LEVEL UP
+	await process_frame
+	card = _bt7_card(bt)
+	t = _pn5b_texts(card)
+	var lb10 := 0
+	for n in card.find_children("*", "Button", true, false):
+		if (n as Button).get_node_or_null("LevelCost") != null:
+			lb10 += 1
+	_expect(t.contains(Base.evo_name("repair_bay")) and t.contains("MAX") and lb10 == 0, "base 7 dec: a Lv.10 building shows its evolution as the final form, no LEVEL UP")
+	# 4. Details: no looks row until Luna's later looks exist; the sets and the pulse are there
+	bt.call("building_sheet", "shield_gen")
+	await process_frame
+	var sh: Node = bt.get("_sheet")
+	var st := _pn5b_texts(sh) if is_instance_valid(sh) else ""
+	_expect(st.contains("Fortress set") and st.contains(Base.pulse_name("shield_gen")) and st.contains(Base.line("shield_gen")), "base 7 dec: Details holds the line, the sets and the pulse")
+	_expect(is_instance_valid(sh) and ((sh.find_child("Looks", true, false) != null) == (Base.has_tier_pic("shield_gen", 2) or Base.has_tier_pic("shield_gen", 3))), "base 7 dec: the three looks show in Details only once Luna has painted them")
+	if is_instance_valid(sh):
+		sh.queue_free()
+	await process_frame
+	# 5. the tier-up moments: Lv.4 -> 5 opens one, Lv.5 -> 6 does not
+	gp.call("_dbg_base", "pod", "0")
+	await process_frame
+	bt.call("_level_up", "shield_gen")
+	await process_frame
+	var m := gp.find_child("Moment", false, false)
+	_expect(Base.level(Base.read(Progress.read()), "shield_gen") == 5 and m != null, "base 7 dec: reaching Lv.5 plays the tier-up moment")
+	if m != null:
+		m.free()
+	bt.call("_level_up", "shield_gen")
+	await process_frame
+	_expect(Base.level(Base.read(Progress.read()), "shield_gen") == 6 and gp.find_child("Moment", false, false) == null, "base 7 dec: an ordinary level has no moment (sparks on its pod only)")
+	gp.queue_free()
+	await process_frame
+	BaseTab.sub = 0
+	Progress.write(keep)
+	print("base tab 7 dec: checked")
+# ==== END BASE TAB 7 DEC ====
 
 # FIGHT TOP (5 Dec, REVIEW-fight-top.md). A: the fight's announcements take turns (Luna's dev476 review: RUNNER! ran
 # over the NEW ENEMY card). B: the enemies' planet as a dark crescent at the top of a Campaign fight's sky.
