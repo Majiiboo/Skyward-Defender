@@ -205,7 +205,7 @@ func _fill() -> void:
 	var hl := headline(rates)
 	var rp := PanelContainer.new()
 	rp.name = "Rates"
-	var rs := UIKit.box(UIKit.CARD_HI, Color(1, 1, 1, 0.06), 18, 1)
+	var rs := UIStates.glass(18.0)   # (the shared kit's glass: one thin cyan edge)
 	rs.content_margin_left = 14
 	rs.content_margin_right = 14
 	rs.content_margin_top = 10
@@ -274,6 +274,7 @@ func _fill() -> void:
 	var claim := UIKit.gold_button("COLLECT", 20)
 	claim.name = "PatrolCollect"
 	claim.custom_minimum_size = Vector2(0, 56)
+	UIStates.gold_corners(claim)   # the page's ONE main action (the shared kit)
 	claim.disabled = got.is_empty()
 	claim.pressed.connect(_collect)
 	_foot.add_child(claim)
@@ -437,7 +438,7 @@ class Header extends Control:
 		_glow = gt
 		var mo := UIKit.mo()
 		if mo != null:
-			mo.ambient(self, func(dt: float) -> void:
+			UIStates.idle(self, func(dt: float) -> void:
 				t += dt
 				queue_redraw(), func() -> void: queue_redraw())
 

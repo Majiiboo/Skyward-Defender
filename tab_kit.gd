@@ -27,13 +27,13 @@ static func pic(tex: Texture2D, px: float, dim: bool = false) -> TextureRect:
 	return tr
 
 # the card's surface: the shared card, its edge and a faint wash in the thing's own colour when picked
+# (the shared kit, ui_states.gd: the glass; a picked card is SELECTED: the cool lit frame and a slight lift, never warm,
+# so it never reads as IN USE; a faint wash of the thing's own colour stays under it)
 static func card_style(col: Color, sel: bool) -> StyleBoxFlat:
-	var sb := UIKit.glass(18)
-	sb.set_content_margin_all(0)
+	var sb := UIStates.socket_style(col)
 	if sel:
-		sb.border_color = Color(col, 0.95)
-		sb.set_border_width_all(2)
-		sb.bg_color = Color(0.04 + col.r * 0.14, 0.07 + col.g * 0.14, 0.12 + col.b * 0.14, 0.96)
+		sb.bg_color = Color(0.04 + col.r * 0.1, 0.07 + col.g * 0.1, 0.12 + col.b * 0.1, 0.96)
+		sb = UIStates.frame_style(sb, UIStates.SELECTED)
 	return sb
 
 static func mark(b: Button, col: Color, sel: bool) -> void:
@@ -114,20 +114,21 @@ static func pick_card(o: Dictionary) -> Button:
 	elif o.get("corner", null) != null:
 		tl.add_child(pic(o.corner, 18.0, dim))
 	b.add_child(tl)
-	# top right: the pod it stands on, or a tick for "in use"
-	if String(o.get("badge", "")) != "" or bool(o.get("on", false)):
+	# top right: IN USE in the shared kit's state language (warm, never by colour alone): the pod it stands on as a
+	# number on a gold pill, or the equipped mark (a gold disc with a tick)
+	if String(o.get("badge", "")) != "":
 		var bd := PanelContainer.new()
+		bd.name = "PodBadge"
 		bd.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		bd.add_theme_stylebox_override("panel", UIKit.pill(UIKit.CYAN, 9, Vector2(6, 0)))   # one colour: "this is on the base / in use"
-		if String(o.get("badge", "")) != "":
-			bd.add_child(UIKit.title(String(o.badge), 11, UIKit.INK, HORIZONTAL_ALIGNMENT_CENTER))
-		else:
-			bd.add_child(tick(UIKit.INK))
+		bd.add_theme_stylebox_override("panel", UIKit.pill(UIStates.USE, 9, Vector2(6, 0)))
+		bd.add_child(UIKit.title(String(o.badge), 11, UIKit.GOLD_INK, HORIZONTAL_ALIGNMENT_CENTER))
 		bd.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 		bd.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 		bd.offset_right = -7.0
 		bd.offset_top = 7.0
 		b.add_child(bd)
+	elif bool(o.get("on", false)):
+		UIStates.equip_badge(b, 18.0)
 	UIKit.press_fx(b)
 	return b
 

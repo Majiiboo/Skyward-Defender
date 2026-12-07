@@ -221,7 +221,7 @@ func _on_pod(i: int) -> void:
 #   4. one gold LEVEL UP.
 # The line of what it does, its sets and its pulse shape live in Details (building_sheet).
 func _pod_card(data: Dictionary, b: Dictionary, from_lv: int) -> PanelContainer:
-	var p := UIKit.panel(22)
+	var p := UIStates.card()   # the shared kit's info card (ui_states.gd part 2): the glass, one thin cyan edge
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 12)
 	p.add_child(v)
@@ -235,6 +235,7 @@ func _pod_card(data: Dictionary, b: Dictionary, from_lv: int) -> PanelContainer:
 		v.add_child(UIKit.title("Pod %d is empty" % (slot + 1), 22, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER))
 		var pick := UIKit.gold_button("CHOOSE A BUILDING", 20)   # the same gold bar as LEVEL UP (gear.gd LEVEL_BTN_PX / _H), standing still
 		pick.custom_minimum_size = Vector2(0, 56)
+		UIStates.gold_corners(pick)   # (the card's ONE main action while the pod is empty: the shared kit's gold corners)
 		pick.pressed.connect(func(): _picker(slot))
 		v.add_child(pick)
 		return p
@@ -339,55 +340,22 @@ func _lit_pic(tex: Texture2D, col: Color, px: float, dim: bool = false) -> Contr
 	holder.add_child(tr)
 	return holder
 
-# the level as a slim bar in the building's colour, with the milestone ticks (Lv.5 perk, Lv.10 evolution) in gold
+# the level as a slim bar in the building's colour, with the milestone ticks (Lv.5 perk, Lv.10 evolution) in gold: the
+# shared kit's LevelBar (ui_states.gd part 2), its ticks in the same state language as the Hero card's
 func _lv_bar(lv: int, col: Color) -> Control:
-	var c := Control.new()
-	c.custom_minimum_size = Vector2(60, 14)
-	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	c.draw.connect(func():
-		var h := 6.0
-		var y := (c.size.y - h) * 0.5
-		var w := c.size.x - 6.0
-		c.draw_style_box(UIKit.pill(Color(0.1, 0.153, 0.25), 3, Vector2.ZERO), Rect2(0, y, w, h))
-		var f := w * clampf(float(lv) / float(Base.MAX_LEVEL), 0.0, 1.0)
-		if f > 0.0:
-			c.draw_style_box(UIKit.pill(col, 3, Vector2.ZERO), Rect2(0, y, maxf(f, h), h))
-		for m in [Base.PERK_LEVEL, Base.EVO_LEVEL]:
-			var x := w * float(m) / float(Base.MAX_LEVEL)
-			var on: bool = lv >= int(m)
-			var at := Vector2(clampf(x, 4.0, c.size.x - 4.0), c.size.y * 0.5)
-			c.draw_circle(at, 5.0, UIKit.GOLD if on else Color(0.06, 0.09, 0.16))
-			c.draw_arc(at, 5.0, 0.0, TAU, 20, Color(UIKit.GOLD, 0.95 if on else 0.6), 1.4, true))
-	return c
+	var bar := UIStates.LevelBar.new()
+	bar.custom_minimum_size = Vector2(60, 14)
+	bar.cap = Base.MAX_LEVEL
+	bar.lv = lv
+	bar.marks = [Base.PERK_LEVEL, Base.EVO_LEVEL]
+	bar.col = col
+	bar.thick = 6.0
+	bar.glide(float(lv), float(mini(lv, Base.MAX_LEVEL)))
+	return bar
 
-# a small square icon button (the pod card's swap and i): a picture or one letter, 44 px for a finger
+# a small square icon button (the pod card's swap and i): the shared kit's rail / socket look, 44 px for a finger
 func _icon_btn(tex: Texture2D, letter: String, nm: String) -> Button:
-	var bt := Button.new()
-	bt.name = nm
-	bt.tooltip_text = nm
-	bt.focus_mode = Control.FOCUS_NONE
-	bt.custom_minimum_size = Vector2(44, 44)
-	bt.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var sb := UIKit.box(UIKit.CARD_HI, Color(1, 1, 1, 0.1), 14, 1)
-	sb.set_content_margin_all(0)
-	for st in ["normal", "hover", "pressed", "disabled"]:
-		bt.add_theme_stylebox_override(st, sb)
-	bt.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	if tex != null:
-		var tr := TabKit.pic(tex, 22.0)
-		tr.set_anchors_preset(Control.PRESET_CENTER)
-		tr.offset_left = -11.0
-		tr.offset_right = 11.0
-		tr.offset_top = -11.0
-		tr.offset_bottom = 11.0
-		bt.add_child(tr)
-	else:
-		bt.text = letter
-		bt.add_theme_font_override("font", UIKit.title_font())
-		bt.add_theme_font_size_override("font_size", 18)
-		bt.add_theme_color_override("font_color", UIKit.TEXT)
-	UIKit.press_fx(bt)
-	return bt
+	return UIStates.icon_button(tex, letter, nm)
 
 # the one live set chip a pod card may carry: the set this building helps most right now ("3/4" and its symbol)
 func _live_set_chip(data: Dictionary, id: String) -> Control:
@@ -459,9 +427,9 @@ func _next_strip(id: String, lv: int) -> PanelContainer:
 	h.add_child(words)
 	if not final and UIKit.mo() != null:   # next = an outline that breathes (an ambient loop: it parks with the screen and in battery saver)
 		var tt := [0.0]
-		UIKit.mo().ambient(p, func(dt: float) -> void:
+		UIStates.idle(p, func(dt: float) -> void:
 			tt[0] = float(tt[0]) + dt
-			sb.border_color = Color(col, 0.4 + 0.35 * (0.5 + 0.5 * sin(float(tt[0]) * 2.6))), func() -> void:
+			sb.border_color = Color(col, 0.4 + 0.35 * UIStates.pulse(float(tt[0]))), func() -> void:   # (NEXT: the kit's slow pulse)
 			sb.border_color = Color(col, 0.55))
 	return p
 
@@ -544,7 +512,7 @@ func _theme_card(th: String, b: Dictionary, on: Array, step: int, p_open: bool) 
 	var n := Base.theme_count(th, on)
 	var full: bool = n >= 4
 	var row := Button.new()
-	var sb := UIKit.glass(18)
+	var sb := UIStates.glass(18.0, Color(0, 0, 0, 0))   # (the shared kit's glass; its edge the set's colour when it counts)
 	if full:
 		sb.border_color = Color(tcol, 0.9)
 		sb.set_border_width_all(2)
@@ -672,7 +640,7 @@ func _pulse_row(data: Dictionary, b: Dictionary) -> PanelContainer:
 		what = "Pod 1 is empty" if id == "" else "Pod 1 adds no extra"
 		if taste.is_empty() and id == "":   # (only with no set taste: else the row said "no extra" and then listed
 			what += ": no extra"            #  one; the old Core tab had fixed that wording, 2026-12-04)
-	var p := UIKit.panel(18)
+	var p := UIStates.glass_panel(18.0)   # (the shared kit's glass)
 	p.name = "PulseRow"
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 10)

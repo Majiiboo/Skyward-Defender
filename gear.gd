@@ -559,9 +559,7 @@ func _build() -> void:
 		_lv_row = HBoxContainer.new()
 		_lv_row.name = "LevelRow"
 		_lv_row.add_theme_constant_override("separation", 10)
-		_next_l = UIKit.label("", 14, GOOD, HORIZONTAL_ALIGNMENT_CENTER)
-		_next_l.name = "NextLine"
-		_next_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		_next_l = UIStates.next_line("", GOOD)   # (the shared kit's one "Next:" line)
 		_needs_row = HBoxContainer.new()
 		_needs_row.name = "LevelNeeds"
 		_needs_row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -661,6 +659,7 @@ func _build() -> void:
 		_level_cost = _level_box.get_meta("cost")
 		_level_box.visible = false
 		_level_btn.add_child(_level_box)
+		UIStates.gold_corners(_level_btn)   # the page's ONE main action: the shared kit's small gold corners (ui_states.gd part 4)
 		_evolve_btn.custom_minimum_size = Vector2(96, 56)
 		_evolve_btn.visible = false   # ASCEND lives in the LEVEL UP sheet
 		srow.visible = false          # ... and so do the shards and the next perk
@@ -1553,9 +1552,11 @@ func _paint_wallet() -> void:
 	else:
 		_wallet_box.add_child(UIKit.wallet(coins, cr))
 
-# ONE CURRENCY A PAGE (the page grammar, rule 4): what the title row shows on each tab. The Hero page spends coins only.
-func _wallet_kinds(page: int) -> Array:
-	return ["coins"] if page == 0 else ["coins", "crystals"]
+# ONE CURRENCY A PAGE (the page grammar, rule 4; the CURRENCY TEST of the shared kit, ui_states.gd part 7): what the
+# title row shows on each tab. Hero, Base, Drone and Forge all spend coins (their LEVEL UP, BUILD, CRAFT); crystals
+# show where they are the price (a drone body's "or 280 crystals" in its drawer), parts where they are consumed.
+func _wallet_kinds(_page: int) -> Array:
+	return ["coins"]
 
 func _write_data(data: Dictionary) -> void:
 	SaveIO.write(data)   # the safe write (save_io.gd)
@@ -2684,7 +2685,7 @@ func _round_face(ci: CanvasItem, tex: Texture2D, c: Vector2, r: float, alpha: fl
 const FRAME_PX := 60.0
 const FRAME_HOLE := Vector2(0.162, 0.838)
 const FACE_LIFT := 3.0
-const SEL_COL := Color(0.72, 0.92, 1.0)
+const SEL_COL := UIStates.SEL   # SELECTED: the shared kit's cool light
 func _face_rect(b: Control) -> Rect2:
 	var bs: Vector2 = b.size if b.size.x > 1.0 else b.custom_minimum_size
 	var s: float = float(b.get_meta("face_px", minf(bs.x, bs.y)))
@@ -2711,12 +2712,12 @@ func _draw_framed_face(b: Button, id: String) -> void:
 	var h0: float = s * FRAME_HOLE.x
 	var h1: float = s * FRAME_HOLE.y
 	var win := Rect2(o + Vector2(h0, h0) - Vector2(2, 2), Vector2(h1 - h0, h1 - h0) + Vector2(4, 4))
-	if sel:   # SELECTED: the soft shadow the lift leaves, then the cool light round the frame (still: no idle motion off the star)
-		b.draw_style_box(UIKit.pill(Color(0, 0, 0, 0.4), 8, Vector2.ZERO), Rect2(o + Vector2(3, FACE_LIFT + 3), Vector2(s - 6, s - 2)))
-		for i in 3:
-			b.draw_rect(tile.grow(2.0 + i * 2.2), Color(SEL_COL, 0.26 - i * 0.075), false, 2.2)
-	if duty:   # IN USE: filled warm round his frame
-		b.draw_style_box(UIKit.pill(Color(UIKit.GOLD, 0.34), 7, Vector2.ZERO), tile.grow(2.5))
+	# the shared kit's state language (ui_states.gd): SELECTED = the lift's shadow + the cool light round the frame (still:
+	# no idle motion off the star); IN USE = filled warm round his frame, then the equipped mark at its foot
+	if sel:
+		UIStates.draw_selected(b, tile, 8.0)
+	if duty:
+		UIStates.draw_in_use(b, tile, 7.0)
 	b.draw_rect(win, Color(0.086, 0.141, 0.239))
 	if face != null:   # a hero you do not own: his face dark (SETTLED-2026-12-07.md), his frame keeps its rarity colour
 		_square_face(b, face, win, 1.0, Color.WHITE if own else Heroes.tint(id) * Color(0.26, 0.29, 0.36))
@@ -2734,9 +2735,9 @@ func _draw_framed_face(b: Button, id: String) -> void:
 		b.draw_rect(Rect2(o + Vector2(1.5, 1.5), Vector2(s - 3, s - 3)), Color(gc, 0.9), false, 2.0)
 		b.draw_rect(Rect2(o + Vector2(h0, h0), Vector2(h1 - h0, h1 - h0)), Color(gc, 0.9), false, 1.5)
 	if sel:   # the lit frame itself
-		b.draw_rect(tile.grow(1.0), SEL_COL, false, 2.0)
+		UIStates.draw_selected_edge(b, tile)
 	elif duty:
-		b.draw_rect(tile.grow(1.0), Color(UIKit.GOLD, 0.85), false, 1.5)
+		UIStates.draw_in_use_edge(b, tile)
 	var tf := UIKit.title_font()
 	if bool(b.get_meta("named", false)):   # the drawer: his name under the frame
 		b.draw_string(get_theme_default_font(), Vector2(0, tile.end.y + FACE_LIFT * (1.0 if sel else 0.0) + 14.0), String(Heroes.ROSTER[id].name),
@@ -2756,10 +2757,7 @@ func _draw_framed_face(b: Button, id: String) -> void:
 		if duty:   # THE EQUIPPED MARK: a gold disc with a tick at the frame's foot corner
 			var mc := Vector2(tile.end.x - 3.0, tile.end.y - (1.0 if small else 4.0))
 			var mr: float = 8.0 if small else 9.0
-			b.draw_circle(mc + Vector2(0, 1), mr + 1.0, Color(0, 0, 0, 0.45))
-			b.draw_circle(mc, mr, UIKit.GOLD)
-			b.draw_arc(mc, mr, 0.0, TAU, 24, Color(1, 1, 1, 0.55), 1.0, true)
-			b.draw_polyline(PackedVector2Array([mc + Vector2(-4.0, 0.2), mc + Vector2(-1.2, 3.0), mc + Vector2(4.2, -3.2)]), UIKit.GOLD_INK, 2.0, true)
+			UIStates.equip_mark(b, mc, mr)
 		return
 	# A HERO YOU DO NOT OWN: the dark shape, the shard bar, one requirement line with a small padlock ("Stage 10",
 	# "Recruit", "Unlock")
@@ -3058,7 +3056,7 @@ func _paint_hero_clean(id: String, own: bool) -> void:
 	var cap := Heroes.level_cap(hero, id)
 	# "Lv.N", the bar with its milestone ticks, the cap
 	_lv_row.add_child(UIKit.title("Lv.%d" % lv, 20, UIKit.TEXT))
-	var bar := MilestoneBar.new()
+	var bar := UIStates.LevelBar.new()   # (the shared kit's level bar: the same ticks in the state language on every card)
 	bar.name = "LevelBar"
 	bar.custom_minimum_size = Vector2(0, 22)
 	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -3102,6 +3100,16 @@ func _paint_hero_clean(id: String, own: bool) -> void:
 	_tag(_level_btn, "CatchUp", "Catch-up", TAG_CATCHUP, _level_box != null and _level_box.visible and Heroes.owned(hero, id) and Heroes.catch_up(hero, id))   # his levels at the catch-up price (LONGEVITY-MAP.md 4b)
 	if _level_btn.text == "" and (_level_box == null or not _level_box.visible):
 		_level_btn.text = "LEVEL UP"
+	# HAVE -> GET on the button (the grammar addendum, the shared kit's action): his Attack now and after this level
+	var ag_have := ""
+	var ag_gets := ""
+	if _level_box != null and _level_box.visible:
+		var a0 := roundi((float(_hero_preview(id, 0, 0).damage) - 1.0) * 100.0)
+		var a1 := roundi((float(_hero_preview(id, 1, 0).damage) - 1.0) * 100.0)
+		if a1 != a0:
+			ag_have = "ATK +%d%%" % a0
+			ag_gets = "+%d%%" % a1
+	UIStates.action_gets(_level_btn, ag_have, ag_gets)
 	UIKit.dot(_level_btn, can_ascend)
 	_spare_btn.visible = false   # (the old turn-in button: spare shards are no longer turned in by hand)
 
@@ -3321,14 +3329,8 @@ func _rail_art(kind: String) -> Texture2D:
 func _rail_box(b: Control, text: String) -> Rect2:
 	var sq: float = clampf(b.size.y - 18.0, 30.0, RAIL_SQ)
 	var r := Rect2(roundf((b.size.x - sq) * 0.5), 0.0, sq, sq)
-	var sb := UIKit.box(Color(0.045, 0.075, 0.14, 0.94), Color(1, 1, 1, 0.12), 12, 1)
-	UIKit.flat(sb)
-	sb.shadow_color = Color(0, 0, 0, 0.3)
-	sb.shadow_size = 4
-	sb.shadow_offset = Vector2(0, 2)
-	b.draw_style_box(sb, r)
-	b.draw_line(Vector2(r.position.x + 9.0, 1.5), Vector2(r.end.x - 9.0, 1.5), Color(1, 1, 1, 0.16), 1.0, true)   # a lit top edge (no flat surfaces)
-	b.draw_string(get_theme_default_font(), Vector2(0, sq + 13.0), text, HORIZONTAL_ALIGNMENT_CENTER, b.size.x, 10, UIKit.SOFT)
+	UIStates.draw_rail(b, r)   # the shared kit's rail square (ui_states.gd part 3): dark glass, a lit top edge, no glow
+	UIStates.draw_rail_label(b, get_theme_default_font(), sq + 13.0, b.size.x, text)
 	return r
 
 # LOOKS: a small hanger in the stage's top corner (cosmetic: it belongs to neither group)
@@ -3341,8 +3343,7 @@ func _hanger_btn() -> Button:
 		b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
 	b.draw.connect(func():
 		var c := b.size * 0.5
-		b.draw_circle(c, 18.0, Color(0.045, 0.075, 0.14, 0.94))
-		b.draw_arc(c, 18.0, 0.0, TAU, 40, Color(1, 1, 1, 0.14), 1.0, true)
+		UIStates.draw_rail_round(b, c, 18.0)   # the rail look, round
 		var art := _rail_art("looks")
 		if art != null:
 			b.draw_texture_rect(art, Rect2(c - Vector2(13, 13), Vector2(26, 26)), false)
@@ -3428,8 +3429,7 @@ func _place_rail() -> void:
 # the info card's border is his RARITY's colour (no rarity chip), a faint glow of it on the card
 func _card_rarity(id: String) -> void:
 	var rc := Heroes.rarity_color(id)
-	var sb := UIKit.glass(20.0)
-	sb.border_color = Color(rc, 0.85)
+	var sb := UIStates.glass(UIStates.CARD_R, Color(rc, 0.85))   # the shared kit's info card: the glass, its one edge his rarity
 	sb.set_border_width_all(2)
 	_hero_panel.add_theme_stylebox_override("panel", sb)
 	UIKit.surface(_hero_panel, Color(rc, 0.55))
@@ -3438,37 +3438,12 @@ func _card_rarity(id: String) -> void:
 const TILE_NAMES := ["ATTACK", "HEALTH", "DEFENCE"]
 const TILE_ICONS := ["st_atk", "st_hp", "st_def"]
 func _stat_tile(i: int) -> Button:
-	var b := Button.new()
+	# the shared kit's stat tile (ui_states.gd part 2: the Drone card has the same); a 480 x 800 phone: a little shorter
+	var b := UIStates.stat_tile(UIKit.ic(TILE_ICONS[i], "st_atk"), "", TILE_NAMES[i], UIStates.TILE_H_SHORT if _short_screen() else UIStates.TILE_H)
 	b.name = "StatTile%d" % i
-	b.focus_mode = Control.FOCUS_NONE
-	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b.custom_minimum_size = Vector2(0, 52 if _short_screen() else 60)   # (a 480 x 800 phone: a little shorter, the page fits)
-	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
-		b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
-	b.draw.connect(func():
-		var sb := UIKit.box(Color(UIKit.CARD_HI, 0.72), Color(1, 1, 1, 0.07), 14, 1)
-		UIKit.flat(sb)
-		b.draw_style_box(sb, Rect2(Vector2.ZERO, b.size))
-		b.draw_line(Vector2(12, 1.0), Vector2(b.size.x - 12, 1.0), Color(1, 1, 1, 0.1), 1.0, true))
-	var v := VBoxContainer.new()
-	v.set_anchors_preset(Control.PRESET_FULL_RECT)
-	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	v.add_theme_constant_override("separation", 0)
-	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var top := UIKit.iconed(UIKit.ic(TILE_ICONS[i], "st_atk"), "", 20, UIKit.TEXT, 22.0)
-	top.alignment = BoxContainer.ALIGNMENT_CENTER
-	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var val: Label = top.get_child(top.get_child_count() - 1)
-	val.add_theme_font_override("font", UIKit.title_font())
+	var val: Label = b.get_meta("val")
 	val.add_theme_font_size_override("font_size", 20)
-	v.add_child(top)
-	v.add_child(UIKit.label(TILE_NAMES[i], 10, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
-	for c in v.get_children() + top.get_children():
-		(c as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
-	b.add_child(v)
-	b.set_meta("val", val)
 	b.pressed.connect(_show_stats)
-	UIKit.press_fx(b)
 	return b
 
 # the three tiles' numbers: Attack in whole %, Health, Defence in tenths of a % (as _stat_strs shows them); after a
@@ -3924,7 +3899,7 @@ class WeaponShow extends Control:
 		add_child(_fxl)
 		set_process(_busy())
 		if idle:
-			Motion.ambient(self, _idle_step, Callable())
+			UIStates.idle(self, _idle_step, Callable())   # (the shared kit's idle tier: the star)
 
 	func _busy() -> bool:
 		return shot != "" or intro > 0.0 or sweep >= 0.0 or _kick > 0.0
@@ -4147,7 +4122,7 @@ class WeaponTrack extends Control:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		if _lock == null:
 			_lock = load("res://icons/ui_padlock.png")
-		Motion.ambient(self, _tick, Callable())
+		UIStates.idle(self, _tick, Callable())   # (the shared kit's idle tier)
 
 	func _tick(delta: float) -> void:
 		t += delta
@@ -4195,24 +4170,6 @@ class WeaponTrack extends Control:
 			out.append(p + Vector2.RIGHT.rotated(PI / 6.0 + TAU * k / 6.0) * r)
 		return out
 
-	func _shape(p: Vector2, r: float, big: bool, c: Color) -> void:
-		if big:
-			draw_colored_polygon(_hex(p, r), c)
-		else:
-			draw_circle(p, r, c)
-
-	func _outline(p: Vector2, r: float, big: bool, c: Color, w: float) -> void:
-		if big:
-			var h := _hex(p, r)
-			h.append(h[0])
-			draw_polyline(h, c, w, true)
-		else:
-			draw_arc(p, r, 0.0, TAU, 40, c, w, true)
-
-	func _tick_mark(p: Vector2, r: float, c: Color) -> void:
-		var s := r * 0.5
-		draw_polyline(PackedVector2Array([p + Vector2(-s * 0.9, 0.0), p + Vector2(-s * 0.25, s * 0.65), p + Vector2(s, -s * 0.7)]), c, 2.4 if r > 12.0 else 2.0, true)
-
 	func _draw() -> void:
 		if nodes.is_empty():
 			return
@@ -4231,40 +4188,27 @@ class WeaponTrack extends Control:
 			gh = gw * gs.y / maxf(gs.x, 1.0)
 			var gx := node_x(last) + 20.0 - gw
 			draw_texture_rect(ghost, Rect2(gx, (GHOST_H - gh) * 0.5, gw, gh), false, Color(col.lerp(Color.WHITE, 0.5), 0.3 if lv < GearData.MAX_LEVEL else 0.7))
-		var pulse := 0.5 + 0.5 * sin(t * 3.4)
+		var pulse := UIStates.pulse(t) if t > 0.0 else UIStates.PARKED   # NEXT's outline (parked when the idle loop rests)
 		for i in nodes.size():
 			var nd: Dictionary = nodes[i]
 			var p := Vector2(node_x(i), y)
 			var r := radius(i)
-			if i == pick:   # the tapped node: a soft white ring, and a notch pointing at its panel below
-				draw_arc(p, r + 6.0, 0.0, TAU, 48, Color(1, 1, 1, 0.3), 1.5, true)
-				draw_colored_polygon(PackedVector2Array([Vector2(p.x - 7.0, ROW_H + (cy() - 26.0) - 2.0), Vector2(p.x + 7.0, ROW_H + (cy() - 26.0) - 2.0), Vector2(p.x, ROW_H + (cy() - 26.0) - 9.0)]), Color(1, 1, 1, 0.55))
+			if i == pick:   # the tapped node: SELECTED in the shared kit (a cool ring), and a notch pointing at its panel below
+				UIStates.node_selected(self, p, r, UIStates.HEX if (i != last and bool(nd.big)) else UIStates.CIRCLE)
+				draw_colored_polygon(PackedVector2Array([Vector2(p.x - 7.0, ROW_H + (cy() - 26.0) - 2.0), Vector2(p.x + 7.0, ROW_H + (cy() - 26.0) - 2.0), Vector2(p.x, ROW_H + (cy() - 26.0) - 9.0)]), Color(UIStates.SEL, 0.55))
 			if i == last:
 				_draw_sp(p, r, f)
 				continue
 			var big := bool(nd.big)
-			var st := String(nd.state)
+			var st := UIStates.of(String(nd.state))
+			# the shared kit's state language (ui_states.gd part 1): done = filled + a tick; in use = filled, a warm ring and
+			# the equipped mark; next = the pulsing outline ("N to go" under it); locked = dark + a padlock (its panel says why)
+			UIStates.node(self, p, r, st, col, UIStates.HEX if big else UIStates.CIRCLE, pulse)
 			var lc := Color(0.55, 0.6, 0.7)
 			match st:
-				"live":   # in use: filled, a glowing ring round it
-					WeaponShow.draw_halo(self, Rect2(p - Vector2(r, r) * 2.0, Vector2(r, r) * 4.0), Color(col, 0.42))
-					_shape(p, r, big, Color(col, 0.95))
-					_outline(p, r + 4.0, big, Color(col.lerp(Color.WHITE, 0.55), 0.95), 2.0)
-					_tick_mark(p, r, Color(0.03, 0.05, 0.09))
-					lc = col.lerp(Color.WHITE, 0.45)
-				"done":   # done: filled, a tick
-					_shape(p, r, big, Color(col, 0.78))
-					_tick_mark(p, r, Color(0.03, 0.05, 0.09))
-					lc = col.lerp(Color.WHITE, 0.3)
-				"next":   # next: an outline that pulses
-					_shape(p, r, big, Color(col, 0.12 + 0.08 * pulse))
-					_outline(p, r + 1.5 * pulse, big, Color(col, 0.55 + 0.45 * pulse), 2.0)
-					lc = col.lerp(Color.WHITE, 0.5)
-				_:   # locked: dark, a padlock
-					_shape(p, r, big, Color(0.05, 0.07, 0.11, 0.95))
-					_outline(p, r, big, Color(1, 1, 1, 0.16), 1.0)
-					var ls := 12.0 if big else 10.0
-					draw_texture_rect(_lock, Rect2(p - Vector2(ls, ls) * 0.5, Vector2(ls, ls)), false, Color(1, 1, 1, 0.5))
+				UIStates.IN_USE: lc = col.lerp(Color.WHITE, 0.45)
+				UIStates.DONE: lc = col.lerp(Color.WHITE, 0.3)
+				UIStates.NEXT: lc = col.lerp(Color.WHITE, 0.5)
 			var ly := y + LABEL_DY
 			draw_string(f, Vector2(p.x - 30.0, ly), "Lv.%d" % int(nd.at), HORIZONTAL_ALIGNMENT_CENTER, 60.0, 11, lc)
 			var sub := String(nd.get("sub", ""))
@@ -4529,7 +4473,7 @@ class HeroAura extends Control:
 		add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 		material = add
 		set_process(false)
-		UIKit.mo().ambient(self, _run, _park)
+		UIStates.idle(self, _run, _park)
 	func set_hero(e: String, own: bool) -> void:
 		if e != el:
 			_p.clear()
@@ -4696,72 +4640,6 @@ class HeroAura extends Control:
 			var aa: float = _arc / 0.12
 			draw_polyline(_arc_pts, Color(col, 0.55 * aa), 4.0, true)
 			draw_polyline(_arc_pts, Color(1, 1, 1, 0.9 * aa), 1.5, true)
-
-# THE LEVEL BAR WITH MILESTONE TICKS (the page grammar, rule 2): the bar to his star's cap, a diamond at every
-# MILESTONE_EVERY levels; passed = lit gold, the next = a gold outline that pulses, later = faint. The fill glides
-# on a VALUE spring (Motion.drive); the next tick's pulse is an ambient loop (parks when still, battery saver).
-class MilestoneBar extends Control:
-	var lv := 1
-	var cap := 10
-	var every := 5
-	var shown := 0.0
-	var t := 0.0
-	func _ready() -> void:
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		UIKit.mo().ambient(self, _tick, _rest)
-	func _tick(dt: float) -> void:
-		t += dt
-		queue_redraw()
-	func _rest() -> void:
-		t = 0.0
-		queue_redraw()
-	func glide(from: float, to: float) -> void:
-		shown = to
-		if DisplayServer.get_name() == "headless" or absf(to - from) < 0.01:
-			queue_redraw()
-			return
-		shown = from
-		var go := func() -> void:
-			UIKit.mo().drive(self, &"fill", from, to, UIKit.MotionT.VALUE, func(x: float) -> void:
-				shown = x
-				queue_redraw())
-		if is_inside_tree():
-			go.call()
-		else:
-			tree_entered.connect(go, CONNECT_ONE_SHOT)
-	func _draw() -> void:
-		var h := 8.0
-		var y := size.y * 0.5
-		var r := Rect2(0, y - h * 0.5, size.x, h)
-		draw_style_box(UIKit.pill(Color(0.1, 0.153, 0.25), 4, Vector2.ZERO), r)
-		var fw: float = clampf(shown / float(maxi(cap, 1)), 0.0, 1.0) * size.x
-		if fw > 1.0:
-			draw_style_box(UIKit.pill(UIKit.CYAN, 4, Vector2.ZERO), Rect2(r.position, Vector2(maxf(fw, h), h)))
-			draw_line(Vector2(r.position.x + 4.0, y - 2.0), Vector2(r.position.x + maxf(fw, h) - 4.0, y - 2.0), Color(1, 1, 1, 0.28), 1.0, true)
-		var nxt := (lv / every + 1) * every
-		var m := every
-		while m <= cap:
-			var x: float = float(m) / float(cap) * size.x
-			x = clampf(x, 6.0, size.x - 6.0)
-			var c := Vector2(x, y)
-			var dsz := 5.5 if m == nxt else 4.5
-			var pts := PackedVector2Array([c + Vector2(0, -dsz), c + Vector2(dsz, 0), c + Vector2(0, dsz), c + Vector2(-dsz, 0)])
-			if m <= lv:
-				draw_circle(c, dsz * 1.9, Color(UIKit.GOLD, 0.22))
-				draw_colored_polygon(pts, UIKit.GOLD)
-			elif m == nxt:
-				var k: float = 0.5 + 0.5 * sin(t * 3.0)
-				draw_circle(c, dsz * (1.8 + 0.5 * k), Color(UIKit.GOLD, 0.16 + 0.16 * k))
-				draw_colored_polygon(pts, Color(0.08, 0.1, 0.16))
-				var ring := PackedVector2Array(pts)
-				ring.append(pts[0])
-				draw_polyline(ring, UIKit.GOLD, 1.6, true)
-			else:
-				draw_colored_polygon(pts, Color(0.08, 0.1, 0.16))
-				var ring2 := PackedVector2Array(pts)
-				ring2.append(pts[0])
-				draw_polyline(ring2, Color(UIKit.GOLD, 0.4), 1.2, true)
-			m += every
 
 # dev capture hook (tools/dev/capture.gd CAP_CALL="_dbg_swivel|0.8"): turn the showcase hero
 func _dbg_swivel(v: String) -> void:
@@ -5279,6 +5157,7 @@ func _weapons_screen(old: Control = null) -> void:
 	var ub := UIKit.gold_button(up_text, 16)
 	ub.name = "UpgradeGo"
 	ub.custom_minimum_size = Vector2(0, 56)
+	UIStates.gold_corners(ub)   # the page's ONE main action: the shared kit's gold corners
 	ub.disabled = _upgrade_off()   # from the wallet now (it copied the Heroes page's button, stale after a mastery step or a chip was bought)
 	_tag(ub, "CatchUp", "Catch-up", TAG_CATCHUP, up_lv < up_cap and Heroes.catch_up(hero, hid))   # its levels at the catch-up price (LONGEVITY-MAP.md 4b)
 	layer.set_meta("up_btn", ub)
@@ -6012,6 +5891,7 @@ func _level_up_btn(title_text: String, coin_cost: int, needs: Dictionary) -> But
 	b.custom_minimum_size = Vector2(0, LEVEL_BTN_H)
 	var box := _level_cost_box(title_text, coin_cost, needs)
 	b.add_child(box)
+	UIStates.gold_corners(b)   # the page's ONE main action wears the shared kit's small gold corners (ui_states.gd part 4)
 	b.draw.connect(func():
 		if bool(b.get_meta("short_red", false)) == b.disabled:
 			return
@@ -6096,6 +5976,8 @@ func _ascend_btn(why: String, cap_text: String) -> Button:
 	var b := UIKit.gold_button(txt, 15) if ready else UIKit.ghost_button(txt, 12)
 	b.custom_minimum_size = Vector2(132, 50)
 	b.disabled = not ready
+	if ready:   # (the Drone card's main action at the cap: the shared kit's gold corners, as LEVEL UP's)
+		UIStates.gold_corners(b)
 	UIKit.dot(b, ready)
 	return b
 
@@ -6604,11 +6486,19 @@ class ChipTile extends Button:
 		focus_mode = Control.FOCUS_NONE
 		for st in ["normal", "hover", "pressed", "focus", "disabled"]:
 			add_theme_stylebox_override(st, StyleBoxEmpty.new())
-		set_process(plus or burst >= 0.0)
+		set_process(burst >= 0.0)   # (the snap-in ring: an interaction, short)
+		if plus:   # an open socket's slow pulsing outline: the shared kit's idle tier (parks when still, in Battery saver)
+			UIStates.idle(self, func(dt: float) -> void:
+				t += dt
+				queue_redraw(), func() -> void:
+				t = 0.0
+				queue_redraw())
 
 	func _process(delta: float) -> void:
 		t += delta
 		queue_redraw()
+		if burst < 0.0:
+			set_process(false)
 
 	func _pts(c: Vector2, r: float) -> PackedVector2Array:
 		var out := PackedVector2Array()
@@ -6658,7 +6548,7 @@ class ChipTile extends Button:
 			draw_colored_polygon(pts, Color(col, 0.16))
 		var edge_a := 0.95 if lit else 0.3
 		if plus:
-			edge_a = 0.4 + 0.25 * sin(t * 3.0)
+			edge_a = 0.4 + 0.25 * (UIStates.pulse(t) * 2.0 - 1.0)
 		var ring := PackedVector2Array(pts)
 		ring.append(pts[0])
 		draw_polyline(ring, Color(col, edge_a), 2.0 if lit else 1.2, true)
@@ -6666,14 +6556,14 @@ class ChipTile extends Button:
 			var out := PackedVector2Array()
 			for p in ring:
 				out.append(c + (p - c) * 1.13)
-			draw_polyline(out, Color(1, 1, 1, 0.9), 1.2, true)
+			draw_polyline(out, Color(UIStates.SEL, 0.9), 1.4, true)   # SELECTED: the cool light (ui_states.gd)
 		var s := r * (0.82 if shape == "tri" else 1.0) * (1.45 if tint else 1.0)   # her symbols carry a black margin: drawn larger to fill the shape
 		var ic := c + (Vector2(0, r * 0.14) if shape == "tri" else Vector2.ZERO)
 		if tex != null:
 			var tc: Color = col.lerp(Color.WHITE, 0.45) if tint else Color.WHITE
 			draw_texture_rect(tex, Rect2(ic - Vector2(s, s) * 0.5, Vector2(s, s)), false, Color(tc, 1.0 if lit else 0.38))
 		elif plus:
-			var pc := Color(col, 0.55 + 0.25 * sin(t * 3.0))
+			var pc := Color(col, 0.55 + 0.25 * (UIStates.pulse(t) * 2.0 - 1.0))
 			draw_line(c - Vector2(8, 0), c + Vector2(8, 0), pc, 2.0, true)
 			draw_line(c - Vector2(0, 8), c + Vector2(0, 8), pc, 2.0, true)
 		_draw_note()
@@ -6704,7 +6594,7 @@ class ChipTile extends Button:
 		if lit:
 			tint.a = 1.0
 		elif plus:
-			tint = Color(col.lerp(Color.WHITE, 0.3), 0.55 + 0.2 * sin(t * 3.0))
+			tint = Color(col.lerp(Color.WHITE, 0.3), 0.55 + 0.2 * (UIStates.pulse(t) * 2.0 - 1.0))
 		elif lock:
 			tint = Color(0.55, 0.6, 0.7, 0.45)
 		else:   # not owned yet: her metal darker, still in its rarity
@@ -6715,14 +6605,14 @@ class ChipTile extends Button:
 			for p in outline:
 				out.append(c + (p - c) * 1.1)
 			out.append(out[0])
-			draw_polyline(out, Color(1, 1, 1, 0.9), 1.5, true)
+			draw_polyline(out, Color(UIStates.SEL, 0.9), 1.5, true)   # SELECTED: the cool light
 		var ec := c + Vector2(0.0, (HeroChips.FRAME_EMBLEM_Y - 0.5) * fh)
 		if tex != null:
 			var s := fw * HeroChips.FRAME_EMBLEM_W * (0.7 if lock else 1.0)
 			var a := 1.0 if lit else (0.8 if lock else 0.55)
 			draw_texture_rect(tex, Rect2(ec - Vector2(s, s) * 0.5, Vector2(s, s)), false, Color(1, 1, 1, a))
 		elif plus:
-			var pc := Color(col, 0.6 + 0.25 * sin(t * 3.0))
+			var pc := Color(col, 0.6 + 0.25 * (UIStates.pulse(t) * 2.0 - 1.0))
 			draw_line(ec - Vector2(8, 0), ec + Vector2(8, 0), pc, 2.0, true)
 			draw_line(ec - Vector2(0, 8), ec + Vector2(0, 8), pc, 2.0, true)
 
@@ -7379,7 +7269,7 @@ var _wt_pick := -1   # the track node whose panel shows (-1 = the next step); ke
 func _weapon_track(wlayer: Control, hid: String, eq: String, cls: String, c: Color, sdata: Dictionary) -> Control:
 	var card := PanelContainer.new()
 	card.name = "WeaponTrackCard"
-	var sb := UIKit.box(Color(UIKit.CARD, 0.94), Color(1, 1, 1, 0.06), 18)
+	var sb := UIStates.glass(18.0)   # the shared kit's glass (ui_states.gd part 4): dark, one thin cyan edge
 	sb.content_margin_left = 10
 	sb.content_margin_right = 10
 	sb.content_margin_top = 12
@@ -7515,7 +7405,7 @@ func _wt_panel(iv: VBoxContainer, wlayer: Control, hid: String, eq: String, cls:
 	var right: Control = null
 	match st:
 		"live":
-			right = UIKit.chip("IN USE", tc)
+			right = UIKit.chip("IN USE", UIStates.USE)   # in use = warm (the state language), never the element colour alone
 		"done":
 			if own != "" and Chips.slots(_lvl(eq)) == 0:   # (the Specialty earned before the weapon's first slot)
 				right = UIKit.chip("Slot at Lv.%d" % int(Chips.SLOT_LEVELS[0]), tc)

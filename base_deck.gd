@@ -34,7 +34,7 @@ func _init() -> void:
 
 func _ready() -> void:
 	if UIKit.mo() != null:
-		UIKit.mo().ambient(self, _run, _park)
+		UIStates.idle(self, _run, _park)   # (the shared kit's idle tier: the deck is the star)
 
 # may anything move now? (the Motion autoload is there, and neither battery saver nor "Remove animations" is on)
 static func moving_ok() -> bool:

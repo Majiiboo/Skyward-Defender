@@ -215,6 +215,7 @@ func _ready() -> void:
 	_go_btn.focus_mode = Control.FOCUS_NONE
 	_go_btn.custom_minimum_size = Vector2(0, 54)
 	_go_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	UIStates.gold_corners(_go_btn)   # the page's ONE main action (the shared kit, ui_states.gd part 4)
 	var gh := HBoxContainer.new()
 	gh.set_anchors_preset(Control.PRESET_FULL_RECT)
 	gh.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -942,13 +943,11 @@ func _section_head(text: String, col: Color, n: int) -> Control:
 # SELECTED state (SETTLED-2026-12-07 grammar addendum: a lit frame and a slight lift in cool light; cyan = selected,
 # UIKit's colour rule), never the warm fill of IN USE, whatever its section's colour
 func _card_style(b: Button, accent: Color, lit: bool) -> void:
-	var sb := UIKit.box(Color(UIKit.CARD, 0.94), Color(UIKit.CYAN, 0.9) if lit else Color(1, 1, 1, 0.06), 16, 2 if lit else 1)
-	if lit:
-		sb.bg_color = Color(0.06, 0.11, 0.17, 0.97)
-		sb.shadow_color = Color(UIKit.CYAN, 0.16)   # the lift: a soft cool shadow under it
-		sb.shadow_size = 6
-		sb.shadow_offset = Vector2(0, 3)
+	# (the shared kit, ui_states.gd: the glass, and SELECTED = its frame_style: the cool lit frame and the lift)
+	var sb := UIStates.glass(16.0, Color(0, 0, 0, 0))
 	sb.set_content_margin_all(0)
+	if lit:
+		sb = UIStates.frame_style(sb, UIStates.SELECTED)
 	for st in ["normal", "hover", "pressed", "disabled"]:
 		b.add_theme_stylebox_override(st, sb)
 	b.set_meta("accent", accent)
@@ -2444,7 +2443,7 @@ class ForgeBox extends Control:
 	func _init() -> void:
 		_load_machine()
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_card = UIKit.glass(22.0)
+		_card = UIStates.glass(22.0)   # the shared kit's glass (ui_states.gd part 4)
 		_card.bg_color = Color(0.035, 0.06, 0.11, 0.96)
 		_pill = UIKit.pill(Color(0.07, 0.11, 0.19, 0.98), 10, Vector2.ZERO)
 		_wash_sb = UIKit.pill(Color.WHITE, 22, Vector2.ZERO)
@@ -2508,7 +2507,7 @@ class ForgeBox extends Control:
 
 	func _ready() -> void:
 		_layout()
-		Motion.ambient(self, _idle_step, _redraw_all)   # (parked: one last still picture)
+		UIStates.idle(self, _idle_step, _redraw_all)   # (parked: one last still picture)
 
 	func _layout() -> void:
 		_stage.size = size
