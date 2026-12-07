@@ -344,7 +344,7 @@ func _build() -> void:
 	_plat = plat
 	var hero := PilotShowcase.new()
 	hero.plat = plat
-	hero.view_h = HERO_VIEW_H
+	hero.view_h = HERO_VIEW_H * _hero_k()
 	hero.set_anchors_preset(Control.PRESET_FULL_RECT)
 	# (the showcase takes touches: drag to swivel him, dev172)
 	stage.add_child(hero)
@@ -352,7 +352,7 @@ func _build() -> void:
 	# his element alive in code over Luna's still (HeroAura): crackle, frost motes, embers, glints, motes; the level-up burst
 	_aura = HeroAura.new()
 	_aura.plat = plat
-	_aura.fig_h = HERO_FIG_H
+	_aura.fig_h = HERO_FIG_H * _hero_k()
 	_aura.set_anchors_preset(Control.PRESET_FULL_RECT)
 	stage.add_child(_aura)
 	for i in 1:   # heroes (dev172): the weapon is the only gear slot left; armour is the hero himself
@@ -2378,9 +2378,8 @@ func _paint_roster_clean() -> void:
 	var mid := CenterContainer.new()
 	mid.add_child(row)
 	_roster_row.add_child(mid)
-	# the hero on duty breathes (a soft glow round his face); an ambient loop: it parks when the page is still, in
-	# battery saver and off screen (Motion.ambient)
-	UIKit.mo().ambient(row, _grid_breath, _grid_rest)
+	# (the hero on duty glows, still: idle motion lives on the star only, GRAMMAR ADDENDUM of SETTLED-2026-12-07.md;
+	# review 7 Dec: the grid's breathing glow was taken out)
 
 # A portrait cut to a circle (Rudy 2026-11-26: the faces went outside their circles, and Rook was only
 # a close-up of his helmet). The picture is laid on a round polygon: the widest square that fits, taken
@@ -2424,12 +2423,11 @@ func _draw_framed_face(b: Button, id: String) -> void:
 	var h0: float = s * FRAME_HOLE.x
 	var h1: float = s * FRAME_HOLE.y
 	var win := Rect2(o + Vector2(h0, h0) - Vector2(2, 2), Vector2(h1 - h0, h1 - h0) + Vector2(4, 4))
-	if duty:   # THE HERO ON DUTY BREATHES: a soft glow of his element round his frame (_grid_breath; still when parked)
+	if duty:   # THE HERO ON DUTY: a soft, still glow of his element round his frame (no idle motion off the star)
 		var ec := Heroes.element_color(Heroes.element_of(id))
-		var k: float = 0.5 + 0.5 * sin(_grid_t * 2.2)
 		for i in 3:
 			var g := 3.0 + i * 2.5
-			b.draw_rect(Rect2(o - Vector2(g, g), Vector2(s, s) + Vector2(g, g) * 2.0), Color(ec, (0.2 - i * 0.055) * (0.55 + 0.45 * k)), false, 2.5)
+			b.draw_rect(Rect2(o - Vector2(g, g), Vector2(s, s) + Vector2(g, g) * 2.0), Color(ec, (0.2 - i * 0.055) * 0.78), false, 2.5)
 	b.draw_rect(win, Color(0.086, 0.141, 0.239))
 	if face != null:   # a hero you do not own: his face dark (SETTLED-2026-12-07.md), his frame keeps its rarity colour
 		_square_face(b, face, win, 1.0, Color.WHITE if own else Heroes.tint(id) * Color(0.26, 0.29, 0.36))
@@ -2932,13 +2930,19 @@ var _burst_ms := 0               # the last energy burst (a hold bursts every ~0
 var _wallet_page := 0
 var _roster_ids: Array = []      # the heroes the grid shows, in order (the filters)
 var _flt := {"el": "", "rar": 0, "own": false, "lock": false}
-var _grid_t := 0.0
 static var _rail_tex := {}
 
 # the stage's height: about 45% of the screen (a tall phone gets a little more, never less than 380)
 func _stage_h() -> float:
 	var vh: float = get_viewport_rect().size.y if is_inside_tree() else 960.0
 	return clampf(roundf(vh * STAGE_SHARE), 380.0, 520.0)
+
+# (review 7 Dec, the device pass) the hero's size against the stage: full size from the 960 screen's 432 px stage up,
+# smaller on a shorter stage (a 480 x 800 phone: 380 px, he stands about 255 px), so his weapon never reaches his
+# name and element chip above him
+const STAGE_FULL := 432.0
+func _hero_k() -> float:
+	return minf(_stage_h() / STAGE_FULL, 1.0)
 
 # Luna's rail icon (icons/rail_<kind>.png, 128 x 128 on black keyed away) once it exists; null = the code shape
 func _rail_art(kind: String) -> Texture2D:
@@ -3116,8 +3120,11 @@ func _next_text(id: String) -> String:
 		return "Next: Lv.%d" % (lv + 1)
 	return "Next: %s at Lv.%d" % [" · ".join(parts), lv + 1]
 
-# LEVEL UP ON THE PAGE: the press levels him at once (the gold button's price), then repeats faster while it is held
-# (the LEVEL UP sheet's hold, _lvl_press_down); each level an energy burst on him and the tiles count up
+# LEVEL UP ON THE PAGE: a tap levels him at once (the gold button's price), a hold repeats faster and faster (the
+# LEVEL UP sheet's hold, _lvl_press_down); each level an energy burst on him and the tiles count up.
+# (review 7 Dec) The page scrolls (KineticScroll), so nothing is paid when the finger LANDS: a drag that starts on
+# the button would have spent coins before it became a scroll. The tap pays on release (_page_lvl_pressed, which a
+# scroll cancels: Gesture.cancel_press); the hold starts after 0.4 s only while the button is still held.
 func _page_lvl_down() -> void:
 	_plv_did = false
 	var id := _view_id
@@ -3125,8 +3132,6 @@ func _page_lvl_down() -> void:
 		return   # ASCEND, MAX or a level that is short of something: the release opens the sheet (_page_lvl_pressed)
 	_plv_token += 1
 	var token := _plv_token
-	if not _page_lvl_step():
-		return
 	await get_tree().create_timer(0.4).timeout
 	var wait := 0.13
 	while token == _plv_token and is_instance_valid(_level_btn) and _level_btn.button_pressed:
@@ -3156,6 +3161,10 @@ func _page_lvl_pressed() -> void:
 		return
 	if Heroes.level(hero, id) >= Heroes.MAX_LEVEL and Heroes.tier(hero, id) >= Gates.MAX_STAR:
 		return
+	if Heroes.level(hero, id) < Heroes.level_cap(hero, id) and Heroes.can_level(_read(), hero, id):
+		_page_lvl_step()   # a plain tap: one level, paid now
+		_plv_did = false
+		return
 	_level_sheet()   # ASCEND, or what is in the way of this level (coins, hero parts: the sheet shows where to get them)
 
 # THE ENERGY BURST (Rudy's note 3.6): a ring of his element runs out from the platform, sparks rise, he swells a
@@ -3167,31 +3176,13 @@ func _level_burst(big: bool) -> void:
 	_burst_ms = now
 	if _aura != null and is_instance_valid(_aura):
 		_aura.burst(big)
-	if _showcase != null and is_instance_valid(_showcase):
+	if _showcase != null and is_instance_valid(_showcase) and not Perf.lite():   # (battery saver: the ring only)
 		_showcase.pop(1.0 if big else 0.6)
 
 # ---- the grid
 func _grid_px() -> float:
 	var w: float = _roster_row.size.x if _roster_row != null and _roster_row.size.x > 100.0 else get_viewport_rect().size.x - UIKit.SIDE * 2.0
 	return clampf(floorf((w - GRID_GAP * (GRID_COLS - 1)) / GRID_COLS), 72.0, 96.0)
-
-func _grid_breath(dt: float) -> void:
-	_grid_t += dt
-	var f := _duty_face()
-	if f != null:
-		f.queue_redraw()
-
-func _grid_rest() -> void:
-	_grid_t = 0.0
-	var f := _duty_face()
-	if f != null:
-		f.queue_redraw()
-
-func _duty_face() -> Control:
-	var i := _roster_ids.find(_hero_id())
-	if i < 0 or i >= _roster_faces.size() or not is_instance_valid(_roster_faces[i]):
-		return null
-	return _roster_faces[i]
 
 # the heroes the grid shows: Heroes.list() in its order, less what the filters leave out
 func _roster_shown() -> Array:

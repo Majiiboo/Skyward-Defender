@@ -13306,7 +13306,9 @@ func _check_heroes_page_7dec() -> void:
 	var vh: float = gp.get_viewport_rect().size.y
 	_expect(stage != null and stage.custom_minimum_size.y >= minf(380.0, vh * 0.4), "heroes 7dec: the stage is about 45%% of the screen (%.0f px)" % (stage.custom_minimum_size.y if stage != null else 0.0))
 	var sc = gp.get("_showcase")
-	_expect(sc != null and float(sc.view_h) * PilotRig.SIZE * PilotRig.HERO_SCALE * 0.95 >= 280.0, "heroes 7dec: the hero stands about 290 px tall")
+	# (review 7 Dec) about 290 px on the 960 screen's 432 px stage, in step with a shorter stage (a 480 x 800 phone)
+	var hk: float = minf(stage.custom_minimum_size.y / 432.0, 1.0) if stage != null else 1.0
+	_expect(sc != null and float(sc.view_h) * PilotRig.SIZE * PilotRig.HERO_SCALE * 0.95 >= 280.0 * hk and hk > 0.85, "heroes 7dec: the hero stands about 290 px tall (x%.2f on this stage)" % hk)
 	var nb: Control = gp.get("_name_box")
 	_expect(nb != null and nb.get_parent() == stage and nb.find_child("HeroElement", true, false) != null and nb.find_child("HeroStars", true, false) != null, "heroes 7dec: his name, element chip and stars sit on the stage above him")
 	# 3. the rail: six buttons of one size, COMBAT left, PROGRESSION right; Looks the hanger in the top corner
@@ -13335,6 +13337,12 @@ func _check_heroes_page_7dec() -> void:
 	var lb: Button = gp.get("_level_btn")
 	var c0 := int(Progress.read().coins)
 	var n0: int = gp.get_child_count()
+	# (review 7 Dec) a finger that lands on LEVEL UP and turns into a scroll pays nothing: no level on the landing,
+	# and the hold never starts once the scroll has let the button go (Gesture.cancel_press: no pressed, not held)
+	lb.button_down.emit()
+	await create_timer(0.55).timeout
+	_expect(Heroes.level(Heroes.read(Progress.read()), "rook") == 3 and int(Progress.read().coins) == c0, "heroes 7dec: a touch that becomes a scroll on LEVEL UP spends nothing")
+	lb.button_up.emit()
 	lb.button_down.emit()
 	lb.button_up.emit()
 	lb.pressed.emit()
@@ -13380,7 +13388,8 @@ func _check_heroes_page_7dec() -> void:
 	_expect(wr != null and wr.visible, "heroes 7dec: back on his own hero, the rail is back")
 	# 9. idle life parks: the element effect and the duty face's pulse run through Motion.ambient (never in battery saver)
 	var src := FileAccess.get_file_as_string("res://gear.gd")
-	_expect(src.contains("UIKit.mo().ambient(self, _run, _park)") and src.contains("UIKit.mo().ambient(row, _grid_breath, _grid_rest)"), "heroes 7dec: the hero's element life and the grid's pulse are ambient loops (they park)")
+	# (review 7 Dec) idle motion lives on the star only (GRAMMAR ADDENDUM): the grid's duty face glows, still
+	_expect(src.contains("UIKit.mo().ambient(self, _run, _park)") and not src.contains("_grid_breath"), "heroes 7dec: the hero's element life is an ambient loop (it parks); the grid does not breathe")
 	gp.queue_free()
 	await process_frame
 	DevTools.on = dev0

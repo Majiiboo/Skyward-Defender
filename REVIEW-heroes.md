@@ -127,3 +127,47 @@ the `before_*.png` files are today's page, the `after_*.png` files are the new o
 - The quest mark was checked in smoke only (on Sparks with a step ready). It was not captured in a picture.
 - Hollow's locked silhouette shows a dark block at his feet (`after_locked2.png`). It looks like the smoke of his pose,
   drawn dark. It is not new, but worth a look with Luna.
+
+## Review (7 Dec 2026, a second pair of eyes before the merge)
+Read against SETTLED-2026-12-07.md (THE PAGE GRAMMAR, HEROES PAGE and the GRAMMAR ADDENDUM). New pictures at 480 x 800,
+480 x 960 and 480 x 1100 are in captures_review/rv_heroes/ (not in git); the old page is in captures_review/heroes_now/.
+
+**Checked and right**
+- Title row: Back, HEROES, coins only on the Hero tab; the other tabs still show coins and crystals.
+- The stage, the name / element / stars over him, the six rail buttons in one style (COMBAT left, PROGRESSION right),
+  the hanger in the corner, the card (rarity border, Lv + bar with milestone diamonds, three tiles, one Next line,
+  hero-part chips, one gold LEVEL UP with its price), ASCEND and a short-of-something level opening the old sheet.
+- A hero you do not own: no rail, no hanger, a dark shape on a platform of HIS element, one line, his shard bar,
+  Recruit or Unlock.
+- The grid: four filters, four a row in Luna's frames, Lv on owned faces, dark locked faces with a padlock and one line.
+- Luna's art is not redrawn: the effects and the burst are drawn over her pictures in code; the rail and the hanger load
+  her icons once she paints them (the art slots above).
+- The fight is untouched (only gear.gd and the smoke check changed). Nothing new is written to the save.
+- The gold quest mark, now seen in a picture (`quest_mark.png`: Rook and Sparks with a step ready), in the face's
+  top-left corner, clear of the ascend badge (top right) and the Spotlight tag (top middle).
+- Quick check SMOKE OK; long check MODES OK, 78 of 78 cases.
+
+**Fixed in this review**
+1. **LEVEL UP paid the moment a finger landed on it.** The Heroes page scrolls, so a drag that started on the gold
+   button (to scroll down to the grid) spent coins and levelled him before it turned into a scroll. Now a tap pays when
+   the finger lifts (a scroll cancels it, as for every other button), and hold-to-level starts after 0.4 s only while
+   the finger is still on the button. Smoke checks that a touch that becomes a scroll spends nothing.
+2. **On a short phone (480 x 800) the hero was too big for his stage.** The stage shrinks to 380 px there, but he kept
+   his full 290 px, and Sparks' raised blaster and Blaze's fist ran over the element chip (a button) above them. He now
+   scales with the stage below the 960 screen (about 255 px at 800); at 960 and taller nothing changes
+   (`sparks_800.png` before, `fix_sparks_800.png` after; `locked_800.png` / `fix_locked_800.png`).
+3. **The duty face in the grid breathed.** The grammar addendum keeps idle motion on the star only (faces and buttons
+   are still until touched), so his element glow round the frame is now still.
+4. **Battery saver showed more than the ring.** The hero's small swell on a level-up still played; now only the ring.
+
+**Still open (for the follow-up or for Rudy)**
+- The LEFT COLUMN change (SETTLED, "HEROES PAGE, CHANGE") is not in this build; it follows this merge as planned. At
+  480 x 960 the grid starts at the bottom edge, so the page scrolls to reach it: the left column fixes that.
+- The SELECTED state of the addendum (lit frame + a slight lift, cool light) is not built: in the grid the hero on duty
+  is edged in cyan (cool) and the one you look at in white, while the addendum wants IN USE warm and filled. Best done
+  with the left column, the same in every menu.
+- A locked hero's card line is his short description, not a requirement; the requirement is his shard bar (or "Stage 10"
+  for Sparks). The card keeps the owned card's height, so it has empty room above and below.
+- A tap now levels on release, not on the landing finger (fix 1); not felt on a phone.
+- Everything the builder listed as not checked is still not checked: a phone, a real finger, Battery saver by eye, the
+  effects in motion over time, Hollow's dark block at his feet.
