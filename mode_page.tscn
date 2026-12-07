@@ -1,4 +1,4 @@
-[gd_scene load_steps=2 format=3 uid="uid://skyboundmodepage01"]
+[gd_scene format=3 uid="uid://28lilfcw6iie"]
 
 [ext_resource type="Script" path="res://mode_page.gd" id="1"]
 
