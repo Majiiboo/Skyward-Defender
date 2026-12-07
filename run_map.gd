@@ -3,7 +3,8 @@ extends Control
 # stages, each stage one BOARD (the Star Route board of 2026-11-26, Rudy: "you are
 # travelling through a world, landing on these different paths ... like stepping stones ... a game
 # within a game"). Three states, each built when you arrive at it:
-#   no run     - THE LADDER: the beaten ones ticked, the open one big with START (one stage s power, once), the next locked
+#   no run     - THE PLANET PICKER (7 Dec, was the ladder list): one big planet an expedition, swiped or arrowed; the
+#                beaten ones ticked, the open one with START (one stage s power, once), the next ones dimmed and locked
 #   a run      - what he carries on top (health, shield, hull as thin bars, the cards and field works),
 #                under it the MAP: platforms floating over the sky, a different LAYOUT every run (a soft
 #                stain of light: violet under the riskier way, green under the safer). NO LINES between them: it
@@ -181,6 +182,12 @@ func _show_state(fade: bool = true) -> void:
 	_map = null
 	_carry = null
 	_ld = null
+	_pk_view = null   # (the planet picker, when it was on show: START builds the board in its place)
+	_pk_tex.clear()   # (review 7 Dec: its three planets' pictures no longer stay in memory under the board)
+	if _pk_drag:
+		Gesture.release(self)
+	_pk_down = false
+	_pk_drag = false
 	_backdrop.visible = true
 	if _ld_veil != null and is_instance_valid(_ld_veil):
 		_ld_veil.queue_free()
@@ -278,12 +285,16 @@ func _frame() -> VBoxContainer:
 	root.add_child(col)
 	return col
 
+# the phone's Back (AppGuard.go_back, once no sheet is up): the Modes tab too, as the page's own Back
+func app_back() -> void:
+	UIKit.to_tab(self, "NavModes")
+
 func _top_bar(col: VBoxContainer, text: String) -> HBoxContainer:
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 10)
 	var back := UIKit.ghost_button("Back")
 	back.custom_minimum_size = UIKit.BACK_SIZE
-	back.pressed.connect(func(): UIKit.go(self, "res://hub.tscn"))
+	back.pressed.connect(func(): UIKit.to_tab(self, "NavModes"))   # back to the Modes tab it came from (Rudy 7 Dec: it went Home)
 	top.add_child(back)
 	var tl := UIKit.title(text, 22, UIKit.TEXT)
 	tl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -300,131 +311,546 @@ func _chip(icon: Texture2D, text: String, col: Color = UIKit.TEXT) -> PanelConta
 func _reward_icon(kk: String) -> Texture2D:
 	return UIKit.ic("ic_coin", "ui_coin") if kk == "coins" else (UIKit.ic("ic_crystal", "ui_crystal") if kk == "crystals" else (Materials.icon(kk) if Materials.is_material(kk) else Parts.icon(kk)))
 
-# ------------------------------------------------------------------ no attempt: THE LADDER
-# The expeditions as a ladder, read downward: the last ones beaten (ticked, shut for good), the ONE
-# that is open (big: its name, how long it is, its prize, a gold START, or when it opens), then the
-# next few, locked. Nothing here can be replayed.
-const LADDER_BEHIND := 2      # beaten expeditions shown above the open one
-const LADDER_AHEAD := 3       # locked ones shown under it
+# ------------------------------------------------------------------ no attempt: THE PLANET PICKER
+# (Rudy 7 Dec, SETTLED-2026-12-07.md Modes point 8: "one big centred planet ... left/right to change planets"; the
+# ladder list it replaces read as a list of stages.) One big planet from Luna's twelve paintings (planets/exp_<n>_*,
+# cut by tools/cut_exp_planets.gd) in layers: the globe still (her light is painted on), only breathing and bobbing,
+# the cloud ring turning slowly, the extra moving by its kind (PLANET_LOOK). Round arrows at its sides and a sideways
+# swipe change the expedition; the layers part a little while it slides (parallax). Under it: the number and name,
+# the length, the recommended level, the prize as ONE picture (tap: everything in it), then START or when it opens.
+# Beaten: full colour with a green tick seal, no START. Locked: the picture dimmed, a padlock, "Clear stage N".
+# It opens on the open expedition; the arrows go back to Expedition 1. Past 12 the twelve paintings repeat (until
+# Luna paints more). Only the planet on show and its neighbours are loaded.
+const PLANET_BODY_PX := 560.0   # the globe's width on the cut pictures (tools/cut_exp_planets.gd BODY_PX)
+const PLANET_PICS := 12          # planets painted (exp_1 .. exp_12)
+const PLANET_W := 340.0          # the globe's width on the page (smaller on a short screen)
+const PLANET_AHEAD := 2          # locked expeditions past the open one one can look at (at least the twelve painted)
+const PLANET_CLOUD_A := 0.5      # her cloud ring over the globe: half seen, so the planet reads through it
+const PLANET_GAP := 1.15         # planets in the row stand this many page widths apart (a neighbour stays off screen)
+const PLANET_FLICK := 400.0      # u/s: a swipe let go faster than this goes one planet on (TabPager.FLICK)
+# how each extra moves (looked at one by one, 7 Dec): ring = an arc behind the globe and one in front, rocking a little;
+# drift = flies across and comes round again; orbit = swings slowly round the globe, behind it; float = bobs and
+# sways behind it; swirl = turns slowly and breathes; beam = sweeps a little from the lamp. k = its size against the
+# globe's as she painted them (1.0), front = drawn in front of the globe. Planet 10 has none (her extra is blank).
+const PLANET_LOOK := {
+	1: {"x": "ring", "k": 1.4},                                                   # a teal glowing ring
+	2: {"x": "drift", "k": 0.8, "front": true, "dir": Vector2(-0.72, -0.69)},    # three meteors flying up-left
+	3: {"x": "orbit", "k": 1.4},                                                  # two grey moons
+	4: {"x": "ring", "k": 1.3},                                                   # a ring of ice crystals
+	5: {"x": "orbit", "k": 1.4},                                                  # a small old satellite
+	6: {"x": "float", "k": 1.4},                                                  # paper lanterns
+	7: {"x": "float", "k": 1.4},                                                  # floating rocks, green cracks
+	8: {"x": "swirl", "k": 1.25},                                                 # two golden light wisps
+	9: {"x": "float", "k": 1.35},                                                 # a wrecked fleet
+	10: {"x": "none"},                                                            # (none painted)
+	11: {"x": "beam", "k": 1.0, "front": true, "pivot": Vector2(-0.143, -0.836), "off": Vector2(0.134, 0.132)},   # the lighthouse's beam
+	12: {"x": "ring", "k": 1.4},                                                  # a gold ring
+}
+var _pk_view: Control            # the planet stage (drawn by _pk_draw)
+var _pk_info: VBoxContainer      # what is under it (built again when another expedition shows)
+var _pk_left: Button
+var _pk_right: Button
+var _pk_i := 1                   # the expedition on show
+var _pk_pos := 1.0               # where the row of planets stands (an expedition number; between two while it slides)
+var _pk_total := PLANET_PICS
+var _pk_tex := {}                # picture -> {"body", "clouds", "extra", "extra_back"}: the one on show and its neighbours
+var _pk_t := 0.0                 # the planets' own clock (Motion.ambient: it parks when the screen rests)
+var _pk_down := false
+var _pk_drag := false
+var _pk_from := Vector2.ZERO
+var _pk_pos0 := 0.0
+var _pk_vt := VelocityTracker.new()
+
 func _build_start() -> void:
 	var col := _frame()
 	_top_bar(col, "EXPEDITION")
-	var scroll := KineticScroll.new()   # the house list
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	col.add_child(scroll)
-	var list := VBoxContainer.new()
-	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	list.add_theme_constant_override("separation", 8)
-	scroll.set_content(list)
 	var done := Runs.done(d)
-	var n := done + 1
-	if done > LADDER_BEHIND:
-		list.add_child(UIKit.label("%d expeditions beaten" % done, 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
-	for k in range(maxi(done - LADDER_BEHIND + 1, 1), done + 1):
-		list.add_child(_ladder_row(k, true))
-	list.add_child(_ladder_open(n))
-	for k in range(n + 1, n + 1 + LADDER_AHEAD):
-		list.add_child(_ladder_row(k, false))
+	_pk_total = maxi(PLANET_PICS, done + 1 + PLANET_AHEAD)
+	_pk_i = clampi(done + 1, 1, _pk_total)   # it opens on the open expedition
+	_pk_pos = float(_pk_i)
+	_pk_tex.clear()
+	var stage := Control.new()
+	stage.name = "PlanetStage"
+	stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	stage.custom_minimum_size = Vector2(0, 240)
+	stage.mouse_filter = Control.MOUSE_FILTER_PASS
+	col.add_child(stage)
+	_pk_view = stage
+	stage.draw.connect(_pk_draw)
+	_pk_left = _pk_arrow("PrevPlanet", "chev_l", -1)
+	_pk_right = _pk_arrow("NextPlanet", "chev_r", 1)
+	stage.add_child(_pk_left)
+	stage.add_child(_pk_right)
+	stage.resized.connect(_pk_place_arrows)
+	_pk_info = VBoxContainer.new()
+	_pk_info.name = "PlanetInfo"
+	_pk_info.add_theme_constant_override("separation", 8)
+	_pk_info.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(_pk_info)
 	var foot := Control.new()
-	foot.custom_minimum_size = Vector2(0, 16)
-	list.add_child(foot)
-	UIKit.reveal(list)
+	foot.custom_minimum_size = Vector2(0, 18)
+	foot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(foot)
+	_pk_show(_pk_i, false)
+	Motion.ambient(stage, func(dt: float) -> void:
+		_pk_t += dt
+		if is_instance_valid(stage):
+			stage.queue_redraw(), func() -> void: pass, 20.0)
 
-# a small row of the ladder: a beaten expedition (a green tick) or one still ahead (a padlock)
-func _ladder_row(n: int, beaten: bool) -> PanelContainer:
-	var card := PanelContainer.new()
-	var cs := UIKit.glass(18.0)
-	cs.content_margin_left = 14
-	cs.content_margin_right = 14
-	cs.content_margin_top = 8
-	cs.content_margin_bottom = 8
-	card.add_theme_stylebox_override("panel", cs)
-	card.custom_minimum_size = Vector2(0, 46)
-	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 10)
-	card.add_child(h)
-	var num := UIKit.title(str(n), 17, Color(0.45, 0.95, 0.68) if beaten else UIKit.SOFT)
-	num.custom_minimum_size = Vector2(30, 0)
-	num.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	h.add_child(num)
-	var nm := UIKit.title(Runs.exp_name(n), 15, UIKit.TEXT)
-	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	nm.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	nm.clip_text = true
-	h.add_child(nm)
-	if beaten:
-		h.add_child(UIKit.label("Beaten", 12, Color(0.45, 0.95, 0.68)))
-	else:   # one still ahead: the level it is meant for, so he sees what to aim for
-		var rec := Runs.rec_tag(d, n, 14, true)
-		if rec != null:
-			h.add_child(rec)
-	var ic := TextureRect.new()
-	var tick := "res://route/tick.png"
-	ic.texture = (load(tick) if ResourceLoader.exists(tick) else UIKit.ic("ic_free")) if beaten else UIKit.ic("ui_padlock")
-	if beaten:
-		ic.modulate = Color(0.45, 0.95, 0.68)
-	ic.custom_minimum_size = Vector2(20, 20)
-	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	h.add_child(ic)
-	card.modulate = Color(1, 1, 1, 0.72 if beaten else 0.5)
-	return card
+# a round dark arrow at the planet's side
+func _pk_arrow(node_name: String, icon_name: String, step: int) -> Button:
+	var b := Button.new()
+	b.name = node_name
+	b.custom_minimum_size = Vector2(46, 46)
+	b.size = Vector2(46, 46)
+	b.icon = Icons.get_icon(icon_name)
+	b.expand_icon = true
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
+	b.add_theme_constant_override("icon_max_width", 20)
+	for st in ["normal", "hover", "disabled"]:
+		b.add_theme_stylebox_override(st, UIKit.box(Color(UIKit.CARD, 0.85), Color(1, 1, 1, 0.12), 23.0, 1))
+	b.add_theme_stylebox_override("pressed", UIKit.box(Color(UIKit.CARD_HI, 0.95), Color(UIKit.GOLD, 0.4), 23.0, 1))
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	UIKit.press_fx(b)
+	b.pressed.connect(func(): _pk_go(_pk_i + step))
+	return b
 
-# the open expedition, big
-func _ladder_open(n: int) -> PanelContainer:
-	var wait := Runs.wait_s(d)
-	var lock := Runs.locked_s(d)
-	var gate_ok: bool = Runs.stage_ok(d)   # (each expedition waits for its campaign stage: Runs.OPEN_AT)
-	var ready: bool = wait <= 0 and lock <= 0 and gate_ok
-	var card := PanelContainer.new()
-	var cs := UIKit.box(Color(UIKit.CARD, 0.92), Color(UIKit.GOLD, 0.7 if ready else 0.25), 24, 2 if ready else 1)
-	cs.content_margin_left = 16
-	cs.content_margin_right = 16
-	cs.content_margin_top = 16
-	cs.content_margin_bottom = 16
-	card.add_theme_stylebox_override("panel", cs)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 10)
-	card.add_child(v)
-	v.add_child(UIKit.title("EXPEDITION %d" % n, 14, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
+func _pk_place_arrows() -> void:
+	if _pk_view == null or not is_instance_valid(_pk_view):
+		return
+	var cy := _pk_centre().y
+	_pk_left.position = Vector2(0, cy - 23.0)
+	_pk_right.position = Vector2(_pk_view.size.x - 46.0, cy - 23.0)
+
+func _pk_pic(n: int) -> int:
+	return (maxi(n, 1) - 1) % PLANET_PICS + 1
+
+# "beaten", "open" (the one he can take next, maybe still waiting) or "locked"
+func _pk_state(n: int) -> String:
+	var done := Runs.done(d)
+	return "beaten" if n <= done else ("open" if n == done + 1 else "locked")
+
+func _pk_size() -> float:
+	if _pk_view == null:
+		return PLANET_W
+	return minf(PLANET_W, minf(_pk_view.size.y * 0.72, _pk_view.size.x * 0.76))
+
+func _pk_centre() -> Vector2:
+	return Vector2(_pk_view.size.x * 0.5, _pk_view.size.y * 0.5 - 12.0)
+
+# the pictures of one planet (loaded once; dropped again when it is no longer on show or next to it)
+func _pk_layers(pic: int) -> Dictionary:
+	if _pk_tex.has(pic):
+		return _pk_tex[pic]
+	var out := {}
+	for k in ["body", "clouds", "extra", "extra_back"]:
+		var p := "res://planets/exp_%d_%s.png" % [pic, k]
+		if ResourceLoader.exists(p):
+			out[k] = load(p)
+	if not out.has("body"):   # (a planet not painted yet: the Modes bar's planet stands in)
+		out["body"] = UIKit.ic("modes_planet", "ic_planet")
+	_pk_tex[pic] = out
+	return out
+
+func _pk_keep(n: int) -> void:
+	var want: Array[int] = []
+	for m in [n - 1, n, n + 1]:
+		if m >= 1 and m <= _pk_total:
+			want.append(_pk_pic(m))
+	for pic in _pk_tex.keys():
+		if not want.has(int(pic)):
+			_pk_tex.erase(pic)
+	for pic in want:
+		_pk_layers(pic)
+
+# show expedition n: the row slides to it, what is under it is built for it
+func _pk_go(n: int, v0: float = 0.0) -> void:
+	if _pk_view == null or not is_instance_valid(_pk_view):
+		return
+	n = clampi(n, 1, _pk_total)
+	if n != _pk_i:
+		_pk_i = n
+		_pk_show(n, true)
+		Sfx.play("tap")
+	var s := Motion.drive(_pk_view, &"pk", _pk_pos, float(n), Motion.SETTLE if v0 != 0.0 else Motion.SPATIAL, _pk_paint)
+	if s != null and v0 != 0.0:
+		s.v = v0
+
+func _pk_paint(x: float) -> void:
+	_pk_pos = x
+	if _pk_view != null and is_instance_valid(_pk_view):
+		_pk_view.queue_redraw()
+
+func _pk_show(n: int, fade: bool) -> void:
+	_pk_keep(n)
+	for ch in _pk_info.get_children():
+		_pk_info.remove_child(ch)
+		ch.queue_free()
+	_pk_fill(_pk_info, n)
+	_pk_left.disabled = n <= 1
+	_pk_left.modulate.a = 0.3 if n <= 1 else 1.0
+	_pk_right.disabled = n >= _pk_total
+	_pk_right.modulate.a = 0.3 if n >= _pk_total else 1.0
+	if fade:   # (review 7 Dec: it faded from 1 to 1, so nothing showed; the new text now fades in)
+		_pk_info.modulate.a = 0.0
+		Motion.to(_pk_info, "modulate:a", 1.0, Motion.FADE)
+	if _pk_view != null:
+		_pk_view.queue_redraw()
+
+# what is under the planet: EXPEDITION n, its name, how long, the level it is meant for and its prize, then the action
+func _pk_fill(v: VBoxContainer, n: int) -> void:
+	var st := _pk_state(n)
+	v.add_child(UIKit.title("EXPEDITION %d" % n, 14, UIKit.SOFT if st == "locked" else UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
 	var nm := UIKit.title(Runs.exp_name(n), 28, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	nm.name = "PlanetName"
 	v.add_child(nm)
 	UIKit.fit(nm, 18)
-	v.add_child(UIKit.label("%d stages  ·  %d lives  ·  %d hours" % [Runs.stages_of(n), Runs.LIVES, Runs.ATTEMPT_HOURS], 13, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
-	var rec := Runs.rec_tag(d, n, 16)   # (from expedition 2: the level it is meant for; gold when his meets it, never a block)
+	var chips := HBoxContainer.new()
+	chips.alignment = BoxContainer.ALIGNMENT_CENTER
+	chips.add_theme_constant_override("separation", 6)
+	chips.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	chips.add_child(_chip(UIKit.ic("q_stage", "ic_stage"), "%d stages" % Runs.stages_of(n)))
+	chips.add_child(_chip(UIKit.ic("ui_heart", "ic_heart"), "%d lives" % Runs.LIVES))
+	chips.add_child(_chip(UIKit.ic("q_clock", "ic_clock"), "%d h" % Runs.ATTEMPT_HOURS))
+	v.add_child(chips)
+	var row := HBoxContainer.new()   # the level it is meant for, and its prize as one picture
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 14)
+	var rec := Runs.rec_tag(d, n, 16) if st != "beaten" else null   # (from expedition 2: gold when his level meets it, never a block)
 	if rec != null:
 		var rp := PanelContainer.new()
 		rp.name = "RecPill"
 		var rc: Color = UIKit.GOLD if Runs.rec_met(d, n) else UIKit.RED
 		rp.add_theme_stylebox_override("panel", UIKit.pill(Color(rc.r * 0.18, rc.g * 0.16, rc.b * 0.16, 0.9), 15, Vector2(14, 4)))
-		rp.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		rp.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		rp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		rp.add_child(rec)
-		v.add_child(rp)
-	var prize := Runs.prize(n)
-	var row := HFlowContainer.new()   # (two lines when it is long: the hero parts made it eight chips, 2026-12-04)
-	row.alignment = FlowContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("h_separation", 6)
-	row.add_theme_constant_override("v_separation", 6)
-	for k in prize:
-		row.add_child(_chip(_reward_icon(String(k)), UIKit.num(int(prize[k])), UIKit.GOLD))
+		row.add_child(rp)
+	row.add_child(_pk_prize(n, st == "beaten"))
 	v.add_child(row)
-	if ready:
-		var go := UIKit.gold_button("START", 20)
-		go.custom_minimum_size = Vector2(0, 56)
-		go.pressed.connect(func(): _start())
-		v.add_child(go)
-	else:   # it waits: after a win for the next to open, after a failed attempt for the lock (then a new roll)
-		var box := PanelContainer.new()
-		box.add_theme_stylebox_override("panel", UIKit.pill(Color(1, 1, 1, 0.06), 18, Vector2(14, 12)))
-		var bv := VBoxContainer.new()
-		bv.add_theme_constant_override("separation", 2)
-		box.add_child(bv)
-		bv.add_child(UIKit.title(("Opens in %s" % Runs.span_text(maxi(wait, lock))) if gate_ok else ("Clear stage %d first" % (Runs.open_stage(n) - 1)), 18, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER))
-		bv.add_child(UIKit.label(("A new roll waits behind the lock" if lock > 0 else "The next one is being charted") if gate_ok else "Each expedition waits for its stage in the Campaign", 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
-		v.add_child(box)
-	return card
+	match st:
+		"beaten":
+			var bt := PanelContainer.new()
+			bt.name = "BeatenTag"
+			bt.add_theme_stylebox_override("panel", UIKit.box(Color(0.06, 0.2, 0.13, 0.85), Color(0.45, 0.95, 0.68, 0.5), 18.0, 1))
+			bt.custom_minimum_size = Vector2(0, 52)
+			var bh := HBoxContainer.new()
+			bh.alignment = BoxContainer.ALIGNMENT_CENTER
+			bh.add_theme_constant_override("separation", 8)
+			bt.add_child(bh)
+			var tk := TextureRect.new()
+			tk.texture = _pk_tick()
+			tk.modulate = Color(0.45, 0.95, 0.68)
+			tk.custom_minimum_size = Vector2(22, 22)
+			tk.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			tk.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			tk.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			bh.add_child(tk)
+			var bl := UIKit.title("Beaten", 18, Color(0.45, 0.95, 0.68))
+			bl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			bh.add_child(bl)
+			v.add_child(bt)
+		"open":
+			var wait := Runs.wait_s(d)
+			var lock := Runs.locked_s(d)
+			var gate_ok: bool = Runs.stage_ok(d)   # (each expedition waits for its campaign stage: Runs.OPEN_AT)
+			if wait <= 0 and lock <= 0 and gate_ok:
+				var go := UIKit.gold_button("START", 20)
+				go.name = "StartButton"
+				go.custom_minimum_size = Vector2(0, 56)
+				go.pressed.connect(func(): _start())
+				v.add_child(go)
+			else:   # it waits: after a win for the next to open, after a failed attempt for the lock, or for its campaign stage
+				v.add_child(_pk_wait_box(("Opens in %s" % Runs.span_text(maxi(wait, lock))) if gate_ok else ("Clear stage %d" % (Runs.open_stage(n) - 1)), not gate_ok))
+		_:
+			var stage_ok := DevTools.on or int(d.get("stage_unlocked", 1)) >= Runs.open_stage(n)
+			v.add_child(_pk_wait_box(("Clear stage %d" % (Runs.open_stage(n) - 1)) if not stage_ok else ("Beat Expedition %d" % (n - 1)), true))
+
+# the box in START's place while it waits (a padlock when a stage or an expedition must come first)
+func _pk_wait_box(text: String, padlock: bool) -> PanelContainer:
+	var box := PanelContainer.new()
+	box.name = "WaitBox"
+	box.add_theme_stylebox_override("panel", UIKit.box(Color(1, 1, 1, 0.05), Color(1, 1, 1, 0.1), 18.0, 1))
+	box.custom_minimum_size = Vector2(0, 52)
+	var h := HBoxContainer.new()
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_theme_constant_override("separation", 8)
+	box.add_child(h)
+	if padlock:
+		var ic := TextureRect.new()
+		ic.texture = UIKit.ic("ui_padlock")
+		ic.custom_minimum_size = Vector2(20, 20)
+		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(ic)
+	var l := UIKit.title(text, 18, UIKit.TEXT)
+	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(l)
+	return box
+
+# (held: review 7 Dec. Loaded fresh in _pk_draw, nothing kept the picture alive once the draw call returned, so a
+# beaten planet seen while sliding, with no "Beaten" bar under it holding the tick, showed a white square in its seal)
+var _pk_tick_tex: Texture2D
+
+func _pk_tick() -> Texture2D:
+	if _pk_tick_tex == null:
+		var tick := "res://route/tick.png"
+		_pk_tick_tex = load(tick) if ResourceLoader.exists(tick) else UIKit.ic("ic_free")
+	return _pk_tick_tex
+
+# THE PRIZE AS ONE PICTURE (SETTLED-2026-12-07.md Modes point 6): Luna's tier pod by the best thing in it (a Stellar
+# beacon: Legendary; an Epic keycard: Epic; else Uncommon) with a small count of what is inside; a tap lists it all
+func _pk_prize_tier(n: int) -> String:
+	var prize := Runs.prize(n)
+	return "l" if prize.has("stellar") else ("e" if prize.has("key_e") else "u")
+
+func _pk_prize(n: int, collected: bool) -> Button:
+	var prize := Runs.prize(n)
+	var t := _pk_prize_tier(n)
+	var b := Button.new()
+	b.name = "PrizePic"
+	b.custom_minimum_size = Vector2(76, 64)
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	for s in ["normal", "hover", "pressed", "focus", "disabled"]:
+		b.add_theme_stylebox_override(s, StyleBoxEmpty.new())
+	var tr := TextureRect.new()
+	tr.texture = HomeProp.pic_crop(t, UIKit.ic("chest2_%s_closed" % t, "ic_chest_%s" % t))
+	tr.set_anchors_preset(Control.PRESET_FULL_RECT)
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if collected:
+		tr.modulate = Color(1, 1, 1, 0.45)
+	b.add_child(tr)
+	var badge := PanelContainer.new()
+	badge.add_theme_stylebox_override("panel", UIKit.box(Color(0.02, 0.04, 0.09, 0.92), Color(UIKit.GOLD, 0.5), 9.0, 1))
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	badge.add_child(UIKit.title("x%d" % prize.size(), 11, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
+	badge.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	badge.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	badge.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	b.add_child(badge)
+	UIKit.press_fx(b)
+	b.pressed.connect(func(): _pk_prize_sheet(n, collected))
+	return b
+
+func _pk_prize_sheet(n: int, collected: bool) -> void:
+	var prize := Runs.prize(n)
+	var t := _pk_prize_tier(n)
+	var rows: Array = []
+	for k in prize:
+		rows.append([Rewards.icon_of({"k": String(k)}), Rewards.name_of({"k": String(k)}), "x" + UIKit.num(int(prize[k]))])
+	UIKit.sheet(self, {"pic": HomeProp.pic_crop(t, UIKit.ic("chest2_%s_closed" % t, "ic_chest_%s" % t)), "pic_px": 84.0,
+		"kicker": "Expedition %d" % n, "title": "Collected" if collected else "Prize", "sub": "" if collected else "Yours when you beat it", "rows": rows})
+
+# ---- the planet stage
+func _pk_draw() -> void:
+	var v := _pk_view
+	if v == null or v.size.x <= 0.0:
+		return
+	var w := _pk_size()
+	var c0 := _pk_centre()
+	var gap := v.size.x * PLANET_GAP
+	var lo := floori(_pk_pos)
+	for n in [lo, lo + 1]:
+		var dx := float(n) - _pk_pos
+		if n < 1 or n > _pk_total or absf(dx) >= 1.0:
+			continue
+		_pk_planet(n, c0 + Vector2(dx * gap, 0.0), w, dx * gap)
+	# where you are: a dot an expedition (the one on show gold and long), or "3 / 14" past what dots can hold
+	var y := minf(c0.y + w * 0.5 + 40.0, v.size.y - 6.0)
+	var cur := clampi(roundi(_pk_pos), 1, _pk_total)
+	if _pk_total <= 14:
+		var step := 13.0
+		var x0 := v.size.x * 0.5 - step * (_pk_total - 1) * 0.5
+		for i in _pk_total:
+			var on := i + 1 == cur
+			var st := _pk_state(i + 1)
+			var col := UIKit.GOLD if on else (Color(0.45, 0.95, 0.68, 0.8) if st == "beaten" else Color(1, 1, 1, 0.25))
+			if on:
+				v.draw_rect(Rect2(x0 + i * step - 7.0, y - 3.0, 14.0, 6.0), col)
+				v.draw_circle(Vector2(x0 + i * step - 7.0, y), 3.0, col)
+				v.draw_circle(Vector2(x0 + i * step + 7.0, y), 3.0, col)
+			else:
+				v.draw_circle(Vector2(x0 + i * step, y), 3.0, col)
+	else:
+		var txt := "%d / %d" % [cur, _pk_total]
+		var fs := 14
+		var tw := _title_font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		v.draw_string(_title_font, Vector2(v.size.x * 0.5 - tw * 0.5, y + 5.0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UIKit.SOFT)
+
+# one planet: what goes behind the globe, the globe, its clouds, what goes in front, then its seal or padlock.
+# `slide` = how far it stands from the middle (the parallax: clouds go 1.12 times as far, the extra 1.25 times)
+func _pk_planet(n: int, c: Vector2, w: float, slide: float) -> void:
+	var v := _pk_view
+	var pic := _pk_pic(n)
+	var tx := _pk_layers(pic)
+	var look: Dictionary = PLANET_LOOK.get(pic, {})
+	var st := _pk_state(n)
+	var tint := Color(0.34, 0.36, 0.44) if st == "locked" else Color.WHITE   # (dimmed by a tint: her picture is not redrawn)
+	var s := w / PLANET_BODY_PX
+	var t := _pk_t + float(pic) * 1.7   # (each planet its own phase)
+	var bob := Vector2(0.0, sin(t * 0.9) * 3.0)
+	var breathe := 1.0 + 0.012 * sin(t * 0.7)
+	var kind := String(look.get("x", "none"))
+	var k := float(look.get("k", 1.0))
+	var front := bool(look.get("front", false))
+	var cx := c + Vector2(slide * 0.25, 0.0)
+	if st == "open":
+		Backdrop.soft_glow(v, c + bob, w * 0.78, Color(UIKit.GOLD, 0.13))
+	if kind != "none" and not front:
+		_pk_extra(tx.get("extra_back" if kind == "ring" else "extra"), kind, look, cx, w, s * k, t, tint)
+	var body: Texture2D = tx.get("body")
+	if body != null:
+		var bs := Vector2(body.get_size()) * s * breathe
+		v.draw_texture_rect(body, Rect2(c + bob - bs * 0.5, bs), false, tint)
+	var cl: Texture2D = tx.get("clouds")
+	if cl != null:
+		var cs := Vector2(cl.get_size()) * s * breathe
+		v.draw_set_transform(c + bob + Vector2(slide * 0.12, 0.0), t * 0.035, Vector2.ONE)
+		v.draw_texture_rect(cl, Rect2(-cs * 0.5, cs), false, Color(tint, PLANET_CLOUD_A))
+		v.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if kind == "ring" or (kind != "none" and front):
+		_pk_extra(tx.get("extra"), kind, look, cx, w, s * k, t, tint)
+	if st == "beaten":   # the green tick seal on the globe's lower right
+		var sc := c + bob + Vector2(w, w) * 0.3
+		var r := w * 0.085
+		v.draw_circle(sc, r * 1.16, Color(0.02, 0.08, 0.05, 0.9))
+		v.draw_circle(sc, r, Color(0.16, 0.56, 0.34))
+		var tk := _pk_tick()
+		if tk != null:
+			v.draw_texture_rect(tk, Rect2(sc - Vector2(r, r) * 0.62, Vector2(r, r) * 1.24), false, Color.WHITE)
+	elif st == "locked":
+		var pl := UIKit.ic("ui_padlock")
+		if pl != null:
+			var ps := w * 0.2
+			Backdrop.soft_glow(v, c + bob, ps * 0.9, Color(0, 0, 0, 0.35))
+			v.draw_texture_rect(pl, Rect2(c + bob - Vector2(ps, ps) * 0.5, Vector2(ps, ps)), false, Color(1, 1, 1, 0.9))
+
+func _pk_extra(tex: Texture2D, kind: String, look: Dictionary, c: Vector2, w: float, s: float, t: float, tint: Color) -> void:
+	if tex == null:
+		return
+	var v := _pk_view
+	var sz := Vector2(tex.get_size()) * s
+	var at := c
+	var ang := 0.0
+	var a := 1.0
+	var piv := Vector2.ZERO   # the point it turns about, from the picture's middle
+	match kind:
+		"ring":
+			ang = sin(t * 0.45) * 0.045
+			at.y += sin(t * 0.9) * 3.0
+		"orbit":
+			ang = sin(t * 0.22) * 0.16
+			at.y += sin(t * 0.5) * 4.0
+		"float":
+			at += Vector2(sin(t * 0.31) * 6.0, sin(t * 0.6) * 5.0)
+			ang = sin(t * 0.27) * 0.02
+		"swirl":
+			ang = t * 0.06
+			a = 0.82 + 0.18 * sin(t * 1.1)
+		"drift":
+			var u := fposmod(t, 9.0) / 9.0
+			var dir: Vector2 = look.get("dir", Vector2(-0.7, -0.7))
+			at += dir * lerpf(-0.6, 0.6, u) * w
+			a = clampf(u / 0.15, 0.0, 1.0) * clampf((1.0 - u) / 0.2, 0.0, 1.0)
+		"beam":
+			var off: Vector2 = look.get("off", Vector2.ZERO)
+			var pv: Vector2 = look.get("pivot", Vector2.ZERO)
+			piv = pv * w
+			at += off * w + piv
+			ang = sin(t * 0.4) * 0.07
+			a = 0.75 + 0.25 * sin(t * 1.3)
+	v.draw_set_transform(at, ang, Vector2.ONE)
+	v.draw_texture_rect(tex, Rect2(-piv - sz * 0.5, sz), false, Color(tint, a * (0.55 if tint.r < 0.5 else 1.0)))   # (a locked planet: its extra fades too, bright lanterns stayed loud)
+	v.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+# ---- the sideways swipe (Gesture: decided once at SLOP, one owner a touch; as TabPager does it)
+func _input(ev: InputEvent) -> void:
+	if _pk_view == null or not is_instance_valid(_pk_view) or not _pk_view.is_visible_in_tree():
+		return
+	if ev is InputEventMouseButton and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+		var mb := ev as InputEventMouseButton
+		if Gesture.sending():
+			return
+		if mb.pressed:
+			if _pk_drag:
+				_pk_let_go()
+			var top := SheetDrag.top_layer()
+			_pk_down = _pk_view.get_global_rect().has_point(mb.position) and (top == null or top.is_ancestor_of(_pk_view))
+			_pk_drag = false
+			_pk_from = mb.position
+			_pk_vt.reset()
+			_pk_vt.add(Time.get_ticks_usec(), mb.position)
+			return
+		if not _pk_down:
+			return
+		_pk_down = false
+		if _pk_drag:
+			_pk_vt.add(Time.get_ticks_usec(), mb.position)
+			_pk_let_go()
+			get_viewport().set_input_as_handled()
+		return
+	if ev is InputEventMouseMotion and _pk_down:
+		var mm := ev as InputEventMouseMotion
+		if Gesture.sending():
+			return
+		if (mm.button_mask & MOUSE_BUTTON_MASK_LEFT) == 0:
+			_pk_down = false
+			if _pk_drag:
+				_pk_let_go()
+			return
+		_pk_vt.add(Time.get_ticks_usec(), mm.position)
+		if not _pk_drag:
+			var ax := Gesture.axis(mm.position - _pk_from)
+			if ax == Gesture.AXIS_NONE:
+				return
+			if ax != Gesture.AXIS_X or not Gesture.claim(self):
+				_pk_down = false
+				return
+			_pk_drag = true
+			_pk_from = mm.position
+			Motion.stop(_pk_view, "@pk")
+			_pk_pos0 = _pk_pos
+			Gesture.cancel_press(get_viewport())   # the arrow under the finger lets go: this touch is the swipe's
+		var x := _pk_pos0 - (mm.position.x - _pk_from.x) / maxf(_pk_view.size.x * PLANET_GAP, 1.0)
+		var top_n := float(_pk_total)
+		if x < 1.0:   # past the first or last: a rubber band
+			x = 1.0 - 0.25 * (1.0 - 1.0 / ((1.0 - x) / 0.25 + 1.0))
+		elif x > top_n:
+			x = top_n + 0.25 * (1.0 - 1.0 / ((x - top_n) / 0.25 + 1.0))
+		_pk_paint(x)
+		get_viewport().set_input_as_handled()
+
+# the lift was lost (Gesture.touch_ended): the row goes to a planet, never left between two
+func gesture_lost() -> void:
+	if _pk_drag:
+		_pk_down = false
+		_pk_let_go()
+
+func _pk_let_go() -> void:
+	_pk_drag = false
+	Gesture.release(self)
+	var vx := _pk_vt.velocity().x
+	var to := clampi(roundi(_pk_pos), 1, _pk_total)
+	if absf(vx) > PLANET_FLICK:
+		to = clampi(floori(_pk_pos) + 1 if vx < 0.0 else ceili(_pk_pos) - 1, 1, _pk_total)
+	_pk_go(to, -vx / maxf(_pk_view.size.x * PLANET_GAP, 1.0) if absf(vx) > 1.0 else 0.0)
+
+func _dbg_planet(n) -> void:   # captures: show expedition n on the picker at once (CAP_CALL="_dbg_planet|3")
+	_pk_go(int(n))
+	Motion.stop(_pk_view, "@pk")
+	_pk_paint(float(_pk_i))
+
+func _dbg_pk_prize(n) -> void:   # captures: expedition n's prize sheet, as a tap on its picture opens it
+	_dbg_planet(n)
+	_pk_prize_sheet(int(n), int(n) <= Runs.done(d))
+
+func _dbg_pk_at(x) -> void:   # captures: the row held between two planets (CAP_CALL="_dbg_pk_at|3.5"): the parallax mid-slide
+	Motion.stop(_pk_view, "@pk")
+	_pk_paint(float(x))
 
 func _start(_a: int = 0, _b: int = -1) -> void:
 	d = Progress.read()
@@ -454,7 +880,7 @@ func _build_run() -> void:
 	var back := UIKit.ghost_button("Back")
 	back.custom_minimum_size = UIKit.BACK_SIZE
 	back.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	back.pressed.connect(func(): UIKit.go(self, "res://hub.tscn"))
+	back.pressed.connect(func(): UIKit.to_tab(self, "NavModes"))   # back to the Modes tab it came from (Rudy 7 Dec: it went Home)
 	top.add_child(back)
 	var names := VBoxContainer.new()
 	names.size_flags_horizontal = Control.SIZE_EXPAND_FILL

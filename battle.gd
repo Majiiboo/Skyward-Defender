@@ -6277,7 +6277,8 @@ func _confirm_leave() -> void:
 			var r: Dictionary = d.get("run", _run)
 			if Runs.leave_fight(r):
 				_write_save({"run": r})
-		UIKit.go(self, "res://hub.tscn"))
+		# an Expedition fight goes back to its board, where the attempt lives (Rudy 7 Dec, SETTLED-2026-12-07.md)
+		UIKit.go(self, "res://run_map.tscn" if run_mode else "res://hub.tscn"))
 	row.add_child(go)
 	v.add_child(row)
 	p.add_child(v)
