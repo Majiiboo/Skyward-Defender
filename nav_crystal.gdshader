@@ -15,6 +15,7 @@ uniform vec2 sock_k = vec2(1.0);        // its stretch (x, y) while it glides
 uniform float trail_x = 0.0;            // where the streak ends (lags behind the socket, meets it at rest)
 uniform float gold = 0.0;               // 1 = Battle is open (a warm touch on the ring)
 uniform float pulse = 0.0;              // 1 = the breathing ring (Battle open, not Battery saver)
+uniform int bowl_style = 0;             // 0 = the glass lens in a dark groove and a lit ring; 1 = the ring only; 2 = no circle (NavDock.BOWL)
 
 varying vec2 local;
 
@@ -117,8 +118,25 @@ void fragment() {
 		outc = over(outc, mix(cyan, vec3(0.9, 1.0, 1.0), core), min(max(tr, core), 1.0) * in_b);
 	}
 
+	// ---- the socket without its bowl (bowl_style 1 = a lit ring, no dark lens; 2 = no circle at all, only a soft
+	// light under the icon). Rudy 2026-12-07: "try removing the black circle round the active icon".
+	if (socket.z > 0.0 && bowl_style > 0) {
+		float r = socket.z - 5.0;
+		float ld = sock_d(p, r);
+		vec3 ring_c = mix(cyan, mix(cyan, warm, 0.55), gold);
+		// a soft pool of light behind the icon, brightest in the middle, gone before the bump's edge
+		float pool = exp(-max(sdist, 0.0) / (r * 0.55)) * 0.42;
+		outc = over(outc, mix(ring_c, vec3(0.85, 0.97, 1.0), 0.35), pool * in_b);
+		if (bowl_style == 1) {
+			float ring = 1.0 - smoothstep(0.0, 1.3, abs(ld - 4.6));
+			vec2 sn = normalize(p - socket.xy + 0.0001);
+			float ring_lit = 0.35 + 0.65 * clamp(-sn.y * 0.8 + 0.4, 0.0, 1.0);
+			outc = over(outc, mix(vec3(0.75, 0.95, 1.0), ring_c, 0.6), ring * ring_lit * 0.85 * in_b);
+		}
+	}
+
 	// ---- the socket's bowl: a glass lens set in a lit ring
-	if (socket.z > 0.0) {
+	if (socket.z > 0.0 && bowl_style == 0) {
 		float r = socket.z - 5.0;                 // the lens fills the bowl inside the ring
 		float ld = sock_d(p, r);                  // < 0 inside the lens
 		vec2 u = (p - socket.xy) / sock_k / r;    // -1..1 across the lens

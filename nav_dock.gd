@@ -42,6 +42,14 @@ var _slide_to := 0.0
 var _trail_x := 0.0            # the streak's end: lags behind the socket, catches up at rest
 var _mat: ShaderMaterial
 
+# THE OPEN TAB'S BOWL (Rudy 2026-12-07: "try removing the black circle round the active icon": it touched the
+# edges of some icons). 0 = the old glass lens in a dark groove with a lit ring; 1 = the lit ring only; 2 = no
+# circle at all, a soft light under the risen icon. NAV_BOWL (env) overrides it for captures.
+const BOWL := 2
+
+static func bowl() -> int:
+	return int(OS.get_environment("NAV_BOWL")) if OS.has_environment("NAV_BOWL") else BOWL
+
 static func is_floating() -> bool:
 	return UIKit.CLEAN
 
@@ -67,6 +75,7 @@ func setup(bar: Control) -> void:
 		_mat = ShaderMaterial.new()
 		_mat.shader = CRYSTAL   # (kept for the run: compiled once, night round 6)
 		material = _mat
+		_mat.set_shader_parameter("bowl_style", bowl())
 	_follow_bar()
 
 func snap_to_tab(tab: Control, _edge: int) -> void:

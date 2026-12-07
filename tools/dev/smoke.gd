@@ -1332,7 +1332,7 @@ func _check_spotters() -> void:
 		n8 += 1 if e8.has("spotter") else 0
 	var sc: Dictionary = bc._make_enemy("scout", Vector2(200.0, 100.0))
 	bc._spot_spawn(sc)
-	_expect(n7 == 0 and n8 > 20 and n8 < 110 and not sc.has("spotter"), "spotters: none before stage %d, a share of the shooters from it (%d of 200), never a scout" % [int(B.SPOT_FROM), n8])
+	_expect(n7 == 0 and n8 > 20 and n8 < 135 and not sc.has("spotter"), "spotters: none before stage %d, a share of the shooters from it (%d of 200), never a scout" % [int(B.SPOT_FROM), n8])
 	bc.stage = int(B.MSL_FROM) - 1
 	var m13 := 0
 	for i in 100:

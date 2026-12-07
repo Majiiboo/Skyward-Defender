@@ -23,6 +23,8 @@ const GLASS_LINE := Color(1, 1, 1, 0.10)
 # Add or remove node names here to try different combinations.
 const LABELED := ["ChestButton", "PatrolButton", "StarterButton", "GiftsButton", "DailyButton", "RanksButton", "EventButton", "PromoButton"]   # dev141: every side button, same look
 
+# Rudy 2026-12-07: only the OPEN tab shows its name under the bottom bar (false = every tab named, "B, plus the names")
+const NAV_NAME_OPEN_ONLY := true
 const NAV_NAMES := {"NavStore": "Store", "NavGear": "Heroes", "NavBattle": "Battle", "NavModes": "Modes", "NavQuests": "Quests"}
 const NAV_ICONS := {"NavStore": "nav_store", "NavGear": "nav_gear", "NavBattle": "nav_battle",
 	"NavModes": "nav_modes", "NavQuests": "nav_quests"}
@@ -2033,7 +2035,12 @@ func _paint_nav_label(tab: String, on: bool) -> void:
 		var lit_c: Color = GOLD if gold_on else Color(0.45, 0.9, 1.0)
 		l.add_theme_color_override("font_color", lit_c if on else Color(0.62, 0.70, 0.82))
 		l.add_theme_color_override("font_shadow_color", Color(lit_c, 0.35) if on else Color(0, 0, 0, 0.0))
-		l.modulate.a = 1.0
+		if NAV_NAME_OPEN_ONLY:   # only the open tab's name shows; it fades in as the bowl arrives, the old one fades out
+			var want := 1.0 if on else 0.0
+			if not is_equal_approx(l.modulate.a, want):
+				Motion.to(l, "modulate:a", want, Motion.FADE_SLOW)
+		else:
+			l.modulate.a = 1.0
 		return
 	if UIKit.CLEAN:
 		# icons only; the open tab's name fades in under it (cyan for every tab, Battle too;

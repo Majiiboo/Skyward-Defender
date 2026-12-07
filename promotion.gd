@@ -688,7 +688,7 @@ static func daily_finish(save: Dictionary, won: bool, hull_share: float, hp_shar
 	var taken := int(s.steps) if int(s.day) == d else 0
 	var reward := {}
 	for i in range(taken, got):
-		var r := daily_step_reward(save, i, int(s.streak))
+		var r := daily_step_reward(save, i, int(s.streak), d)   # (the day it was played: its weekday picks the part line)
 		for k in r:
 			reward[k] = int(reward.get(k, 0)) + int(r[k])
 	s.day = d
