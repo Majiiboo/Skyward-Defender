@@ -183,6 +183,7 @@ func _show_state(fade: bool = true) -> void:
 	_carry = null
 	_ld = null
 	_pk_view = null   # (the planet picker, when it was on show: START builds the board in its place)
+	_pk_tex.clear()   # (review 7 Dec: its three planets' pictures no longer stay in memory under the board)
 	if _pk_drag:
 		Gesture.release(self)
 	_pk_down = false
@@ -491,8 +492,9 @@ func _pk_show(n: int, fade: bool) -> void:
 	_pk_left.modulate.a = 0.3 if n <= 1 else 1.0
 	_pk_right.disabled = n >= _pk_total
 	_pk_right.modulate.a = 0.3 if n >= _pk_total else 1.0
-	if fade:
-		Motion.to(_pk_info, "modulate:a", 1.0, Motion.FADE, 0.0)
+	if fade:   # (review 7 Dec: it faded from 1 to 1, so nothing showed; the new text now fades in)
+		_pk_info.modulate.a = 0.0
+		Motion.to(_pk_info, "modulate:a", 1.0, Motion.FADE)
 	if _pk_view != null:
 		_pk_view.queue_redraw()
 
@@ -588,9 +590,15 @@ func _pk_wait_box(text: String, padlock: bool) -> PanelContainer:
 	h.add_child(l)
 	return box
 
+# (held: review 7 Dec. Loaded fresh in _pk_draw, nothing kept the picture alive once the draw call returned, so a
+# beaten planet seen while sliding, with no "Beaten" bar under it holding the tick, showed a white square in its seal)
+var _pk_tick_tex: Texture2D
+
 func _pk_tick() -> Texture2D:
-	var tick := "res://route/tick.png"
-	return load(tick) if ResourceLoader.exists(tick) else UIKit.ic("ic_free")
+	if _pk_tick_tex == null:
+		var tick := "res://route/tick.png"
+		_pk_tick_tex = load(tick) if ResourceLoader.exists(tick) else UIKit.ic("ic_free")
+	return _pk_tick_tex
 
 # THE PRIZE AS ONE PICTURE (SETTLED-2026-12-07.md Modes point 6): Luna's tier pod by the best thing in it (a Stellar
 # beacon: Legendary; an Epic keycard: Epic; else Uncommon) with a small count of what is inside; a tap lists it all
@@ -839,6 +847,10 @@ func _dbg_planet(n) -> void:   # captures: show expedition n on the picker at on
 func _dbg_pk_prize(n) -> void:   # captures: expedition n's prize sheet, as a tap on its picture opens it
 	_dbg_planet(n)
 	_pk_prize_sheet(int(n), int(n) <= Runs.done(d))
+
+func _dbg_pk_at(x) -> void:   # captures: the row held between two planets (CAP_CALL="_dbg_pk_at|3.5"): the parallax mid-slide
+	Motion.stop(_pk_view, "@pk")
+	_pk_paint(float(x))
 
 func _start(_a: int = 0, _b: int = -1) -> void:
 	d = Progress.read()

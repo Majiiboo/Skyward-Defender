@@ -90,3 +90,29 @@ The table lives in `run_map.gd` PLANET_LOOK (with each extra's size against the 
   better (for example the coins).
 - How far ahead one can look: the open one + 2 locked (at least the twelve). Easy to change (PLANET_AHEAD).
 - Not done here: the Modes card's picture for Expedition (another builder owns the Modes page).
+
+## Review (7 Dec, second pair of eyes)
+
+**Checked:** read the whole change (battle.gd Leave, run_map.gd picker, the smoke block) against SETTLED Modes points
+2, 6 and 8 and Rudy's notes 4 and 5; every point is there. The phone's Back reaches `app_back()` (AppGuard closes the
+prize sheet first). Leave lands on the board through the existing "left a fight" path (Runs.unland), and a last life
+lost by leaving shows the end card. One gold button (START), nothing new on the fight screen, Luna's pictures only
+tinted, no save keys added (old saves untouched). Pictures at 480x960 in captures_review/rv_exped/: open, beaten,
+locked (both texts), the first expedition before its stage, past 12 ("13 / 15"), the prize sheet, the row held
+between two planets, the rubber band past Expedition 1, and planet 2 over 7 seconds (the meteors).
+
+**Fixed:**
+- The green tick seal showed a **white square** on a beaten planet seen while sliding (and on any beaten neighbour):
+  the tick was loaded fresh inside the drawing and nothing kept it alive. The page now holds it.
+- The text under the planet was meant to fade in on a change but faded from 1 to 1 (nothing). It now fades in.
+- The three planets' pictures stayed in memory under the running board after START. They are let go now.
+- Smoke: three checks for these; `_dbg_pk_at|x` capture hook (the row between two planets).
+
+**Still open (for Rudy / Luna):**
+- Planet 2's meteors cross the globe's face in the middle of their flight; over the lava they read as three more
+  cracks, and only look like meteors at the start and end of the pass. Taste call: pass them beside the globe or
+  behind it.
+- The bigger extras (planet 3's moons, planet 5's satellite) touch the screen edge and clip a little as they swing.
+- About 110 px of empty sky between the dots and "EXPEDITION n" on a 480x960 screen (more on a taller phone): the
+  planet is held at 340 wide so the rings fit the width. Fine to my eye, worth a look on the phone.
+- Not on a phone, not in motion (only frames), the long check not run, Leave not played by hand.

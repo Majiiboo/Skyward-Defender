@@ -12441,6 +12441,14 @@ func _check_exped_picker() -> void:
 	rm.call("_input", up)
 	_expect(int(rm.get("_pk_i")) == 4, "exped: a swipe to the left shows the next expedition (%d)" % int(rm.get("_pk_i")))
 	Gesture.touch_ended()
+	# review 7 Dec: the seal's tick is held by the page (drawn from a fresh load it showed as a white square), the
+	# text under the planet fades in on a change, and the pictures go when the board replaces the picker
+	_expect(rm.call("_pk_tick") != null and rm.call("_pk_tick") == rm.get("_pk_tick_tex"), "exped: the seal's tick picture is held by the page")
+	rm.call("_pk_go", 5)
+	_expect(info.modulate.a < 0.5, "exped: the text under the planet fades in when it changes (%.2f)" % info.modulate.a)
+	Progress.write({"stage_unlocked": 30, "hints_on": false, "tips": ["works", "rest", "card", "supply"], "exped": {"done": 2}, "run": Runs.new_run(3, 4242)})
+	rm.call("_show_state", false)
+	_expect(rm.get("_pk_view") == null and (rm.get("_pk_tex") as Dictionary).is_empty(), "exped: the planets' pictures are let go when the board replaces the picker")
 	rm.queue_free()
 	await process_frame
 	# past twelve the paintings repeat; a running attempt still opens on its board
