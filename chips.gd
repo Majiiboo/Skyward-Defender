@@ -67,8 +67,18 @@ static func rarity_of(id: String) -> String:
 		return "epic"
 	return String(def(id).get("rarity", "common"))
 
+# the colour a chip is SHOWN in. The Specialty counts as Mythic (its row of RARITY) but shows in Legendary gold:
+# it is earned at the Legendary step and its node ends the weapon track in gold (SETTLED 7 Dec: "gold, not red")
 static func color(id: String) -> Color:
+	if id == SPECIAL:
+		return RARITY.legendary.col
 	return RARITY[rarity_of(id)].col
+
+# the rarity word a chip is shown with (the Specialty: "Legendary", like its colour)
+static func rarity_name(id: String) -> String:
+	if id == SPECIAL:
+		return String(RARITY.legendary.name)
+	return String(RARITY[rarity_of(id)].name)
 
 static func cost(id: String) -> int:
 	return int(RARITY[rarity_of(id)].cost)

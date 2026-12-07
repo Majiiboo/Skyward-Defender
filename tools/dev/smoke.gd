@@ -123,6 +123,7 @@ func _initialize() -> void:
 	await _check_home_sweep()    # (after it: Home is built on a test save and needs a few frames)
 	await _check_home_tidy()     # (Home and the Heroes page on an ascend-ready save: waits for both to build)
 	await _check_heroes_page()   # (the Heroes page itself: it waits for the page to build too)
+	await _check_weapon_page()   # (the weapon page: stage, sockets, track, Preview, Specialty; waits for the page too)
 	await _check_store_page()    # (it too waits for the Store page to build itself)
 	await _check_beacon_platform()   # (the Beacon Platform, Home's beacon, the Store link, Recruit: waits for the pages too)
 	await _check_fairplay_page()   # (the Marks shop, the odds sheet rules, History, the money line, the Belgium foot)
@@ -7103,6 +7104,7 @@ func _check_heroes_page() -> void:
 		var wl: Control = gp.get_child(gp.get_child_count() - 1)
 		var ub := wl.find_child("UpgradeGo", true, false) as Button
 		_expect(ub != null and not ub.disabled, "Weapons page: UPGRADE lit with the coins for it")
+		_expect(ub != null and ub.text.contains("ATK %s" % gp._stat_text("Weapon", gp._lvl(wid) + 1)), "Weapons page: UPGRADE says what the next level gives (value before spending)")
 		gp.coins = 0
 		gp._repaint_upgrade(wl)
 		_expect(ub != null and ub.disabled, "Weapons page: UPGRADE goes dark once a purchase on the page leaves him short")
@@ -7166,6 +7168,88 @@ func _check_heroes_page() -> void:
 	await process_frame
 
 # take the sheets and pages a check opened off a page (every child from index `from` on), at once
+# WEAPON PAGE (SETTLED-2026-12-07.md "WEAPON PAGE", the weapon builder): three bands (a fixed stage of about 40%, the
+# socket row, the track); the track's state language and its ONE panel; Preview of a locked step at that step's level
+# (the Specialty's = the final form); the Specialty in gold, not the chips' Mythic red; its name apart from Sparks';
+# the Mastery drawer slimmed to mastery, the cap line and Reset; a Preview never writes the real save
+func _check_weapon_page() -> void:
+	var keep := Progress.read()
+	var cls := Arsenal.first("rook")
+	var s := {"hints_on": false, "stage_unlocked": 30, "selected_stage": 25, "coins": 100, "crystals": 0, "pilot_xp": 0,
+		"hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 20}, "tiers": {"rook": 3}},
+		"arsenal": {"rook": {"owned": [cls], "equipped": cls, "levels": {cls: 17}}}}
+	Progress.write(s)
+	var gp: Control = load("res://gear.tscn").instantiate()
+	root.add_child(gp)
+	await process_frame
+	await process_frame
+	var n0: int = gp.get_child_count()
+	var item: String = gp.gear.equipped["Weapon"]
+	gp._weapons_screen()
+	await process_frame
+	var wl: Control = gp.get_child(gp.get_child_count() - 1)
+	var stage := wl.find_child("WeaponStage", true, false) as Control
+	var mid: Variant = wl.get_meta("mid", null)
+	var st_h := stage.custom_minimum_size.y if stage != null else -1.0
+	_expect(stage != null and mid is Node and not (mid as Node).is_ancestor_of(stage) and st_h >= gp.size.y * 0.39, "weapon page: the stage is fixed (outside the scroll) and about 40%% of the page (%d of %d)" % [int(st_h), int(gp.size.y)])
+	_expect(stage != null and bool(stage.get("idle")) and stage.find_child("FireCaption", true, false) != null and stage.find_child("MasteryButton", true, false) != null, "weapon page: the stage hovers and carries the shot name as its caption and the Mastery icon")
+	_expect(wl.find_child("OwnSlot1", true, false) != null and wl.find_child("ChipSlot", true, false) != null, "weapon page: the socket row stays")
+	var tr: Variant = wl.find_child("WeaponTrack", true, false)
+	var states := {}
+	if tr != null:
+		for nd in tr.nodes:
+			states[int(nd.at)] = String(nd.state)
+	_expect(tr != null and states.size() == WeaponSteps.LEVELS.size() + 1 and states.get(5) == "done" and states.get(10) == "live" and states.get(15) == "done" and states.get(20) == "next" and states.get(25) == "locked" and states.get(0) == "locked", "weapon track: Lv.5..30 and the Specialty in the state language (%s)" % str(states))
+	_expect(tr != null and String(tr.nodes[3].sub) == "3 Lv. to go", "weapon track: the next node says how far it is")
+	for at in [5, 10, 15, 20, 25, 30]:
+		_expect(wl.find_child("Step%d" % at, true, false) is Button, "weapon track: a tap target on Lv.%d" % at)
+	var spb := wl.find_child("StepSp", true, false) as Button
+	_expect(spb != null, "weapon track: a tap target on the Specialty")
+	if spb != null:   # the one panel follows the tapped node: the locked Specialty shows its name, its rule and a Preview
+		spb.pressed.emit()
+		await process_frame
+		var pn := wl.find_child("StepPanel", true, false) as Control
+		var txt := ""
+		for l in pn.find_children("*", "Label", true, false):
+			if not l.is_queued_for_deletion():
+				txt += (l as Label).text + "|"
+		_expect(txt.contains(String(Arsenal.special("rook").name)) and txt.contains(Arsenal.special_rule()) and pn.find_child("StepPreview", true, false) != null, "weapon track: tapping the Specialty shows it in the one panel with a Preview (%s)" % txt)
+	# Preview of a locked step fights at that step's level with its chip in; the Specialty's = the final form
+	var row20: Array = gp._wt_preview_row("rook", item, 20, "shape3")
+	var ps: Dictionary = gp._preview_save("rook", item, row20, gp._wt_preview_lv(item, 20), false)
+	_expect(row20.has("shape3") and not row20.has("shape2") and Arsenal.level(Arsenal.read(ps), "rook", cls) == 20 and Chips.fitted(ps, "rook", cls, 20).has("shape3"), "weapon track: Preview on Lv.20 fights at Lv.20 with its shape in (%s)" % str(row20))
+	var rowsp: Array = gp._wt_preview_row("rook", item, 0, Chips.SPECIAL)
+	var pss: Dictionary = gp._preview_save("rook", item, rowsp, gp._wt_preview_lv(item, 0), true)
+	var lv_sp: Dictionary = Chips.live(pss, "rook", cls, GearData.MAX_LEVEL)
+	_expect(bool(lv_sp.special) and int(lv_sp.form) == 3 and bool(lv_sp.cap) and Arsenal.level(Arsenal.read(pss), "rook", cls) == GearData.MAX_LEVEL, "weapon track: the Specialty's Preview is the final form (Lv.30, best shape, capstone, Specialty) (%s)" % str(rowsp))
+	var real_a := Arsenal.read(Progress.read())
+	_expect(Arsenal.level(real_a, "rook", cls) == 17 and not bool(Progress.read().get("special_test", false)), "weapon track: a Preview never touches the real save")
+	# the Mastery drawer: mastery, the cap line, Reset (how it fires went behind the caption, the level steps onto the track)
+	gp._weapon_info(wl, "rook", item)
+	await process_frame
+	var sh := wl.get_node_or_null("WeaponSheet")
+	var shtxt := ""
+	if sh != null:
+		for l in sh.find_children("*", "Label", true, false):
+			shtxt += (l as Label).text + "|"
+	_expect(sh != null and shtxt.contains("mastery") and not shtxt.contains("Level steps") and not shtxt.contains(String(Shots.text(Heroes.style_of("rook"), cls)) + ":"), "weapon page: the Mastery drawer keeps only mastery, the cap line and Reset")
+	# the Specialty in gold (still Mythic underneath: prices and counters unchanged), every Specialty named apart
+	_expect(Chips.color(Chips.SPECIAL) == Chips.RARITY.legendary.col and Chips.rarity_name(Chips.SPECIAL) == "Legendary" and Chips.rarity_of(Chips.SPECIAL) == "mythic", "weapon page: the Specialty shows in Legendary gold, not Mythic red")
+	var seen_n := {}
+	var dup := ""
+	for h in Arsenal.SPECIALS:
+		var sn := String(Arsenal.SPECIALS[h].name)
+		if seen_n.has(sn):
+			dup = sn
+		seen_n[sn] = true
+	_expect(dup == "", "weapon page: every Specialty has its own name (%s twice)" % dup)
+	_expect(gp._spec_pic("rook") != null and gp._spec_pic("sparks") != null, "weapon track: the Specialty node shows Luna's fight art")
+	_expect(gp._wpn_look_path("rook") == "" and gp._stage_pic("rook", GearData.MAX_LEVEL) == gp._side_pic("rook"), "weapon page: no look worn and no final form painted = today's side view")
+	_drop_children(gp, n0)
+	gp.queue_free()
+	await process_frame
+	Progress.write(keep)
+
 func _drop_children(host: Node, from: int) -> void:
 	for i in range(host.get_child_count() - 1, from - 1, -1):
 		var c := host.get_child(i)
@@ -7456,7 +7540,7 @@ func _check_night_round5() -> void:
 	_expect(gsrc.contains("BATTLE.menu_weapon(") and gsrc.contains("WeaponSteps.bonus(s_cls"), "round5: the Stats sheet must read the weapon the fight builds")
 	# 8. a hero's passive is shown at his own step (a grade 4 hero arrives on step 4)
 	_expect(gsrc.contains("[h.blurb, p_txt, ") and Heroes.passive_text("ember", 4) != String(Heroes.ROSTER.ember.passive), "round5: a locked hero's passive must read at his grade's step")
-	_expect(gsrc.contains("_step_row(str(s_at)"), "round5: the weapon's Lv.5 / 15 / 25 steps must be shown somewhere")
+	_expect(gsrc.contains("for i in WeaponSteps.LEVELS.size():") and gsrc.contains("func _weapon_track("), "round5: the weapon's Lv.5 / 15 / 25 steps must be shown somewhere (the weapon track, SETTLED 7 Dec)")
 	# 9. words that matched nothing
 	_expect(String(Cards.LEVELS.aegis[0]) == "+30 HP" and String(Cards.LEVELS.burst_fire[2]) == "Bursts come faster", "round5: Aegis and Burst Fire Lv.3 say what they do")
 	_expect(String(Heroes.ABILITY_UPS.gizmo[2].text).begins_with("About one enemy in three"), "round5: Loose Change says one in three")

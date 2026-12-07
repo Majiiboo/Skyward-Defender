@@ -17233,7 +17233,7 @@ func _hk_sp_fire(crowd: Dictionary, from0: Vector2) -> void:
 			_sp_objs.append({"kind": "hk_crystal", "pos": Vector2(soldier_pos), "t": 6.0, "dur": 6.0, "tick": 0.2, "flash": 0.0, "to": []})
 			Sfx.play("shot_charge", 1.4)
 		# WAVE 1, B
-		"arc":      # Tesla Coil: a coil beside him zaps the two nearest enemies, and each zap jumps on once
+		"arc":      # Storm Pylon (was Tesla Coil): a pylon beside him zaps the two nearest enemies, and each zap jumps on once
 			_sp_objs.append({"kind": "hk_coil", "pos": Vector2(soldier_pos), "t": 6.0, "dur": 6.0, "tick": 0.2})
 			Sfx.play("shot_charge", 1.2)
 		"solstice": # Star Seed: a small star planted in the thickest crowd pulses lightning five times
@@ -17282,7 +17282,7 @@ func _hk_sp_fire(crowd: Dictionary, from0: Vector2) -> void:
 
 func _hk_sp_update(o: Dictionary, delta: float, _born: Array) -> void:
 	match String(o.kind):
-		"hk_coil":     # Arc's Tesla Coil
+		"hk_coil":     # Arc's Storm Pylon
 			o.pos = soldier_pos + Vector2(48.0, -26.0 + sin(time_alive * 3.0) * 4.0)
 			o.tick = float(o.tick) - delta
 			if float(o.tick) <= 0.0:
