@@ -222,6 +222,9 @@ func _initialize() -> void:
 	# ---- HEROES PAGE 7 DEC (SETTLED-2026-12-07.md HEROES PAGE, REVIEW-heroes.md) ----
 	await _check_heroes_page_7dec()
 	# ---- end HEROES PAGE 7 DEC ----
+	# ---- COLUMN: the Heroes page's left column, one right rail, the All heroes drawer (REVIEW-column.md) ----
+	await _check_heroes_column()
+	# ---- end COLUMN ----
 	# ---- FORGE 7 DEC: one page, READY NOW / REFINE / CRAFT, the short wide stage (REVIEW-forge.md) ----
 	await _check_forge_7dec()
 	# ---- end FORGE 7 DEC ----
@@ -9798,7 +9801,9 @@ func _check_heroes_roster_and_forge_tab() -> void:
 	root.add_child(gp)
 	await process_frame
 	await process_frame
-	var faces: Array = gp.get("_roster_faces")
+	gp._all_heroes()   # (HEROES PAGE, CHANGE: every hero is in the All heroes drawer; the left column holds his own)
+	await process_frame
+	var faces: Array = gp.get("_grid_faces")
 	var drawn: Array = []
 	for i in faces.size():
 		drawn.append(0)
@@ -10894,7 +10899,9 @@ func _check_overnight_heroes() -> void:
 	root.add_child(gp)
 	await process_frame
 	await process_frame
-	var faces: Array = gp.get("_roster_faces")
+	gp._all_heroes()   # (HEROES PAGE, CHANGE: the faces of heroes you do not own live in the All heroes drawer)
+	await process_frame
+	var faces: Array = gp.get("_grid_faces")
 	var ni := Heroes.ORDER.find("nyx")
 	var oi := Heroes.ORDER.find("ember")
 	if UIKit.CLEAN and faces.size() == Heroes.list().size():
@@ -13637,19 +13644,27 @@ func _check_heroes_page_7dec() -> void:
 	_expect(sc != null and float(sc.view_h) * PilotRig.SIZE * PilotRig.HERO_SCALE * 0.95 >= 280.0 * hk and hk > 0.85, "heroes 7dec: the hero stands about 290 px tall (x%.2f on this stage)" % hk)
 	var nb: Control = gp.get("_name_box")
 	_expect(nb != null and nb.get_parent() == stage and nb.find_child("HeroElement", true, false) != null and nb.find_child("HeroStars", true, false) != null, "heroes 7dec: his name, element chip and stars sit on the stage above him")
-	# 3. the rail: six buttons of one size, COMBAT left, PROGRESSION right; Looks the hanger in the top corner
+	# 3. the rail (HEROES PAGE, CHANGE): six buttons of one size in ONE compact column on the right, COMBAT over
+	# PROGRESSION with a visible gap between them; Looks the hanger in the top corner
 	var left := ["WeaponRail", "LoadoutBtn", "AbilityRail"]
 	var right := ["TalentsRail", "StatsRail", "CardsRail"]
 	var sizes := {}
 	var sides_ok := stage != null
+	var combat_end := 0.0
+	var prog_top := 99999.0
+	await process_frame   # (the rail is placed when the stage has its height: the frame after it fits the screen)
 	for nm in left + right:
 		var b: Control = stage.find_child(nm, true, false) as Control if stage != null else null
 		if b == null or not b.visible:
 			sides_ok = false
 			continue
 		sizes[str(b.size)] = true
-		sides_ok = sides_ok and (b.position.x < stage.size.x * 0.5) == left.has(nm)
-	_expect(sides_ok and sizes.size() == 1, "heroes 7dec: six rail buttons of one size, COMBAT left and PROGRESSION right (%s)" % str(sizes.keys()))
+		sides_ok = sides_ok and b.position.x >= stage.size.x - 64.0 and b.size.x <= 64.0 and b.size.y >= 44.0
+		if left.has(nm):
+			combat_end = maxf(combat_end, b.position.y + b.size.y)
+		else:
+			prog_top = minf(prog_top, b.position.y)
+	_expect(sides_ok and sizes.size() == 1 and prog_top - combat_end >= 12.0, "heroes 7dec: six rail buttons of one size in one right rail, a gap of %.0f between COMBAT and PROGRESSION (%s)" % [prog_top - combat_end, str(sizes.keys())])
 	var lk: Control = stage.find_child("LooksBtn", true, false) as Control if stage != null else null
 	_expect(lk != null and lk.visible and lk.position.y < 10.0 and lk.position.x > stage.size.x * 0.7, "heroes 7dec: Looks is the hanger in the stage's top corner")
 	# 4. the card: no Quests chip, three tiles, one Next line with the next level's gain, the milestone bar
@@ -13683,9 +13698,12 @@ func _check_heroes_page_7dec() -> void:
 	await process_frame
 	_expect(gp.find_child("HeroChipSheet", true, false) != null, "heroes 7dec: the Loadout button opens his Hero Chips")
 	_drop_children(gp, n0)
-	# 7. the grid: four a row, all heroes, a gold quest mark only on the hero with a step ready; the Owned filter
+	# 7. the grid (now the All heroes drawer: HEROES PAGE, CHANGE): four a row, all heroes, a gold quest mark only on
+	# the hero with a step ready; the Owned filter
+	gp._all_heroes()
+	await process_frame
 	var grid := gp.find_child("HeroGrid", true, false) as GridContainer
-	var faces: Array = gp.get("_roster_faces")
+	var faces: Array = gp.get("_grid_faces")
 	_expect(grid != null and grid.columns == 4 and faces.size() == Heroes.list().size(), "heroes 7dec: the grid shows every hero, four a row")
 	var marks := {}
 	for f in faces:
@@ -13693,9 +13711,12 @@ func _check_heroes_page_7dec() -> void:
 			marks[String((f as Control).tooltip_text)] = true
 	_expect(marks.keys() == [String(Heroes.ROSTER.sparks.name)], "heroes 7dec: a gold quest mark on Sparks only (his step is ready): %s" % str(marks.keys()))
 	gp.call("_set_filter", "own", true)
-	_expect((gp.get("_roster_faces") as Array).size() == 2 and gp.find_child("FilterOwned", true, false) != null, "heroes 7dec: the Owned filter shows his two heroes")
+	_expect((gp.get("_grid_faces") as Array).size() == 2 and gp.find_child("FilterOwned", true, false) != null, "heroes 7dec: the Owned filter shows his two heroes")
 	gp.call("_set_filter", "own", false)
-	_expect((gp.get("_roster_faces") as Array).size() == Heroes.list().size(), "heroes 7dec: the filter off, every hero again")
+	_expect((gp.get("_grid_faces") as Array).size() == Heroes.list().size(), "heroes 7dec: the filter off, every hero again")
+	(gp.get("_coll").close as Callable).call()
+	for i in 30:
+		await process_frame
 	# 8. a locked hero: no rail, no hanger, his own platform colour, Recruit
 	gp._tap_hero("frost")
 	await process_frame
@@ -13722,6 +13743,89 @@ func _check_heroes_page_7dec() -> void:
 	Progress.write(keep)
 	print("heroes 7dec: checked (%d failures in all so far)" % fails)
 # ==== END HEROES PAGE 7 DEC ====
+
+# ==== COLUMN (SETTLED-2026-12-07.md, HEROES PAGE, CHANGE; REVIEW-column.md) ====
+# The Hero tab: a LEFT COLUMN of the heroes you own (about 76 wide; Lv on each face; SELECTED = the one you look at,
+# IN USE = the one on duty, told apart), ONE compact rail on the right, the hero in the middle with his room, "All
+# heroes" at the column's foot opening a drawer with the four filters and every hero (the ones you do not own with
+# one requirement line); a tap in the drawer is a peek (the drawer goes, the stage shows him); the page fits the screen
+func _check_heroes_column() -> void:
+	var keep := Progress.read()
+	var dev0 := DevTools.on
+	DevTools.on = false
+	var s := {"hints_on": false, "stage_unlocked": 30, "selected_stage": 25, "coins": 50000, "crystals": 0, "pilot_xp": 0,
+		"hero": {"selected": "rook", "owned": ["rook", "sparks", "frost"], "levels": {"rook": 7, "sparks": 4, "frost": 2}, "tiers": {"rook": 1}, "shards": {"nyx": 500}}}
+	Progress.write(s)
+	var gp: Control = load("res://gear.tscn").instantiate()
+	root.add_child(gp)
+	await process_frame
+	await process_frame
+	await process_frame
+	var stage: Control = gp.get("_stage")
+	# 1. the column: his three heroes only, down the left edge, about 76 wide; "All heroes" at its foot with the red
+	# dot (Nyx can join)
+	var col := gp.find_child("HeroColumn", true, false) as Control
+	var faces: Array = gp.get("_roster_faces")
+	var all_b := gp.find_child("AllHeroes", true, false) as Control
+	_expect(col != null and col.get_parent() == stage and col.position.x <= 1.0 and col.size.x <= 80.0 and col.size.x >= 70.0, "column: the left column stands at the stage's left edge, about 76 wide (%s)" % (str(col.size) if col != null else "none"))
+	_expect(faces.size() == 3 and gp.find_child("HeroGrid", true, false) == null, "column: it holds the three heroes he owns, and no grid sits on the page (%d)" % faces.size())
+	var ok_h := true
+	for f in faces:
+		ok_h = ok_h and (f as Control).size.y >= 44.0 and (f as Control).size.x >= 44.0
+	_expect(ok_h and all_b != null and all_b.size.y >= 44.0 and all_b.position.y + all_b.size.y <= stage.size.y + 0.5 and all_b.get_node_or_null("Dot") != null, "column: faces and All heroes are finger-sized, All heroes ends the column and carries the can-join dot")
+	# 2. the right rail is compact and the hero keeps his room between the column and the rail
+	var rail_w := 0.0
+	for nm in ["WeaponRail", "LoadoutBtn", "AbilityRail", "TalentsRail", "StatsRail", "CardsRail"]:
+		var b: Control = stage.find_child(nm, true, false) as Control
+		if b != null:
+			rail_w = maxf(rail_w, b.size.x)
+	var sc: Control = gp.get("_showcase")
+	var mid_w: float = stage.size.x - sc.offset_left + sc.offset_right
+	_expect(rail_w > 0.0 and rail_w <= 64.0 and mid_w >= 290.0 and absf(sc.size.x - mid_w) < 1.0, "column: the rail is at most 64 wide (%.0f), the hero has %.0f px between column and rail" % [rail_w, mid_w])
+	# 3. SELECTED and IN USE: one hero both at first; a tap on Sparks moves both; a peek at a locked hero from the
+	# drawer leaves Sparks IN USE only and no face of the column SELECTED
+	var st0: Dictionary = gp._face_state("rook")
+	_expect(bool(st0.selected) and bool(st0.in_use), "column: the hero on duty is the one you look at when the page opens")
+	gp._tap_hero("sparks")
+	await process_frame
+	var st1: Dictionary = gp._face_state("sparks")
+	var st2: Dictionary = gp._face_state("rook")
+	_expect(bool(st1.selected) and bool(st1.in_use) and not bool(st2.selected) and not bool(st2.in_use), "column: a tap on a face selects him and puts him on duty")
+	gp._all_heroes()
+	await process_frame
+	var lay := gp.find_child("HeroCollection", true, false) as Control
+	var flt := gp.find_child("HeroFilters", true, false) as Control
+	var gf: Array = gp.get("_grid_faces")
+	_expect(lay != null and flt != null and flt.get_child_count() == 4 and gf.size() == Heroes.list().size(), "column: All heroes opens the drawer: four filter chips and every hero (%d)" % gf.size())
+	_expect(String(gp._locked_line("nyx")) == "Unlock" and String(gp._locked_line("hollow")) == "Recruit", "column: a hero you do not own shows one requirement line (Unlock / Recruit)")
+	var nyx_dot := false
+	for f in gf:
+		if is_instance_valid(f) and String((f as Control).tooltip_text) == String(Heroes.ROSTER.nyx.name):
+			nyx_dot = (f as Node).get_node_or_null("Dot") != null
+	_expect(nyx_dot, "column: the drawer's face of the hero who can join wears the red dot")
+	gp._grid_tap("hollow")
+	for i in 30:
+		await process_frame
+	var st3: Dictionary = gp._face_state("sparks")
+	var sel_any := false
+	for id in gp.get("_roster_ids"):
+		sel_any = sel_any or bool(gp._face_state(String(id)).selected)
+	_expect(String(gp.get("_view_id")) == "hollow" and bool(st3.in_use) and not bool(st3.selected) and not sel_any and gp.get("_coll").is_empty(), "column: a tap in the drawer is a peek: the drawer goes, the stage shows him, Sparks stays IN USE and nobody in the column is SELECTED")
+	var colv := gp.find_child("HeroColumn", true, false) as Control
+	_expect(colv != null and colv.is_visible_in_tree() and not (stage.find_child("WeaponRail", true, false) as Control).visible, "column: a hero you do not own: the rail goes, the column stays (the way back)")
+	gp._tap_hero("frost")
+	await process_frame
+	_expect(bool(gp._face_state("frost").selected) and Heroes.selected(Heroes.read(Progress.read())) == "frost", "column: back in the column, a face puts its hero on duty again")
+	# 4. the page fits the screen: nothing left to scroll on the Hero tab (this screen is 480 x 800 without the bar)
+	var ps: KineticScroll = gp.get("_page_scroll")
+	await process_frame
+	_expect(ps != null and ps.max_scroll() <= 1.0, "column: the Hero tab fits the screen, nothing to scroll (%.0f px over)" % (ps.max_scroll() if ps != null else -1.0))
+	gp.queue_free()
+	await process_frame
+	DevTools.on = dev0
+	Progress.write(keep)
+	print("column: checked (%d failures in all so far)" % fails)
+# ==== END COLUMN ====
 
 # ==== FORGE 7 DEC (SETTLED-2026-12-07.md "FORGE", REVIEW-forge.md) ====
 # One page: the needs as the headline, the short wide stage that answers the pick (in left, coins bottom right, out
