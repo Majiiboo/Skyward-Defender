@@ -871,7 +871,7 @@ var _pk_log: Array = []
 func _step() -> bool:
 	steps += 1
 	# SIM_ELEMX=1.2 / 1.0 / 0.9: the same hero and kit as if his element were the one this planet is weak to,
-	# neutral, or the one it resists (Heroes.WEAK_MULT / RESIST_MULT): "what is the right hero worth here?"
+	# neutral, or the old resisted case (Heroes.WEAK_MULT; RESIST_MULT is 1.0 since 2026-12-07, 0.9 kept as a what-if): "what is the right hero worth here?"
 	if steps == 1 and OS.get_environment("SIM_ELEMX") != "":
 		b._elem_mult = float(OS.get_environment("SIM_ELEMX"))
 	if b._supply_open:   # a supply drop: the bot takes the first offer

@@ -1,3 +1,60 @@
+# 7 Dec: no more "weak here", a simple element sheet, and a Field Guide
+
+2026-12-07, Rudy's phone notes (Home, notes 4 and 5) and SETTLED-2026-12-07.md. Branch of the "elements" builder.
+The older review (30 Nov) follows below, unchanged.
+
+## What changed, in plain words
+- **No hero is "weak" anywhere any more.** Before: on one planet per element your hero did 10% less damage (x0.9)
+  and the game said so in red ("WEAK HERE", "Weak vs", a red edge, grey damage numbers). Now an element is either a
+  bonus (x1.2, "Strong here", green) or plain (x1.0, "No bonus"). Your favourite hero is never taxed. In numbers: a
+  hero on the planet that used to resist him now hits about 11% harder there than before (0.9 -> 1.0).
+  Code: `Heroes.RESIST_MULT` is 1.0 and `Heroes.element_mult` no longer reads it, so every fight path in battle.gd
+  turns neutral with no fight edits.
+- **Home's element pill** (beside "STAGE 26 · MAGMA WORLD") opens ONE simple screen. Before: two tabs, a green and a
+  red box with "More damage" / "Less damage", and an "All planets" grid. Now: the planet's painted horizon with its
+  name, one green STRONG HERE box (the element and its heroes' faces, "None owned yet" when you have neither), the
+  hero on duty with STRONG HERE or NO BONUS, and two buttons: **Field Guide ›** and Close. The pill's edge is green
+  when your hero is strong here, no edge otherwise (the red edge is gone).
+- **The Field Guide** (new, `field_guide.gd`): in Home's menu between What's New and Settings. Two tabs:
+  - *Planets*: one row a planet: a crop of Luna's planet painting, its name ("Planet 4" until you get there, no
+    spoilers), its stages, three of its enemies' faces (dark silhouettes until reached), and its strong element as a
+    green chip. The planet you are on is ringed. One short line under the list: "Strong here: a small bonus. Any
+    levelled hero wins."
+  - *Elements*: the six elements: what each is strong against, its essence (tap: where it drops) and its heroes.
+  - The first-time commander tour about elements now plays here (it opens on the Elements tab the first time).
+- **Hero page / Weapon page**: the element sheet says only "Strong vs <enemy kind>" (the "Weak vs" line is gone);
+  its "All elements ›" opens the Field Guide on its Elements tab. The Weapon page shows its pill only when the hero
+  is strong on the selected stage (the red "Weak here" pill is gone). The Forge's Elements button opens the Field
+  Guide too.
+- **Words**: the tour line "takes more from one element, less from another" -> "takes more from one element"; the
+  Home goal "Scrap Belt is weak to Sparks: fly him" -> "Sparks is strong on Scrap Belt: fly him"; the gift-hero moment
+  "The machines of Scrap Belt are weak to him" -> "He is strong on Scrap Belt"; Home's info text drops "Resists".
+
+## Checked
+- SMOKE: every check passes except ONE that already failed before this work and has nothing to do with elements:
+  "the same day, a clean win: steps 2 and 3 only, the streak stays" (Today's Mission). It expects "alloy" in the
+  reward, the game now pays "barrel" (the scrap economy change). Left for whoever owns that area.
+- A new smoke block "ELEMENTS 7 DEC" (tools/dev/smoke.gd, end of the file): no element below x1.0 on any planet, no
+  WEAK HERE / Weak vs / More-Less damage / red anywhere in the element sheets or the Weapon page, no grey damage
+  numbers, the simple sheet has no tabs and names the planet, the Field Guide lists six planets (each with its green
+  element, enemy faces and painting) and six elements, the menu entry exists, "All elements" opens the Field Guide.
+- Pictures looked at (480x960): the simple sheet on Magma World, the Field Guide's Planets tab and its Elements tab
+  with the first-time tour, the hero page's element sheet, the Weapon page (no pill on a plain planet), the Home menu.
+
+## NOT checked
+- On a phone. Not played in a real fight by hand (the fight change is one number; nothing in battle.gd but the grey
+  damage colour changed).
+- Balance: the old resisted planets get about +11% damage for that element. Not measured; balance is deferred to the
+  big pass anyway. tools/dev/elements_sim.gd SIM_ELEM=resist now plays the same as neutral.
+- The enemy list sheet on Home still has its "Bring [element]" line (ElementsChart.bring_row): that note (7) belongs to
+  the Home builder; bring_row still works and no longer can say WEAK HERE.
+- `Heroes.FAMILIES[..].resist` is still in the data, unused (a tool still names it). Safe to delete later.
+
+## Art
+No new art needed. The Field Guide crops Luna's existing planet paintings (skies/<planet>_planet.webp).
+
+---
+
 # The elements: what they do today, what was measured, what was fixed, what could come next
 
 2026-11-30, branch `worktree-agent-af6239d34732a8035`. Written for Rudy; the code names are there for the next

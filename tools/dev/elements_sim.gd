@@ -3,7 +3,7 @@ extends "res://tools/balance_sim.gd"
 # FORCED, so the same hero with the same kit plays the same stage three ways and only the element
 # rule differs. Everything else is balance_sim's (read its header for the settings).
 #   SIM_ELEM = weak    the bugs are weak to the hero's element (Heroes.WEAK_MULT, x1.2)
-#              resist  they resist it (Heroes.RESIST_MULT, x0.9)
+#              resist  the old "they resist it" case: since 2026-12-07 no element is resisted (RESIST_MULT 1.0), so it plays as neutral
 #              neutral neither (x1.0)
 # The other side of the pair is an element nobody in the fight carries, so the drone is not caught up
 # in it (unless its body shares the hero's element, as it would on the real planet).

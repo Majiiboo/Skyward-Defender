@@ -15,7 +15,7 @@ const HOLD := 9.0
 const HINTS := {
 	# Heroes
 	"ability":   {"title": "Ability upgrades", "text": "Spend his shards to power up his move."},
-	"heroes":    {"title": "Heroes and planets", "text": "Each planet is weak to one element."},
+	"heroes":    {"title": "Heroes and planets", "text": "One element is strong on each planet."},
 	"wingmate":  {"title": "Wingmate", "text": "A second hero flies beside you and uses his move on his own."},
 	"weapon":    {"title": "Chip slots", "text": "Chips power up the weapon. More slots open as it levels."},
 	"base":      {"title": "Your base", "text": "Build up to four buildings to guard your base. More slots open as you go."},
@@ -138,7 +138,7 @@ const TOURS := {
 	],
 	"elements": [
 		{"title": "Six elements", "at": "list", "pic": "el_fire",
-			"text": "Each enemy kind takes more from one element, less from another."},
+			"text": "Each enemy kind takes more from one element."},
 		{"title": "Essence", "at": "essence", "pic": "el_ice",
 			"text": "Each element has its essence. Ranking up a hero (his stars) takes his own. Bosses, Trials and the Forge give it."},
 		{"title": "Any hero wins", "at": "duty", "pic": "@el",
