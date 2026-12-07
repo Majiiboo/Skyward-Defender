@@ -214,6 +214,9 @@ func _initialize() -> void:
 	# ---- end EXPED 7 DEC ----
 	await _check_modes_overhaul()   # MODES OVERHAUL (SETTLED-2026-12-07.md Modes 1-6, REVIEW-modes.md)
 	await _check_store_7dec()   # STORE 7 DEC (SETTLED-2026-12-07.md Store, REVIEW-store.md)
+	# ---- HEROES PAGE 7 DEC (SETTLED-2026-12-07.md HEROES PAGE, REVIEW-heroes.md) ----
+	await _check_heroes_page_7dec()
+	# ---- end HEROES PAGE 7 DEC ----
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -8609,9 +8612,9 @@ func _check_hero_chip_drawer() -> void:
 	root.add_child(gp)
 	await process_frame
 	await process_frame
-	var pill := gp.find_child("HeroChipsBtn", true, false) as Button
-	_expect(pill != null and pill.custom_minimum_size.y >= 44.0, "Heroes: his chip slots beside ATK and HP, 44 px to the finger")
-	_expect(pill != null and pill.get_node_or_null("Dot") == null, "Heroes: no dot on his chip slots while he owns no chip to put in the open one")
+	var pill := gp.find_child("LoadoutBtn", true, false) as Button
+	_expect(pill != null and pill.custom_minimum_size.y >= 44.0, "Heroes: his chip slots live on the Loadout rail button, 44 px to the finger (SETTLED-2026-12-07.md)")
+	_expect(pill != null and pill.get_node_or_null("Dot") == null, "Heroes: no dot on the Loadout button while he owns no chip to put in the open one")
 	gp._hero_chip_sheet()
 	await process_frame
 	var sh := gp.find_child("HeroChipSheet", true, false)
@@ -10722,8 +10725,8 @@ func _check_overnight_heroes() -> void:
 	root.add_child(gp)
 	await process_frame
 	await process_frame
-	var pill := gp.find_child("HeroChipsBtn", true, false) as Button
-	_expect(pill != null and pill.get_node_or_null("Dot") == null, "overnight heroes: no dot on the chip pill before the buy")
+	var pill := gp.find_child("LoadoutBtn", true, false) as Button
+	_expect(pill != null and pill.get_node_or_null("Dot") == null, "overnight heroes: no dot on the Loadout button (his chips) before the buy")
 	gp._hero_chip_sheet(1, "magnet", false)
 	await process_frame
 	var go := gp.find_child("HeroChipGo", true, false) as Button
@@ -10733,10 +10736,10 @@ func _check_overnight_heroes() -> void:
 	await process_frame
 	_expect(HeroChips.owned(Progress.read(), "magnet"), "overnight heroes: Gem Magnet bought in the drawer")
 	pill = null
-	for n in gp.find_children("HeroChipsBtn", "Button", true, false):
+	for n in gp.find_children("LoadoutBtn", "Button", true, false):
 		if not (n as Node).is_queued_for_deletion():
 			pill = n as Button
-	_expect(pill != null and pill.get_node_or_null("Dot") != null, "overnight heroes: the chip pill shows its 'can fill' dot right after the buy")
+	_expect(pill != null and pill.get_node_or_null("Dot") != null, "overnight heroes: the Loadout button (his chips) shows its 'can fill' dot right after the buy")
 	gp.queue_free()
 	await process_frame
 	Progress.write(keep)
@@ -13275,3 +13278,121 @@ func _check_store_7dec() -> void:
 	Progress.write(keep)
 	print("store 7 dec: checked (%d failures in all so far)" % fails)
 # ==== END STORE 7 DEC ====
+
+# ==== HEROES PAGE 7 DEC (SETTLED-2026-12-07.md HEROES PAGE; REVIEW-heroes.md) ====
+# The Hero tab: coins only in the title row; a stage of about 45% of the screen with the hero about 290 px tall, his
+# name, element and stars above him; one rail style (Weapon / Loadout / Ability left, Talents / Stats / Cards right),
+# Looks a hanger in the corner; the card: the level bar with milestone ticks, three tiles, one Next line, a LEVEL UP
+# that levels at once; no Quests chip; the Loadout is his chips' home; a locked hero shows no rail and his own
+# platform colour; the grid: four filters, four a row, a gold quest mark only when a step is ready
+func _check_heroes_page_7dec() -> void:
+	var keep := Progress.read()
+	var dev0 := DevTools.on
+	DevTools.on = false
+	var s := {"hints_on": false, "stage_unlocked": 30, "selected_stage": 25, "coins": 50000, "crystals": 777, "pilot_xp": 0,
+		"parts": {"alloy": 60, "cell": 12}, "hero": {"selected": "rook", "owned": ["rook", "sparks"], "levels": {"rook": 3, "sparks": 2}, "tiers": {"rook": 1}}}
+	HeroQuests.add(s, "sparks", {"kills": 120, "won": true})   # (his first step ready: the gold mark on his face)
+	Progress.write(s)
+	var gp: Control = load("res://gear.tscn").instantiate()
+	root.add_child(gp)
+	await process_frame
+	await process_frame
+	# 1. the title row: coins only
+	var wb: HBoxContainer = gp.get("_wallet_box")
+	var pl: Label = gp.get("_power_label")
+	_expect(wb != null and wb.find_children("*", "Label", true, false).size() == 1 and pl != null and not pl.visible, "heroes 7dec: the title row shows coins only (no POWER, no crystals)")
+	# 2. the stage
+	var stage: Control = gp.get("_stage")
+	var vh: float = gp.get_viewport_rect().size.y
+	_expect(stage != null and stage.custom_minimum_size.y >= minf(380.0, vh * 0.4), "heroes 7dec: the stage is about 45%% of the screen (%.0f px)" % (stage.custom_minimum_size.y if stage != null else 0.0))
+	var sc = gp.get("_showcase")
+	# (review 7 Dec) about 290 px on the 960 screen's 432 px stage, in step with a shorter stage (a 480 x 800 phone)
+	var hk: float = minf(stage.custom_minimum_size.y / 432.0, 1.0) if stage != null else 1.0
+	_expect(sc != null and float(sc.view_h) * PilotRig.SIZE * PilotRig.HERO_SCALE * 0.95 >= 280.0 * hk and hk > 0.85, "heroes 7dec: the hero stands about 290 px tall (x%.2f on this stage)" % hk)
+	var nb: Control = gp.get("_name_box")
+	_expect(nb != null and nb.get_parent() == stage and nb.find_child("HeroElement", true, false) != null and nb.find_child("HeroStars", true, false) != null, "heroes 7dec: his name, element chip and stars sit on the stage above him")
+	# 3. the rail: six buttons of one size, COMBAT left, PROGRESSION right; Looks the hanger in the top corner
+	var left := ["WeaponRail", "LoadoutBtn", "AbilityRail"]
+	var right := ["TalentsRail", "StatsRail", "CardsRail"]
+	var sizes := {}
+	var sides_ok := stage != null
+	for nm in left + right:
+		var b: Control = stage.find_child(nm, true, false) as Control if stage != null else null
+		if b == null or not b.visible:
+			sides_ok = false
+			continue
+		sizes[str(b.size)] = true
+		sides_ok = sides_ok and (b.position.x < stage.size.x * 0.5) == left.has(nm)
+	_expect(sides_ok and sizes.size() == 1, "heroes 7dec: six rail buttons of one size, COMBAT left and PROGRESSION right (%s)" % str(sizes.keys()))
+	var lk: Control = stage.find_child("LooksBtn", true, false) as Control if stage != null else null
+	_expect(lk != null and lk.visible and lk.position.y < 10.0 and lk.position.x > stage.size.x * 0.7, "heroes 7dec: Looks is the hanger in the stage's top corner")
+	# 4. the card: no Quests chip, three tiles, one Next line with the next level's gain, the milestone bar
+	_expect(gp.find_child("HeroQuestsChip", true, false) == null, "heroes 7dec: the Quests chip left the hero card")
+	var tiles: Control = gp.get("_hero_chips")
+	_expect(tiles != null and tiles.get_child_count() == 3 and tiles.find_child("StatTile2", false, false) != null, "heroes 7dec: three stat tiles (Attack, Health, Defence)")
+	var nl: Label = gp.get("_next_l")
+	_expect(nl != null and nl.visible and String(nl.text).begins_with("Next: ") and String(nl.text).ends_with("at Lv.4"), "heroes 7dec: one Next line with what Lv.4 gives (%s)" % (nl.text if nl != null else ""))
+	_expect(gp.find_child("LevelBar", true, false) is Control, "heroes 7dec: the level bar with its milestone ticks")
+	# 5. LEVEL UP levels him at once (no sheet)
+	var lb: Button = gp.get("_level_btn")
+	var c0 := int(Progress.read().coins)
+	var n0: int = gp.get_child_count()
+	# (review 7 Dec) a finger that lands on LEVEL UP and turns into a scroll pays nothing: no level on the landing,
+	# and the hold never starts once the scroll has let the button go (Gesture.cancel_press: no pressed, not held)
+	lb.button_down.emit()
+	await create_timer(0.55).timeout
+	_expect(Heroes.level(Heroes.read(Progress.read()), "rook") == 3 and int(Progress.read().coins) == c0, "heroes 7dec: a touch that becomes a scroll on LEVEL UP spends nothing")
+	lb.button_up.emit()
+	lb.button_down.emit()
+	lb.button_up.emit()
+	lb.pressed.emit()
+	await create_timer(0.5).timeout   # (the hold loop's first wait ends while the page is still there)
+	await process_frame
+	var aft := Progress.read()
+	_expect(Heroes.level(Heroes.read(aft), "rook") == 4 and int(aft.coins) < c0 and gp.get_child_count() == n0, "heroes 7dec: LEVEL UP levels him at once, no sheet (Lv.%d)" % Heroes.level(Heroes.read(aft), "rook"))
+	# 6. the Loadout button opens his Hero Chips
+	var kb: Button = stage.find_child("LoadoutBtn", true, false) as Button if stage != null else null
+	if kb != null:
+		kb.pressed.emit()
+	await process_frame
+	_expect(gp.find_child("HeroChipSheet", true, false) != null, "heroes 7dec: the Loadout button opens his Hero Chips")
+	_drop_children(gp, n0)
+	# 7. the grid: four a row, all heroes, a gold quest mark only on the hero with a step ready; the Owned filter
+	var grid := gp.find_child("HeroGrid", true, false) as GridContainer
+	var faces: Array = gp.get("_roster_faces")
+	_expect(grid != null and grid.columns == 4 and faces.size() == Heroes.list().size(), "heroes 7dec: the grid shows every hero, four a row")
+	var marks := {}
+	for f in faces:
+		if is_instance_valid(f) and (f as Node).get_node_or_null("QuestMark") != null:
+			marks[String((f as Control).tooltip_text)] = true
+	_expect(marks.keys() == [String(Heroes.ROSTER.sparks.name)], "heroes 7dec: a gold quest mark on Sparks only (his step is ready): %s" % str(marks.keys()))
+	gp.call("_set_filter", "own", true)
+	_expect((gp.get("_roster_faces") as Array).size() == 2 and gp.find_child("FilterOwned", true, false) != null, "heroes 7dec: the Owned filter shows his two heroes")
+	gp.call("_set_filter", "own", false)
+	_expect((gp.get("_roster_faces") as Array).size() == Heroes.list().size(), "heroes 7dec: the filter off, every hero again")
+	# 8. a locked hero: no rail, no hanger, his own platform colour, Recruit
+	gp._tap_hero("frost")
+	await process_frame
+	var seen := 0
+	for nm in left + right + ["LooksBtn"]:
+		var b2: Control = stage.find_child(nm, true, false) as Control if stage != null else null
+		if b2 != null and b2.visible:
+			seen += 1
+	_expect(seen == 0 and String((gp.get("_hero_name") as Label).text) == String(Heroes.ROSTER.frost.name), "heroes 7dec: a locked hero shows no side rail (nothing about the hero on duty)")
+	_expect(gp.get("_plat").glow_col == Heroes.element_color("frost"), "heroes 7dec: a locked hero's platform glows in his element")
+	var rb := gp.find_child("RecruitButton", true, false) as Button
+	_expect(rb != null and rb.is_visible_in_tree(), "heroes 7dec: a locked hero's card offers Recruit")
+	gp._tap_hero("rook")
+	await process_frame
+	var wr: Control = stage.find_child("WeaponRail", true, false) as Control if stage != null else null
+	_expect(wr != null and wr.visible, "heroes 7dec: back on his own hero, the rail is back")
+	# 9. idle life parks: the element effect and the duty face's pulse run through Motion.ambient (never in battery saver)
+	var src := FileAccess.get_file_as_string("res://gear.gd")
+	# (review 7 Dec) idle motion lives on the star only (GRAMMAR ADDENDUM): the grid's duty face glows, still
+	_expect(src.contains("UIKit.mo().ambient(self, _run, _park)") and not src.contains("_grid_breath"), "heroes 7dec: the hero's element life is an ambient loop (it parks); the grid does not breathe")
+	gp.queue_free()
+	await process_frame
+	DevTools.on = dev0
+	Progress.write(keep)
+	print("heroes 7dec: checked (%d failures in all so far)" % fails)
+# ==== END HEROES PAGE 7 DEC ====
