@@ -2051,7 +2051,9 @@ func _fill_crystals_clean() -> void:
 		b.pressed.connect(soon)
 		g.add_child(b)
 		n += 1
-	if not speed_row.is_empty():
+	# (review 7 Dec: without real purchases the Speed Pack here read "Coming soon" while Supplies sells it for crystals,
+	# and an owned one was still offered: shown only when it can really be bought here and is not owned)
+	if not speed_row.is_empty() and REAL_MONEY and not bool(d.get("speed_pack", false)):
 		var sw := _wide_card(UIKit.ic("ic_energy", "ui_energy"), String(speed_row[0]), _small("x2 game speed, forever"), _pack_tag(String(speed_row[2])))
 		sw.pressed.connect(soon)
 		_page.add_child(sw)
@@ -2338,8 +2340,9 @@ func _fill_supplies() -> void:
 		_fill_sale()
 	_supply_head("Coins", "Coin packs")
 	_fill_coins(crystals)
-	_supply_head("Fuel", Energy.WORD)   # (Rudy's 7 Dec note 13; not in SUPPLY_KINDS, so the places "supply_tab" counts stay)
-	_fill_fuel(crystals)
+	if Energy.in_use(d):   # (review 7 Dec: not sold while nothing costs fuel yet, like Home's counter)
+		_supply_head("Fuel", Energy.WORD)   # (Rudy's 7 Dec note 13; not in SUPPLY_KINDS, so the places "supply_tab" counts stay)
+		_fill_fuel(crystals)
 	if Unlocks.open(d, "workshop"):   # parts once the Workshop is open
 		var ph := _supply_head("Parts", "Parts")
 		_new_here("parts", ph, true)
@@ -2378,6 +2381,22 @@ func _scroll_to_section(key: String) -> void:
 		await get_tree().process_frame
 	if is_instance_valid(h) and is_instance_valid(ks):
 		ks.scroll_to(maxf(h.position.y - 4.0, 0.0), false)
+	# (review 7 Dec: the rows above still settle for about a third of a second after that, moving the header up by
+	# ~11 px, so the Coin packs link left "Coin packs" cut in half under the tab strip. The list follows the header
+	# until it stands still, and lets go at the first touch.)
+	var still := 0
+	for i in 60:
+		await get_tree().process_frame
+		if not is_instance_valid(h) or not is_instance_valid(ks) or ks.is_catching() or tab != T_SUPPLIES:
+			return
+		var want := clampf(h.position.y - 4.0, 0.0, ks.max_scroll())   # (a section near the end: as far as the list goes)
+		if absf(ks.scroll_y - want) > 0.5:
+			ks.scroll_to(want, false)
+			still = 0
+		else:
+			still += 1
+			if still >= 10:
+				return
 
 # seconds to the next sale day (Deals.day: a UTC day)
 static func sale_left_s() -> int:

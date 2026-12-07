@@ -1617,8 +1617,8 @@ func _paint_goal(s: Dictionary) -> void:
 		var nu := Unlocks.next_up(s)
 		if not nu.is_empty() and int(_goal.get("stage", -1)) == int(nu.stage) and _goal_btn.visible:
 			nu = {}
-		if not nu.is_empty() and String(nu.when) == "beat this stage" and (stage != int(nu.stage) or mode == "Elite"):   # (Home shows a replay or Elite: "this stage" is not the one that opens it)
-			nu["when"] = "after stage %d" % int(nu.stage)
+		if not nu.is_empty() and String(nu.when).begins_with("after stage") and stage == int(nu.stage) and mode != "Elite":   # (Rudy's 7 Dec note 6: Home shows the very stage that opens it; a replay or Elite keeps "after stage N")
+			nu["when"] = "beat this stage"
 		var key := "" if nu.is_empty() else "%s|%s" % [String(nu.get("name", "")), String(nu.get("when", ""))]
 		if key != String(_next_slot.get_meta("key", "-")):
 			_next_slot.set_meta("key", key)
@@ -2267,7 +2267,7 @@ func _on_energy_changed() -> void:
 # pick is free (Energy.FREE_STAGES) and Patrol (which costs fuel) is not open, so a new player sees coins and
 # crystals only. It comes with stage 5, the first stage that costs.
 static func fuel_shown(s: Dictionary) -> bool:
-	return StageData.stage_top(s) > Energy.FREE_STAGES or Unlocks.open(s, "patrol")
+	return Energy.in_use(s)
 
 # The 2-second tick of the power counter and the red dots (performance pass 2026-11-30). It used to open
 # and read the whole save twice every 2 seconds for as long as Home was on screen. Now it only LOOKS at

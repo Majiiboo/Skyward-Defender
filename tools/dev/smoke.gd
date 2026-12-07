@@ -12380,8 +12380,24 @@ func _check_homeinfo() -> void:
 			radar = m
 		elif String(m.id) == "bld_refinery":
 			later = m
-	_expect(String(radar.get("lead", "")) == "New building:" and String(radar.get("name", "")) == "Radar" and String(radar.get("when", "")) == "beat this stage" and radar.get("pic", null) == Base.pic("radar") and bool(radar.get("art", false)),
-		"homeinfo: on stage 20 the Radar reads New building: Radar · beat this stage, with its picture (%s)" % str(radar))
+	_expect(String(radar.get("lead", "")) == "New building:" and String(radar.get("name", "")) == "Radar" and String(radar.get("when", "")) == "after stage 20" and radar.get("pic", null) == Base.pic("radar") and bool(radar.get("art", false)),
+		"homeinfo: on stage 20 the Radar reads New building: Radar, with its picture; the Base tab and Modes keep after stage 20 (%s)" % str(radar))
+	# (review: "beat this stage" only where the stage is shown: Home on that very stage; a replay keeps after stage 20)
+	var keep6 := Progress.read()
+	for sel in [20, 19]:
+		Progress.write({"stage_unlocked": 20, "selected_stage": sel, "coins": 0, "crystals": 0, "energy": 30, "energy_t": int(now), "hints_on": false, "boss_gift": 2,
+			"last_seen": int(now), "seen_build": BuildInfo.BUILD, "pilot_xp": Turrets.xp_for_level(60), "heroes": {"owned": ["rook", "sparks"]}})
+		var h6: Control = (load("res://hub.tscn") as PackedScene).instantiate()
+		root.add_child(h6)
+		for i in 3:
+			await process_frame
+		var ns: Node = h6.get("_next_slot")
+		var nt := _texts_of(ns) if ns != null else ""
+		var want6 := "beat this stage" if sel == 20 else "after stage 20"
+		_expect(nt.contains("New building:") and nt.contains(want6), "homeinfo: Home on stage %d says %s (%s)" % [sel, want6, nt])
+		h6.queue_free()
+		await process_frame
+	Progress.write(keep6)
 	_expect(String(later.get("when", "")) == "after stage %d" % int(Base.BUILDINGS.refinery.from), "homeinfo: a building further on still says after stage N (%s)" % str(later.get("when", "")))
 	var slot: Dictionary = {}
 	for m in Unlocks.milestones({"stage_unlocked": 3, "heroes": {"owned": ["rook"]}}):

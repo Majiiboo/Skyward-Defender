@@ -24,6 +24,11 @@ const FREE_STAGES := 4
 const REFILL := 30              # tokens a crystal refill gives
 const REFILL_PRICE := 50        # crystals
 
+# FUEL IN USE (Home's counter, hub.gd fuel_shown; the Store's Supplies > Fuel card): once a stage the player can pick
+# costs, or Patrol (which costs fuel) is open. Before that nothing asks for it, so nothing shows or sells it.
+static func in_use(s: Dictionary) -> bool:
+	return StageData.stage_top(s) > FREE_STAGES or Unlocks.open(s, "patrol")
+
 # what a stage costs: Elite always pays; the first FREE_STAGES Normal stages are free (stage 0 = unknown, full price)
 static func cost(elite: bool, stage: int = 0) -> int:
 	if elite:

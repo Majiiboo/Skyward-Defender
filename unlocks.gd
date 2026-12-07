@@ -262,8 +262,8 @@ static func milestones(save: Dictionary) -> Array:
 			out.append({"id": "chips_" + String(r), "name": "%s chips" % String(Chips.RARITY[r].name), "stage": rs, "when": "after stage %d" % rs, "pic": UIKit.ic("chip_core"), "where": "heroes"})
 	for i in out.size():   # (a tie keeps the order above, the systems first: sort_custom alone may swap equal stages)
 		(out[i] as Dictionary)["n"] = i
-		if int((out[i] as Dictionary).stage) == su and String((out[i] as Dictionary).when).begins_with("after stage"):
-			(out[i] as Dictionary)["when"] = "beat this stage"   # (note 6: "after stage 20" read oddly while ON stage 20)
+	# (note 6: "after stage 20" read oddly while ON stage 20: Home, which shows the stage, says "beat this stage"
+	# itself, hub.gd _paint_goal; the Base tab and Modes show no stage, so they keep "after stage N")
 	out.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return int(x.stage) < int(y.stage) or (int(x.stage) == int(y.stage) and int(x.n) < int(y.n)))
 	return out
 

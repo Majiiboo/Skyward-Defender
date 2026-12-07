@@ -30,3 +30,25 @@ Pictures were taken at 480 x 960 on the PC (captures_review/homeinfo/, not in gi
 - The Fuel price (50 crystals for 30) and coins as a second way to pay are left for the balance pass, as settled.
 - ElementsChart.bring_row is no longer used on Home. It was left in elements_chart.gd, because another area is working
   on the element pages.
+
+## Review (7 Dec, second pair of eyes)
+Checked: the whole diff against SETTLED-2026-12-07.md (Home bullets) and the phone notes; the Patrol fill sum by
+hand; old saves (nothing new is stored, Patrol reads old stores as before); the one-gold-button rule on each sheet;
+no fight-screen change; no art redrawn. Pictures at 480 x 960 (captures_review/rv_homeinfo/, not in git): Home on
+stage 20 and on a replay of 19, the Enemies sheet, the Fuel sheet (can pay / cannot pay), "Not enough fuel", Patrol
+with ten loot kinds and empty, Store Supplies from the coin link, the Crystals tab. SMOKE OK.
+
+Fixed:
+- The coin link left "Coin packs" cut in half under the tab strip. The rows above settle for about a third of a
+  second after the jump and pull the header up by ~11 px. The list now follows the header until it stands still (and
+  lets go at the first touch). The same fix helps every Supplies link (Parts, Special).
+- "beat this stage" was written into the unlock list itself, so the Base tab and Modes (which show no stage) read
+  "New building: Radar · beat this stage". Now only Home says it, and only on the very stage that opens it; everywhere
+  else "after stage 20". Smoke checks Home on stage 20 and on 19.
+- The Crystals tab showed the Speed Pack "Coming soon" while Supplies sells it for 300 crystals (and it was offered
+  even when owned). It shows there only when real money is on and it is not owned.
+- Supplies sold Fuel before anything costs fuel (stages 1-4, no Patrol). It now follows Home's counter
+  (Energy.in_use, shared with hub.gd fuel_shown).
+
+Still open: nothing run on a phone; ElementsChart.bring_row is unused (another area's file); the Fuel price is for the
+balance pass.
