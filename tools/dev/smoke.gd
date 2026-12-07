@@ -231,6 +231,9 @@ func _initialize() -> void:
 	# ---- KIT: the shared kit pass (ui_states.gd, REVIEW-kit.md) ----
 	_check_kit()
 	# ---- end KIT ----
+	# ---- PLANETS: the Campaign as planets (SETTLED-2026-12-07.md "CAMPAIGN AS PLANETS", REVIEW-planets.md) ----
+	await _check_planets()
+	# ---- end PLANETS ----
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -13192,7 +13195,8 @@ func _check_campaign_7dec() -> void:
 	var ms := FileAccess.get_file_as_string("res://stage_map.gd")
 	_expect(not ms.contains("PilotRigView") and not ms.contains("PilotRig.set_gear") and not ms.contains("_draw_jets"), "campaign 7dec: the hero is gone from the map")
 	_expect(not ms.contains("weak_%d") and not ms.contains("\"Weak to") and not ms.contains("\"weak to\""), "campaign 7dec: no 'weak to' on the box, the header or the stage sheet")
-	_expect(ms.contains("var bc := p + Vector2(0.0, -bh * 0.5 - 6.0 + bob)"), "campaign 7dec: the boss stands centred on its deck")
+	# (PLANETS, 7 Dec night: the boss now stands centred on its route node, the stage 10 node at the arc's high point)
+	_expect(ms.contains("return Rect2(x, p.y - _node_r(s) + 6.0 - bsz.y, bsz.x, bsz.y)") and ms.contains("var x := clampf(p.x - bsz.x * 0.5"), "campaign 7dec: the boss stands centred on its node")
 	# review 7 Dec: leaving the map by any way forgets Modes' Back (Home's Map chip then comes back Home); the chip's guide
 	# waits for the visit's moments and gives way to them; a locked planet's picture is veiled on its sheet
 	var lv := ms.substr(ms.find("func _leave(path: String)"), 400)
@@ -13250,12 +13254,13 @@ func _check_campaign_7dec() -> void:
 	_expect(names.has(StageIntel.name_of(StageData.boss_id(11, false))) and names.has(String(StageData.AREA_TAGS[1])), "campaign 7dec: the planet sheet names its boss and says its tag (%s)" % str(names))
 	sm.call("_close_card")
 	await process_frame
-	# a tap on the box (not on a pod or a stage) opens the planet sheet
-	var br: Rect2 = sm.call("_banner_rect", 0)
-	sm.call("_tap_at", br.position + Vector2(br.size.x * 0.5, 40.0))
+	# a tap on the planet's name (not on a pod or a stage) opens the planet sheet (PLANETS: the box became the name block
+	# under the planet)
+	var br: Rect2 = sm.call("_title_rect", 2)
+	sm.call("_tap_at", br.get_center())
 	await process_frame
 	layer = sm.get("_card_layer")
-	_expect(layer != null and layer.find_child("PlanetPicture", true, false) != null, "campaign 7dec: a tap on a planet's box opens its sheet")
+	_expect(layer != null and layer.find_child("PlanetPicture", true, false) != null, "campaign 7dec: a tap on a planet's name opens its sheet")
 	sm.queue_free()
 	await process_frame
 	# 6. Home: the Map chip right of the stage name, its gold dot follows Campaign.map_dot
@@ -14078,3 +14083,205 @@ func _check_kit() -> void:
 	_expect(dsrc.contains("UIStates.stat_tile(") and dsrc.contains("UIStates.node(c, p"), "kit: the drone card's tiles and track come from the kit")
 	print("kit: checked (%d failures in all so far)" % fails)
 # ==== END KIT ====
+
+# ==== PLANETS (SETTLED-2026-12-07.md "CAMPAIGN AS PLANETS"; REVIEW-planets.md) ====
+# The Campaign opens on the current planet (Luna's Expedition body, the same as the Home crown), its ten stages on an arc
+# round the rim and across the foreground (5 and 10 at the two high points, never over the face), the neighbours in the
+# corners as the arrows, the states as tints, the "planet cleared" moment once and the glide on, every old function kept.
+func _check_planets() -> void:
+	var was_dev := DevTools.on
+	DevTools.on = false
+	var keep := Progress.read()
+	var root := get_root()
+	var SM: GDScript = load("res://stage_map.gd")
+	var tool_map: Dictionary = (load("res://tools/cut_planet_crowns.gd") as GDScript).get_script_constant_map().get("BODY_FOR", {})
+	_expect(JSON.stringify(SM.get_script_constant_map().get("BODY_FOR", {})) == JSON.stringify(tool_map), "planets: each Campaign planet wears the body of its Home crown (BODY_FOR equal)")
+	for a in StageData.AREAS.size():
+		var n := int(SM.call("body_of", a))
+		_expect(ResourceLoader.exists("res://planets/exp_%d_body.png" % n) and ResourceLoader.exists("res://planets/exp_%d_clouds.png" % n), "planets: planet %d's body and clouds are cut (exp_%d)" % [a + 1, n])
+	var order := []
+	for k in range(1, 11):
+		order.append(int(SM.call("arc_index", k)))
+	_expect(order == [4, 3, 2, 1, 0, 5, 6, 7, 8, 9], "planets: 1-5 climb the left side to the left high point, 6-10 the right (%s)" % str(order))
+	# the moment once: the newest planet cleared since the last visit; an old save never sees old moments
+	_expect(int(SM.call("just_cleared", {"stage_unlocked": 11, "campaign": {"seen_upto": 9}})) == 0, "planets: stage 10 won since the last visit: planet 1's moment")
+	_expect(int(SM.call("just_cleared", {"stage_unlocked": 11, "campaign": {"seen_upto": 11}})) == -1, "planets: seen already: no moment")
+	_expect(int(SM.call("just_cleared", {"stage_unlocked": 31, "campaign": {"seen_upto": 28}})) == 2, "planets: stage 30 won since the last visit: planet 3's moment")
+	_expect(int(SM.call("just_cleared", {"stage_unlocked": 35})) == -1 and int(SM.call("just_cleared", {})) == -1, "planets: an old save with no visit mark gets no old moment")
+	_expect(int(SM.call("just_cleared", {"stage_unlocked": 11})) == 0, "planets: a first boss won before the first visit still gets its moment")
+	var ms := FileAccess.get_file_as_string("res://stage_map.gd")
+	_expect(not ms.contains("KineticScroll") and not ms.contains("_make_chunks") and not ms.contains("route/platform"), "planets: the sixty-platform scroll is gone")
+	_expect(ms.contains("UIStates.idle(self, _idle_tick, _idle_park)") and ms.contains("UIStates.achievement(self") and ms.contains("UIStates.node_selected(") and ms.contains("UIStates.lock(") and ms.contains("UIStates.tick("), "planets: the route speaks the kit's state language and motion tiers")
+	_expect(ms.count("UIStates.pulse(") == 1 and not ms.contains("sin(t * 3.0"), "planets: only the next node pulses (notes and chests are still)")
+	# the page on a stage-24 save: planet 3 on show
+	Progress.write({"stage_unlocked": 24, "selected_stage": 24, "hints_on": false, "tips": ["campaign", "bounty"], "stars": {"21": 3, "22": 3, "23": 3, "24": 0, "1": 3},
+		"campaign": {"read": ["0/0", "0/1", "0/2", "1/0", "1/1", "1/2", "2/0"], "seen_upto": 24}})
+	var sm: Control = (load("res://stage_map.tscn") as PackedScene).instantiate()
+	sm.set("_dbg_no_note", 1)
+	root.add_child(sm)
+	for k in 4:
+		await process_frame
+	_expect(int(sm.get("_area")) == 2, "planets: the page opens on the current planet (%d)" % int(sm.get("_area")))
+	var g: Dictionary = sm.get("_g")
+	var c: Vector2 = g.get("c", Vector2.ZERO)
+	var r := float(g.get("r", 0.0))
+	var pts: Array = g.get("pts", [])
+	var w := float(g.get("w", 0.0))
+	var h := float(g.get("h", 0.0))
+	_expect(pts.size() == 10 and r >= 88.0 and c.y - r > 0.0, "planets: the planet stands big in the upper half (r %.0f, middle %.0f of %.0f)" % [r, c.y, h])
+	var clear_face := true
+	var inside := true
+	for i in pts.size():
+		var p: Vector2 = pts[i]
+		var nr: float = 25.0 if (i == 0 or i == 9) else 19.0
+		clear_face = clear_face and p.distance_to(c) >= r + nr
+		inside = inside and p.x - nr >= 0.0 and p.x + nr <= w and p.y + nr <= h - 96.0
+	_expect(clear_face and inside and pts.size() == 10, "planets: no node sits on the planet's face or off the page")
+	if pts.size() == 10:
+		_expect((pts[0] as Vector2).y < c.y and (pts[9] as Vector2).y < c.y and (pts[4] as Vector2).y > c.y + r and (pts[5] as Vector2).y > c.y + r, "planets: 5 and 10 at the high points, 1 and 6 in the foreground")
+	var corner_bottom := 2.0 * 38.0 + 16.0
+	var pr5: Rect2 = sm.call("_portrait_rect", 25)
+	var pr10: Rect2 = sm.call("_portrait_rect", 30)
+	_expect(pr5.position.y >= corner_bottom and pr10.position.y >= corner_bottom and pr5.position.x >= 0.0 and pr10.end.x <= w, "planets: the boss portraits clear the corner planets and the edges (%s, %s)" % [str(pr5), str(pr10)])
+	# the name block, the tag and the locked line stay clear of the route's nodes on every planet
+	var font: Font = load("res://fonts/oxanium_heavy.tres")
+	var tfont: Font = load("res://fonts/inter_text.tres")
+	var ty := float(sm.call("_title_y"))
+	var text_ok := true
+	for a in StageData.AREAS.size():
+		var tw := maxf(font.get_string_size(String(StageData.AREAS[a].name).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 25).x, tfont.get_string_size(String(sm.call("_land_line", a)), HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 18.0)
+		var tr := Rect2(w * 0.5 - tw * 0.5, ty - 16.0, tw, 70.0)
+		for i in pts.size():
+			var p: Vector2 = pts[i]
+			var near := Vector2(clampf(p.x, tr.position.x, tr.end.x), clampf(p.y, tr.position.y, tr.end.y))
+			if near.distance_to(p) < 19.0:
+				text_ok = false
+	_expect(text_ok, "planets: the name, tag and 'Clear ... to land here' never run under a node")
+	# states as tints: cleared and current in full colour, a future planet dimmed and desaturated
+	_expect(int(sm.call("_pstate", 0)) == 2 and int(sm.call("_pstate", 2)) == 1 and int(sm.call("_pstate", 3)) == 0, "planets: cleared / current / future")
+	var bodies: Array = sm.get("_bodies")
+	var m3 := (bodies[3] as Control).material as ShaderMaterial
+	var m1 := (bodies[1] as Control).material as ShaderMaterial
+	_expect(m3 != null and m1 != null and float(m3.get_shader_parameter("desat")) > 0.5 and float(m3.get_shader_parameter("bright")) < 0.6 and float(m1.get_shader_parameter("desat")) == 0.0, "planets: the next planet is dimmed and desaturated, the cleared one in full colour")
+	# the corner planets are the arrows (finger-sized), and a tap glides
+	var prev := sm.find_child("PrevPlanet", true, false) as Button
+	var nxt := sm.find_child("NextPlanet", true, false) as Button
+	_expect(prev != null and nxt != null and prev.visible and nxt.visible and prev.size.x >= 44.0 and prev.size.y >= 44.0, "planets: both corner planets are buttons of at least 44")
+	if nxt != null:
+		nxt.pressed.emit()
+	await process_frame
+	_expect(int(sm.get("_area")) == 3, "planets: the right corner goes to the next planet")
+	sm.call("_dbg_show", 3)
+	_expect(String(sm.call("_land_line", 3)) == "Clear the Caldera Queen to land here", "planets: a planet not reached says what opens it (%s)" % String(sm.call("_land_line", 3)))
+	sm.call("_dbg_tap", 31)
+	await create_timer(0.25).timeout
+	var layer: Control = sm.get("_card_layer")
+	var lock_line := false
+	if layer != null:
+		for l in layer.find_children("*", "Label", true, false):
+			lock_line = lock_line or (l as Label).text == "Clear stage 30 first"
+	_expect(lock_line, "planets: a node on a locked planet peeks: its sheet says what opens it")
+	sm.call("_close_card")
+	await process_frame
+	sm.call("_dbg_show", 2)
+	sm.call("_dbg_tap", 24)
+	await create_timer(0.25).timeout
+	layer = sm.get("_card_layer")
+	var sel_btn := false
+	if layer != null:
+		for b in layer.find_children("*", "Button", true, false):
+			sel_btn = sel_btn or (b as Button).text == "Set as my stage on Home"
+	_expect(layer != null and _gold_buttons(layer).size() == 1 and sel_btn, "planets: a tap on the next node opens the stage sheet (PLAY, Set as my stage)")
+	sm.call("_close_card")
+	await process_frame
+	sm.call("_tap_at", c)
+	await process_frame
+	layer = sm.get("_card_layer")
+	_expect(layer != null and layer.find_child("PlanetPicture", true, false) != null, "planets: a tap on the planet opens its sheet")
+	sm.call("_close_card")
+	await process_frame
+	sm.queue_free()
+	await process_frame
+	# a ready star chest on the bar: a tap claims it
+	Progress.write({"stage_unlocked": 24, "selected_stage": 24, "hints_on": false, "tips": ["campaign", "bounty"], "stars": {"21": 3, "22": 3, "23": 3, "26": 1},
+		"campaign": {"read": ["0/0", "0/1", "0/2", "1/0", "1/1", "1/2", "2/0"], "seen_upto": 24, "chests": {"0": 3, "1": 3}}})
+	var sm2: Control = (load("res://stage_map.tscn") as PackedScene).instantiate()
+	sm2.set("_dbg_no_note", 1)
+	root.add_child(sm2)
+	for k in 4:
+		await process_frame
+	var pod: Vector2 = sm2.call("_pod_pos", 0)
+	sm2.call("_tap_at", pod)
+	await process_frame
+	_expect(Campaign.chests_taken(Progress.read(), 2) == 1, "planets: a tap on the ready star chest claims it")
+	sm2.queue_free()
+	await process_frame
+	# Heat on a cleared planet: the chip under its name, finger-sized, opens the Heat sheet
+	Progress.write({"stage_unlocked": 61, "selected_stage": 60, "hints_on": false, "tips": ["campaign", "bounty"], "campaign": {"read": ["0/0", "0/1", "0/2", "1/0", "1/1", "1/2", "2/0", "2/1", "2/2", "3/0", "3/1", "3/2", "4/0", "4/1", "4/2", "5/0", "5/1", "5/2"], "seen_upto": 61}})
+	var sm3: Control = (load("res://stage_map.tscn") as PackedScene).instantiate()
+	sm3.set("_dbg_no_note", 1)
+	root.add_child(sm3)
+	for k in 4:
+		await process_frame
+	_expect(int(sm3.get("_area")) == StageData.AREAS.size() - 1 and bool(sm3.get("_all_done")), "planets: all cleared: it opens on the last planet")
+	sm3.call("_dbg_show", 0)
+	var hr: Rect2 = sm3.call("_heat_chip_rect", 0)
+	_expect(hr.grow(12.0).size.y >= 44.0, "planets: the Heat chip answers a finger")
+	sm3.call("_tap_at", hr.get_center())
+	await process_frame
+	await process_frame
+	layer = sm3.get("_card_layer")
+	var heat_lbl := false
+	if layer != null:
+		for l in layer.find_children("*", "Label", true, false):
+			heat_lbl = heat_lbl or (l as Label).text == "HEAT"
+	_expect(heat_lbl, "planets: a tap on the Heat chip opens the Heat sheet")
+	sm3.queue_free()
+	await process_frame
+	# PLANET CLEARED: the moment once, then the glide to the next planet, which lights up; the visit mark stops a repeat
+	Progress.write({"stage_unlocked": 11, "selected_stage": 11, "hints_on": false, "tips": ["campaign", "bounty"], "campaign": {"read": ["0/0", "0/1"], "seen_upto": 10}})
+	var sm4: Control = (load("res://stage_map.tscn") as PackedScene).instantiate()
+	root.add_child(sm4)
+	await create_timer(0.8).timeout
+	var mom := sm4.find_child("Moment", false, false)
+	_expect(mom != null and int(sm4.get("_area")) == 0 and int(sm4.get("_light_a")) == 1 and Campaign.seen_upto(Progress.read()) == 11, "planets: the planet-cleared moment shows on the planet just cleared, the next waits dark")
+	if mom != null:
+		var titles := []
+		for l in mom.find_children("*", "Label", true, false):
+			titles.append((l as Label).text)
+		_expect(titles.has("PLANET CLEARED"), "planets: the moment says PLANET CLEARED (%s)" % str(titles))
+		for b in mom.find_children("*", "Button", true, false):
+			if (b as Button).text == "Got it":
+				(b as Button).pressed.emit()
+	await create_timer(1.6).timeout
+	_expect(int(sm4.get("_area")) == 1 and absf(float(sm4.get("_pos")) - 1.0) < 0.05 and int(sm4.get("_light_a")) == -1, "planets: after the moment the view glides to the next planet and lights it (%d, %.2f)" % [int(sm4.get("_area")), float(sm4.get("_pos"))])
+	await create_timer(0.9).timeout
+	_expect(bool(sm4.call("_card_open")), "planets: then the new planet's fresh story note opens")
+	sm4.queue_free()
+	await process_frame
+	var sm5: Control = (load("res://stage_map.tscn") as PackedScene).instantiate()
+	sm5.set("_dbg_no_note", 1)
+	root.add_child(sm5)
+	await create_timer(0.7).timeout
+	_expect(sm5.find_child("Moment", false, false) == null and int(sm5.get("_area")) == 1, "planets: the next visit shows no moment again and opens on the new planet")
+	sm5.queue_free()
+	await process_frame
+	# Elite: the same bodies washed purple-night
+	Progress.write({"stage_unlocked": 45, "selected_stage": 14, "elite_unlocked": 14, "pilot_xp": 9999999, "unlocks_kept": true, "hints_on": false, "tips": ["campaign", "bounty"]})
+	root.set_meta("campaign_elite", true)
+	var sm6: Control = (load("res://stage_map.tscn") as PackedScene).instantiate()
+	sm6.set("_dbg_no_note", 1)
+	root.add_child(sm6)
+	for k in 4:
+		await process_frame
+	var b6: Array = sm6.get("_bodies")
+	var wash: Color = ((b6[1] as Control).material as ShaderMaterial).get_shader_parameter("wash")
+	_expect(bool(sm6.get("elite")) and int(sm6.get("_area")) == 1 and wash.a > 0.5, "planets: Elite opens on its own current planet under the purple wash")
+	sm6.queue_free()
+	await process_frame
+	if root.has_meta("campaign_elite"):
+		root.remove_meta("campaign_elite")
+	Progress.write(keep)
+	DevTools.on = was_dev
+	print("planets: checked (%d failures in all so far)" % fails)
+# ==== END PLANETS ====
