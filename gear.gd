@@ -2450,8 +2450,8 @@ func _paint_column() -> void:
 			if _new_heroes.has(String(id)):   # a hero who has just joined: NEW until he is tapped (Unlocks.news, "hero")
 				_pin_new(b, Vector2(-6, 0))
 			_face_marks(b, String(id), nd)
-		_col_show_selected.call_deferred()
 		_place_rail.call_deferred()   # (the rows take the column's height: whole faces in view)
+		_col_show_selected.call_deferred()   # (after it: the rows have their height)
 	_paint_all_btn(nd)
 
 func _paint_col_more() -> void:
@@ -2460,13 +2460,28 @@ func _paint_col_more() -> void:
 	_col_more.visible = _col_scroll.scroll_y < _col_scroll.max_scroll() - 2.0
 	_col_more.queue_redraw()
 
-# the face you look at stays in view (a column longer than the stage opens where he is)
+# the face you look at stays in view (a column longer than the stage opens where he is, and a hero put on duty from
+# elsewhere, the drawer or a link from Home or Quests, is scrolled into view). Worked out from his row (a 4 px pad, then
+# whole rows of the same height), not from the laid-out list, which may not have laid itself out yet (column review
+# 7 Dec: a link to Orbit on a 480 x 800 phone left him below the fold, the column showing nobody on duty)
 func _col_show_selected() -> void:
 	if _col_scroll == null or not is_instance_valid(_col_scroll):
 		return
-	for i in _roster_faces.size():
-		if String(_roster_ids[i]) == _view_id and is_instance_valid(_roster_faces[i]):
-			_col_scroll.ensure_visible(_roster_faces[i], 4.0, false)
+	var i := _roster_ids.find(_view_id)
+	if i < 0 or i >= _roster_faces.size() or not is_instance_valid(_roster_faces[i]):
+		return
+	var slot: float = (_roster_faces[i] as Control).custom_minimum_size.y
+	var vl: float = _col_scroll.size.y
+	if vl < slot:
+		return   # (not placed yet: the rebuild asks again after _place_rail)
+	var a0: float = 4.0 + slot * float(i)
+	var y: float = _col_scroll.scroll_y
+	# it stops on a whole row (2 px into the empty foot of the row above), so no face shows cut through its Lv tab
+	if a0 - 4.0 < y:
+		_col_scroll.scroll_to(0.0 if i == 0 else slot * float(i) + 2.0, false)
+	elif a0 + slot > y + vl:
+		_col_scroll.scroll_to(ceilf((a0 + slot - vl) / slot) * slot + 2.0, false)
+	_paint_col_more.call_deferred()
 
 # One face button (the column's and the drawer's): Luna's rarity frame round his portrait, the state drawn by
 # _draw_framed_face; `face` = the frame's side, `top` = where it starts (room above for the lift), `named` = his name
@@ -2879,6 +2894,7 @@ func _select_hero(id: String) -> void:
 	_paint_roster()
 	_paint_hero()
 	_paint_suit()
+	_col_show_selected()   # (his face in the column in view: a link or the drawer may have put a lower hero on duty)
 
 # name + grade + element, passive and level, LEVEL UP, tier + EVOLVE; or the price + Unlock
 func _paint_hero() -> void:
@@ -3667,6 +3683,15 @@ func _filter_chip(text: String, icon: Texture2D, on: bool, col: Color, cb: Calla
 	var sb := UIKit.pill(Color(col, 0.2) if on else Color(UIKit.CARD_HI, 0.85), 16, Vector2(8, 4))
 	sb.border_color = Color(col, 0.85) if on else Color(1, 1, 1, 0.08)
 	sb.set_border_width_all(1)
+	if on and icon == null:   # a filter that is on carries a tick, not only its colour (THE BIG OUTSIDE REVIEW: never a
+		# state by colour alone; column review 7 Dec: Owned and Locked told "on" by their tint only)
+		sb.content_margin_left += 14.0
+		b.draw.connect(func():
+			var f := b.get_theme_font("font")
+			var tw: float = f.get_string_size(b.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+			var tx: float = maxf((sb.content_margin_left + b.size.x - sb.content_margin_right) * 0.5 - tw * 0.5 - 9.0, 8.0)
+			var c := Vector2(tx, b.size.y * 0.5)
+			b.draw_polyline(PackedVector2Array([c + Vector2(-4.0, 0.0), c + Vector2(-1.3, 2.8), c + Vector2(4.0, -3.2)]), UIKit.TEXT, 1.8, true))
 	for st in ["normal", "hover", "pressed"]:
 		b.add_theme_stylebox_override(st, sb)
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())

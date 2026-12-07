@@ -13822,6 +13822,33 @@ func _check_heroes_column() -> void:
 	_expect(ps != null and ps.max_scroll() <= 1.0, "column: the Hero tab fits the screen, nothing to scroll (%.0f px over)" % (ps.max_scroll() if ps != null else -1.0))
 	gp.queue_free()
 	await process_frame
+	# 5. (review 7 Dec) a hero put on duty from elsewhere (a link from Home or Quests, the drawer) low in a long column
+	# is scrolled into view, whole, so the column always shows who is on duty
+	var own7: Array = []
+	for hid in Heroes.list():
+		if own7.size() < 9:
+			own7.append(String(hid))
+	var s7 := s.duplicate(true)
+	s7.hero.owned = own7
+	s7.hero.selected = own7[0]
+	Progress.write(s7)
+	var gp7: Control = load("res://gear.tscn").instantiate()
+	root.add_child(gp7)
+	for i in 4:
+		await process_frame
+	var last_id := String(own7[own7.size() - 1])
+	gp7._tap_hero(last_id)
+	for i in 4:
+		await process_frame
+	var cs: KineticScroll = gp7.get("_col_scroll")
+	var lf: Control = null
+	for f in gp7.get("_roster_faces"):
+		if is_instance_valid(f) and String((f as Control).name) == "ColFace_%s" % last_id:
+			lf = f
+	var in_view := cs != null and lf != null and cs.max_scroll() > 1.0 and lf.get_global_rect().position.y >= cs.get_global_rect().position.y - 0.5 and lf.get_global_rect().end.y <= cs.get_global_rect().end.y + 0.5
+	_expect(in_view, "column: a hero put on duty low in a long column is scrolled into view, whole (%s in %s)" % [str(lf.get_global_rect()) if lf != null else "none", str(cs.get_global_rect()) if cs != null else "none"])
+	gp7.queue_free()
+	await process_frame
 	DevTools.on = dev0
 	Progress.write(keep)
 	print("column: checked (%d failures in all so far)" % fails)
