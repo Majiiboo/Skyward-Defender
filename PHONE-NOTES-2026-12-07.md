@@ -58,3 +58,28 @@
     one picture instead (not hidden, just not a long list).
 15. "Next Boss Rush after stage 21" at the bottom: not needed. Simplify the page.
 16. Overhaul the page: what it holds, how it is lined up, when each mode unlocks.
+
+## 3. Heroes page (Rudy's overall look; rough ideas, to brainstorm with Luna; refs in captures_review/ref/heroes)
+Big picture: the game's main problem is INFORMATION DENSITY and VISUAL HIERARCHY: buttons, icons, stats, currencies,
+upgrades, hero cards, dots and navigation all compete at once. Nothing is bad alone; together the screen feels busy.
+1. Hero page: give the hero breathing room, fewer distractions around him, a bigger SHOWCASE area: the hero is the
+   star, everything else supports him. Ideas: an idle animation, weapons floating, electric effects (Sparks), a
+   glowing platform.
+2. Side navigation: today left = Weapon, Loadout, Looks; right = Talents, Stats, Cards, Ability. Maybe group:
+   COMBAT (Weapon, Loadout, Ability) and PROGRESSION (Talents, Stats, Cards). Keep every function; organise it.
+   One consistent icon and label style (not different sizes and treatments).
+3. Hero info panel (Sparks: Electric, 3 stars, Common, quest 5/10, attack, health, defense, level progression,
+   level up): too much. Simplify (ref: a mock-up with name + element chip, Lv.20 + progress bar 20/30, three stat
+   tiles Attack/Health/Defense, "Next level +6% Attack", one gold LEVEL UP · 2,260).
+4. "Quest 5/10": what is it? A quest for that hero? Maybe it does not need to be there.
+5. Hero selection grid: keep the grid, improve it: slightly larger portraits, consistent rarity borders, a small
+   level on owned heroes, a subtle selected animation, unlock requirements on locked heroes, the filters (element,
+   rarity, owned, locked).
+6. Level up: make the next level's gains more prominent; less empty space between sections; milestone levels stand
+   out on the progression line; resource requirements easy to tell from the level-up cost; on level up animate the
+   stat increase and an energy burst around the hero. Make it feel rewarding.
+7. Weapon page: the weapon preview is the centrepiece (what players enjoy looking at). Improve the upgrade tree's
+   visual progression: instantly see what is unlocked, active, next, locked, and what the final evolution looks
+   like. Legendary upgrades get a distinct look (a major achievement). Maybe a small preview of what the weapon
+   becomes fully upgraded; maybe more distinct weapon styles, maybe as skins.
+Next from Rudy: Base and Drone notes, then his mock-up images.
