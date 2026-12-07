@@ -525,20 +525,37 @@ const CORE_EYE := Vector2(0, -10)   # the core s light, from the same centre poi
 const BASE_NAVY := Color(0.055, 0.09, 0.157)
 const BASE_EDGE := Color(0.165, 0.24, 0.39)
 
-static func pod_pos(i: int, width: float, base_y: float) -> Vector2:
-	return Vector2(width * 0.5, base_y) + POD_OFFS[i] * (width / 480.0)
+# THE BIGGER BASE of the Base tab (SETTLED 7 Dec, "BASE TAB": the deck is the star, drawn 1.3x there; the fight
+# keeps 1.0). `s` grows the pods and the buildings by s; the core grows a little less (CORE_GROW), so the inner
+# pods do not sink into the dome; the row spreads by s upwards but across only as far as the page allows (the
+# outer pods' rims stay on the screen).
+const CORE_GROW := 0.7
 
-static func core_eye(width: float, base_y: float) -> Vector2:
-	return Vector2(width * 0.5, base_y) + CORE_EYE * (width / 480.0)
+static func spread(s: float) -> float:
+	if s <= 1.0:
+		return s
+	return minf(s, (240.0 - POD_D * 0.5 * s - 12.0) / absf(POD_OFFS[0].x))
+
+static func core_scale(s: float) -> float:
+	return 1.0 + (s - 1.0) * CORE_GROW
+
+static func pod_pos(i: int, width: float, base_y: float, s: float = 1.0) -> Vector2:
+	var o: Vector2 = POD_OFFS[i]
+	return Vector2(width * 0.5, base_y) + Vector2(o.x * spread(s), o.y * s) * (width / 480.0)
+
+static func core_eye(width: float, base_y: float, s: float = 1.0) -> Vector2:
+	return Vector2(width * 0.5, base_y) + CORE_EYE * (width / 480.0) * core_scale(s)
 
 # pods: one entry per slot {"open": bool, "col": Color, "tex": Texture2D or null, "level": int,
 # "flash": 0..1}; an entry without "tex" is an empty slot. power = the shield's share (0 = the
 # shield is down: the core turns amber and the pulses along the arms stop). theme = the colour of a
 # base theme fielded whole (Base.THEMES; alpha 0 = none): the core light and a rim round every pod wear
 # it (a stand-in until Luna paints a dressed base per theme).
-static func draw_core_base(c: CanvasItem, width: float, base_y: float, bottom_y: float, t: float, pods: Array, power: float, theme: Color = Color(0, 0, 0, 0)) -> void:
+# sc = the size (1.0 in the fight; the Base tab's deck draws it bigger, see spread). A pod may also carry "lift"
+# (0..1: the pod picked on the Base tab grows 12% and glows in its colour) and "dim" (0..1: the others step back).
+static func draw_core_base(c: CanvasItem, width: float, base_y: float, bottom_y: float, t: float, pods: Array, power: float, theme: Color = Color(0, 0, 0, 0), sc: float = 1.0) -> void:
 	if has_base_art():   # Luna s pieces are in: draw those (the shapes below stay as the fallback)
-		_draw_core_art(c, width, base_y, t, pods, power, theme)
+		_draw_core_art(c, width, base_y, t, pods, power, theme, sc)
 		return
 	var k := width / 480.0
 	var eye := core_eye(width, base_y)
@@ -651,32 +668,46 @@ static func base_art(name: String) -> Texture2D:
 static func has_base_art() -> bool:
 	return base_art("core") != null and base_art("core_light") != null and base_art("pod_1") != null and base_art("arm") != null
 
-static func _draw_core_art(c: CanvasItem, width: float, base_y: float, t: float, pods: Array, power: float, theme: Color) -> void:
+# BLD_FIT is kept per building: a later look (bld_<id>_t2 / _t3, Base.pic) is cut on the same square, so it
+# shares its building's fit
+static func _fit_of(tx: Texture2D) -> float:
+	var nm := tx.resource_path.get_file().get_basename()
+	if nm.length() > 3 and nm.substr(nm.length() - 3, 2) == "_t":
+		nm = nm.substr(0, nm.length() - 3)
+	return float(BLD_FIT.get(nm, 1.0))
+
+static func _draw_core_art(c: CanvasItem, width: float, base_y: float, t: float, pods: Array, power: float, theme: Color, s: float = 1.0) -> void:
 	var k := width / 480.0
-	var eye := core_eye(width, base_y)
+	var ks := k * s                      # pods and buildings (the Base tab's deck: s = 1.3)
+	var kc := k * core_scale(s)          # the core
+	var eye := core_eye(width, base_y, s)
 	var live := power > 0.0
 	var beat := 0.5 + 0.5 * sin(t * 2.4)
 	# arms: Luna's strut stretched from the core to each pod, its light line in the building's colour
 	var arm := base_art("arm")
 	for i in mini(pods.size(), POD_OFFS.size()):
 		var pd: Dictionary = pods[i]
-		var p := pod_pos(i, width, base_y)
+		var p := pod_pos(i, width, base_y, s)
 		var on: bool = bool(pd.get("open", false)) and pd.get("tex") != null
+		var lift: float = clampf(float(pd.get("lift", 0.0)), 0.0, 1.0)
 		var len := eye.distance_to(p)
-		var th := 9.0 * k
+		var th := 9.0 * ks
 		c.draw_set_transform(eye, (p - eye).angle(), Vector2.ONE)
 		var tint := Color(0.55, 0.6, 0.7, 0.85)
 		if on:
-			tint = Color(pd.col).lerp(Color.WHITE, 0.45)
+			tint = Color(pd.col).lerp(Color.WHITE, 0.45 - 0.25 * lift)
 		elif not bool(pd.get("open", false)):
 			tint = Color(0.35, 0.4, 0.5, 0.55)
-		c.draw_texture_rect(arm, Rect2(0, -th * 0.5, len, th), false, tint)
+		c.draw_texture_rect(arm, Rect2(0, -th * 0.5, len, th), false, tint * _dim_tint(float(pd.get("dim", 0.0))))
 		c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		if on and live:
 			var u := fposmod(t * 0.55 + i * 0.27, 1.0)
-			dot(c, eye.lerp(p, u), 2.4 * k, Color(Color(pd.col).lerp(Color.WHITE, 0.4), 0.95 * sin(u * PI)))
+			dot(c, eye.lerp(p, u), 2.4 * ks, Color(Color(pd.col).lerp(Color.WHITE, 0.4), 0.95 * sin(u * PI)))
+			if lift > 0.0:   # the pod picked: a second light runs the other way, so its strut reads "connected"
+				var u2 := fposmod(-t * 0.8 + i * 0.27, 1.0)
+				dot(c, eye.lerp(p, u2), 2.8 * ks, Color(Color(pd.col).lerp(Color.WHITE, 0.25), lift * 0.9 * sin(u2 * PI)))
 	# the core: body, then its light breathing over it (amber once the shield is gone)
-	var cw := CORE_W * k
+	var cw := CORE_W * kc
 	var ch := cw * CORE_ASPECT
 	var cr := Rect2(eye - Vector2(cw * CORE_EYE_IN.x, ch * CORE_EYE_IN.y), Vector2(cw, ch))
 	var th_id := theme_of_col(theme)
@@ -689,21 +720,26 @@ static func _draw_core_art(c: CanvasItem, width: float, base_y: float, t: float,
 	var lcol := Color(1, 1, 1, 0.7 + 0.3 * beat) if live else Color(2.2, 0.75, 0.35, 0.75 + 0.25 * beat)
 	c.draw_texture_rect(base_art("core_light"), cr, false, lcol)
 	if live and theme.a > 0.0:   # a whole theme (Base.THEMES): a glow and a ring of its colour over the eye
-		soft_glow(c, eye, 40.0 * k, Color(theme, 0.75 + 0.25 * beat))
-		c.draw_arc(eye, 15.0 * k, 0.0, TAU, 40, Color(theme.lerp(Color.WHITE, 0.2), 0.85), 2.5 * k, true)
+		soft_glow(c, eye, 40.0 * kc, Color(theme, 0.75 + 0.25 * beat))
+		c.draw_arc(eye, 15.0 * kc, 0.0, TAU, 40, Color(theme.lerp(Color.WHITE, 0.2), 0.85), 2.5 * kc, true)
 	# the pods
 	for i in mini(pods.size(), POD_OFFS.size()):
 		var pd: Dictionary = pods[i]
-		var p := pod_pos(i, width, base_y)
-		var d := POD_D * k / POD_FILL
+		var p := pod_pos(i, width, base_y, s)
+		var lift: float = clampf(float(pd.get("lift", 0.0)), 0.0, 1.0)
+		var pk := ks * (1.0 + 0.12 * lift)   # the pod picked on the Base tab stands 12% bigger
+		var dm := _dim_tint(float(pd.get("dim", 0.0)))
+		var d := POD_D * pk / POD_FILL
 		var rect := Rect2(p - Vector2(d, d) * 0.5, Vector2(d, d))
 		if not bool(pd.get("open", false)):   # a slot not opened yet: a dark, faded pod
 			c.draw_texture_rect(base_art("pod_1"), rect, false, Color(0.32, 0.36, 0.45, 0.6))
 			continue
 		if pd.get("tex") == null:   # open, nothing built: a plain pod and a plus
-			c.draw_texture_rect(base_art("pod_1"), rect, false, Color(0.7, 0.75, 0.85))
-			c.draw_line(p - Vector2(6 * k, 0), p + Vector2(6 * k, 0), Color(0.6, 0.68, 0.82), 2.0, true)
-			c.draw_line(p - Vector2(0, 6 * k), p + Vector2(0, 6 * k), Color(0.6, 0.68, 0.82), 2.0, true)
+			if lift > 0.0:
+				soft_glow(c, p, POD_D * pk * 0.62, Color(0.6, 0.75, 1.0, 0.5 * lift))
+			c.draw_texture_rect(base_art("pod_1"), rect, false, Color(0.7, 0.75, 0.85) * dm)
+			c.draw_line(p - Vector2(6 * pk, 0), p + Vector2(6 * pk, 0), Color(0.6, 0.68, 0.82), 2.0, true)
+			c.draw_line(p - Vector2(0, 6 * pk), p + Vector2(0, 6 * pk), Color(0.6, 0.68, 0.82), 2.0, true)
 			continue
 		var col: Color = pd.col
 		var gold: bool = bool(pd.get("gold", false))   # its base card was taken this fight
@@ -711,34 +747,42 @@ static func _draw_core_art(c: CanvasItem, width: float, base_y: float, t: float,
 			col = Color(1.0, 0.82, 0.32)
 		var fl: float = clampf(float(pd.get("flash", 0.0)), 0.0, 1.0)
 		var lv: int = int(pd.get("level", 1))
+		if lift > 0.0:   # picked: a pool of its own colour under it
+			soft_glow(c, p, POD_D * pk * 0.62, Color(col, 0.85 * lift))
 		var look := "pod_3" if lv >= 10 else ("pod_2" if lv >= 5 else "pod_1")
 		var ptex := base_art(look) if base_art(look) != null else base_art("pod_1")
 		# every pod the SAME size on the base (2026-11-30): the three looks fill different shares of their
 		# picture (measured: 0.889, 0.961, 0.992), so a Lv.10 pod stood a tenth bigger than a Lv.1 pod
-		var pd_d: float = POD_D * k / float(POD_LOOK_FILL.get(look, POD_FILL))
-		c.draw_texture_rect(ptex, Rect2(p - Vector2(pd_d, pd_d) * 0.5, Vector2(pd_d, pd_d)), false, col.lerp(Color.WHITE, 0.4 + 0.6 * fl))
+		var pd_d: float = POD_D * pk / float(POD_LOOK_FILL.get(look, POD_FILL))
+		c.draw_texture_rect(ptex, Rect2(p - Vector2(pd_d, pd_d) * 0.5, Vector2(pd_d, pd_d)), false, col.lerp(Color.WHITE, 0.4 + 0.6 * fl) * dm)
 		var tx: Texture2D = pd.tex
 		# ... and every building about the same size inside it: each picture is cut to its own outline (a flat
 		# hangar, a tall med bay, a square reactor), so the same box made the square ones look much bigger
-		var half := POD_D * k * 0.31 * (1.0 + 0.12 * fl) * float(BLD_FIT.get(tx.resource_path.get_file().get_basename(), 1.0))
+		var half := POD_D * pk * 0.31 * (1.0 + 0.12 * fl) * _fit_of(tx)
 		if theme.a > 0.0:   # a whole theme (Base.THEMES): a rim of its colour round every built pod, a soft glow under it
-			var tr := POD_D * k * 0.5
-			c.draw_arc(p, tr + 1.0 * k, 0.0, TAU, 48, Color(theme, 0.28), 6.0, true)
-			c.draw_arc(p, tr + 1.0 * k, 0.0, TAU, 48, Color(theme.lerp(Color.WHITE, 0.25), 0.8 + 0.2 * sin(t * 2.0 + i)), 2.2, true)
+			var tr := POD_D * pk * 0.5
+			c.draw_arc(p, tr + 1.0 * pk, 0.0, TAU, 48, Color(theme, 0.28), 6.0, true)
+			c.draw_arc(p, tr + 1.0 * pk, 0.0, TAU, 48, Color(theme.lerp(Color.WHITE, 0.25), 0.8 + 0.2 * sin(t * 2.0 + i)), 2.2, true)
 		if bool(pd.get("evo", false)):   # an EVOLVED building (Base.EVOS): a steady rim and slow rings of light breathing out from the pod, in its colour
 			var ecol: Color = Color(pd.col).lerp(Color.WHITE, 0.35)
-			var er := POD_D * k * 0.5
-			c.draw_arc(p, er + 2.0 * k, 0.0, TAU, 48, Color(ecol, 0.7 + 0.25 * sin(t * 1.6 + i)), 2.5, true)
+			var er := POD_D * pk * 0.5
+			c.draw_arc(p, er + 2.0 * pk, 0.0, TAU, 48, Color(ecol, 0.7 + 0.25 * sin(t * 1.6 + i)), 2.5, true)
 			for ei in 2:
 				var eu := fposmod(t * 0.33 + i * 0.21 + ei * 0.5, 1.0)
-				c.draw_arc(p, er + (2.0 + 17.0 * eu) * k, 0.0, TAU, 48, Color(ecol, 0.9 * (1.0 - eu)), 3.6 * (1.0 - eu) + 0.8, true)
+				c.draw_arc(p, er + (2.0 + 17.0 * eu) * pk, 0.0, TAU, 48, Color(ecol, 0.9 * (1.0 - eu)), 3.6 * (1.0 - eu) + 0.8, true)
 		if gold:   # a gold ring that turns round the pod
 			for gi in 3:
 				var ga: float = t * 1.4 + TAU * gi / 3.0
-				c.draw_arc(p, POD_D * k * 0.54, ga, ga + 1.25, 14, Color(1.0, 0.85, 0.4, 0.85), 2.0, true)
-		c.draw_texture_rect(tx, Rect2(p - Vector2(half, half), Vector2(half, half) * 2.0), false)
+				c.draw_arc(p, POD_D * pk * 0.54, ga, ga + 1.25, 14, Color(1.0, 0.85, 0.4, 0.85), 2.0, true)
+		if lift > 0.0:   # picked: a ring of its colour round the rim, breathing
+			c.draw_arc(p, POD_D * pk * 0.5 + 3.0 * pk, 0.0, TAU, 56, Color(col.lerp(Color.WHITE, 0.3), lift * (0.75 + 0.2 * sin(t * 3.0))), 2.5, true)
+		c.draw_texture_rect(tx, Rect2(p - Vector2(half, half), Vector2(half, half) * 2.0), false, dm)
 		if fl > 0.0:
-			c.draw_arc(p, POD_D * k * 0.5 + (4.0 + 14.0 * (1.0 - fl)) * k, 0.0, TAU, 40, Color(col, 0.7 * fl), 1.5, true)
+			c.draw_arc(p, POD_D * pk * 0.5 + (4.0 + 14.0 * (1.0 - fl)) * pk, 0.0, TAU, 40, Color(col, 0.7 * fl), 1.5, true)
+
+# a pod that steps back (dim 0..1, the Base tab's pods not picked): darker and a little bluer, never gone
+static func _dim_tint(dim: float) -> Color:
+	return Color.WHITE.lerp(Color(0.5, 0.55, 0.66, 1.0), clampf(dim, 0.0, 1.0))
 
 static var _shoot: Texture2D = null
 static var _shoot_tried := false

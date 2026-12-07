@@ -4,6 +4,7 @@ extends SceneTree
 #   pod_1.png, pod_2.png, pod_3.png   one shared crop (the union), so the window stays put
 #   arm.png
 #   bld_<id>.png x9   the building pictures that sit in a pod's window
+#   bld_<id>_t1/_t2/_t3.png   a building's three looks (Lv.1-4 / 5-9 / 10), once Luna paints them: _cut_tiers
 # Solid pieces: the black around them is flood-filled from the picture's edge and made clear (a
 # soft edge where the glow fades), dark insides stay solid. The core light is light on black:
 # its brightness becomes its alpha. Prints the numbers the game needs (Backdrop CORE_ART).
@@ -82,6 +83,10 @@ func _save(img: Image, crop: Rect2i, out_w: int, name: String) -> void:
 
 func _initialize() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT))
+	if OS.get_environment("CUT_ONLY") == "tiers":   # only the buildings' later looks (_cut_tiers)
+		_cut_tiers()
+		quit(0)
+		return
 	# the core and its light
 	var core := _load("base2_core")
 	var light := _load("base2_core_light")
@@ -145,4 +150,69 @@ func _initialize() -> void:
 		var side := maxi(bc.size.x, bc.size.y)
 		var sq := Rect2i(bc.get_center() - Vector2i(side / 2, side / 2), Vector2i(side, side)).intersection(Rect2i(0, 0, b.get_width(), b.get_height()))
 		_save(b, sq, 192, "bld_" + id)
+	_cut_tiers()
 	quit(0)
+
+# THE THREE LOOKS of a building (SETTLED 7 Dec, "BASE TAB"; Base.pic(id, lv) reads them, Base.tier):
+#   art_src/base2/b_<id>_t1.webp        look I  (Lv.1-4), a repaint; without it today's b_<id>.webp is look I
+#   art_src/base2/b_<id>_t2.webp        look II (Lv.5-9), the whole building painted again, same canvas and place
+#   art_src/base2/b_<id>_t2_over.webp   ... OR only the pieces it gains (antennas, plating, lights, tanks) on black,
+#                                        same canvas: they are laid over the look below it
+#   art_src/base2/b_<id>_t3.webp / _t3_over.webp   look III (Lv.10, the named evolution), the same way
+# -> base/bld_<id>_t1.png, _t2.png, _t3.png, all cut on ONE square round every look of that building, so it stays
+# put on its pod as it grows (its Backdrop.BLD_FIT is shared by all three). A building with no later look is
+# skipped. CUT_ONLY=tiers cuts only these; TIER_ID=<id> only that building (one at a time as Luna ships them).
+func _src_has(name: String) -> bool:
+	return FileAccess.file_exists(ProjectSettings.globalize_path(SRC + name + ".webp"))
+
+func _cut_tiers() -> void:
+	var only := OS.get_environment("TIER_ID")
+	for id in ["shield_gen", "repair_bay", "armory", "medbay", "plating", "hangar", "reactor", "radar", "refinery"]:
+		if only != "" and id != only:
+			continue
+		var t1_name: String = "b_%s_t1" % id if _src_has("b_%s_t1" % id) else "b_" + id
+		if not _src_has(t1_name):
+			continue
+		var looks: Array = []
+		var first := _load(t1_name)
+		_key_solid(first)
+		looks.append(first)
+		var below: Image = first
+		for n in [2, 3]:
+			var full := "b_%s_t%d" % [id, n]
+			var im: Image = null
+			if _src_has(full):
+				im = _load(full)
+				_key_solid(im)
+			elif _src_has(full + "_over"):
+				var ov := _load(full + "_over")
+				_key_solid(ov)
+				if ov.get_size() != below.get_size():
+					print("%s_over: %s, not the canvas of the look below it (%s): skipped" % [full, str(ov.get_size()), str(below.get_size())])
+				else:
+					im = below.duplicate()
+					im.blend_rect(ov, Rect2i(Vector2i.ZERO, ov.get_size()), Vector2i.ZERO)
+			looks.append(im)
+			if im != null:
+				below = im
+		if looks[1] == null and looks[2] == null and t1_name == "b_" + id:
+			print("bld_%s: no later look painted yet" % id)
+			continue
+		var r := Rect2i()
+		for im in looks:
+			if im == null:
+				continue
+			if (im as Image).get_size() != first.get_size():
+				print("bld_%s: the looks are not on one canvas (%s vs %s): cut it by hand" % [id, str((im as Image).get_size()), str(first.get_size())])
+				r = Rect2i()
+				break
+			var u: Rect2i = (im as Image).get_used_rect()
+			r = u if r.size == Vector2i.ZERO else r.merge(u)
+		if r.size == Vector2i.ZERO:
+			continue
+		r = r.grow(2).intersection(Rect2i(Vector2i.ZERO, first.get_size()))
+		var side := maxi(r.size.x, r.size.y)
+		var sq := Rect2i(r.get_center() - Vector2i(side / 2, side / 2), Vector2i(side, side)).intersection(Rect2i(Vector2i.ZERO, first.get_size()))
+		for n in 3:
+			if looks[n] != null:
+				_save(looks[n], sq, 192, "bld_%s_t%d" % [id, n + 1])
