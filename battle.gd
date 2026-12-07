@@ -5668,7 +5668,7 @@ func _fill_pause() -> void:
 	var title := UIKit.label("PAUSED", 24, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
 	title.add_theme_font_override("font", title_font)
 	v.add_child(title)
-	v.add_child(UIKit.label(("PROMOTION TRIAL  ·  %s" % String(Promotion.RANKS[promo].name).to_upper()) if promo >= 0 else (Runs.exp_title(int(_run.get("exp", 1))).to_upper() if run_mode else ("STAGE %d  ·  %s" % [stage, StageData.stage_name(stage).to_upper()])), 13, UIKit.CYAN, HORIZONTAL_ALIGNMENT_CENTER))
+	v.add_child(UIKit.label(("RANK TRIAL  ·  %s" % String(Promotion.RANKS[promo].name).to_upper()) if promo >= 0 else (Runs.exp_title(int(_run.get("exp", 1))).to_upper() if run_mode else ("STAGE %d  ·  %s" % [stage, StageData.stage_name(stage).to_upper()])), 13, UIKit.CYAN, HORIZONTAL_ALIGNMENT_CENTER))
 	if _twist:
 		v.add_child(UIKit.label("TODAY'S TWIST  ·  coins +%d%%" % roundi((Promotion.TWIST_COINS - 1.0) * 100.0), 11, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
 	for m in _mods:   # the trial twists, one per line with Luna's icon (dev189)
@@ -5776,7 +5776,7 @@ func _confirm_leave() -> void:
 			var r: Dictionary = d.get("run", _run)
 			if Runs.leave_fight(r):
 				_write_save({"run": r})
-		UIKit.go(self, "res://hub.tscn"))
+		_leave_fight())
 	row.add_child(go)
 	v.add_child(row)
 	p.add_child(v)
@@ -7076,7 +7076,7 @@ func _show_end(won: bool) -> void:
 		elif String(_bounty.get("why", "")) != "":   # a win already paid, or a loss: "Your N power is back" (it was written and never shown)
 			v.add_child(UIKit.label(String(_bounty.get("why", "")), 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 	if promo >= 0:
-		v.add_child(UIKit.label("PROMOTION TRIAL  ·  %s" % String(Promotion.RANKS[promo].name).to_upper(), 13, UIKit.CYAN, HORIZONTAL_ALIGNMENT_CENTER))
+		v.add_child(UIKit.label("RANK TRIAL  ·  %s" % String(Promotion.RANKS[promo].name).to_upper(), 13, UIKit.CYAN, HORIZONTAL_ALIGNMENT_CENTER))
 	else:
 		if horde:
 			v.add_child(UIKit.label("HORDE  ·  WAVE %d REACHED  ·  BEST %d" % [wave_index + 1, maxi(_horde_best, wave_index + 1)], 13, Color(1.0, 0.6, 0.3), HORIZONTAL_ALIGNMENT_CENTER))
@@ -7349,10 +7349,22 @@ func _show_end(won: bool) -> void:
 	var home := UIKit.ghost_button("Home", 14) if has_next or not won else UIKit.gold_button("Home", 16)
 	home.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	home.custom_minimum_size = Vector2(0, 44)
-	home.pressed.connect(func(): UIKit.go(self, "res://hub.tscn"))
+	home.pressed.connect(_leave_fight)   # (a mode fight goes back to its own page: ModePage, 2026-12-07)
 	brow.add_child(home)
 	v.add_child(brow)
 	_end_place(p, v, dim, obj_rows, dmg_block, won)
+
+# LEAVING A FIGHT (Home on the end card, Leave in the pause menu): a mode fight goes back to its mode's own page
+# (mode_page.gd: Today's Mission, Horde, Boss Rush, the Weekly Event, Ranks, Element Trials; SETTLED-2026-12-07.md),
+# everything else to Home as before
+# (by its scene path and the root meta "mode_page", not the ModePage class: battle.gd must not pull the menu scripts in)
+func _leave_fight() -> void:
+	var back := "horde" if horde else ("bossrush" if boss_rush else ("mission" if daily else ("event" if event_run else ("ranks" if promo >= 0 else ("trials" if not etrial.is_empty() else "")))))
+	if back != "" and not run_mode and not _preview:
+		get_tree().root.set_meta("mode_page", back)
+		UIKit.go(self, "res://mode_page.tscn")
+	else:
+		UIKit.go(self, "res://hub.tscn")
 
 # The end card goes on the screen: long lines wrap inside it, and on a short phone it gives up what it
 # can spare (the star reasons, then the damage list) so the buttons are always on the screen without

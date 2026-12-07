@@ -8,7 +8,7 @@ extends RefCounted
 # EVENT_FROM is cleared. Save "event": {"week": n, "points": n, "claimed": n}.
 # More themes = more entries in THEMES; nothing else changes.
 
-const EVENT_FROM := 18   # (was 10; modes spaced out 2026-12-02)
+const EVENT_FROM := 30   # (was 10, then 18; modes spaced out 2026-12-02, one every five stages 2026-12-07: SETTLED-2026-12-07.md)
 const WEEK_S := 7 * 86400
 const EVENT_HP := 1.1
 const ANOMALY_HP := 2.4        # a loadout week with no "hp" of its own (the given kit walks through the fight untouched; see anomaly_hp)
@@ -110,7 +110,7 @@ static func ends_in_s() -> int:
 
 static func open(save: Dictionary) -> bool:
 	_sync(save)
-	return DevTools.on or int(save.get("stage_unlocked", 1)) > EVENT_FROM
+	return DevTools.on or int(save.get("stage_unlocked", 1)) > EVENT_FROM or Unlocks.kept(save, "event")   # (a save that had it keeps it)
 
 static func stage(save: Dictionary) -> int:
 	_sync(save)

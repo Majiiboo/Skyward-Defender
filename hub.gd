@@ -409,6 +409,25 @@ func _xp_ring(b: Button) -> void:
 		ring.draw_string(font, bc + Vector2(-w * 0.5, fs * 0.36), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.WHITE))
 	b.add_child(ring)
 
+# THE RANK WON as a small badge on the profile's bottom-left (the level sits bottom-right): Ranks, SETTLED-2026-12-07.md
+func _rank_badge(b: Button) -> void:
+	var r := Promotion.rank(Progress.read())
+	if r <= 0:
+		return
+	var tr := TextureRect.new()
+	tr.name = "RankBadge"
+	tr.texture = Promotion.insignia(r - 1)
+	tr.modulate = Promotion.insignia_tint(r - 1)
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tr.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	tr.offset_left = -4.0
+	tr.offset_right = 14.0
+	tr.offset_top = -16.0
+	tr.offset_bottom = 2.0
+	b.add_child(tr)
+
 func _small_label(text: String, size_px: int, col: Color) -> Label:
 	var l := Label.new()
 	l.text = text
@@ -693,6 +712,7 @@ func _build_home_clean() -> void:
 	profile.icon = _hero_face()
 	profile.pressed.connect(_profile_popup)
 	_xp_ring(profile)
+	_rank_badge(profile)
 	top.add_child(profile)
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1014,6 +1034,9 @@ func _profile_popup() -> void:
 	var xp_in: int = pilot_xp - Turrets.xp_for_level(level)
 	var xp_top: int = Turrets.xp_for_level(level + 1) - Turrets.xp_for_level(level)
 	var bug: Texture2D = load("res://enemies/scout.png")
+	var rows: Array = []
+	if Promotion.rank(sv) > 0:   # THE RANK WON, as its badge (Ranks, SETTLED-2026-12-07.md Modes 4)
+		rows.append([Promotion.insignia(Promotion.rank(sv) - 1), "Rank", Promotion.rank_name(sv)])
 	_side_popup("%s  ·  Level %d" % [Promotion.rank_name(sv), level], "",
 		[["Change picture", _next_profile_pic],
 		["Trophies", func():
@@ -1022,7 +1045,7 @@ func _profile_popup() -> void:
 		{"pic": _hero_face(), "pic_px": 84, "pic_col": UIKit.CYAN,
 		"sub": "Rank %d of %d  ·  %s" % [Promotion.rank(sv), Promotion.RANKS.size(), Promotion.bonus_text(Promotion.rank(sv))],
 		"bar": [float(xp_in), float(xp_top), "%s / %s XP to level %d" % [UIKit.num(xp_in), UIKit.num(xp_top), level + 1]],
-		"rows": [
+		"rows": rows + [
 			[UIKit.ic("ic_trial"), "Highest stage", "%d / %d" % [clampi(int(sv.get("stage_unlocked", 1)) - 1, 0, StageData.MAX_STAGE), StageData.MAX_STAGE]],
 			[UIKit.ic("tab_trophies"), "Stars", UIKit.num(int(Progress.stat(sv, "stars")))],
 			[bug, "Enemies destroyed", UIKit.num(int(Progress.stat(sv, "kills")))],

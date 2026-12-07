@@ -19,7 +19,7 @@ const TIPS := {
 	"workshop":      {"title": "THE WORKSHOP", "text": "Three parts of one kind merge into one of the next: Alloy into Cells, Cells into Cores. Higher upgrades need them."},
 	"workshop_gear": {"title": "GEAR COPIES", "text": "Stages and Patrol drop copies of gear. Three copies of one rarity merge into the next rarity, which raises that piece's level cap."},
 	"quick_merge":   {"title": "QUICK MERGE", "text": "Merges every Common and Uncommon stack at once. Rare and above you merge by hand, so you keep what you like."},
-	"promotion":     {"title": "RANK TRIALS", "text": "One hard fight per rank. Win it, keep the power."},
+	"promotion":     {"title": "RANKS", "text": "One hard fight per rank. Win it, keep the power."},   # (the Ranks mode, once "Promotion")
 	"calendar":      {"title": "YOUR DAILY GIFT", "text": "A gift every day you come back. Day 7 is the big one."},
 	"cards":         {"title": "POWER CARDS", "text": "Collect gems to level up. Each level, pick a card."},
 }

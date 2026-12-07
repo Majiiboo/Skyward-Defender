@@ -144,6 +144,7 @@ func _initialize() -> void:
 	_check_core_tap()   # CORE TAP (LONGEVITY-MAP.md, REVIEW-fz-core.md): one tap, two timers, no drag, the twin, the theme taste
 	_check_core_tap_review()   # CORE TAP review fixes (REVIEW-fz-core.md "Fixed after review")
 	_check_fz_integrated()   # FREEZE INTEGRATION (REVIEW-fz-integrated.md): the seven branches working together
+	await _check_modes_overhaul()   # MODES OVERHAUL (SETTLED-2026-12-07.md Modes 1-6, REVIEW-modes.md)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -309,9 +310,10 @@ func _check_sweep_modes() -> void:
 	if Runs.LEAVE_COSTS:
 		_expect(Runs.lives_left(lv) == Runs.LIVES - 1 and not lv.has("to") and String(lv.node) == "" and not Runs.unland(lv) and not Runs.leave_fight(lv), "a left fight costs one life, once, as a lost fight (and nothing is left to put back)")
 	# 2. Horde: the ask is written only once the fight is paid for (short of power it stayed, and the next PLAY became a Horde climb)
-	var ms := FileAccess.get_file_as_string("res://modes.gd")
-	var hi := ms.find("func _play_horde()")
-	_expect(hi >= 0 and ms.find("Energy.try_play", hi) < ms.find("\"selected_mode\": \"horde\"", hi) and ms.count("\"selected_mode\": \"horde\"") == 1, "Horde: power first, then the ask")
+	# (2026-12-07: every mode starts from its own page, mode_page.gd _fight: the fuel first, then the ask)
+	var ms := FileAccess.get_file_as_string("res://mode_page.gd")
+	var hi := ms.find("func _fight(ask: String")
+	_expect(hi >= 0 and ms.find("Energy.try_play", hi) < ms.find("d[\"selected_mode\"] = ask", hi) and ms.contains("_fight(\"horde\")") and not FileAccess.get_file_as_string("res://modes.gd").contains("\"selected_mode\""), "Horde: power first, then the ask")
 	# 3. Spare Wings taken with every life left is a fourth life, and a loss spends that one
 	var wr := Runs.new_run(2, 77)
 	wr["rc"] = {}
@@ -1471,8 +1473,9 @@ func _check_attend() -> void:
 func _check_promotion() -> void:
 	var s := {"pilot_xp": 0}
 	_expect(Promotion.rank(s) == 0 and Promotion.rank_name(s) == "Rookie" and Promotion.next(s) == 0, "fresh save: no rank, Cadet next")
-	_expect(not Promotion.unlocked(s, 4) and Promotion.unlocked(s, 5) and int(Promotion.RANKS[0].level) == 10, "Cadet trial: recommended Lv.10, opens at Lv.5 (dev168)")
-	_expect(int(Promotion.RANKS[1].level) == 20 and Promotion.open_level(1) == 13, "Pilot trial: recommended Lv.20, opens at Lv.13")
+	# (Ranks, 2026-12-07: a rank opens when its campaign stage is cleared, no pilot level; rank 2 is Ensign)
+	_expect(not Promotion.unlocked({"stage_unlocked": 15}) and Promotion.unlocked({"stage_unlocked": 16}) and Promotion.open_stage(0) == 15, "Cadet: opens once stage 15 is cleared")
+	_expect(String(Promotion.RANKS[1].name) == "Ensign" and Promotion.open_stage(1) == 30 and not Promotion.unlocked({"stage_unlocked": 30, "promotion": 1}) and Promotion.unlocked({"stage_unlocked": 31, "promotion": 1}), "Ensign: opens once stage 30 is cleared")
 	for i in Promotion.RANKS.size():
 		var w := Promotion.waves(i)
 		_expect(w.size() == Promotion.WAVES, "trial %d has %d waves" % [i, Promotion.WAVES])
@@ -2630,8 +2633,8 @@ func _check_wing() -> void:
 func _check_events() -> void:
 	var s := {"stage_unlocked": Events.EVENT_FROM, "coins": 0, "crystals": 0}
 	_expect(not Events.open(s), "the weekly event is closed until stage %d is cleared" % Events.EVENT_FROM)
-	s["stage_unlocked"] = 23
-	_expect(Events.open(s) and Events.stage(s) == 22, "it is fought on your best cleared stage")
+	s["stage_unlocked"] = Events.EVENT_FROM + 3   # (the event opens after stage 30 since 2026-12-07)
+	_expect(Events.open(s) and Events.stage(s) == Events.EVENT_FROM + 2, "it is fought on your best cleared stage")
 	for th in Events.THEMES:
 		_expect(Array(th.mods).size() == 2 and bool(Promotion.MODS[th.mods[0]].good) and not bool(Promotion.MODS[th.mods[1]].good) and UIKit.ic(String(th.icon)) != null, "theme %s: one advantage, one disadvantage, a picture" % th.id)
 	_expect(Events.theme(0).id != Events.theme(1).id and Events.theme(0).id == Events.theme(Events.THEMES.size()).id, "the theme changes every week and comes round again")
@@ -3306,7 +3309,7 @@ func _check_bossrush() -> void:
 	_check_horde_climb()
 	var s := {"stage_unlocked": 12}
 	_expect(not BossRush.open(s), "closed before stage %d" % BossRush.RUSH_FROM)
-	s["stage_unlocked"] = 31
+	s["stage_unlocked"] = BossRush.RUSH_FROM + 1   # (35 since 2026-12-07; was 31)
 	# THE ENDLESS LADDER (2026-11-27): all twelve bosses in campaign order, then pairs of small ones
 	_expect(BossRush.open(s) and BossRush.bosses(s).size() == 12 and BossRush.bosses(s).slice(0, 4) == ["thornwing", "hive_mother", "wrecker", "queen"] and String(BossRush.bosses(s)[11]) == "prime", "the line is all twelve bosses in campaign order (%s)" % str(BossRush.bosses(s)))
 	for k in 40:
@@ -3956,7 +3959,7 @@ func _check_store2() -> void:
 	_expect(StageOffers.buy(t, 15) != "" and int(StageOffers.offer(30).cents) > int(StageOffers.offer(5).cents), "a later stage's offer is closed, and dearer")
 	_expect(StageOffers.on() == BuildInfo.REAL_PURCHASES and (StageOffers.on() or StageOffers.news({"stage_unlocked": 12}) == 0), "stage offers follow the crystal packs' switch: not announced while real purchases are off")
 	# the event store
-	var e := {"stage_unlocked": 20, "coins": 0}
+	var e := {"stage_unlocked": Events.EVENT_FROM + 1, "coins": 0}
 	Events.add_points(e, 60)
 	_expect(Events.tokens(e) == 60, "event points pay tokens one for one")
 	_expect(Events.shop_buy(e, "key_e") != "" and Events.shop_buy(e, "coins") == "" and Events.tokens(e) == 35 and int(e.coins) == 3000, "tokens trade for items")
@@ -5954,7 +5957,7 @@ func _check_night_round4() -> void:
 	_expect(hub_src.contains("stage = clampi(int(_stage_of.get(m, _top_stage())), 1, _top_stage())"), "round4: a peek at Elite must not cut the Standard stage")
 	_expect(not hub_src.contains("maxi(stage_unlocked - 1, 0), StageData.MAX_STAGE"), "round4: the profile must read the real stage count")
 	_expect(FileAccess.get_file_as_string("res://stage_map.gd").contains("var current := s == unlocked and not cleared"), "round4: stage 60 won must not show as the next stage")
-	_expect(FileAccess.get_file_as_string("res://modes.gd").contains("\"Win today: day %d  ·  +%d crystals\" % [pay_streak, pay_streak]"), "round4: the streak line must name what today's win pays")
+	_expect(FileAccess.get_file_as_string("res://mode_page.gd").contains("\"Win today: day %d  ·  +%d crystals\" % [pay_streak, pay_streak]"), "round4: the streak line must name what today's win pays")   # (Today's Mission has its own page since 2026-12-07)
 	_expect(hub_src.contains("UIKit.dot(_nav_btn(\"NavModes\")") and Progress.attention({"stage_unlocked": 1}).has("modes"), "round4: the Modes tab must wear a dot for a waiting event reward")
 	_expect(not hub_src.contains("load(\"res://icons/gear_on.png\") if kind == \"gear\""), "round4: the Patrol sheet must not show a weapon it never pays")
 	# 13. the phone's Back on a layer that names its own Back, and a sheet inside it first
@@ -6469,7 +6472,7 @@ func _check_beacons() -> void:
 	_expect(Beacons.pool(g, 1).size() == 1 and String(Beacons.pool(g, 1)[0][0]) == Heroes.DEFAULT, "beacons: before the first boss a Common result goes to Rook, never Sparks")
 	# rule 4: the featured hero is a real hero; the event track's top tier every 4th week
 	_expect(Heroes.ROSTER.has(Events.featured()), "beacons: the event has a featured hero")
-	var fs := {"stage_unlocked": 30, "hero": {"selected": "rook", "owned": ["rook", "sparks"]}}
+	var fs := {"stage_unlocked": Events.EVENT_FROM + 1, "hero": {"selected": "rook", "owned": ["rook", "sparks"]}}
 	var fe := Beacons.featured(fs)
 	var fr := Heroes.rarity(fe)
 	var fcount := Beacons.of_rarity(fr).size()
@@ -7875,9 +7878,10 @@ func _check_fz_modes_fixes() -> void:
 	_expect(sum15 > 0 and sum15 < sum20, "fz fixes: a stage-15 Horde wave 4 is built from stage 15's waves, smaller than stage 20's (%d / %d bugs)" % [sum15, sum20])
 	var btl: String = FileAccess.get_file_as_string("res://battle.gd")
 	_expect(btl.find("Horde.scale = _fz_stage_hp(Horde.scale_stage(stage))") > 0 and btl.find("BossRush.scale = _fz_stage_hp(mini(BossRush.SCALE_STAGE, stage))") > 0, "fz fixes: battle never scales Horde or Boss Rush bugs above his own stage")
-	# 5: a veteran on a fresh board still sees his next prize on the Modes cards
-	var mg: String = FileAccess.get_file_as_string("res://modes.gd")
-	_expect(mg.find("(\"Prize at wave %d\" % Horde.next_mile(_save)) if hpd > 0") > 0 and mg.find("(\"Prize at round %d\" % BossRush.next_mile(_save)) if rpd > 0") > 0, "fz fixes: the Horde and Boss Rush cards show the next prize when prizes were paid but the board is fresh")
+	# 5: a veteran on a fresh board still sees his next prize (since 2026-12-07 on the mode's own page: its prize picture
+	# is the next milestone by the prizes paid, Horde.next_mile / BossRush.next_mile, whatever the board's best)
+	var mg: String = FileAccess.get_file_as_string("res://mode_page.gd")
+	_expect(mg.find("_prize(Horde.mile_reward(Horde.next_mile(_save)), \"Wave %d\" % Horde.next_mile(_save))") > 0 and mg.find("_prize(BossRush.mile_reward(BossRush.next_mile(_save)), \"Round %d\" % BossRush.next_mile(_save))") > 0, "fz fixes: the Horde and Boss Rush pages show the next prize when prizes were paid but the board is fresh")
 # ==== HEAT (LONGEVITY-MAP.md item 6; heat.gd): a dial 1-10 on a cleared planet. The rules, the fight's numbers
 # (more bugs, health from the "like stage", fixed twists, pay), the first-clear reward and badges, and the sheet ====
 func _check_heat() -> void:
@@ -8349,3 +8353,101 @@ func _check_fz_integrated() -> void:
 	DevTools.on = dev0
 	print("fz integration: checked (%d failures in all so far)" % fails)
 # ==== END FREEZE INTEGRATION ====
+
+# ==== MODES OVERHAUL (Rudy's phone notes 7 Dec, SETTLED-2026-12-07.md Modes 1-6; REVIEW-modes.md) ====
+# The unlock schedule (one mode every five stages, never two at once, saves keep what they have), Ranks by campaign
+# stage, the Element Trials' picked hero, the one-picture prize (Rewards.token), the Modes page (Campaign banner +
+# still tiles in unlock order, NEW after the name) and every mode's own page (one gold button, Back to Modes)
+func _check_modes_overhaul() -> void:
+	var dev0 := DevTools.on
+	DevTools.on = false
+	# 1. the schedule: each opens once its stage is cleared, not before (a settled save: "unlocks_kept" present)
+	var sched := {"daily": 7, "trials": 12, "run": 15, "horde": 20, "ranks": 25, "event": 30, "bossrush": 35, "elite": 40}
+	var stages_seen := {}
+	for id in sched:
+		var st := int(sched[id])
+		_expect(Unlocks.stage_of(String(id)) == st, "modes: %s opens after stage %d (%d)" % [id, st, Unlocks.stage_of(String(id))])
+		_expect(not Unlocks.open({"stage_unlocked": st, "unlocks_kept": []}, String(id)) and Unlocks.open({"stage_unlocked": st + 1, "unlocks_kept": []}, String(id)), "modes: %s closed at stage %d, open after it" % [id, st])
+		_expect(not stages_seen.has(st), "modes: never two modes at once (stage %d)" % st)
+		stages_seen[st] = true
+	_expect(not Events.open({"stage_unlocked": 30}) and Events.open({"stage_unlocked": 31}) and not BossRush.open({"stage_unlocked": 35}) and BossRush.open({"stage_unlocked": 36}), "modes: the event's and Boss Rush's own gates follow the table")
+	# 2. a save that had a mode keeps it
+	var kept := {"stage_unlocked": 10, "unlocks_kept": ["promotion", "event", "bossrush", "horde"]}
+	_expect(Unlocks.open(kept, "trials") and Unlocks.open(kept, "ranks") and Unlocks.open(kept, "horde") and Events.open(kept) and BossRush.open(kept), "modes: a save that had Promotion keeps Trials and Ranks; the event and Boss Rush stay open")
+	_expect(Unlocks.open({"stage_unlocked": 22}, "event") and Unlocks.open({"stage_unlocked": 22}, "bossrush") and Unlocks.open({"stage_unlocked": 13}, "horde"), "modes: an old save not settled yet keeps the stages it was used to (MOVED_LATER)")
+	_expect(Unlocks.open({"stage_unlocked": 13, "unlocks_kept": []}, "promotion") and not Unlocks.open({"stage_unlocked": 12, "unlocks_kept": []}, "promotion"), "modes: the old gate name still reads as the Element Trials")
+	var told := {"stage_unlocked": 30, "unlocks_kept": ["promotion"], "seen_new": ["promotion"]}
+	_expect(not Unlocks.fresh(told).has("trials") and not Unlocks.fresh(told).has("ranks"), "modes: a save told about Promotion is not told about Trials and Ranks again (%s)" % str(Unlocks.fresh(told)))
+	var all46 := Unlocks.open_modes({"stage_unlocked": 46, "unlocks_kept": []})
+	_expect(all46 == ["standard", "daily", "trials", "run", "horde", "promotion", "event", "bossrush", "elite"], "modes: the cards in unlock order (%s)" % str(all46))
+	# 3. Ranks: by campaign stage, Ensign, the bonus printed per rank, an insignia for each
+	_expect(String(Promotion.RANKS[1].name) == "Ensign" and Promotion.rank_gives_line().contains("+6% attack") and Promotion.rank_gives_line().contains("+6% base"), "ranks: Ensign; '+6% attack · +6% base' under every rank")
+	var late := {"stage_unlocked": 61, "promotion": 4}
+	_expect(Promotion.unlocked(late) and not Promotion.unlocked({"stage_unlocked": 60, "promotion": 4}) and not Promotion.rank_open(late, 6), "ranks: the late ones need stage 60 and the rank before")
+	var ins_ok := true
+	for i in Promotion.RANKS.size():
+		ins_ok = ins_ok and Promotion.insignia(i) != null
+	_expect(ins_ok, "ranks: every rank has an insignia (Luna's or the stand-in)")
+	# 4. Element Trials: he PICKS who flies
+	var es := {"stage_unlocked": 20, "hero": {"selected": "rook", "owned": ["rook", "orbit", "frost"]}}
+	var el := Heroes.element_of("orbit")
+	var mine := Promotion.etrial_owned_heroes(es, el)
+	_expect(mine.size() >= 1 and mine.has("orbit"), "trials: the heroes of an element he owns are offered (%s)" % str(mine))
+	if mine.size() >= 2:
+		Promotion.start_etrial(es, el, 0, String(mine[1]))
+		_expect(Heroes.selected(Heroes.read(es)) == String(mine[1]), "trials: the hero he picked flies (%s)" % String(mine[1]))
+	var es2 := {"stage_unlocked": 20, "hero": {"selected": "rook", "owned": ["rook"]}}
+	Promotion.start_etrial(es2, Heroes.element_of("rook"), 0, "nyx")
+	_expect(Heroes.selected(Heroes.read(es2)) == "rook", "trials: a pick he does not own (or of another element) falls back to his own")
+	# 5. one picture per prize
+	_expect(String(Rewards.token_face({"crystals": 10})[1]) == "x10" and Rewards.token_tier(Rewards.items({"crystals": 10, "key_e": 1})) == "e" and Rewards.token_tier(Rewards.items({"coins": 5, "beacon_l": 1})) == "l" and Rewards.token_tier(Rewards.items({"coins": 5, "alloy": 3})) == "u", "rewards: one item = its picture and amount; more = the tier chest of the best inside")
+	_expect(String(Rewards.token_face({"coins": 300, "shards": {"rook": 10}}, "shards")[1]) == "x10" and String(Rewards.token_face({"coins": 300, "alloy": 2})[1]) == "2", "rewards: a trial step shows that hero's shards; a chest counts what is inside")
+	var tk := Rewards.token({"coins": 300, "alloy": 2}, 56.0, {"done": true})
+	_expect(tk.get_node_or_null("Pic") != null and tk.get_node_or_null("Count") == null, "rewards: a taken prize is dimmed with a tick, no count")
+	tk.free()
+	# 6. the pages' source: no breathing tiles, no NEW TODAY / NEW WEEK, no Next pill, Back to Modes, a fight comes back
+	var msrc := FileAccess.get_file_as_string("res://modes.gd")
+	_expect(not msrc.contains("NEW TODAY") and not msrc.contains("NEW WEEK") and not msrc.contains("next_card") and not msrc.contains("set_loops") and not msrc.contains("create_tween") and not msrc.contains("sort_custom"), "modes page: still tiles, fixed order, no state texts, no Next pill")
+	var psrc := FileAccess.get_file_as_string("res://mode_page.gd")
+	_expect(psrc.contains("UIKit.to_tab(self, \"NavModes\")") and not psrc.contains("res://hub.tscn") and not psrc.contains("set_loops"), "mode pages: Back goes to Modes")
+	var bsrc := FileAccess.get_file_as_string("res://battle.gd")
+	_expect(bsrc.contains("func _leave_fight()") and bsrc.contains("UIKit.go(self, \"res://mode_page.tscn\")") and bsrc.contains("home.pressed.connect(_leave_fight)"), "modes: Home after a mode fight goes back to the mode's page")
+	DevTools.on = dev0
+	# 7. live: the Modes page and every mode page on a late test save
+	var keep := Progress.read()
+	Progress.write({"stage_unlocked": 46, "selected_stage": 45, "hints_on": false, "unlocks_kept": [], "promotion": 2,
+		"hero": {"selected": "rook", "owned": ["rook", "orbit"]}, "new_seen": {"mode": ["standard", "daily", "trials", "run", "horde", "promotion", "event"]},
+		"stars": {"1": 3, "2": 3, "3": 3, "4": 1}, "energy": 50})
+	var mp: Control = (load("res://modes.tscn") as PackedScene).instantiate()
+	root.add_child(mp)
+	await process_frame
+	await process_frame
+	var grid := mp.find_child("ModeGrid", true, false)
+	var names: Array = []
+	if grid != null:
+		for c in grid.get_children():
+			names.append(String(c.name))
+	_expect(names == ["Mode_daily", "Mode_trials", "Mode_run", "Mode_horde", "Mode_promotion", "Mode_event", "Mode_bossrush", "Mode_elite"], "modes page: the tiles in unlock order (%s)" % str(names))
+	var banner := mp.find_child("Mode_standard", true, false)
+	_expect(banner != null and banner.find_child("ChestLine", true, false) != null and banner.find_child("StageLine", true, false) != null, "modes page: the Campaign banner with its stage line and 'Star chest ready'")
+	var bs := mp.find_child("Mode_bossrush", true, false)
+	var bs_row: Node = bs.find_child("NameRow", true, false) if bs != null else null
+	_expect(bs_row != null and bs_row.get_node_or_null("NewChip") != null, "modes page: NEW sits after the name of a mode just opened")
+	var hd := mp.find_child("Mode_horde", true, false)
+	_expect(hd != null and hd.find_child("NewChip", true, false) == null and _gold_buttons(mp).is_empty(), "modes page: a mode already opened wears no NEW; no gold button on the page")
+	mp.queue_free()
+	await process_frame
+	for id in ["mission", "trials", "horde", "ranks", "event", "bossrush"]:   # (mode_page.gd IDS; not by its class: a test compiled before the autoloads must not pull the menu scripts in)
+		root.set_meta("mode_page", String(id))
+		var pg: Control = (load("res://mode_page.tscn") as PackedScene).instantiate()
+		root.add_child(pg)
+		await process_frame
+		var golds := _gold_buttons(pg)
+		_expect(String(pg.get("mode")) == String(id) and golds.size() <= 1 and pg.find_child("BackButton", true, false) != null and pg.find_child("Scene", true, false) != null, "mode page %s: its scene, Back, at most one gold button (%d)" % [id, golds.size()])
+		if String(id) != "ranks":
+			_expect(pg.find_child("RewardToken", true, false) != null, "mode page %s: its prize as one picture" % id)
+		pg.queue_free()
+		await process_frame
+	Progress.write(keep)
+	print("modes overhaul: checked (%d failures in all so far)" % fails)
+# ==== END MODES OVERHAUL ====

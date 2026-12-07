@@ -9,7 +9,7 @@ extends RefCounted
 #   (Materials.horde_drop; its Keycard is dropped by battle since 2026-12-02: a key every run, won or lost, was a
 #   farm, REVIEW-economy-2.md), and the FIRST time you reach each milestone (every MILE waves) crystals and a key.
 # Not a trial (battle `horde`): it pays like a fight, but gives no stars and opens no stage.
-# THE SHEET (modes.gd _horde_sheet, Rudy 2026-11-27): tapping Horde opens your best wave, the prize track, three
+# THE PAGE (mode_page.gd _horde since 2026-12-07; it was the sheet modes.gd _horde_sheet, Rudy 2026-11-27): tapping Horde opens your best wave, the prize track, three
 # numbers and START. No continue: a run always starts fresh, that is the mode.
 #
 # GROWS WITH YOU (LONGEVITY-MAP.md item 5, 2026-12-04; REVIEW-fz-modes.md). Until then the bugs were built from
