@@ -204,13 +204,19 @@ static func fill(save: Dictionary) -> Dictionary:
 	var cost := fill_cost(p)
 	if cost <= 0 or int(save.get("stage_unlocked", 1)) <= 1 or not Energy.try_spend(save, cost):
 		return {}
+	# (Rudy's 7 Dec note 11: after a fill COLLECT lit up gold again for a crumb. The fill's leftover fractions joined
+	# the store's own fractions and often made a whole 1. Now the store's fraction joins the fill instead: the whole
+	# part of that sum is paid, only the new fraction stays, so what the store holds in whole amounts is unchanged.)
 	var got := {}
 	var full := full_store(save, int(p.stage))
 	for k in full:
-		var n := int(floor(float(full[k])))
+		var had := float(p.store.get(k, 0.0))
+		var had_whole := floorf(had)
+		var sum := had - had_whole + float(full[k])
+		var n := int(floor(sum))
 		if n > 0:
 			got[k] = n
-		p.store[k] = float(p.store.get(k, 0.0)) + float(full[k]) - float(n)
+		p.store[k] = had_whole + sum - float(n)
 	p.day_fills = int(p.day_fills) + 1
 	save["patrol"] = p
 	_pay(save, got, int(p.stage))

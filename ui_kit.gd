@@ -2270,10 +2270,11 @@ static func next_card(info: Dictionary) -> Control:
 		tr.custom_minimum_size = Vector2(22, 22)
 		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		tr.modulate = Color(0.75, 0.82, 0.95, 0.9)
+		if not bool(info.get("art", false)):   # (a building's own picture shows as painted)
+			tr.modulate = Color(0.75, 0.82, 0.95, 0.9)
 		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		h.add_child(tr)
-	var nx := title("NEXT", 12, CYAN)
+	var nx := title(String(info.get("lead", "Next")).to_upper(), 12, CYAN)   # ("lead": "New building:" for a building, Unlocks.milestones)
 	nx.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(nx)
 	var l := label("%s  ·  %s" % [String(info.get("name", "")), String(info.get("when", ""))], 13, TEXT)
@@ -2294,14 +2295,15 @@ static func next_line(info: Dictionary) -> Control:
 	if tex != null:
 		var tr := TextureRect.new()
 		tr.texture = tex
-		tr.custom_minimum_size = Vector2(16, 16)
+		tr.custom_minimum_size = Vector2(22, 22) if bool(info.get("art", false)) else Vector2(16, 16)
 		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		tr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		tr.modulate = Color(0.75, 0.82, 0.95, 0.85)
+		if not bool(info.get("art", false)):
+			tr.modulate = Color(0.75, 0.82, 0.95, 0.85)
 		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		h.add_child(tr)
-	var nx := title("Next", 12, Color(CYAN, 0.85))
+	var nx := title(String(info.get("lead", "Next")), 12, Color(CYAN, 0.85))
 	nx.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(nx)
 	var l := label("%s  ·  %s" % [String(info.get("name", "")), String(info.get("when", ""))], 12, SOFT)

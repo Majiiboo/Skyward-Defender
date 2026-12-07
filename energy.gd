@@ -3,7 +3,7 @@ extends RefCounted
 # Power tokens (Rudy, dev137): playing a stage and a Patrol fill cost tokens. They refill
 # by themselves, one every REGEN_S up to MAX; rewards and refills can take you above MAX.
 # Every way into a battle (Home, Modes, Stage Map, Quests, the end screen's Next / Retry)
-# calls try_play() first; Patrol's Fill now calls try_spend(PATROL_FILL[n]) (collecting is free since 2026-12-05).
+# calls try_play() first; Patrol's Claim again (Fill now before 7 Dec) calls try_spend(PATROL_FILL[n]) (collecting is free since 2026-12-05).
 # Save: "energy": tokens, "energy_t": unix time the next token started counting from.
 # THE PLAYER'S WORD IS "FUEL" (2026-12-02 sweep): "power" also meant the hero's POWER rating and the power
 # cards, so the currency got its own word (same lightning icon). Every screen takes it from WORD; the code
@@ -23,6 +23,11 @@ const PATROL_FILL := [5, 10]   # Patrol's instant fills, the first and the secon
 const FREE_STAGES := 4
 const REFILL := 30              # tokens a crystal refill gives
 const REFILL_PRICE := 50        # crystals
+
+# FUEL IN USE (Home's counter, hub.gd fuel_shown; the Store's Supplies > Fuel card): once a stage the player can pick
+# costs, or Patrol (which costs fuel) is open. Before that nothing asks for it, so nothing shows or sells it.
+static func in_use(s: Dictionary) -> bool:
+	return StageData.stage_top(s) > FREE_STAGES or Unlocks.open(s, "patrol")
 
 # what a stage costs: Elite always pays; the first FREE_STAGES Normal stages are free (stage 0 = unknown, full price)
 static func cost(elite: bool, stage: int = 0) -> int:
@@ -85,6 +90,41 @@ static func refill(save: Dictionary) -> bool:
 	save["energy"] = update(save) + REFILL
 	return true
 
+# seconds until the bar is full again (0 when full, or above MAX after a refill)
+static func full_in(save: Dictionary) -> int:
+	var e := update(save)
+	if e >= MAX:
+		return 0
+	return next_in(save) + int(float(MAX - e - 1) * REGEN_S)
+
+# "Full in 2h 18m" / "Full in 12m" / "Full" (the Fuel counter's sheet, Rudy's 7 Dec note 12)
+static func full_text(save: Dictionary) -> String:
+	var sec := full_in(save)
+	if sec <= 0:
+		return "Full"
+	var mins := maxi(1, int(ceil(float(sec) / 60.0)))
+	if mins >= 60:
+		return "Full in %dh %dm" % [mins / 60, mins % 60]
+	return "Full in %dm" % mins
+
+# THE CRYSTAL TOP-UP as a sheet's button (Rudy's 7 Dec note 13: the Fuel counter's sheet and the "not enough" sheet
+# both offer it; the Store sells it too, Supplies > Fuel): the gold "main" button when he can pay, else its price as
+# chips with the price red (the family rule) and no button. `done` runs after a refill was paid and saved.
+static func refill_offer(o: Dictionary, save: Dictionary, done: Callable) -> void:
+	var bolt: Texture2D = load("res://icons/ic_bolt.svg")
+	if int(save.get("crystals", 0)) >= REFILL_PRICE:
+		o["main"] = [refill_label(), func():
+			var s2 := Progress.read()
+			if refill(s2):
+				Progress.write(s2)
+				if done.is_valid():
+					done.call()]
+	else:
+		o["chips"] = [[bolt, "+%d" % REFILL], [UIKit.ic("ic_crystal", "ui_crystal"), str(REFILL_PRICE), UIKit.RED]]
+
+static func refill_label() -> String:
+	return "+%d %s  ·  %d CRYSTALS%s" % [REFILL, WORD.to_upper(), REFILL_PRICE, Fair.suffix(REFILL_PRICE)]
+
 static func clock(seconds: int) -> String:
 	return "%d:%02d" % [seconds / 60, seconds % 60]
 
@@ -96,16 +136,8 @@ static func show_short(parent: Control, need: int) -> void:
 	# tap-outside and no way for the phone's Back to close it. The refill is the one gold button when you can pay
 	# for it; when you cannot, its price shows red as a chip (the family rule) and there is no button to press.
 	var bolt: Texture2D = load("res://icons/ic_bolt.svg")
-	var can_pay: bool = int(s.get("crystals", 0)) >= REFILL_PRICE
 	var o := {"title": "Not enough %s" % WORD.to_lower(), "pic": bolt, "pic_px": 56, "pic_col": Color(0.44, 0.94, 0.72),
 		"bar": [float(have), float(need), "%d / %d  ·  next in %s" % [have, need, clock(next_in(s))]],
 		"close": "OK"}
-	if can_pay:
-		o["main"] = ["+%d %s  ·  %d CRYSTALS%s" % [REFILL, WORD.to_upper(), REFILL_PRICE, Fair.suffix(REFILL_PRICE)], func():
-			var s2 := Progress.read()
-			if refill(s2):
-				Progress.write(s2)
-				parent.propagate_call("_on_energy_changed")]
-	else:
-		o["chips"] = [[bolt, "+%d" % REFILL], [UIKit.ic("ic_crystal", "ui_crystal"), str(REFILL_PRICE), UIKit.RED]]
+	refill_offer(o, s, func(): parent.propagate_call("_on_energy_changed"))
 	UIKit.sheet(parent, o)
