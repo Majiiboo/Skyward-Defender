@@ -1090,6 +1090,7 @@ func _prop_button(node_name: String, kind: String, on_press: Callable) -> Button
 	var prop := HomeProp.new()
 	prop.name = "Prop"
 	prop.kind = kind
+	prop.still = kind == "chest"   # the pod stands still (Rudy's phone notes 7 Dec, item 9); the Patrol drone keeps its float
 	prop.size = Vector2(42, 42)
 	prop.position = Vector2(6, 6)
 	prop.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2709,8 +2710,12 @@ func _announce_new(for_tab: String = "") -> void:
 	_side_popup("NEW: %s" % String(u.name).to_upper(), String(u.text), actions)
 
 # capture hook (tools/dev/capture.gd CAP_CALL="_dbg_moment|daily"): the unlock moment for one id
-func _dbg_whats_new() -> void:
+func _dbg_whats_new(open = 0) -> void:   # CAP_CALL="_dbg_whats_new|2": the first two earlier builds opened
 	WhatsNew.show(self)
+	var list := find_child("Earlier", true, false)
+	if list != null:
+		for i in mini(int(str(open)), list.get_child_count()):
+			(list.get_child(i).find_child("Head", true, false) as Button).pressed.emit()
 
 func _dbg_moment(id: String) -> void:
 	var u: Dictionary = Unlocks.UNLOCKS[id]

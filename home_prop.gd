@@ -186,7 +186,7 @@ func _draw_light() -> void:
 		# growing from the chest's mouth as the lid comes up
 		var body: Texture2D = _tex.chest3d_body
 		var h := w * body.get_height() / body.get_width()
-		var c := size * 0.5 + Vector2(0, sin(t * 1.8) * 1.2 + h * 0.06)
+		var c := size * 0.5 + Vector2(0, sin(t * 1.8) * 1.2 * (0.0 if still else 1.0) + h * 0.06)
 		var k := 0.7 + 0.5 * _open
 		var mouth := c + Vector2(0, h * 0.05)
 		_light.draw_texture_rect(bt, Rect2(mouth.x - w * 0.5 * k, mouth.y - h * 0.55 * k, w * k, h * k), false, Color(1, 1, 1, 0.9 * _open))
@@ -449,7 +449,7 @@ func _draw_chest() -> void:
 	var lid: Texture2D = _tex.chest3d_lid
 	var w := size.x * 0.95
 	var h := w * body.get_height() / body.get_width()
-	var c := size * 0.5 + Vector2(0, sin(t * 1.8) * 1.2 + h * 0.06)
+	var c := size * 0.5 + Vector2(0, sin(t * 1.8) * 1.2 * (0.0 if still else 1.0) + h * 0.06)
 	var r := Rect2(c.x - w * 0.5, c.y - h * 0.5, w, h)
 	draw_texture_rect(body, r, false)
 	# the lid sits on the rim; opening lifts it and tips it back
