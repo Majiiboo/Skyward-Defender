@@ -213,6 +213,7 @@ func _initialize() -> void:
 	await _check_exped_picker()
 	# ---- end EXPED 7 DEC ----
 	await _check_modes_overhaul()   # MODES OVERHAUL (SETTLED-2026-12-07.md Modes 1-6, REVIEW-modes.md)
+	await _check_store_7dec()   # STORE 7 DEC (SETTLED-2026-12-07.md Store, REVIEW-store.md)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -2671,7 +2672,7 @@ func _check_store() -> void:
 	var s_ep := {"crystals": 100000, "selected_stage": 12, "stage_unlocked": 13}
 	_expect(STORE.chest_open_in(s_ep, "e", "crystals", rb).has("why") and int(s_ep.crystals) == 100000, "the Epic Pod cannot be opened with crystals")
 	var epic_sold: Array = []
-	for dl in STORE.KEY_DEALS:
+	for dl in Array(STORE.PART_DEALS) + Array(STORE.SPECIALTY):   # (KEY_DEALS, the empty keycard list, went with the 7 Dec store rebuild)
 		if String(dl.kind) == "key_e":
 			epic_sold.append("Store")
 	for p in Deals.POOL:
@@ -2690,8 +2691,9 @@ func _check_store() -> void:
 	# THE FORGE PATH (2026-12-02 round 3): five Uncommon Keycards make an Epic one (Materials recipe key_e), so no
 	# Uncommon Keycard is sold either, and an Epic find from a pod opened with crystals holds no Epic Keycard
 	var key_sold: Array = []
-	for dl in STORE.KEY_DEALS:
-		key_sold.append("Store %s" % String(dl.kind))
+	for dl in Array(STORE.PART_DEALS) + Array(STORE.SPECIALTY):
+		if String(dl.kind).begins_with("key_"):
+			key_sold.append("Store %s" % String(dl.kind))
 	for p in Deals.POOL:
 		if Dictionary(p.give).has("key_u") or Dictionary(p.give).has("key_e"):
 			key_sold.append("deal " + String(p.id))
@@ -8199,7 +8201,7 @@ func _check_fairplay_page() -> void:
 		var f := FileAccess.open(path, FileAccess.READ)
 		return f.get_as_text() if f != null else ""
 	var stx: String = src_of.call("res://store.gd")
-	_expect(stx.count("_price_pill(int(dl.cost), can)") == 2, "money: both daily-deal lists price crystals with _price_pill (the ≈ line)")
+	_expect(stx.count("_price_pill(int(dl.cost), can)") == 1, "money: the daily deals (one list since the 7 Dec store) price crystals with _price_pill (the ≈ line)")
 	_expect(stx.contains("% price) + Fair.suffix(price), \"icon\""), "money: a pod's OPEN ANOTHER for crystals carries the ≈ line")
 	_expect(String(src_of.call("res://season_page.gd")).count("Fair.suffix(Season.PREMIUM_COST)") >= 3, "money: every premium-track button carries the ≈ line")
 	_expect(String(src_of.call("res://drone_tab.gd")).contains("Use %d crystals%s instead?") and String(src_of.call("res://gear.gd")).contains("Use %d crystals%s for the missing parts?") and String(src_of.call("res://hub.gd")).contains("Fair.suffix(int(c.crystals))"), "money: the drone and parts questions and the Home pods sheet carry the ≈ line")
@@ -8681,9 +8683,9 @@ func _check_supplies_page() -> void:
 	for c in page.get_children():
 		if String(c.name).begins_with("Head"):
 			heads.append(String(c.name))
-	_expect(heads == ["HeadSale", "HeadCoins", "HeadFuel", "HeadParts", "HeadSpecial"], "Supplies: one page, Daily sale, Coin packs, Fuel, Parts, Special parts in order (%s)" % str(heads))
+	_expect(heads == ["HeadSale", "HeadWeek", "HeadMonth", "HeadCoins", "HeadFuel", "HeadParts", "HeadSpecial"], "Supplies: one page, Today, This week, This month, Coins, Fuel, Parts, Special parts in order (%s)" % str(heads))
 	var clock := page.find_child("SaleClock", true, false) as Label
-	_expect(clock != null and clock.text.begins_with("New in "), "Supplies: the daily sale says when the next one comes")
+	_expect(clock != null and clock.text.begins_with("Ends in "), "Supplies: Today says how long it has left")
 	var ks := KineticScroll.of(page)
 	var sp := page.get_node_or_null("HeadSpecial") as Control
 	var at_special: bool = ks != null and sp != null and (absf(ks.scroll_y - (sp.position.y - 4.0)) < 2.0 or ks.scroll_y >= ks.max_scroll() - 1.0) and ks.scroll_y > 0.0
@@ -8692,14 +8694,14 @@ func _check_supplies_page() -> void:
 	var coins0 := int(Progress.read().get("coins", 0))
 	await st.call("_buy", STORE.OFFERS[1])
 	_expect(int(Progress.read().get("coins", 0)) == coins0 + int(STORE.OFFERS[1].reward.coins) and int(Progress.read().get("crystals", 0)) == 500 - int(STORE.OFFERS[1].price), "Supplies: a coin pack buys for its crystals")
-	# the Offers page no longer shows today's deals (one place for every sale)
-	var offers: VBoxContainer = st.get("_tab_pages")[1]
-	st.call("_prep_tab", 1, true)
+	# today's deals are in one place only (Supplies > Today), never on the Pods page too
+	var pods: VBoxContainer = st.get("_tab_pages")[0]
+	st.call("_prep_tab", 0, true)
 	await process_frame
-	var dupe := false
-	for l in offers.find_children("*", "Label", true, false):
-		dupe = dupe or String((l as Label).text).contains("Today's deals")
-	_expect(not dupe, "Offers: today's deals are not shown twice")
+	var deal_n := 0
+	for tp in st.get("_tab_pages"):
+		deal_n += (tp as Node).find_children("Deal_*", "Button", true, false).size()
+	_expect(pods.find_children("Deal_*", "Button", true, false).is_empty() and deal_n == Deals.today().size(), "Store: today's deals are shown once, under Supplies (%d tiles)" % deal_n)
 	st.queue_free()
 	await process_frame
 	Progress.write(keep)
@@ -9114,10 +9116,10 @@ func _check_store_numbers() -> void:
 	var want: Array = []
 	for o in STORE.OFFERS:
 		if Dictionary(o.get("reward", {})).has("coins"):
-			want.append("+" + String(STORE.full_num(int(o.reward.coins))))
+			want.append(String(STORE.full_num(int(o.reward.coins))))   # (the count in the tile's corner since the 7 Dec one tile)
 	var missing: Array = want.filter(func(w): return not texts.has(w))
-	var k_style: Array = texts.filter(func(t): return String(t).begins_with("+") and String(t).ends_with("k"))
-	_expect(missing.is_empty() and k_style.is_empty() and want.has("+18,500"), "Supplies: every coin pack in full with a comma, none in k (missing %s, k %s)" % [str(missing), str(k_style)])
+	var k_style: Array = texts.filter(func(t): return String(t).ends_with("k") and String(t).trim_prefix("+").trim_suffix("k").replace(",", "").is_valid_float())
+	_expect(missing.is_empty() and k_style.is_empty() and want.has("18,500"), "Supplies: every coin pack in full with a comma, none in k (missing %s, k %s)" % [str(missing), str(k_style)])
 	st.queue_free()
 	await process_frame
 	Progress.write(keep)
@@ -9738,7 +9740,6 @@ func _check_fz_chores() -> void:
 	_expect(not wq.is_empty() and float(wq.progress) == 1.0, "chores: a daily quest claimed moves the weekly goal (%s)" % str(wq.get("progress", -1)))
 	# --- the Store: the Daily Pack and the spin under Supplies > Today, one dot there, no Daily under Offers
 	var STORE = load("res://store.gd")
-	_expect(Array(STORE.offers_shown({"stage_unlocked": 5})).is_empty() != bool(STORE.REAL_MONEY) and not Array(STORE.offers_shown({"stage_unlocked": 27})).has(0), "chores: Offers has no Daily section (and nothing at all before stage 10)")
 	var s := {"stage_unlocked": 27, "selected_stage": 26, "coins": 5000, "crystals": 500, "hints_on": false, "tips": ["calendar"],
 		"attend": {"day": 4, "last": Progress.today()}, "month": {"n": 13, "owed": []}, "store_free": {"chest_u": int(STORE.now_s()), "pack_weekly": int(STORE.now_s()), "pack_monthly": int(STORE.now_s())}}
 	_expect(bool(STORE.today_free(s)), "chores: a fresh day's free pack and spin light Supplies")
@@ -9754,21 +9755,13 @@ func _check_fz_chores() -> void:
 		if String(c.name).begins_with("Head"):
 			heads.append(String(c.name))
 	var tf := page.get_node_or_null("TodayFree")
-	_expect(not heads.is_empty() and String(heads[0]) == "HeadSale" and tf != null and tf.get_child_count() == 2 and tf.get_index() > page.get_node("HeadSale").get_index(), "chores: Supplies opens on Today: the Daily Pack and the Daily Spin (%s)" % str(heads))
+	# (7 Dec store: Today holds the Daily Pack FIRST, then the spin, then the deals, in one grid)
+	_expect(not heads.is_empty() and String(heads[0]) == "HeadSale" and tf != null and tf.get_child_count() >= 2 and String(tf.get_child(0).name) == "Pack_daily" and String(tf.get_child(1).name) == "DailySpin" and tf.get_index() > page.get_node("HeadSale").get_index(), "chores: Supplies opens on Today: the Daily Pack first, then the Daily Spin (%s)" % str(heads))
 	_expect(page.find_child("SaleClock", true, false) != null and _gold_buttons(page).size() <= 1, "chores: the daily sale is in the same section; one gold thing")
 	var tabs_row: HBoxContainer = st.get("_tabs_row")
-	var sup_b := UIKit.tab_button(tabs_row, 2)
-	var off_b := UIKit.tab_button(tabs_row, 1)
+	var sup_b := UIKit.tab_button(tabs_row, 1)
 	var store_b := UIKit.tab_button(tabs_row, 0)
-	_expect(sup_b != null and sup_b.get_node_or_null("Dot") != null and (off_b == null or off_b.get_node_or_null("Dot") == null) and store_b.get_node_or_null("Dot") == null, "chores: one red dot for the day's pack and spin, on Supplies")
-	if off_b != null:
-		st.call("_prep_tab", 1, true)
-		await process_frame
-		var offers: VBoxContainer = st.get("_tab_pages")[1]
-		var daily_sub := false
-		for b in offers.find_children("*", "Button", true, false):
-			daily_sub = daily_sub or String((b as Button).text) == "Daily"
-		_expect(not daily_sub, "chores: no Daily sub-tab under Offers")
+	_expect(int(st.get("tab")) == 1 and sup_b != null and sup_b.get_node_or_null("Dot") != null and store_b.get_node_or_null("Dot") == null, "chores: one red dot for the day's pack and spin, on Supplies")
 	st.queue_free()
 	await process_frame
 	# --- Quests: Daily > Today | Week from stage 6, the ladder on Week
@@ -9933,16 +9926,18 @@ func _check_fz_chores_fixes() -> void:
 			btext = String(m.text)
 	_expect(dgoal > 0 and dgoal <= 2 * Progress.DAILY_COUNT, "chores fix: two days of daily quests can finish the weekly daily goal (%d of %d)" % [dgoal, 2 * Progress.DAILY_COUNT])
 	_expect(btext.contains("mini-boss"), "chores fix: the boss goal says it counts mini-bosses (%s)" % btext)
-	# --- dots: the weekly pack free + the day's pack free -> one dot, on Supplies; the day taken -> Offers
+	# --- dots (7 Dec store: five tabs): the weekly pack free + the day's pack free -> one dot, on Supplies; the day taken -> still Supplies (the weekly pack is there too); all taken -> none
 	var STORE = load("res://store.gd")
 	var now := int(STORE.now_s())
-	var sv := {"stage_unlocked": 27, "store_free": {"chest_u": now, "pack_weekly": 0, "pack_monthly": now}}
+	var sv := {"stage_unlocked": 27, "attend": {"day": 2, "last": Progress.today()}, "month": {"n": 1, "owed": []}, "store_free": {"chest_u": now, "pack_weekly": 0, "pack_monthly": now}}
 	var dots: Array = STORE.tab_dot_list(sv)
-	_expect(bool(dots[2]) and not bool(dots[1]), "chores fix: day's pack + weekly pack free: one dot, on Supplies (%s)" % str(dots))
+	_expect(bool(dots[1]) and not bool(dots[0]) and dots.size() == 5, "chores fix: day's pack + weekly pack free: one dot, on Supplies (%s)" % str(dots))
 	sv["store_free"]["pack_daily"] = now
 	sv["spin"] = {"day": Spin.day(), "used": 1}
 	dots = STORE.tab_dot_list(sv)
-	_expect(not bool(dots[2]) and bool(dots[1]) == not Array(STORE.offers_shown(sv)).is_empty(), "chores fix: the day taken, the weekly pack's dot shows on Offers (%s)" % str(dots))
+	_expect(bool(dots[1]) and dots.count(true) == 1, "chores fix: the day taken, the weekly pack keeps the Supplies dot (%s)" % str(dots))
+	sv["store_free"]["pack_weekly"] = now
+	_expect(not STORE.tab_dot_list(sv).has(true), "store: everything taken, no Store tab dot (%s)" % str(STORE.tab_dot_list(sv)))
 	# --- the sources sheet: Suit Patches, Uncommon Keycards and crystals point to the week
 	for id in ["suitpatch", "key_u", "crystals"]:
 		var found := false
@@ -12793,7 +12788,7 @@ func _check_homeinfo() -> void:
 	for i in 4:
 		await process_frame
 	var fuel_card := st.find_child("FuelRefill", true, false)
-	_expect(int(st.get("tab")) == 2 and st.find_child("HeadCoins", true, false) != null and fuel_card != null, "homeinfo: coins open Store > Supplies, which sells Fuel too")
+	_expect(int(st.get("tab")) == 1 and st.find_child("HeadCoins", true, false) != null and fuel_card != null, "homeinfo: coins open Store > Supplies, which sells Fuel too")
 	await st.call("_buy_fuel")
 	_expect(int(Progress.read().energy) == 10 + Energy.REFILL and int(Progress.read().crystals) == 100 - Energy.REFILL_PRICE, "homeinfo: the Store's Fuel card is the same top-up")
 	st.queue_free()
@@ -12803,9 +12798,9 @@ func _check_homeinfo() -> void:
 	root.add_child(st2)
 	for i in 4:
 		await process_frame
-	var cp: Node = (st2.get("_tab_pages") as Array)[4]
+	var cp: Node = (st2.get("_tab_pages") as Array)[3]
 	var ct := _texts_of(cp)
-	_expect(int(st2.get("tab")) == 4 and (BuildInfo.REAL_PURCHASES or (ct.contains("Coming soon") and not ct.contains("$"))), "homeinfo: tapping crystals lands on the Crystals tab, its packs Coming soon while nothing is sold (%s)" % ct.left(100))
+	_expect(int(st2.get("tab")) == 3 and (BuildInfo.REAL_PURCHASES or (ct.contains("Coming soon") and not ct.contains("$"))), "homeinfo: tapping crystals lands on the Crystals tab, its packs Coming soon while nothing is sold (%s)" % ct.left(100))
 	st2.queue_free()
 	await process_frame
 	Progress.write(keep)
@@ -13137,3 +13132,146 @@ func _check_modes_overhaul() -> void:
 	Progress.write(keep)
 	print("modes overhaul: checked (%d failures in all so far)" % fails)
 # ==== END MODES OVERHAUL ====
+
+# ==== STORE 7 DEC (SETTLED-2026-12-07.md "Store"; REVIEW-store.md) ====
+# Five tabs (Pods | Supplies | Looks | Crystals | Event) and the old tab numbers mapped; free timers turn at 00:00 UTC
+# and never wait longer than before; the Speed Pack in one place; the first-buy bonus pays once; "was" only where it is
+# a real price; one name for the Void Core; the dead old code gone; Supplies as time-boxed sections of ONE tile; the "?"
+# peek; Looks buy in place; a dot on each tab with something free.
+func _check_store_7dec() -> void:
+	var keep := Progress.read()
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	var STORE = load("res://store.gd")
+	var src := FileAccess.get_file_as_string("res://store.gd")
+	# 1. the tabs, and every old link still landing where it meant
+	_expect(Array(STORE.TAB_NAMES) == ["Pods", "Supplies", "Looks", "Crystals", "Event"], "store: five tabs (%s)" % str(STORE.TAB_NAMES))
+	var mapped: Array = []
+	for i in 6:
+		mapped.append(int(STORE.tab_of(i)))
+	_expect(mapped == [0, 1, 1, 2, 3, 4] and int(STORE.tab_of("Crystals")) == 3 and int(STORE.tab_of("Store")) == 0, "store: the old store_tab numbers map to the new tabs (%s)" % str(mapped))
+	# 2. every free timer turns at 00:00 UTC; a claim never waits longer than the old rolling 24 h / week / 30 days
+	var now := int(STORE.now_s())
+	var day0 := now - now % 86400
+	_expect(int(STORE.free_left_s({"store_free": {"chest_u": day0 - 60}}, "chest_u", STORE.DAY_S)) == 0, "store: the free pod claimed before midnight UTC is ready again after it")
+	_expect(absi(int(STORE.free_left_s({"store_free": {"pack_daily": day0 + 5}}, "pack_daily", STORE.DAY_S)) - (86400 - (now - day0))) <= 1, "store: the Daily Pack turns at the next midnight UTC")
+	var mid := now - 3600
+	_expect(int(STORE.free_left_s({"store_free": {"chest_u": mid}}, "chest_u", STORE.DAY_S)) <= 86400 - 3600, "store: an old save mid-wait waits no longer than its rolling 24 h")
+	var wk := int(STORE.WEEK_S)
+	_expect(int(STORE.free_left_s({"stage_unlocked": 20, "store_free": {"pack_weekly": now - now % wk - 10}}, "pack_weekly", wk)) == 0 and int(STORE.WEEK_S) == Events.WEEK_S and int(STORE.MONTH_S) == Season.SEASON_S, "store: the Weekly Pack turns with the event week, the Monthly with the season")
+	_expect(String(STORE.dur_text(6 * 3600 + 12 * 60)) == "6 h 12 m" and String(STORE.dur_text(3 * 86400 + 4 * 3600)) == "3 d 4 h", "store: section clocks are durations (%s)" % STORE.dur_text(6 * 3600 + 12 * 60))
+	# 3. the Speed Pack: one place (Crystals, real money), never for crystals in Supplies
+	var speed_cr := false
+	for o in STORE.OFFERS:
+		speed_cr = speed_cr or String(o.get("id", "")) == "speed" or o.has("flag")
+	var speed_rm := false
+	for p in STORE.PACKS:
+		speed_rm = speed_rm or String(p[0]) == "Speed Pack"
+	_expect(not speed_cr and speed_rm, "store: the Speed Pack is sold once, for real money only")
+	# 4. the first-buy bonus pays once per pack
+	var fb := {"crystals": 0}
+	var shown_first: bool = STORE.first_bonus(fb, 330) == 330
+	var r1: Dictionary = STORE.deliver_pack(fb, 330)
+	var r2: Dictionary = STORE.deliver_pack(fb, 330)
+	_expect(shown_first and int(r1.crystals) == 660 and int(r2.crystals) == 330 and int(fb.crystals) == 990 and int(STORE.first_bonus(fb, 330)) == 0 and int(STORE.first_bonus(fb, 60)) == 60, "store: the first buy of a crystal pack doubles it, once (%s, %s)" % [str(r1), str(r2)])
+	# 5. honest prices: "was" only on a crystal deal of parts sold one by one here
+	var hs := {"stage_unlocked": 40}
+	var was_of := {}
+	for p in Deals.POOL:
+		was_of[String(p.id)] = int(STORE.honest_was(hs, p))
+	_expect(int(was_of.get("cores", 0)) == 45 and int(was_of.get("cells_cr", 0)) == 48 and int(was_of.get("coins_big", -1)) == 0 and int(was_of.get("shards", -1)) == 0 and int(was_of.get("alloy", -1)) == 0 and int(was_of.get("season_xp", -1)) == 0, "store: 'was' only where it is a real price (%s)" % str(was_of))
+	_expect(not src.contains("Deals.off_percent") and not src.contains("% bonus"), "store: no discount or bonus percent shouting")
+	# 6. one name for the core
+	var power := false
+	for it in Events.SHOP:
+		power = power or String(it.name).contains("Power Core")
+	_expect(not power, "store: the event store calls it a Void Core, as everywhere else")
+	# 7. the dead old code is gone
+	var dead: Array = []
+	for w in ["func _fill_offers2(", "func _item_square(", "KEY_DEALS", "const CHESTS", "_shop_tab", "func _tile(", "func _price_button(", "func _teaser(", "func _sub_tabs(", "func _fill_shop", "func _fill_exchange", "func _fill_chests", "T_OFFERS", "offers_shown"]:
+		if src.contains(String(w)):
+			dead.append(w)
+	_expect(dead.is_empty(), "store: old code still there: %s" % str(dead))
+	# 8. Supplies: time-boxed sections, one tile, the old Monthly link lands on This month
+	Progress.write({"stage_unlocked": 40, "selected_stage": 39, "coins": 5000, "crystals": 800, "hints_on": false, "tips": ["calendar"],
+		"attend": {"day": 4, "last": Progress.today()}, "month": {"n": 13, "owed": []}, "store_free": {"chest_u": now}})
+	root.set_meta("store_tab", 1)
+	root.set_meta("offers_tab", 2)
+	var st: Control = (load("res://store.tscn") as PackedScene).instantiate()
+	root.add_child(st)
+	for i in 6:
+		await process_frame
+	var page: VBoxContainer = st.get("_page")
+	_expect(int(st.get("tab")) == 1 and page.get_node_or_null("HeadMonth") != null and page.get_node_or_null("SeasonPass") != null, "store: the old Offers > Monthly link opens Supplies at This month with the Season Pass")
+	var clocks_ok := true
+	for k in ["SaleClock", "ClockWeek", "ClockMonth"]:
+		var cl := page.find_child(String(k), true, false) as Label
+		clocks_ok = clocks_ok and cl != null and cl.text.begins_with("Ends in ") and not cl.text.contains(":")
+	_expect(clocks_ok, "store: Today, This week and This month each say how long is left")
+	var tf := page.get_node_or_null("TodayFree")
+	_expect(tf != null and String(tf.get_child(0).name) == "Pack_daily" and page.get_node_or_null("MonthGrid") != null and String(page.get_node("MonthGrid").get_child(0).name) == "Pack_monthly" and String(page.get_node("WeekGrid").get_child(0).name) == "Pack_weekly", "store: each section's free pack comes first")
+	var tiles_ok := true
+	var n_tiles := 0
+	for g in page.get_children():
+		if g is GridContainer:
+			tiles_ok = tiles_ok and (g as GridContainer).columns == 3
+			for t in g.get_children():
+				n_tiles += 1
+				tiles_ok = tiles_ok and absf((t as Control).custom_minimum_size.y - float(STORE.TILE_H)) < 0.5 and t.find_child("TileName", true, false) != null
+	_expect(tiles_ok and n_tiles >= 12, "store: Supplies is one tile, 3 across, one height (%d tiles)" % n_tiles)
+	var daily := page.find_child("Pack_daily", true, false)
+	var peek: Button = null
+	var limit_txt := ""
+	if daily != null:
+		peek = daily.find_child("Peek", true, false) as Button
+		limit_txt = _texts_of(daily.find_child("TileLine", true, false))
+	_expect(peek != null and limit_txt.contains("1/1 today"), "store: the Daily Pack has its limit and a '?' peek (%s)" % limit_txt)
+	if peek != null:
+		peek.pressed.emit()
+		await process_frame
+		var ts := root.find_child("TokenSheet", true, false)
+		_expect(ts != null, "store: the '?' opens what is inside")
+		if ts != null:
+			UIKit.close_sheet(ts as Control)
+	_expect(_gold_buttons(page).size() <= 1, "store: Supplies has at most one gold button")
+	# 9. the dots: five, one per tab
+	_expect(Array(STORE.tab_dot_list(Progress.read())).size() == 5 and bool(STORE.tab_dot_list(Progress.read())[1]), "store: the free Daily Pack lights the Supplies tab")
+	# 10. Crystals: the first-buy line (with preview), the Speed Pack tile, "Owned" when he has it
+	var fp0: bool = Fair.preview
+	Fair.preview = true
+	st.call("_prep_tab", 3, true)
+	await process_frame
+	var cp: Node = (st.get("_tab_pages") as Array)[3]
+	var ctx := _texts_of(cp)
+	_expect(ctx.contains("First time: +60, once") and cp.find_child("SpeedPack", true, false) != null and not ctx.contains("% bonus"), "store: crystal packs carry their first-buy line; the Speed Pack is a tile here (%s)" % ctx.left(120))
+	var sv := Progress.read()
+	sv["speed_pack"] = true
+	sv["crystal_first"] = ["crystals_60"]
+	Progress.write(sv)
+	st.set("d", Progress.read())
+	st.call("_prep_tab", 3, false)
+	await process_frame
+	var spt := cp.find_child("SpeedPack", true, false) as Button
+	ctx = _texts_of(cp)
+	_expect(spt != null and spt.disabled and _texts_of(spt).contains("Owned") and not ctx.contains("First time: +60,") and ctx.contains("First time: +330, once"), "store: an owned Speed Pack says Owned; a pack bought once shows no bonus")
+	Fair.preview = fp0
+	# 11. Looks buy in place: the preview sheet, no jump to Heroes
+	var lsv := Progress.read()
+	lsv["crystals"] = 2000
+	Progress.write(lsv)
+	st.set("d", Progress.read())
+	st.call("_look_sheet", "rook", "neon")
+	await process_frame
+	var ls := st.find_child("LookSheet", true, false)
+	_expect(ls != null and not _gold_buttons(ls).is_empty() and st.is_inside_tree(), "store: a look opens its preview sheet with BUY, in place")
+	if ls != null:
+		UIKit.close_sheet(ls as Control)
+	st.call("_buy_look", "rook", "neon", "crystals")
+	_expect(Skins.owned(Progress.read(), "rook", "neon") and int(Progress.read().crystals) == 2000 - int(Skins.info("rook", "neon").price), "store: the sheet's BUY buys the look in place")
+	st.queue_free()
+	await process_frame
+	Fair.preview = fp0
+	DevTools.on = dev0
+	Progress.write(keep)
+	print("store 7 dec: checked (%d failures in all so far)" % fails)
+# ==== END STORE 7 DEC ====

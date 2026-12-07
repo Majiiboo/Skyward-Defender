@@ -654,9 +654,6 @@ func _section_price_table() -> void:
 	for p in Deals.POOL:
 		if Dictionary(p.give).has("key_e"):
 			epic_buy.append("deal " + String(p.id))
-	for dl in STORE.KEY_DEALS:
-		if String(dl.kind) == "key_e":
-			epic_buy.append("Store keys")
 	if int(STORE.KEY_CHESTS["e"].crystals) > 0:
 		epic_buy.append("Epic Pod for %d crystals" % int(STORE.KEY_CHESTS["e"].crystals))
 	for k in range(1, StageData.MAX_STAGE / StageOffers.EVERY + 1):

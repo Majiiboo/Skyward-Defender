@@ -510,7 +510,7 @@ func _event() -> void:
 	shop.name = "EventShop"
 	shop.custom_minimum_size = Vector2(0, 40)
 	shop.pressed.connect(func() -> void:
-		get_tree().root.set_meta("store_tab", 5)   # Store > Event (store.gd TAB_NAMES, T_EVENT)
+		get_tree().root.set_meta("store_tab", 5)   # Store > Event (an old number: store.gd OLD_TAB)
 		UIKit.to_tab(self, "NavStore"))
 	_body.add_child(shop)
 	if Events.claimable(_save):   # a reward to claim: the second button at the foot (FIGHT stays the gold one)

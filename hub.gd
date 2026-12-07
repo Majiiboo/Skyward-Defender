@@ -45,7 +45,7 @@ const LEFT_RAIL := [
 	{"id": "PromoButton", "icon": "promo", "label": "Promo", "dot": false, "hidden": true,
 		"title": "PROMO", "body": "Special deals and bundles will show here once the Store opens for real-money packs."},
 	{"id": "StarterButton", "icon": "starter", "label": "Starter", "dot": false,
-		"go": ["NavStore", "store_tab", 0]},
+		"go": ["NavStore", "store_tab", 4]},   # Store > Crystals, where the Starter Pack is sold (store.gd OLD_TAB: 4 = Crystals)
 ]
 const RIGHT_RAIL := [
 	{"id": "DailyButton", "icon": "daily", "label": "Daily", "dot": false,
@@ -543,7 +543,7 @@ func _build_home() -> void:
 	dockL.add_child(_coin_btn)
 	_crystal_btn = _pill_button("CrystalButton", "ui_crystal", _fmt(crystals))
 	_crystal_btn.pressed.connect(func(): _side_popup("CRYSTALS", "Premium currency. Earned from quests, trophies, the daily gift, bounties and supply pods.", [["Open the Store", func():
-		get_tree().root.set_meta("store_tab", 4)   # Store > Crystals (store.gd T_CRYSTALS)
+		get_tree().root.set_meta("store_tab", 4)   # Store > Crystals (an old number: store.gd OLD_TAB)
 		_on_nav_tap("NavStore", NAV_PATHS["NavStore"])]]))
 	dockL.add_child(_crystal_btn)
 	# power tokens: playing a stage and a Patrol fill cost them (Energy)
@@ -721,13 +721,13 @@ func _build_home_clean() -> void:
 	top.add_child(_energy_btn)
 	_coin_btn = _chip_button("CoinButton", UIKit.ic("ic_coin", "ui_coin"), _fmt(coins))
 	_coin_btn.pressed.connect(func():   # (Rudy's 7 Dec note 14: coins go to the Store's coin packs, no info box)
-		get_tree().root.set_meta("store_tab", 2)   # Store > Supplies (store.gd T_SUPPLIES) ...
+		get_tree().root.set_meta("store_tab", 2)   # Store > Supplies (an old number: store.gd OLD_TAB) ...
 		get_tree().root.set_meta("supply_kind", "Coins")   # ... opened at Coin packs
 		_on_nav_tap("NavStore", NAV_PATHS["NavStore"]))
 	top.add_child(_coin_btn)
 	_crystal_btn = _chip_button("CrystalButton", UIKit.ic("ic_crystal", "ui_crystal"), _fmt(crystals))
 	_crystal_btn.pressed.connect(func():
-		get_tree().root.set_meta("store_tab", 4)   # Store > Crystals (store.gd T_CRYSTALS; hidden without real purchases: the Store tab)
+		get_tree().root.set_meta("store_tab", 4)   # Store > Crystals (store.gd OLD_TAB: 4 = Crystals, always shown)
 		_on_nav_tap("NavStore", NAV_PATHS["NavStore"]))
 	top.add_child(_crystal_btn)
 	# the menu (Rudy, 2026-11-09: back in the corner): Settings and everything that is not the profile

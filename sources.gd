@@ -409,13 +409,13 @@ static func _build(id: String) -> Array:
 		add.call("Store, Supplies: coin packs for crystals", GO_COINS)
 		sold = false
 	var sub := ""   # the Supplies section that sells it, by name (store.gd SUPPLY_KINDS: the page scrolls to it)
-	for gi in 3:
-		var group: Array = [store.PART_DEALS, store.KEY_DEALS, store.SPECIALTY][gi]
+	for gi in 2:   # (the old Keycards group is gone: no keycard is sold)
+		var group: Array = [store.PART_DEALS, store.SPECIALTY][gi]
 		for it in group:
 			if String(it.kind) == id or (String(it.kind) == "ess" and is_ess and not _planets_weak(el).is_empty()):
 				sold = true
 				if sub == "":
-					sub = ["Parts", "", "Special"][gi]
+					sub = ["Parts", "Special"][gi]
 	if sold:
 		var go_sub: Dictionary = GO_SUPPLIES.duplicate(true)
 		if sub != "":
