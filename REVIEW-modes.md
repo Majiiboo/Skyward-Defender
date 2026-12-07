@@ -174,6 +174,9 @@ Expedition (notes 4 and 5) and the Campaign map (notes 6 to 10) were other build
 - **Profile sheet said the rank three times** (title, line, row). The row now reads "Rank 2 / 10" with the badge, the line under the title is the bonus only.
 - **Element Trials with no hero of that element** said "Needs an Ice hero" twice (in the card and on the button); now once, on the button.
 
+### Checks after the fixes
+- tools/dev/smoke.gd: SMOKE OK (0 failures). tools/dev/modes_check.gd: MODES OK: 78 of 78 cases passed.
+
 ### Still open
 - Nothing on a phone (touch, scrolling, the phone's Back on a mode page).
 - The end card's "Back" and the pause menu's "Back" were checked in code only.
