@@ -47,7 +47,7 @@ const RING_A := 0.468
 const RING_B := 0.11
 const RING_TILT := 0.3473               # 19.9 degrees: her ring dips to the right
 const SPARKS := [[-0.2, -0.2, 0.42], [0.02, -0.28, 0.48], [0.21, -0.19, 0.54], [-0.11, -0.1, 0.6], [0.13, -0.09, 0.66]]
-const CYAN := Color(0.31, 0.88, 1.0)
+const CYAN := UIKit.CYAN   # (tokens: selection blue; the hot cyan retired from the interface)
 
 var kind := ""
 var lit := 0.0                          # 0 closed (grey, small) .. 1 open (colour, full size)

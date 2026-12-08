@@ -65,7 +65,7 @@ static func tint(id: String) -> Color:
 		"expedition": return Color(0.3, 0.85, 0.9)
 		"bossrush": return Color(1.0, 0.45, 0.5)
 		"horde": return Color(1.0, 0.6, 0.3)
-	return Color(0.31, 0.88, 1.0)
+	return UIKit.CYAN
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -282,7 +282,7 @@ func _numbers(items: Array) -> HBoxContainer:
 	row.add_theme_constant_override("separation", 8)
 	for it in items:
 		var tp := PanelContainer.new()
-		var ts := UIKit.box(UIKit.CARD_HI, Color(1, 1, 1, 0.06), 14, 1)
+		var ts := UIKit.box(UIKit.CARD_HI, UIKit.T_BORDER, 14, 1)
 		ts.set_content_margin_all(8)
 		tp.add_theme_stylebox_override("panel", ts)
 		tp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -766,7 +766,7 @@ func _rank_row(i: int, won: bool, is_next: bool) -> Control:
 			tv.add_child(UIKit.locked_chip("Stage %d" % Promotion.open_stage(i)))
 		_next_row = row
 	elif won:
-		tv.add_child(UIKit.label("Won", 11, Color(0.44, 0.94, 0.72)))
+		tv.add_child(UIKit.label("Won", 11, UIKit.T_UPGRADE))
 	row.add_child(tv)
 	return row
 

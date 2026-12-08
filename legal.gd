@@ -122,7 +122,7 @@ static func font_licence_text() -> String:
 
 static func _row(head: String, body: String) -> Control:
 	var row := PanelContainer.new()
-	row.add_theme_stylebox_override("panel", UIKit.box(Color(UIKit.CARD_HI, 0.5), Color(1, 1, 1, 0.04), 18, 1))
+	row.add_theme_stylebox_override("panel", UIKit.box(Color(UIKit.CARD_HI, 0.5), Color(UIKit.T_BORDER, 0.5), 18, 1))
 	var m := MarginContainer.new()
 	for side in ["left", "right"]:
 		m.add_theme_constant_override("margin_" + side, 14)

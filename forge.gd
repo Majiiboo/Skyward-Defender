@@ -151,7 +151,7 @@ func _ready() -> void:
 	# 1. WHAT YOU NEED: the headline
 	_need_box = PanelContainer.new()
 	_need_box.name = "ForgeNeed"
-	var nsb := UIKit.box(Color(UIKit.CARD, 0.9), Color(1, 1, 1, 0.06), 14, 1)
+	var nsb := UIKit.box(Color(UIKit.CARD, 0.9), UIKit.T_BORDER, 14, 1)
 	nsb.content_margin_left = 10
 	nsb.content_margin_right = 10
 	nsb.content_margin_top = 2
@@ -2306,7 +2306,7 @@ class ForgeBox extends Control:
 	const SLOT_AT := Vector2(44, 36)      # ... and where its ring sits in it
 	const FOOT_H := 60.0         # the strip under the chamber: what will come out, in words
 	const FOOT_PAD := 8.0
-	const RED := Color(1.0, 0.55, 0.55)
+	const RED := UIKit.T_WARN
 	const FLY_T := 0.26          # a picture's flight from its slot into the chamber
 	const FLY_MAX := 8           # 99 Alloy do not fly one by one: at most this many pictures a slot
 	const FLASH_AT := 1.2        # the flash comes no sooner than this

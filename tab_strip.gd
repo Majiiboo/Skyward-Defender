@@ -22,7 +22,7 @@ static func mo() -> MotionT:
 enum { MAIN, SUB }
 const MAIN_H := 44.0   # (size check 2026-12-03: 38 -> 44, a finger-sized tab)
 const SUB_H := 40.0
-const SOFT_TINT := Color(0.6, 0.663, 0.74)   # UIKit.TEXT times this = UIKit.SOFT: a closed tab's name
+const SOFT_TINT := Color(0.671, 0.734, 0.787)   # UIKit.TEXT times this = UIKit.SOFT (tokens: #9BAEC0 / #E7EDF4): a closed tab's name
 
 var style := MAIN
 var names: Array = []
@@ -55,7 +55,7 @@ func _build(selected: int, hidden: Array, icons: Array) -> void:
 	add_theme_constant_override("separation", 2 if style == MAIN else 8)
 	if style == MAIN:
 		_bg = UIKit.pill(Color(UIKit.CARD, 0.9), 22, Vector2.ZERO)
-		var on_box := UIKit.box(Color(0.075, 0.13, 0.235), Color(UIKit.CYAN, 0.7), 19, 1)
+		var on_box := UIKit.box(UIKit.T_SEL_FILL, Color(UIKit.CYAN, 0.7), 19, 1)   # (tokens: the open tab = the SELECTED fill + its edge + its bright name, never the edge alone)
 		on_box.shadow_color = Color(UIKit.CYAN, 0.22)
 		on_box.shadow_size = 7
 		_lit = on_box

@@ -201,7 +201,7 @@ static func _line_row(kind: String, head: String, text: String, big: bool) -> HB
 static func _build_row(e: Dictionary) -> PanelContainer:
 	var card := PanelContainer.new()
 	card.name = "Build_%s" % String(e.build)
-	card.add_theme_stylebox_override("panel", UIKit.box(Color(UIKit.CARD_HI, 0.4), Color(1, 1, 1, 0.04), 16, 1))
+	card.add_theme_stylebox_override("panel", UIKit.box(Color(UIKit.CARD_HI, 0.4), Color(UIKit.T_BORDER, 0.5), 16, 1))
 	var cv := VBoxContainer.new()
 	cv.add_theme_constant_override("separation", 0)
 	var tap := Button.new()

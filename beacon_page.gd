@@ -1611,7 +1611,7 @@ class BCard extends Control:
 		var h0 := s * 0.162
 		var h1 := s * 0.838
 		var win := Rect2(fr.position + Vector2(h0, h0) - Vector2(2, 2), Vector2(h1 - h0, h1 - h0) + Vector2(4, 4))
-		draw_rect(win, Color(0.086, 0.141, 0.239))
+		draw_rect(win, UIKit.CARD_HI)
 		if _face != null:
 			var ts := _face.get_size()
 			var side := minf(ts.x, ts.y)

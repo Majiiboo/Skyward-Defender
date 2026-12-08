@@ -27,7 +27,7 @@ static func attach(btn: Control) -> ResearchBadge:
 	btn.add_child(b)
 	b._tag_box = PanelContainer.new()
 	b._tag_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	b._tag_box.add_theme_stylebox_override("panel", UIKit.box(Color(0.03, 0.055, 0.11, 0.96), Color(1, 1, 1, 0.1), 7, 1))
+	b._tag_box.add_theme_stylebox_override("panel", UIKit.box(Color(UIKit.T_PANEL, 0.96), UIKit.T_BORDER, 7, 1))
 	b._tag_box.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	b._tag_box.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	b._tag_box.grow_vertical = Control.GROW_DIRECTION_BEGIN

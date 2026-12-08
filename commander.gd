@@ -75,7 +75,7 @@ static func line(text: String, mood: String = "calm", size: int = 14, face_h: fl
 	v.add_theme_constant_override("separation", 2)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(UIKit.title(TAG, 10, UIKit.CYAN))
-	var body := UIKit.label(text, size, Color(0.86, 0.9, 0.96))
+	var body := UIKit.label(text, size, UIKit.TEXT)
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(body)

@@ -20,13 +20,13 @@ extends RefCounted
 
 # =============================================================================================== 1 THE STATE LANGUAGE
 enum {OPEN, DONE, IN_USE, NEXT, LOCKED, FINAL, SELECTED}
-const SEL := Color(0.72, 0.92, 1.0)          # SELECTED: cool light (the thing you are viewing)
-const USE := Color(1.0, 0.784, 0.27)         # IN USE: warm (the thing that is equipped / on duty) = UIKit.GOLD
-const FINAL_COL := Color(1.0, 0.784, 0.27)   # the final form: a gold frame
-const LOCK_FILL := Color(0.05, 0.07, 0.11, 0.95)
-const LOCK_EDGE := Color(1, 1, 1, 0.16)
-const OPEN_EDGE := Color(1, 1, 1, 0.3)
-const INK := Color(0.03, 0.05, 0.09)         # a tick on a filled node
+const SEL := UIKit.T_SELECT                  # SELECTED: selection blue (the thing you are viewing; tokens)
+const USE := UIKit.T_GOLD                    # IN USE: warm (the thing that is equipped / on duty) = UIKit.GOLD
+const FINAL_COL := UIKit.T_GOLD              # the final form: a gold frame
+const LOCK_FILL := Color(UIKit.T_BG, 0.95)
+const LOCK_EDGE := UIKit.T_BORDER
+const OPEN_EDGE := UIKit.T_BORDER * 0.4 + UIKit.T_TEXT2 * 0.6   # an open node's edge: border lifted toward the secondary text
+const INK := UIKit.T_BG                      # a tick on a filled node
 const LIFT := 3.0                            # SELECTED lifts this far
 const PULSE_S := 3.0                         # NEXT's outline: one slow cycle (the idle tier: 3-6 s, low contrast)
 const PARKED := 0.8                          # NEXT's outline when nothing runs (Battery saver, a still screen)
@@ -106,7 +106,7 @@ static func node(ci: CanvasItem, p: Vector2, r: float, state: int, col: Color, s
 				equip_mark(ci, p + Vector2(r * 0.8, r * 0.8), 6.0)
 		NEXT:
 			_halo(ci, p, r * ((1.8 + 0.5 * k) if small else (1.6 + 0.3 * k)), Color(col, (0.16 + 0.16 * k) if small else (0.1 + 0.1 * k)))
-			_fill(ci, p, r, shape, Color(0.06, 0.09, 0.15) if small else Color(col, 0.12 + 0.08 * k))
+			_fill(ci, p, r, shape, UIKit.T_INSET if small else Color(col, 0.12 + 0.08 * k))
 			_ring(ci, p, r + 1.5 * k, shape, Color(col, 0.55 + 0.45 * k), 1.6 if small else 2.0)
 		LOCKED:
 			_fill(ci, p, r, shape, LOCK_FILL)
@@ -115,10 +115,10 @@ static func node(ci: CanvasItem, p: Vector2, r: float, state: int, col: Color, s
 				lock(ci, p, 12.0 if r > 13.0 else 10.0, Color(1, 1, 1, 0.5))
 		FINAL:
 			_halo(ci, p, r * 1.9, Color(FINAL_COL, 0.3))
-			_fill(ci, p, r, shape, Color(0.1, 0.075, 0.03))
+			_fill(ci, p, r, shape, UIKit.T_BG.lerp(FINAL_COL, 0.1))
 			_ring(ci, p, r, shape, FINAL_COL, 2.5 if not small else 1.6)
 		_:
-			_fill(ci, p, r, shape, Color(0.06, 0.09, 0.15))
+			_fill(ci, p, r, shape, UIKit.T_INSET)
 			_ring(ci, p, r, shape, OPEN_EDGE, 1.2)
 
 # SELECTED on a track (the node you tapped): a cool ring round it (it never looks like IN USE's warm ring)
@@ -160,6 +160,16 @@ static func draw_selected(ci: CanvasItem, r: Rect2, radius: float = 8.0) -> void
 static func draw_selected_edge(ci: CanvasItem, r: Rect2) -> void:
 	ci.draw_rect(r.grow(1.0), SEL, false, 2.0)
 
+# SELECTED on a drawn SHAPE (a chip socket): the selection light as a soft FILLED halo round the shape. Draw it BEFORE
+# the shape, then the lit ring after: a ring alone would make the border the only sign (row A8-1).
+static func draw_selected_halo(ci: CanvasItem, outline: PackedVector2Array, c: Vector2, grow: float = 1.2) -> void:
+	if outline.size() < 3:
+		return
+	var out := PackedVector2Array()
+	for p in outline:
+		out.append(c + (p - c) * grow)
+	ci.draw_colored_polygon(out, Color(SEL, 0.24))
+
 # IN USE: filled warm round the frame (draw it UNDER the picture), then the equipped mark at a corner
 static func draw_in_use(ci: CanvasItem, r: Rect2, radius: float = 7.0) -> void:
 	ci.draw_style_box(UIKit.pill(Color(USE, 0.34), int(radius), Vector2.ZERO), r.grow(2.5))
@@ -180,7 +190,7 @@ static func frame_style(base: StyleBoxFlat, state: int) -> StyleBoxFlat:
 		SELECTED:
 			sb.border_color = Color(SEL, 0.95)
 			sb.set_border_width_all(2)
-			sb.bg_color = Color(sb.bg_color.lerp(Color(0.1, 0.16, 0.24), 0.45), maxf(sb.bg_color.a, 0.94))
+			sb.bg_color = Color(sb.bg_color.lerp(UIKit.T_SEL_FILL, 0.7), maxf(sb.bg_color.a, 0.94))   # the SELECTED fill: never the border alone
 			sb.shadow_color = Color(0, 0, 0, 0.45)
 			sb.shadow_size = 10
 			sb.shadow_offset = Vector2(0, LIFT + 2.0)
@@ -232,7 +242,7 @@ static func lock_line(req: String, size_px: int = 11, col: Color = UIKit.SOFT) -
 	return h
 
 # =============================================================================================== 2 THE INFO CARD
-const GOOD := Color(0.44, 0.94, 0.72)
+const GOOD := UIKit.T_UPGRADE   # gains (tokens: upgrade green)
 const CARD_R := 22.0
 const TILE_H := 60.0
 const TILE_H_SHORT := 52.0
@@ -281,7 +291,7 @@ static func stat_tile(icon: Texture2D, value: String, word: String, h: float = T
 	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
 		b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
 	b.draw.connect(func():
-		var sb := UIKit.box(Color(UIKit.CARD_HI, 0.72), Color(1, 1, 1, 0.07), 14, 1)
+		var sb := UIKit.box(Color(UIKit.CARD_HI, 0.72), UIKit.T_BORDER, 14, 1)
 		UIKit.flat(sb)
 		b.draw_style_box(sb, Rect2(Vector2.ZERO, b.size))
 		b.draw_line(Vector2(12, 1.0), Vector2(b.size.x - 12, 1.0), Color(1, 1, 1, 0.1), 1.0, true))
@@ -327,7 +337,7 @@ static func next_line(text: String, col: Color = GOOD, px: int = NEXT_PX) -> Lab
 # e.g. "ATK +132% → +138%". Put in the button under its word and price; the button keeps its height.
 const ACTION_H := 56
 const ACTION_PX := 20
-const GETS_INK := Color(0.14, 0.094, 0.0, 0.8)
+const GETS_INK := UIKit.GOLD_INK   # (tokens: the dark text on gold, full strength for contrast)
 static func action_gets(b: Button, have: String, gets: String) -> Label:
 	var l := b.get_node_or_null("Gets") as Label
 	var txt := ("%s  →  %s" % [have, gets]) if have != "" else gets
@@ -359,7 +369,7 @@ const RAIL_R := 12
 # the rail square (and every socket and small square icon button): dark glass, a faint edge, a lit top edge, a small
 # drop shadow (depth, not glow)
 static func rail_style(radius: int = RAIL_R) -> StyleBoxFlat:
-	var sb := UIKit.box(Color(0.045, 0.075, 0.14, 0.94), Color(1, 1, 1, 0.12), radius, 1)
+	var sb := UIKit.box(Color(UIKit.T_PANEL, 0.94), UIKit.T_BORDER, radius, 1)
 	UIKit.flat(sb)
 	sb.shadow_color = Color(0, 0, 0, 0.3)
 	sb.shadow_size = 4
@@ -373,8 +383,8 @@ static func draw_rail(ci: CanvasItem, r: Rect2, radius: int = RAIL_R) -> void:
 # a round rail button (the Looks hanger)
 static func draw_rail_round(ci: CanvasItem, c: Vector2, r: float) -> void:
 	ci.draw_circle(c + Vector2(0, 2), r + 1.0, Color(0, 0, 0, 0.25))
-	ci.draw_circle(c, r, Color(0.045, 0.075, 0.14, 0.94))
-	ci.draw_arc(c, r, 0.0, TAU, 40, Color(1, 1, 1, 0.12), 1.0, true)
+	ci.draw_circle(c, r, Color(UIKit.T_PANEL, 0.94))
+	ci.draw_arc(c, r, 0.0, TAU, 40, UIKit.T_BORDER, 1.0, true)
 	ci.draw_arc(c, r - 1.0, PI * 1.2, PI * 1.8, 12, Color(1, 1, 1, 0.16), 1.0, true)
 
 # the rail's name under its square
@@ -385,7 +395,7 @@ static func draw_rail_label(ci: CanvasItem, font: Font, y: float, w: float, text
 static func rail_skin(b: Button, radius: int = RAIL_R) -> void:
 	var sb := rail_style(radius)
 	var pr := sb.duplicate() as StyleBoxFlat
-	pr.bg_color = Color(0.07, 0.11, 0.19, 0.96)
+	pr.bg_color = Color(UIKit.T_RAISED, 0.96)
 	for st in ["normal", "hover", "disabled"]:
 		b.add_theme_stylebox_override(st, sb)
 	b.add_theme_stylebox_override("pressed", pr)
@@ -426,18 +436,18 @@ static func icon_button(tex: Texture2D, letter: String, nm: String, px: float = 
 static func socket_style(col: Color, state: int = OPEN) -> StyleBoxFlat:
 	var sb := glass(18, Color(col, 0.0))
 	sb.set_content_margin_all(0)
-	sb.border_color = Color(1, 1, 1, 0.07)
+	sb.border_color = UIKit.T_BORDER
 	return frame_style(sb, state) if state != OPEN else sb
 
 # =============================================================================================== 4 GLASS
-const EDGE := Color(0.31, 0.88, 1.0, 0.3)   # ONE thin cyan edge
-const GLASS_BG := Color(0.035, 0.058, 0.11, 0.93)
+const EDGE := UIKit.T_BORDER   # ONE thin edge: the structural border (tokens; the hot cyan edge retired)
+const GLASS_BG := Color(UIKit.T_PANEL, 0.93)
 # dark glass with ONE thin edge (cyan unless `edge` says otherwise: a hero's rarity on his card), a soft shadow under it;
 # no glow, no sheen (the interface is the supporting actor: the colour belongs to the heroes, weapons, planets, buildings)
 static func glass(radius: float = 18.0, edge: Color = EDGE) -> StyleBoxFlat:
 	var sb := UIKit.box(GLASS_BG, edge if edge.a > 0.0 else EDGE, radius, 1)
 	if edge.a == 0.0:
-		sb.border_color = Color(1, 1, 1, 0.06)
+		sb.border_color = UIKit.T_BORDER
 	sb.shadow_color = Color(0, 0, 0, 0.28)
 	sb.shadow_size = 6
 	sb.shadow_offset = Vector2(0, 3)
@@ -464,7 +474,7 @@ static func gold_corners(b: Control) -> void:
 		if p != null and p.disabled:
 			return   # a dark (off) main action loses its accents with its gold
 		var s := c.size
-		var g := Color(1.0, 0.93, 0.7, 0.95)
+		var g := Color(UIKit.T_GOLD.lerp(UIKit.T_TEXT, 0.45), 0.95)   # (tokens: gold lifted toward the primary text)
 		var o := 3.0
 		var l := CORNER_L
 		for corner in [[Vector2(o, o), 1, 1], [Vector2(s.x - o, o), -1, 1], [Vector2(o, s.y - o), 1, -1], [Vector2(s.x - o, s.y - o), -1, -1]]:
@@ -527,8 +537,8 @@ class LevelBar extends Control:
 	var cap := 10
 	var every := 5
 	var marks: Array = []
-	var col := Color(0.31, 0.88, 1.0)
-	var tick_col := Color(1.0, 0.784, 0.27)
+	var col := UIKit.CYAN
+	var tick_col := UIKit.GOLD
 	var thick := 8.0
 	var shown := 0.0
 	var t := 0.0
@@ -570,7 +580,7 @@ class LevelBar extends Control:
 		var h := thick
 		var y := size.y * 0.5
 		var r := Rect2(0, y - h * 0.5, size.x, h)
-		draw_style_box(UIKit.pill(Color(0.1, 0.153, 0.25), int(h * 0.5), Vector2.ZERO), r)
+		draw_style_box(UIKit.pill(UIKit.T_TRACK, int(h * 0.5), Vector2.ZERO), r)
 		var fw: float = clampf(shown / float(maxi(cap, 1)), 0.0, 1.0) * size.x
 		if fw > 1.0:
 			draw_style_box(UIKit.pill(col, int(h * 0.5), Vector2.ZERO), Rect2(r.position, Vector2(maxf(fw, h), h)))
@@ -588,7 +598,7 @@ class LevelBar extends Control:
 			var st := UIStates.DONE if int(m) <= lv else (UIStates.NEXT if int(m) == nxt else UIStates.OPEN)
 			var dsz := 5.5 if int(m) == nxt else 4.5
 			if st == UIStates.OPEN:   # a later milestone: faint, its colour on the edge
-				draw_colored_polygon(UIStates._shape_pts(Vector2(x, y), dsz, UIStates.DIAMOND), Color(0.08, 0.1, 0.16))
+				draw_colored_polygon(UIStates._shape_pts(Vector2(x, y), dsz, UIStates.DIAMOND), UIKit.T_INSET)
 				UIStates._ring(self, Vector2(x, y), dsz, UIStates.DIAMOND, Color(tick_col, 0.4), 1.2)
 			else:
 				UIStates.node(self, Vector2(x, y), dsz, st, tick_col, UIStates.DIAMOND, k)

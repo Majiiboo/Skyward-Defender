@@ -37,7 +37,7 @@ const HOLO := Color(0.62, 0.86, 1.0)          # the practice targets' hologram c
 # (drone/<id>_glow.png, the size of their hull) are read by the fight's own path in _draw_light already.
 const PAD_ART := "res://drone/hover_pad.png"
 const TARGET_ART := "res://drone/target_holo.png"
-const MEND := Color(0.44, 0.94, 0.72)
+const MEND := UIKit.T_UPGRADE
 
 var host                      # gear.gd: the save, the wallet, toasts, the gold buttons, paying
 static var sub := 0           # (kept for tools/dev/swipe_probe.gd: the sub-tabs are gone, the tab is always the drone)
@@ -1324,7 +1324,7 @@ func _open_drawer(i: int) -> void:
 	_page.add_child(_catch)
 	_drawer = PanelContainer.new()
 	_drawer.name = "Drawer"
-	var sb := UIKit.box(UIKit.CARD, Color(1, 1, 1, 0.08), 22.0)
+	var sb := UIKit.box(UIKit.CARD, UIKit.T_BORDER, 22.0)
 	sb.corner_radius_bottom_left = 0
 	sb.corner_radius_bottom_right = 0
 	sb.set_content_margin_all(12)

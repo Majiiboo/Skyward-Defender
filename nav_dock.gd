@@ -196,5 +196,5 @@ func _draw() -> void:
 		return
 	# (the old look, UIKit.CLEAN false: flat, full width, a faint line on top)
 	var fb := Rect2(0.0, bump_h, size.x, size.y - bump_h)
-	draw_rect(fb, Color(0.039, 0.071, 0.125, 0.98))
-	draw_line(Vector2(0.0, bump_h), Vector2(size.x, bump_h), Color(1, 1, 1, 0.06), 1.0)
+	draw_rect(fb, Color(UIKit.T_BG.lerp(UIKit.T_PANEL, 0.5), 0.98))
+	draw_line(Vector2(0.0, bump_h), Vector2(size.x, bump_h), UIKit.T_BORDER, 1.0)
