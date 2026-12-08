@@ -29,7 +29,30 @@ dev480/481. The repo holds no written "yes" from Rudy for them. They stand as bu
 [OUTSTANDING-CONCEPTS.md](OUTSTANDING-CONCEPTS.md) · FH = [FIRST-HOUR-2026-12-07.md](FIRST-HOUR-2026-12-07.md) ·
 CL = [CLAUDE.md](CLAUDE.md) "Rules that matter" · DB = [DESIGN-BAR.md](DESIGN-BAR.md) · MS =
 [MOTION-STANDARD.md](MOTION-STANDARD.md) · RK = [REVIEW-kit.md](REVIEW-kit.md) (what ui_states.gd / ui_kit.gd really
-do) · LM = [LONGEVITY-MAP.md](LONGEVITY-MAP.md) "Decisions".
+do) · LM = [LONGEVITY-MAP.md](LONGEVITY-MAP.md) "Decisions". **A8** = ChatGPT's nine-point Home and foundation
+approval list (its reply to Claude in the design chat, 8 Dec), **approved by Rudy in full on 8 Dec** ("Approve all nine").
+
+---
+
+## 0. Approved 8 Dec (A8): these rows win over any PROPOSED row below on the same subject
+
+| # | Decision | Why | Status |
+|---|---|---|---|
+| 1 | The ONE token set (nine colours, values in [DESIGN-BIBLE.md](DESIGN-BIBLE.md) section 3: #090F19, #152333, #304253, #E7EDF4, #9BAEC0, #E4BD65, #79BBD9, #70C99B, #D67575); dark text on gold buttons; the structural border is never the only sign of selection or focus. Fonts stay Inter + Oxanium. | One palette everywhere; the old near-identical palette is retired. | APPROVED 8 Dec (A8) |
+| 2 | The page grammar is a PRINCIPLE per page family (equipment and upgrades; Home; collection and Store; campaign and progression; combat; settings), sharing one visual language and one component kit, not one rigid layout. One currency per page applies to dedicated spending pages; Home, Store and multi-resource recipes are exceptions. | The template fits equipment pages, not every screen. | APPROVED 8 Dec (A8) |
+| 3 | "The world may move; the interface stays still." The decoration budget: one dominant decorative glow per screen (world light inside the art is free); interaction feedback is fine; persistent pulsing only on one meaningful progression target, never on FIGHT just to attract attention. | Calm interface, living world. | APPROVED 8 Dec (A8) |
+| 4 | Accessibility in every design session, not Phase 4: contrast, readable sizes, touch targets (verified in real Android dp, not only game units), states that do not rely on colour, reduced motion. | Retrofitting later would force redesigns. | APPROVED 8 Dec (A8) |
+| 5 | Home shortcuts = Recruit Beacon, Research Lab, Gifts, each in a fixed position once unlocked, hidden until its unlock stage (Gifts 2, Recruit 11, Lab 16). Season moves to Store > Supplies > This month. | A Home shortcut is a loop that changes while you are away and is not already in the bottom bar. | APPROVED 8 Dec (A8) |
+| 6 | FIGHT replaces PLAY on Home; Standard / Elite and the stage arrows stay (inside the mission card). | More specific to what the player is about to do; no existing function lost. | APPROVED 8 Dec (A8) |
+| 7 | Home reuses existing artwork; a new piece is commissioned only if the implemented layout shows the need. | Luna's library first. | APPROVED 8 Dec (A8) |
+| 8 | Luna's queue order: Rook's portrait, then the six element medallions, then the ten rank insignia (then Solstice after Rudy's OK, building identities and tiers, the rest). | Rook is every new player's first face; the medallions touch many screens. | APPROVED 8 Dec (A8) |
+| 9 | A/B test the compact enemy strip against today's enemy portraits on Rudy's phone; no final choice before the test. | The enemies already fly in the Home battle behind. | APPROVED 8 Dec (A8) |
+
+Still PROPOSED from the same reply (team agrees, not in Rudy's list): tracking decision / build / verification as
+three separate columns; the notification rule (NEW clears when viewed, an arrival dot when acknowledged, a READY mark
+only when collected or expired); the rest of ChatGPT's Home open-point answers (planet brightness per planet, twists
+as chips, goal line inside the mission card, menu top-right, a boss state, Collect All off Home at first, Map as a
+small labelled button inside the mission card) until the Home spec is approved.
 
 ---
 
