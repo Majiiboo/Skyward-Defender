@@ -86,7 +86,23 @@ func close() -> void:
 		hold = false
 		_open_t = maxf(_open_t, 1.1)   # settle back down from here
 
+var home := false        # on Home (hub.gd _prop_button): its idle follows the house idle rules, see _process
+var _rest_drawn := false
+
 func _process(delta: float) -> void:
+	# ON HOME (DESIGN-DECISIONS.md A8 rows 3-4, 8 Dec): the pod stands still with no breathing light (only its opening
+	# moves it); the Patrol drone keeps its hover only while idle motion may run (not under Battery saver or Reduce
+	# motion: Motion.ambient_allowed). A prop at rest is drawn once and then left alone (the screen can rest).
+	if home and _open_t < 0.0 and not _manual:
+		var mo := UIKit.mo()
+		var idle_ok: bool = not still and mo != null and mo.ambient_allowed()
+		if not idle_ok:
+			if not _rest_drawn:
+				_rest_drawn = true
+				queue_redraw()
+				_light.queue_redraw()
+			return
+	_rest_drawn = false
 	t += delta
 	if _open_t >= 0.0:
 		_open_t += delta
