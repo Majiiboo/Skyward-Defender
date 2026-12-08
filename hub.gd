@@ -2937,7 +2937,7 @@ func _paint_intel_pill(portraits: bool) -> void:
 	var drawn := 38.0 if portraits else STRIP_DRAWN
 	var k := -(TAP_MIN - drawn) * 0.5
 	for st in ["normal", "hover", "focus", "pressed"]:
-		var sb := UIKit.pill(UIKit.CARD_HI if st == "pressed" else Color(UIKit.CARD, 0.6 if portraits else 0.5), 20 if portraits else 15, Vector2.ZERO)
+		var sb := UIKit.pill(UIKit.CARD_HI if st == "pressed" else Color(UIKit.CARD, 0.6 if portraits else 0.8), 20 if portraits else 15, Vector2.ZERO)
 		sb.expand_margin_top = k
 		sb.expand_margin_bottom = k
 		_intel_btn.add_theme_stylebox_override(st, sb)
@@ -2961,7 +2961,7 @@ func _paint_intel_strip() -> void:
 		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		if not seen.has(e.id):
-			tr.modulate = Color(0.16, 0.2, 0.28, 1.0)   # not met yet: a dark shape (as the portraits)
+			tr.modulate = Color(0.4, 0.47, 0.6, 0.9)   # not met yet: a plain shape (lighter than the portraits' dark one: the strip has no disc to set it off)
 		if bool(e.boss):   # the boss: a short gold line under him (a shape, not only a colour: the line itself)
 			var ln := ColorRect.new()
 			ln.color = UIKit.GOLD
