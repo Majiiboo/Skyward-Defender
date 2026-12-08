@@ -104,3 +104,71 @@ stops.
   run this time (no frame-time numbers for the new page).
 - Taste questions: the commander's face beside stage 5 and 10 sits between the boss stop and the planet; the chests on
   the foot bar are small (32-38 px), as they were on the old planet box.
+
+## Review (7 Dec 2026, a second pair of eyes before the merge)
+
+I checked this against SETTLED-2026-12-07.md (THE PAGE GRAMMAR, the GRAMMAR ADDENDUM, THE BIG OUTSIDE REVIEW, the
+"only the one main next thing pulses" line and CAMPAIGN AS PLANETS) and REVIEW-kit.md, on main plus this branch. My
+pictures are in captures_review/rv_planets/ (not in git). They use their own save folder (skybound_sim_rv_planets)
+and hints are off: a stage-24 save at 480 x 800, 960 and 1100; a planet not reached (800, 1100); everything finished
+(800, 1100); Elite (800, 960); a brand-new save with and without its first story note; the PLANET CLEARED moment; a
+glide held halfway; and a save with a star chest waiting on an earlier planet.
+
+**Two things were wrong. Both are fixed.**
+1. **A star chest waiting on an earlier planet could not be seen.** Home's goal line says "A star chest is waiting in
+   the Campaign" and opens this page. The page opens on the current planet (as it should), but the chest was on
+   planet 1 and nothing pointed there. It happens easily: a player who reaches 20 stars on a planet and moves on
+   without opening the map. Now the corner planet on that side carries the chest's own pod (Luna's picture on a dark
+   disc with a thin gold ring) on its inner shoulder. It is still (it does not pulse) and it is a picture, not just a
+   colour. Gliding over passes the mark along until the planet with the chest is on show (`wait_800.png`). The quick
+   check has a new line for it.
+2. **The phone's Back went straight Home and left two notes behind.** If the map was opened from Modes, the next visit
+   from Home's Map chip came back to the Modes tab on Back. If it was opened on Elite, the next visit opened on Elite
+   again. This was older than the planets work: the on-screen Back already forgot both, the phone's Back did not.
+   The phone's Back now leaves the way the Back button does (`phone_back`). The quick check has a new line.
+
+**Checked and fine**
+- Every settled point is there. The page opens on the current planet. The planet is Luna's Expedition body with her
+  clouds, the same body as the Home crown (the quick check keeps the two equal). The previous planet sits small and lit
+  at the top left, the next small and dark at the top right. A tap or a swipe glides between them. The ten stages sit
+  round the rim and across the foreground, never on the face. 5 and 10 are the bigger stops at the two high points,
+  with their bosses on them. Story faces sit at 1, 5 and 10. The name and tag are under the planet. A planet not
+  reached shows "Clear the Caldera Queen to land here", with its stops and chests dark. The PLANET CLEARED moment
+  plays, then the glide, then the next planet lights up. The states are tints of the same picture.
+- One difference from the settled text: the star chests stand on a star bar at the foot, not on the route itself.
+  The chests open by stars, not by stages, so a chest on the route would sit at a stage it has nothing to do with. I
+  think the bar is right; it is Rudy's call.
+- The shared kit: the stops use the kit's pieces (`UIStates.tick`, `lock`, `LOCK_FILL` / `LOCK_EDGE`,
+  `node_selected`, `pulse`, the idle loop and `achievement`). They are drawn by hand only because a stop carries its
+  stage number, and the kit's `node()` has no room for one. No new look. The next stop is gold rather than the track's
+  own colour, because gold is this page's one PLAY.
+- Never by colour alone: done = a tick and stars; next = PLAY under it; locked = a padlock (the sheet says "Clear stage
+  N first"); the stage set for Home = the cool selected ring; a planet not reached = the padlock line; a cleared
+  planet = the Heat chip as well as its warm ring; a travelled route = a solid line, ahead = dashes.
+- One gold action: the PLAY under the next stop. The ready chests are lit gold but are pictures to tap, not a second
+  button. When everything is finished there is no PLAY at all.
+- Idle motion: the clouds turn, the next stop's outline breathes, and its boss stirs when the next stop is a boss stop.
+  All of it runs through `UIStates.idle`, parks and stays off in Battery saver. The story faces, chests, medals and
+  corner marks are still.
+- Old saves: nothing new is saved. The moment uses Campaign's visit mark. A save that has no mark sees a moment only
+  for planet 1, right after the Hive Mother. The quick check covers both cases.
+- Back: the Back button goes Home, or to the Modes tab when the map was opened from Modes (unchanged). A sheet closes
+  first on the phone's Back. The Elite tabs reload the page.
+- Luna's art is used as it is: the bodies and clouds, her pods, the bosses and the commander. Only the route, the
+  rings, the chevrons and the marks are drawn in code, as the settled text says.
+- Touch: stops 52, corner planets 106 x 98, ready chests 60, story faces 50, Heat chip 48, replay 52.
+- Frame time (the old item left open): `tools/dev/trail_rest_probe.gd` at 480 x 960 on the stage-24 save. Opening:
+  worst main thread 2.9 ms, worst frame 18.2 ms. At rest (idle running): main thread 2.0 ms on average, worst 2.8 ms,
+  305 draw calls. The old scroll measured 3.2 ms and 519 draw calls (REVIEW-motion-phase3.md). This is a PC, not a
+  phone.
+
+**Open (for Rudy / Luna, not changed here)**
+- The unbeaten bounty medals each have a soft gold glow. On a finished planet that is ten gold glows round the route
+  (`done_800.png`). They were made easy to find on purpose (phone notes, Modes 6). If the page looks busy, the glow can
+  go and the gold ring stay.
+- The page's background tint keeps the colour of the planet it opened on while you glide to others. It is subtle.
+- The commander's face beside 5 and 10 sits between the boss stop and the planet (the builder's note, agreed).
+- Not changed: Elite has no PLANET CLEARED moment, and only the newer of two bosses beaten between visits gets one.
+- No real phone: the swipe, the glide and the touch sizes were only tried on the PC.
+
+**Checks:** SMOKE OK (0 failures) after the corner-mark fix. The phone-Back line (one function, one new quick-check line) was added after that run, and the long modes check was still running (38 of 78 cases passed, none failed) when this was written: run both again before the merge.

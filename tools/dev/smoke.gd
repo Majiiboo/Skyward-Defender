@@ -14216,6 +14216,20 @@ func _check_planets() -> void:
 	_expect(Campaign.chests_taken(Progress.read(), 2) == 1, "planets: a tap on the ready star chest claims it")
 	sm2.queue_free()
 	await process_frame
+	# (review 7 Dec) a star chest ready on an EARLIER planet shows its pod on the corner planet that way (Home's goal line
+	# "A star chest is waiting" opens on the current planet)
+	Progress.write({"stage_unlocked": 24, "selected_stage": 24, "hints_on": false, "tips": ["campaign", "bounty"], "stars": {"1": 3, "2": 3, "3": 3, "4": 3, "21": 1},
+		"campaign": {"read": ["0/0", "0/1", "0/2", "1/0", "1/1", "1/2", "2/0"], "seen_upto": 24}})
+	var smw: Control = (load("res://stage_map.tscn") as PackedScene).instantiate()
+	smw.set("_dbg_no_note", 1)
+	root.add_child(smw)
+	for k in 4:
+		await process_frame
+	_expect(int(smw.call("waits_beyond", 2, -1)) == 0 and int(smw.call("waits_beyond", 2, 1)) == -1 and int(smw.call("waits_beyond", 1, -1)) == 0, "planets: a chest ready on an earlier planet marks the corner planet that way")
+	_expect(FileAccess.get_file_as_string("res://stage_map.gd").contains("var wa := waits_beyond(a, side)"), "planets: the corner mark is drawn")
+	_expect(smw.has_method("phone_back") and FileAccess.get_file_as_string("res://stage_map.gd").contains("func phone_back() -> void:\n\t_go_home()"), "planets: the phone's Back leaves the way the Back button does (Modes' Back and the Elite pick forgotten)")
+	smw.queue_free()
+	await process_frame
 	# Heat on a cleared planet: the chip under its name, finger-sized, opens the Heat sheet
 	Progress.write({"stage_unlocked": 61, "selected_stage": 60, "hints_on": false, "tips": ["campaign", "bounty"], "campaign": {"read": ["0/0", "0/1", "0/2", "1/0", "1/1", "1/2", "2/0", "2/1", "2/2", "3/0", "3/1", "3/2", "4/0", "4/1", "4/2", "5/0", "5/1", "5/2"], "seen_upto": 61}})
 	var sm3: Control = (load("res://stage_map.tscn") as PackedScene).instantiate()

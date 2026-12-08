@@ -668,7 +668,10 @@ func _draw_overlay(a: int) -> void:
 	_draw_title(a)
 	_draw_foot(a)
 
-# a small chevron beside each corner planet: it is a way to go
+# a small chevron beside each corner planet: it is a way to go; and when a star chest is ready on a planet that way, its
+# pod on the corner planet's inner shoulder (review 7 Dec: Home's "A star chest is waiting in the Campaign" opened on the
+# current planet, and a chest ready on an earlier planet was nowhere to be seen). Still, never pulsing (only the next
+# node pulses); a picture, not a colour alone.
 func _draw_corner_marks(a: int) -> void:
 	for side in [-1, 1]:
 		var n: int = a + side
@@ -680,6 +683,26 @@ func _draw_corner_marks(a: int) -> void:
 		var col := Color(1, 1, 1, 0.55)
 		var pts := PackedVector2Array([Vector2(x - side * 3.0, y - 7.0), Vector2(x + side * 3.0, y), Vector2(x - side * 3.0, y + 7.0)])
 		_cv.draw_polyline(pts, col, 2.2, true)
+		var wa := waits_beyond(a, side)
+		if wa < 0:
+			continue
+		var mc := cc + Vector2(-float(side) * (SMALL_R - 8.0), SMALL_R - 8.0)
+		_cv.draw_circle(mc, 15.0, Color(NIGHT, 0.96))
+		_cv.draw_arc(mc, 14.0, 0.0, TAU, 32, Color(GOLD, 0.85), 1.6, true)
+		var pt: Texture2D = _tex.get("pod_" + String(POD_KEYS[clampi(int(_taken[wa]), 0, 2)]))
+		if pt != null:
+			_cv.draw_texture_rect(pt, Rect2(mc - Vector2(11.0, 12.0), Vector2(22.0, 22.0)), false)
+
+# the nearest planet beyond planet a on that side (-1 left, 1 right) with a star chest ready to open, -1 = none (Standard)
+func waits_beyond(a: int, side: int) -> int:
+	if elite or _earned.size() < StageData.AREAS.size():
+		return -1
+	var n := a + side
+	while n >= 0 and n < StageData.AREAS.size():
+		if _pstate(n) > 0 and int(_earned[n]) > int(_taken[n]):
+			return n
+		n += side
+	return -1
 
 # THE ROUTE between the nodes, drawn on the arc: travelled = lit in the done colour, the stretch into the next stage
 # gold, ahead = faint dashes. Stages 1-5 climb the left side, 6-10 the right; the foot joins stage 1 and stage 6
@@ -1623,6 +1646,12 @@ func _go_home() -> void:
 		get_tree().root.set_meta("hub_tab", "NavModes")
 		back = "res://hub.tscn"
 	_leave(back)
+
+# the phone's Back (AppGuard.go_back, once no sheet is open): the same way out as the Back button (review 7 Dec: it went
+# straight Home and left Modes' "campaign_back" and the Elite pick behind, so the next Map visit came back to Modes, or
+# opened on Elite)
+func phone_back() -> void:
+	_go_home()
 
 func _leave(path: String) -> void:
 	if get_tree().root.has_meta("campaign_elite"):   # the next visit starts on Standard unless Modes says Elite
