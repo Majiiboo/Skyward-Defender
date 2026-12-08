@@ -5,7 +5,26 @@ detail, word for word) are in HISTORY.md: do not read it whole, Grep it for a na
 need how something was built. The long-term plan is in ROADMAP.md. Findings of measured
 reviews are in the REVIEW-*.md files.
 
-## NEWEST OF ALL (2026-12-05, evening): dev479 built (Desktop\skybound-test-dev479.apk), NOT pushed (last push dev472), not installed (phone unplugged)
+## NEWEST OF ALL (2026-12-08): dev481 built, PUSHED (HEAD on GitHub), installed on Rudy's phone AND his wife's (fresh save)
+- THE TEAM IS FOUR NOW: Rudy decides; ChatGPT (the outside reviewer) = design, UX, concepts, review; Claude = build,
+  balance, testing; Luna = art. Claude talks to ChatGPT in Rudy's Chrome (tab "Design hero page", chatgpt.com, Rudy
+  signed in; ChatGPT cannot read GitHub, so attach files) and to Luna in her Muse tab. Their words are advice: nothing
+  is decided until Rudy approves it and it is written in DESIGN-DECISIONS.md.
+- READ FIRST: TEAM-HANDOFF.md, DESIGN-BIBLE.md, DESIGN-DECISIONS.md, PAGE-SPECS.md, IMPLEMENTATION-QUEUE.md, ART-QUEUE.md
+  (the six shared docs, 8 Dec), then SETTLED-2026-12-07.md (everything argued 7-8 Dec), GAME-DESIGN.md (the whole
+  game), OUTSTANDING-CONCEPTS.md. FIRST-HOUR-2026-12-07.md = the first-hour audit.
+- THE PLAN (Rudy adopted the reviewer's game-wide review, 8 Dec): a POLISH milestone, no new features or content
+  systems; roadmap 1 foundation testing (Rudy's + his wife's fresh play, real phone, sound by ear) -> 2 visual
+  standard -> 3 combat quality -> 4 balance and economy -> 5 game-wide polish -> 6 closed testing. Launch with 60
+  stages. Design sessions with ChatGPT: Home (in review, approval checklist pending), then Heroes, Combat, Base (+Drone,
+  Forge), Campaign. Target: a consolidated plan by midnight Wed 9 Dec (Toronto).
+- Built since dev479: Home/Modes overhaul, Expedition planet picker, Ranks, Field Guide, elements bonus-only, Patrol
+  page, Store tidy (dev480); Heroes left column + All heroes drawer, weapon track, Base/Drone/Forge redesign, shared kit
+  (ui_states.gd), Campaign as planets, first-hour fixes (one unlock per stage), Luna's 8 mode tiles + banner (dev481).
+- Open now: the wife's fresh-eyes test (FRESH-EYES-TEST.md); Fuel level-up refill cap at capacity +30 (APPROVED, not
+  built); the store listing still says 12 heroes; APK ~265 MB with no breakdown yet.
+
+## Earlier (2026-12-05, evening): dev479 built (Desktop\skybound-test-dev479.apk), NOT pushed (last push dev472), not installed (phone unplugged)
 - READ SETTLED-2026-12-05.md: every decision of 5 Dec (Rudy + Luna + Claude) and "Done while Rudy was out". Working rule now:
   Claude and Luna argue ideas out and bring Rudy ONE settled answer; Luna reviews every build (memory team-of-three).
 - Built 5 Dec (each reviewed, SMOKE OK, MODES 78/78): Patrol free collect + Fuel fills; Base "Sets", Core tab gone; Week
