@@ -2558,7 +2558,7 @@ static func home_marks(s: Dictionary, at: Dictionary = {}) -> Dictionary:
 	out["SeasonButton"] = Season.claimable(s)
 	out["ResearchButton"] = Research.ready(s)
 	out["MenuButton"] = WhatsNew.due(s)
-	out["BeaconButton"] = BeaconPage.can_open(s)   # (a beacon held: the Recruit Beacon on Home)
+	out["BeaconButton"] = BeaconPage.home_open(s) and BeaconPage.can_open(s)   # (a beacon held, once the Recruit Beacon stands on Home)
 	return out
 
 # THE FIRST FIGHTS ARE QUIET (first-hour fixes (a)): until stage 2 is cleared Home shows no dot anywhere

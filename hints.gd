@@ -106,12 +106,31 @@ static func show(host: Control, ids: Array, top: float = -1.0, lift: float = 0.0
 		card.anchor_bottom = 0.0
 		card.offset_top = top
 		card.offset_bottom = top + ch
-	if top < 0.0 and lift <= 0.0:   # ABOVE THE INFO CARD (FIRST-HOUR FIXES (g)): never over the page's one gold action
-		lift = _lift_above(host)
+	host.set_meta("hint_card", card)
+	if top < 0.0 and lift <= 0.0 and _info_card(host) != null:
+		# ABOVE THE INFO CARD (FIRST-HOUR FIXES (g)): never over the page's one gold action. The page is still laying itself
+		# out as it opens (the card moved about 90 px down after the first frames), so it is measured a moment later
+		var wh: WeakRef = weakref(host)
+		host.get_tree().create_timer(INFO_WAIT).timeout.connect(func() -> void:
+			var h := wh.get_ref() as Control
+			var c := wc.get_ref() as Control
+			if c == null:
+				return
+			if h == null or not h.is_inside_tree() or c.has_meta("closing") or h.get_meta("hint_card", null) != c:
+				c.free()   # (gone before it showed: a page change, Back, or the page itself)
+				return
+			_enter(h, c, _lift_above(h)))
+		return id
+	_enter(host, card, lift)
+	return id
+
+const INFO_WAIT := 0.45   # (the page's own opening motion and layout settle first)
+
+# the card joins the page `lift` px above its usual place at the foot
+static func _enter(host: Control, card: Control, lift: float) -> void:
 	card.offset_top -= lift   # (before it enters the tree: its slide-in reads where it stands then)
 	card.offset_bottom -= lift
 	host.add_child(card)
-	host.set_meta("hint_card", card)
 	# a sheet or pop-up opened over the page (a new child of the page) sends the hint away, so the
 	# two never sit on top of each other; the first half second is the page still building itself
 	var born := Time.get_ticks_msec()
@@ -122,18 +141,24 @@ static func show(host: Control, ids: Array, top: float = -1.0, lift: float = 0.0
 			c.queue_free()
 	host.child_entered_tree.connect(away)
 	_unhook_with(card, host, away)
-	return id
 
-# how far to raise a hint card so it sits just above the page's info card (the kit's "InfoCard", or the control the page
-# names with set_meta("hint_above", ...): the Heroes page's hero card) and never covers its gold button. 0 = no info card
-# on show (the card keeps its place at the foot). The card stays below the top fifth of the page.
-static func _lift_above(host: Control) -> float:
+# the page's info card on show (the kit's "InfoCard", or the control the page names with set_meta("hint_above", ...):
+# the Heroes page's hero card); null = none
+static func _info_card(host: Control) -> Control:
 	var above: Control = null
 	if host.has_meta("hint_above") and is_instance_valid(host.get_meta("hint_above")):
 		above = host.get_meta("hint_above") as Control
 	if above == null or not above.is_visible_in_tree():
 		above = host.find_child("InfoCard", true, false) as Control
 	if above == null or not above.is_visible_in_tree() or above.size.y <= 0.0:
+		return null
+	return above
+
+# how far to raise a hint card so it sits just above the page's info card and never covers its gold button (0 = no
+# info card: the card keeps its place at the foot). The card stays below the top fifth of the page.
+static func _lift_above(host: Control) -> float:
+	var above := _info_card(host)
+	if above == null:
 		return 0.0
 	var hr := host.get_global_rect()
 	var gap: float = hr.end.y - above.get_global_rect().position.y   # from the page's foot up to the card's top
@@ -142,6 +167,9 @@ static func _lift_above(host: Control) -> float:
 # a card going away without its OK (Back, a page change): it fades as a tap would, and stays unseen
 static func _close_now(c: Control) -> void:
 	if c == null or not is_instance_valid(c) or c.has_meta("closing"):
+		return
+	if not c.is_inside_tree():   # (still waiting to come in above the info card: it simply never comes)
+		c.queue_free()
 		return
 	c.set_meta("closing", true)
 	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
