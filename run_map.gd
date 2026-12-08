@@ -402,6 +402,7 @@ func _pk_arrow(node_name: String, icon_name: String, step: int) -> Button:
 	var b := Button.new()
 	b.name = node_name
 	b.custom_minimum_size = Vector2(46, 46)
+	TouchPad.pad(b)   # (touch area 50 x 50: REVIEW-fuelcap.md)
 	b.size = Vector2(46, 46)
 	b.icon = Icons.get_icon(icon_name)
 	b.expand_icon = true

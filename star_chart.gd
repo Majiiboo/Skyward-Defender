@@ -140,6 +140,7 @@ func _build_top() -> void:
 func _build_card_line() -> void:
 	var line := Button.new()
 	line.custom_minimum_size = Vector2(0, 32)
+	TouchPad.pad(line)   # (the slim line answers 50 tall: REVIEW-fuelcap.md)
 	var sb := UIKit.pill(Color(UIKit.CARD, 0.78), 14, Vector2(10, 4))
 	for st in ["normal", "hover", "disabled"]:
 		line.add_theme_stylebox_override(st, sb)
@@ -218,6 +219,7 @@ func _build_foot() -> void:
 	var all := Button.new()
 	all.text = "All bonuses  ›"
 	all.custom_minimum_size = Vector2(0, 44)   # a finger-sized line (size check 2026-12-03: was 28)
+	TouchPad.pad(all)   # (and 50 tall to the touch: REVIEW-fuelcap.md)
 	all.add_theme_font_size_override("font_size", 13)
 	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
 		all.add_theme_stylebox_override(st, StyleBoxEmpty.new())
@@ -697,6 +699,7 @@ class ChartView extends Control:
 			b.focus_mode = Control.FOCUS_NONE
 			var k: int = i + 1
 			b.pressed.connect(func(): picked.emit(k))
+			TouchPad.pad(b)   # (each star answers over 50 x 50; the nearer star wins between two: REVIEW-fuelcap.md)
 			add_child(b)
 			_hits.append(b)
 		resized.connect(_layout)

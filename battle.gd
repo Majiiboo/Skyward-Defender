@@ -5901,13 +5901,13 @@ func _end_run(won: bool) -> void:
 			if gd.has("hero"):
 				patch["hero"] = gd.hero
 	# (e1) A PILOT LEVEL UP TOPS UP THE FUEL (Rudy 7 Dec, SETTLED-2026-12-07.md FIRST-HOUR FIXES): +Energy.LEVEL_FUEL a level
-	# gained, over the cap if it comes to that (never wasted), once Fuel is in use (before stage 5 nothing costs it).
+	# gained, up to capacity + 30 since 8 Dec (Energy.level_gain; Fuel above that is kept), once Fuel is in use (before
+	# stage 5 nothing costs it). The end card says what was really paid (nothing when at the cap).
 	# Home flies it to the counter (save "fuel_fly", hub.gd _fly_fuel). A loss refunds nothing.
 	_fuel_got = 0
 	if _level_after > _level_before and not _preview and Energy.in_use(d):
 		var fe := {"energy": d.get("energy", Energy.MAX), "energy_t": d.get("energy_t", Time.get_unix_time_from_system()), "fuel_fly": d.get("fuel_fly", 0)}
-		_fuel_got = Energy.LEVEL_FUEL * (_level_after - _level_before)
-		Energy.gain(fe, _fuel_got)
+		_fuel_got = Energy.level_gain(fe, _level_after - _level_before)
 		for fk in fe:
 			patch[fk] = fe[fk]
 	if won and not _is_trial() and not elite:   # the goal line after a loss names what helps most (Goals.next): a win clears it

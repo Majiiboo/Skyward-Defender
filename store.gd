@@ -1507,6 +1507,7 @@ func _peek_button(reward: Dictionary) -> Button:
 	q.name = "Peek"
 	q.focus_mode = Control.FOCUS_NONE
 	q.custom_minimum_size = Vector2(PEEK_HIT, PEEK_HIT)
+	TouchPad.pad(q)   # (50 x 50 to the touch, still never over the tile's buy: the tile is its parent, so the peek wins near the dot; REVIEW-fuelcap.md)
 	for stn in ["normal", "hover", "pressed", "disabled", "focus"]:
 		q.add_theme_stylebox_override(stn, StyleBoxEmpty.new())
 	var dot := Panel.new()
@@ -2256,6 +2257,7 @@ func _chest_card(tier: String, mats: Dictionary) -> Button:
 		act.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 		for cn in ["font_color", "font_hover_color", "font_pressed_color"]:
 			act.add_theme_color_override(cn, ink)
+		TouchPad.pad(act)   # (the other kinds are kit buttons, which already answer over 50: REVIEW-fuelcap.md)
 		UIKit.press_fx(act)
 	elif keys > 0:
 		how = "key"
@@ -2514,6 +2516,7 @@ func _looks_head() -> Control:
 	wb.name = "LookShards"
 	wb.focus_mode = Control.FOCUS_NONE
 	wb.custom_minimum_size = Vector2(0, 44)
+	TouchPad.pad(wb)   # (touch area 50 tall: REVIEW-fuelcap.md)
 	wb.add_theme_stylebox_override("normal", UIKit.pill(UIKit.CARD_HI, 14, Vector2(10, 2)))
 	for st in ["hover", "pressed", "focus"]:
 		wb.add_theme_stylebox_override(st, UIKit.pill(UIKit.CARD_HI, 14, Vector2(10, 2)))

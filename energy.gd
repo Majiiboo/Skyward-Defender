@@ -27,7 +27,12 @@ const PATROL_FILL := [5, 10]   # Patrol's instant fills, the first and the secon
 const FREE_STAGES := 4
 # FUEL IS EARNED BACK (Rudy 7 Dec, SETTLED-2026-12-07.md FIRST-HOUR FIXES (e1)-(e3); no refund on a loss, no Fuel in
 # pods). First guesses for the balance pass:
-const LEVEL_FUEL := 30          # (e1) every pilot level up (battle.gd _end_run); it may go a little over MAX, never wasted
+const LEVEL_FUEL := 30          # (e1) every pilot level up (battle.gd _end_run, through level_gain): over MAX up to the cap below
+# THE LEVEL-UP CAP (APPROVED 8 Dec, SETTLED-2026-12-07.md game-wide review "Fuel"; IMPLEMENTATION-QUEUE 4.01): a level up
+# lifts Fuel to capacity + LEVEL_OVER at most (60 + 30 = 90). Fuel already above that is kept, never taken away. Every
+# other source (quests, the Daily pack, the crystal refill) is not capped. Measured in REVIEW-fuelcap.md: the first-hour
+# replay read 215 at stage 15 before, 90 after. A first number for the balance pass.
+const LEVEL_OVER := 30
 const DAILY_PACK_FUEL := 10     # (e3) the free Daily pack in the Store (store.gd PACKS_FREE "daily")
 # (e2) the first-hour career quests pay Fuel too: Progress.CAREER ("fuel" in a reward, Progress.grant)
 const REFILL := 30              # tokens a crystal refill gives
@@ -101,6 +106,20 @@ static func gain(save: Dictionary, n: int) -> void:
 	var e := update(save)
 	save["energy"] = e + n
 	save["fuel_fly"] = int(save.get("fuel_fly", 0)) + n
+
+# the highest a level up can lift Fuel to (capacity + LEVEL_OVER)
+static func level_cap() -> int:
+	return MAX + LEVEL_OVER
+
+# A PILOT LEVEL UP'S FUEL: LEVEL_FUEL a level gained, but only up to level_cap(); returns what was really added (0 when
+# Fuel is already at or above the cap: nothing is taken away). Noted to fly to Home's counter as every gain.
+static func level_gain(save: Dictionary, levels: int) -> int:
+	if levels <= 0:
+		return 0
+	var room := maxi(0, level_cap() - update(save))
+	var n := mini(LEVEL_FUEL * levels, room)
+	gain(save, n)
+	return n
 
 static func refill(save: Dictionary) -> bool:
 	if int(save.get("crystals", 0)) < REFILL_PRICE:

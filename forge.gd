@@ -540,7 +540,8 @@ func _paint_need() -> void:
 			var have := int(_disp.get(k, 0))
 			var chip := UIKit.iconed(_tex(String(k)), "%s/%s" % [UIKit.num(have), UIKit.num(need)], 12, UIKit.RED if have < need else UIKit.TEXT, 22.0)
 			chip.name = "Need_" + String(k)
-			chip.custom_minimum_size = Vector2(0, 44)   # (a finger's height: a tap says where it drops)
+			chip.custom_minimum_size = Vector2(0, 50)   # (a finger's height, 48 dp: a tap says where it drops; rows sit with no gap, so 50 each: REVIEW-fuelcap.md)
+			TouchPad.pad(chip)   # (and 50 x 50 to the touch: REVIEW-fuelcap.md)
 			Sources.tap(chip, String(k))
 			h.add_child(chip)
 		v.add_child(h)
@@ -1144,7 +1145,7 @@ func _ladder() -> Control:
 	_all_btn = UIKit.teal_button("All spare", 13)
 	_all_btn.name = "AllSpare"
 	_all_btn.focus_mode = Control.FOCUS_NONE
-	_all_btn.custom_minimum_size = Vector2(96, 44)
+	_all_btn.custom_minimum_size = Vector2(96, 50)   # (50: a fingertip: REVIEW-fuelcap.md)
 	_all_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_all_btn.pressed.connect(func(): _load_plan(true))
 	kh.add_child(_all_btn)
@@ -1158,6 +1159,7 @@ func _rung(k: String) -> Control:
 	b.focus_mode = Control.FOCUS_NONE
 	b.flat = true
 	b.custom_minimum_size = Vector2(0, 48)
+	TouchPad.pad(b)   # (touch area at least 50 tall: REVIEW-fuelcap.md)
 	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
 		b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
 	var h := HBoxContainer.new()
@@ -1221,7 +1223,7 @@ func _step(k: String) -> Control:
 	var rb := UIKit.teal_button("Refine", 13)
 	rb.name = "Refine_" + k
 	rb.focus_mode = Control.FOCUS_NONE
-	rb.custom_minimum_size = Vector2(84, 44)
+	rb.custom_minimum_size = Vector2(84, 50)   # (50: a fingertip, 48 dp; the rungs above and below keep their own edges: REVIEW-fuelcap.md)
 	rb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	rb.pressed.connect(func(): _load_refine(k, true))
 	h.add_child(rb)
@@ -1256,6 +1258,7 @@ func _recipe_card(id: String) -> Control:
 	info.flat = true
 	info.focus_mode = Control.FOCUS_NONE
 	info.custom_minimum_size = Vector2(44, 44)
+	TouchPad.pad(info)   # (touch area 50 x 50 inside the card: REVIEW-fuelcap.md)
 	info.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	for st in ["normal", "hover", "pressed", "focus"]:
 		info.add_theme_stylebox_override(st, StyleBoxEmpty.new())
@@ -1673,6 +1676,7 @@ func _foot_craft() -> Control:
 			var eb := Button.new()
 			eb.focus_mode = Control.FOCUS_NONE
 			eb.custom_minimum_size = Vector2(44, 44)
+			TouchPad.pad(eb)   # (touch area 50 x 50: REVIEW-fuelcap.md)
 			eb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			for st in ["normal", "hover", "pressed", "focus", "disabled"]:
 				eb.add_theme_stylebox_override(st, StyleBoxEmpty.new())
