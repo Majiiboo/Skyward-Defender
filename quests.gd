@@ -306,6 +306,8 @@ static func reward_items(reward: Dictionary) -> Array:
 		out.append([UIKit.ic("ic_crystal", "ui_crystal"), int(reward.crystals), UIKit.CYAN])
 	if int(reward.get("pilot_xp", 0)) > 0:
 		out.append([UIKit.ic("q_xp"), int(reward.pilot_xp), UIKit.TEXT, " XP"])   # Luna's pilot wings; without the picture the number says "XP"
+	if int(reward.get("fuel", 0)) > 0:   # earned Fuel (the first-hour career quests, 2026-12-07): the bolt of the Fuel counter
+		out.append([Energy.bolt(), int(reward.fuel), Energy.COL])
 	var sh = reward.get("shards", {})
 	if typeof(sh) == TYPE_DICTIONARY:
 		var n := 0
@@ -579,7 +581,7 @@ static func stat_pic(stat: String, _goal: float = 0.0) -> Texture2D:
 		return load(path)
 	# Luna's quest icons (LUNA-BRIEF-lab-and-quest-icons.md); the borrowed one each replaced stays behind it
 	var want: String = {"daily_claimed": "tab_daily", "stages": "q_stage", "best_stage": "q_stage", "planets": "q_stage", "perfect": "q_perfect", "seconds": "q_clock",
-		"hours": "q_clock", "upgrades": "st_atk", "merges": "ic_core", "pilot_level": "q_xp", "stars": "q_star"}.get(stat, "ic_rank")
+		"hours": "q_clock", "upgrades": "st_atk", "merges": "ic_core", "pilot_level": "q_xp", "stars": "q_star", "buildings": "ic_base", "hero_level": "st_atk"}.get(stat, "ic_rank")
 	return UIKit.ic(want, String({"q_stage": "ic_trial", "q_perfect": "st_def", "q_clock": "tab_daily", "q_star": "ic_trial"}.get(want, "ic_rank")))
 
 # short names (four words at most) where the rule's own text is long
@@ -588,6 +590,7 @@ const SHORT := {
 	"d_merge1": "Refine parts", "d_divers10": "Down 10 Divers", "d_cards8": "Pick 8 cards", "d_spitters15": "Destroy 15 Spitters",
 	"c_planet1": "Finish Hive World", "c_planet2": "Finish Scrap Belt", "c_planet3": "Finish Magma World",
 	"c_level5": "Pilot level 5", "c_level10": "Pilot level 10",
+	"c_win3": "Win 3 stages", "c_build1": "Build a building", "c_hero5": "Hero to Lv.5",   # (the first-hour career quests: they pay Fuel)
 }
 static func short_title(def: Dictionary) -> String:
 	return String(SHORT.get(String(def.get("id", "")), String(def.get("text", ""))))
@@ -2384,7 +2387,7 @@ func _tab_hint() -> void:
 # tab (it reads the "gear_page" meta on the tree root).
 const GO := {
 	"bosses_any": "map", "bosses": "map", "best_stage": "map", "stars": "map", "planets": "map",
-	"upgrades": "gear:0", "turret_upgrades": "gear:1", "merges": "gear:3",
+	"upgrades": "gear:0", "turret_upgrades": "gear:1", "merges": "gear:3", "buildings": "gear:1", "hero_level": "gear:0",   # (the first-hour career quests, 2026-12-07)
 	"chests": "store", "mode_fights": "modes",   # (week goals: open pods in the Store, play a fight in Modes)
 }
 

@@ -10,6 +10,10 @@ extends RefCounted
 # keeps saying energy / power tokens.
 
 const WORD := "Fuel"
+const COL := Color(0.44, 0.94, 0.72)   # the bolt's colour (the "not enough" sheet, the "+30" on Home's counter)
+
+static func bolt() -> Texture2D:   # the Fuel counter's own picture (icons/ic_bolt.svg)
+	return load("res://icons/ic_bolt.svg")
 const MAX := 60
 const REGEN_S := 360.0          # one token every 6 minutes (empty to full in 6 hours)
 const STAGE_COST := 5
@@ -21,6 +25,11 @@ const PATROL_FILL := [5, 10]   # Patrol's instant fills, the first and the secon
 # 54 shards an hour for nothing). It now costs power like every other boss stage; a new player starts with
 # a full bar of 60, so his first run through 1-5 is not held up. Back to 5 = this one number.
 const FREE_STAGES := 4
+# FUEL IS EARNED BACK (Rudy 7 Dec, SETTLED-2026-12-07.md FIRST-HOUR FIXES (e1)-(e3); no refund on a loss, no Fuel in
+# pods). First guesses for the balance pass:
+const LEVEL_FUEL := 30          # (e1) every pilot level up (battle.gd _end_run); it may go a little over MAX, never wasted
+const DAILY_PACK_FUEL := 10     # (e3) the free Daily pack in the Store (store.gd PACKS_FREE "daily")
+# (e2) the first-hour career quests pay Fuel too: Progress.CAREER ("fuel" in a reward, Progress.grant)
 const REFILL := 30              # tokens a crystal refill gives
 const REFILL_PRICE := 50        # crystals
 
@@ -82,6 +91,16 @@ static func try_play(parent: Control, elite: bool, stage: int = 0) -> bool:
 		return true
 	show_short(parent, c)
 	return false
+
+# EARNED FUEL: `n` more, above MAX if it comes to that (the refill clock simply waits while it is over). Every gain is
+# also noted in save "fuel_fly", so Home flies the bolt to its counter and shows "+n" as it lands (hub.gd _fly_fuel),
+# whichever page or fight paid it.
+static func gain(save: Dictionary, n: int) -> void:
+	if n <= 0:
+		return
+	var e := update(save)
+	save["energy"] = e + n
+	save["fuel_fly"] = int(save.get("fuel_fly", 0)) + n
 
 static func refill(save: Dictionary) -> bool:
 	if int(save.get("crystals", 0)) < REFILL_PRICE:

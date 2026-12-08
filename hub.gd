@@ -48,7 +48,7 @@ const LEFT_RAIL := [
 		"go": ["NavStore", "store_tab", 4]},   # Store > Crystals, where the Starter Pack is sold (store.gd OLD_TAB: 4 = Crystals)
 ]
 const RIGHT_RAIL := [
-	{"id": "DailyButton", "icon": "daily", "label": "Daily", "dot": false,
+	{"id": "DailyButton", "icon": "daily", "label": "Daily", "dot": false, "hidden": true,   # ONE SIGNAL PER THING (first-hour fixes (a)): the Quests tab's dot says it
 		"go": ["NavQuests", "quests_tab", 0]},
 	{"id": "GiftsButton", "icon": "gifts", "label": "Gifts", "dot": false,
 		"go": ["NavStore", "store_tab", 1]},
@@ -191,12 +191,14 @@ func _ready() -> void:
 	# round 2: the stage 10 "A NEW HERO JOINS YOU" moment was marked seen and never shown after a loss card's Level up)
 	var tab_wait: bool = get_tree().root.has_meta("hub_tab") and NAV_PATHS.has(String(get_tree().root.get_meta("hub_tab")))
 	if typeof(rz) == TYPE_DICTIONARY and not rz.is_empty():
+		_moment_visit = true   # (ONE moment a visit, first-hour fixes (b): the question takes it)
 		get_tree().create_timer(0.5).timeout.connect(func():
 			if is_inside_tree():
 				_resume_ask(rz))
 	elif tab_wait:
 		pass
 	elif hero_gift:
+		_moment_visit = true
 		Heroes.boss_gift_seen(ws)
 		get_tree().create_timer(0.6).timeout.connect(func():
 			if is_inside_tree() and _current_view == null and not _popup_open():
@@ -206,19 +208,16 @@ func _ready() -> void:
 		# Store > Offers > Stage
 		var so := StageOffers.news(ws)
 		StageOffers.mark_seen(ws, so)
+		_moment_visit = true   # (the offer takes the visit; what is new waits for the next one: never chained, first-hour fixes (b))
 		get_tree().create_timer(0.6).timeout.connect(func():
 			if is_inside_tree() and _current_view == null and not _popup_open():
 				var off := StageOffers.offer(so)
-				var lay := Moment.show(self, {"title": String(off.name), "text": "Worth %s crystals, yours for %s. It stays in the Store if you pass." % [UIKit.num(int(off.was)), String(off.price)],
+				Moment.show(self, {"title": String(off.name), "text": "Worth %s crystals, yours for %s. It stays in the Store if you pass." % [UIKit.num(int(off.was)), String(off.price)],
 					"tex": UIKit.ic("chest2_e_closed", "ic_pack"), "col": UIKit.GOLD, "chip": "STAGE %d CLEARED" % so, "go_text": "SHOW ME",
 					"go": func():
 						get_tree().root.set_meta("store_tab", 1)
 						get_tree().root.set_meta("offers_tab", 3)
-						_on_nav_tap("NavStore", "res://store.tscn")})
-				if lay != null:   # what is new comes once the offer is closed (a fixed timer stacked it over the offer)
-					lay.tree_exited.connect(func():
-						if is_inside_tree():
-							get_tree().create_timer(0.35).timeout.connect(_announce_new)))
+						_on_nav_tap("NavStore", "res://store.tscn")}))
 	else:
 		get_tree().create_timer(0.7).timeout.connect(_announce_new)   # NEW: a system opened since the last visit (Unlocks)
 	# ONE WRITE for everything this visit changed above (the come-back gift, the hero gift, the stage
@@ -227,7 +226,8 @@ func _ready() -> void:
 	if not back.is_empty():
 		_gift_hold = Dictionary(back.gift)   # (the counters keep showing the wallet without it until it flies in)
 		_back_gift(_gift_hold)
-	call_deferred("_home_tips")   # guided first-time tips (Tips)
+	call_deferred("_home_tips")   # the map guide on a quiet visit
+	call_deferred("_fuel_pending")   # Fuel earned since the last visit (a pilot level up, a quest, the Daily pack) flies to its counter
 	# a page left for another scene asked to come back to one of Home's tabs (UIKit.to_tab: the Forge, the Lab)
 	var tr0 := get_tree().root
 	if tr0.has_meta("hub_tab"):
@@ -471,8 +471,8 @@ static func rail_claim(id: String, s: Dictionary, at: Dictionary = {}) -> bool:
 		"DailyButton":
 			var q: Array = at.get("quests_tabs", [])
 			return not q.is_empty() and bool(q[0])
-		"GiftsButton":
-			return bool(at.get("store", false))
+		"GiftsButton":   # (from its stage of the first-hour ladder, Unlocks "gifts"; never in the quiet first fights)
+			return bool(at.get("store", false)) and Unlocks.open(s, "gifts") and not quiet_home(s)
 	return true
 
 # where Gifts leads: [nav tab, meta, value (, meta, value)]. The daily gift and the 30-day track head the Store
@@ -918,9 +918,9 @@ func _build_home_clean() -> void:
 		if Unlocks.first_sight("home", String(pair[0])):
 			UIKit.pop_new(hb, 0.6)
 		var hid := String(pair[0])
-		(hb as BaseButton).pressed.connect(func():
-			Unlocks.opened({}, "home", hid)
-			UIKit.unpin_new(hb))
+		# NEW CHIPS EXPIRE AFTER ONE VISIT (FIRST-HOUR FIXES (a): PATROL NEW stood from stage 4 to 15): seen now, gone next visit
+		Unlocks.opened(hs, "home", hid)
+		(hb as BaseButton).pressed.connect(func(): UIKit.unpin_new(hb))
 	for d in LEFT_RAIL + RIGHT_RAIL:
 		if String(d.id) == "StarterButton" and not load("res://store.gd").REAL_MONEY:
 			continue   # the Starter pack is real money and not on sale yet (store.gd REAL_MONEY): no button that leads to nothing (first-30-minutes review)
@@ -1656,6 +1656,9 @@ func _paint_goal(s: Dictionary) -> void:
 		var nu := Unlocks.next_up(s)
 		if not nu.is_empty() and int(_goal.get("stage", -1)) == int(nu.stage) and _goal_btn.visible:
 			nu = {}
+		# (first-hour review 7 Dec, finding 16: two lines pointing forward) the goal pill is already a stage line: no Next
+		if not nu.is_empty() and _goal_btn.visible and _goal.has("stage") and Array(_goal.get("go", [])).is_empty():
+			nu = {}
 		if not nu.is_empty() and String(nu.when).begins_with("after stage") and stage == int(nu.stage) and mode != "Elite":   # (Rudy's 7 Dec note 6: Home shows the very stage that opens it; a replay or Elite keeps "after stage N")
 			nu["when"] = "beat this stage"
 		var key := "" if nu.is_empty() else "%s|%s" % [String(nu.get("name", "")), String(nu.get("when", ""))]
@@ -1910,18 +1913,29 @@ func _run_nav_queued() -> void:
 	if not same:   # (a second tap on the tab just opened would build it again and lose its sub-page)
 		_on_nav_tap(String(q[0]), String(q[1]))
 
+# A GUIDE OR A HINT CARD BELONGS TO THE PAGE IT IS ABOUT (FIRST-HOUR FIXES (g)): a page change closes it (the stage-7 map
+# guide followed him to Heroes and sat over LEVEL UP beside that page's own guide). Not marked seen: it plays again.
+func _close_guides() -> void:
+	var t := Hints.tour_on(self)
+	if t != null:
+		t.queue_free()
+	Hints.close_card(self)
+
 func _show_home() -> void:
+	_close_guides()
 	if _current_view != null:
 		UIKit.leave(_current_view)   # sinks and fades out (dev157), then frees itself
 		_current_view = null
 	_current_view_name = "NavBattle"
 	_set_home_visible(true)
 	call_deferred("_home_tips")
+	call_deferred("_fuel_pending")   # Fuel earned on a tab (a career quest, the Daily pack) flies in now
 	# Home itself comes back with a short fade so the hand-off is seamless
 	$Safe.modulate.a = 0.0
 	$Safe.create_tween().tween_property($Safe, "modulate:a", 1.0, 0.22)
 
 func _show_view(view_name: String, path: String) -> void:
+	_close_guides()
 	if _current_view != null:
 		UIKit.leave(_current_view)
 		_current_view = null
@@ -2067,7 +2081,7 @@ func _paint_map_chip(s: Dictionary) -> void:
 		_stage_btn.custom_minimum_size.x = minf(nw, room)
 	var dot := _map_chip.get_node_or_null("MapDot") as Control
 	if dot != null:
-		dot.visible = Campaign.map_dot(s)
+		dot.visible = Campaign.map_dot(s) and not quiet_home(s)   # (no dots at all in the first fights: first-hour fixes (a))
 
 # the one-step guide to the chip, once the first bounty is open (stage 6 cleared); not over a page or a pop-up.
 # It waits until the visit's own moments have had their turn (the new hero at 0.6 s, a stage offer, NEW at 0.7 s:
@@ -2076,7 +2090,7 @@ func _map_tour() -> void:
 	if _map_chip == null or not is_instance_valid(_map_chip) or _current_view != null or _popup_open():
 		return
 	await get_tree().create_timer(MAP_TOUR_WAIT).timeout
-	if not is_inside_tree() or _map_chip == null or not is_instance_valid(_map_chip) or _current_view != null or _popup_open() \
+	if not is_inside_tree() or _moment_visit or _map_chip == null or not is_instance_valid(_map_chip) or _current_view != null or _popup_open() \
 			or not _map_chip.is_visible_in_tree() or not _modals_up().is_empty() or _transitioning:
 		return
 	var s := Progress.read()
@@ -2358,13 +2372,95 @@ func _back_gift(gift: Dictionary, wait: float = 0.8) -> void:
 				_gift_hold = {}
 				_gift_flying = false}))
 
+# EARNED FUEL FLIES IN (SETTLED-2026-12-07.md FIRST-HOUR FIXES (e)): a pilot level up, a first-hour career quest or the
+# free Daily pack noted their Fuel in save "fuel_fly" (Energy.gain); on Home the bolts fly to the counter and "+30" shows
+# on it as they land. It waits until nothing covers Home (a moment, a sheet, a tab); while it waits the counter shows the
+# Fuel without it. Before Fuel is in use (no counter) it is simply in the bar.
+var _fuel_hold := 0       # the Fuel still on its way (the counter leaves it out)
+var _fuel_tries := 0
+
+func _fuel_pending() -> void:
+	var s := Progress.read()
+	var n := int(s.get("fuel_fly", 0))
+	if n <= 0 or _fuel_hold > 0:
+		return
+	if _energy_btn == null or not fuel_shown(s):
+		s.erase("fuel_fly")
+		Progress.write(s)
+		return
+	_fuel_hold = n
+	_fuel_tries = 0
+	_on_energy_changed()
+	get_tree().create_timer(0.9).timeout.connect(_fly_fuel)
+
+func _fly_fuel() -> void:
+	if not is_inside_tree() or _fuel_hold <= 0:
+		return
+	if _current_view != null or _popup_open() or not _modals_up().is_empty() or _transitioning or not _energy_btn.is_visible_in_tree():
+		_fuel_tries += 1
+		if _fuel_tries > 40:   # (half a minute under a sheet: it is simply in the bar)
+			_fuel_land(_fuel_hold, false)
+			return
+		get_tree().create_timer(0.7).timeout.connect(_fly_fuel)
+		return
+	var n := _fuel_hold
+	var to := _energy_btn.get_global_rect().get_center() - global_position
+	var from := Vector2(size.x * 0.5, size.y * 0.42)
+	UIKit.fly_reward(self, Energy.bolt(), from, to, clampi(4 + n / 10, 4, 10), func() -> void: _fuel_land(n, true))
+
+func _fuel_land(n: int, show: bool) -> void:
+	var s := Progress.read()
+	s.erase("fuel_fly")
+	Progress.write(s)
+	_fuel_hold = 0
+	_on_energy_changed()
+	if not show or _energy_btn == null or not is_instance_valid(_energy_btn):
+		return
+	# "+30" on the counter as it lands, rising a little and fading (the counter itself already shows the new total)
+	var plus := UIKit.title("+%d" % n, 18, Energy.COL, HORIZONTAL_ALIGNMENT_CENTER)
+	plus.name = "FuelPlus"
+	plus.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
+	plus.add_theme_constant_override("outline_size", 5)
+	plus.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	plus.z_index = 60
+	add_child(plus)
+	var r := _energy_btn.get_global_rect()
+	plus.size = Vector2(r.size.x, 24)
+	plus.position = Vector2(r.position.x, r.end.y + 2.0) - global_position
+	UIKit.pop_in(plus, 0.7)
+	var wp: WeakRef = weakref(plus)
+	get_tree().create_timer(1.1 if not Perf.lite() else 0.6).timeout.connect(func() -> void:   # (it rests on the counter, then fades: Motion)
+		var pl := wp.get_ref() as Control
+		if pl == null:
+			return
+		var mo := UIKit.mo()
+		if mo == null:
+			pl.queue_free()
+			return
+		mo.to(pl, "modulate:a", 0.0, UIKit.MotionT.FADE_SLOW)
+		mo.then(pl, "modulate:a", pl.queue_free))
+	var mo2 := UIKit.mo()
+	if mo2 != null and not Perf.lite():   # the counter answers: a small bump (Motion's POP, then back)
+		var eb := _energy_btn
+		eb.pivot_offset = eb.size * 0.5
+		mo2.to(eb, "scale", Vector2(1.12, 1.12), UIKit.MotionT.POP)
+		mo2.then(eb, "scale", func() -> void:
+			if is_instance_valid(eb):
+				mo2.to(eb, "scale", Vector2.ONE, UIKit.MotionT.SETTLE))
+
+func _dbg_fuel_fly(n = 30) -> void:   # capture hook: CAP_CALL="_dbg_fuel_fly|30" (the bolts fly to the counter)
+	var s := Progress.read()
+	Energy.gain(s, int(n))
+	Progress.write(s)
+	_fuel_pending()
+
 # the fuel counter (Energy.WORD): tokens / max; and the top bar's coins and crystals with it
 func _on_energy_changed() -> void:
 	if _energy_btn == null:
 		return
 	var s := Progress.read()
 	var e := Energy.update(s)
-	_energy_btn.text = "%d/%d" % [e, Energy.MAX]
+	_energy_btn.text = "%d/%d" % [maxi(e - _fuel_hold, 0), Energy.MAX]
 	_load_save()
 	# (2026-12-02 sweep: the coin pill kept the number it was built with: coins spent on a tab, claimed on Quests or
 	# given by Welcome back never showed on Home until the next scene change, while the crystals did)
@@ -2398,7 +2494,7 @@ func _on_power_tick() -> void:
 	if _tick_save.is_empty() or ("%d %s" % [SaveIO.writes, SaveIO._stat()]) != _tick_sig:   # (every write made by the game is counted, so none is missed)
 		_on_energy_changed()
 		return
-	_energy_btn.text = "%d/%d" % [Energy.update(_tick_save), Energy.MAX]
+	_energy_btn.text = "%d/%d" % [maxi(Energy.update(_tick_save) - _fuel_hold, 0), Energy.MAX]
 	_refresh_dots(_tick_save)
 
 # Red dots (dev142): one rule, Progress.attention, feeds the nav tabs (Store, Gear, Quests)
@@ -2412,7 +2508,9 @@ var _weak_edge := Color(-1, -1, -1, -1)   # five new boxes every tick re-ran its
 func _paint_weak(s: Dictionary) -> void:
 	if _weak_icon == null or not is_instance_valid(_weak_icon) or not (_weak_icon.get_parent() is Button):
 		return
-	var m := Heroes.element_mult(Heroes.element_of(Heroes.selected(Heroes.read(s))), stage)
+	# (first-hour review 7 Dec, finding 2: the element chip showed a system nobody had met yet) only once Elements open
+	(_weak_icon.get_parent() as Control).visible = Unlocks.open(s, "elements")
+	var m :=Heroes.element_mult(Heroes.element_of(Heroes.selected(Heroes.read(s))), stage)
 	var edge: Color = ElementsChart.GREEN if m > 1.0 else Color(0, 0, 0, 0)
 	var eb: Button = _weak_icon.get_parent()
 	if eb.get_instance_id() == _weak_painted and edge == _weak_edge:
@@ -2434,16 +2532,38 @@ func _paint_weak(s: Dictionary) -> void:
 #   (the Modes cards say NEW TODAY / NEW WEEK; a weekly event reward too, night round 4); season
 #   rewards -> SeasonButton; quests -> NavQuests / DailyButton. What's New unseen -> MenuButton (item 2: it never
 #   pops up by itself now).
+#
+# THE FIRST-HOUR RULES (SETTLED-2026-12-07.md FIRST-HOUR FIXES (a)): ONE SIGNAL PER THING, one dot in one place, and
+# DOTS FOR ARRIVALS, NOT AVAILABILITY:
+#   - no dots at all while stage_unlocked <= 2 (quiet_home: the first Home is "Win your first fight" and PLAY, nothing else);
+#   - the daily gift, the 30-day track, the free spin and a stage offer: the Gifts button only (not the Store tab too);
+#   - a free pod or a free pack: the Store tab only (the Pods button no longer doubles it);
+#   - the Daily button is gone (the Quests tab says it); Today's Mission lights no Modes dot (its card says NEW TODAY);
+#   - the Lab lights only when a research has FINISHED (Research.ready), not while the bench is free;
+#   - Season rewards on the Season button only (not in the Store tab's dot); finished research not on the Heroes tab.
 static func home_marks(s: Dictionary, at: Dictionary = {}) -> Dictionary:
+	var out := {"NavQuests": false, "NavStore": false, "NavGear": false, "NavModes": false, "DailyButton": false, "GiftsButton": false,
+		"PatrolButton": false, "SeasonButton": false, "ResearchButton": false, "ChestButton": false, "MenuButton": false, "BeaconButton": false}
+	if quiet_home(s):
+		return out
 	if at.is_empty():
 		at = Progress.attention(s)
-	var store_tabs: Array = STORE.tab_dot_list(s)
-	var mode_new: bool = (Unlocks.open(s, "daily") and Promotion.daily_steps_taken(s) == 0) or (Unlocks.open(s, "event") and int(Events.state(s).points) == 0)
-	return {"NavQuests": bool(at.quests), "NavStore": bool(at.store) or store_tabs.has(true), "NavGear": bool(at.gear),
-		"NavModes": bool(at.get("modes", false)) or mode_new,
-		"DailyButton": bool(at.quests), "GiftsButton": bool(at.store), "PatrolButton": bool(at.patrol), "SeasonButton": Season.claimable(s),
-		"ResearchButton": Research.wants(s), "ChestButton": STORE.free_pod(s), "MenuButton": WhatsNew.due(s),
-		"BeaconButton": BeaconPage.can_open(s)}   # (a beacon held: the Recruit Beacon on Home)
+	var mode_new: bool = Unlocks.open(s, "event") and int(Events.state(s).points) == 0
+	out["NavQuests"] = bool(at.quests)
+	out["NavStore"] = STORE.free_waiting(s)
+	out["NavGear"] = bool(at.gear)
+	out["NavModes"] = bool(at.get("modes", false)) or mode_new
+	out["GiftsButton"] = Unlocks.open(s, "gifts") and bool(at.store)
+	out["PatrolButton"] = bool(at.patrol)
+	out["SeasonButton"] = Season.claimable(s)
+	out["ResearchButton"] = Research.ready(s)
+	out["MenuButton"] = WhatsNew.due(s)
+	out["BeaconButton"] = BeaconPage.can_open(s)   # (a beacon held: the Recruit Beacon on Home)
+	return out
+
+# THE FIRST FIGHTS ARE QUIET (first-hour fixes (a)): until stage 2 is cleared Home shows no dot anywhere
+static func quiet_home(s: Dictionary) -> bool:
+	return not DevTools.on and int(s.get("stage_unlocked", 1)) <= 2
 
 # READY TO ASCEND (Home tidy, 2026-12-05): an owned hero can go up a star now. The Heroes button of the bar wears the
 # gold up-arrow badge (UIKit.ascend_badge) in place of its red dot; the Heroes page opens on the hero on duty, and the
@@ -2485,21 +2605,11 @@ func _patrol_open() -> void:
 	_smooth_change_scene("res://patrol_page.tscn")
 
 # Guided first-time tips on Home (Tips, dev163): one per visit, the first unseen of these
+# (the old spotlight tips, Tips.first, are off for good: their call is gone, first-hour review finding 17)
 func _home_tips() -> void:
 	if _current_view != null or _popup_open():
 		return
-	var s := Progress.read()
-	var lvl := Turrets.pilot_level(int(s.get("pilot_xp", 0)))
-	var list: Array = []
-	if int(s.get("stage_unlocked", 1)) >= 2 and _dot_btns.has("PatrolButton"):
-		list.append(["patrol", _dot_btns["PatrolButton"]])
-	list.append(["stage_map", _stage_btn])
-	if lvl >= 10:
-		list.append(["elite", _elite_btn])
-	if Progress.attention(s).quests:
-		list.append(["red_dots", _nav_btn("NavQuests")])
-	Tips.first(get_tree(), list)
-	_map_tour()   # the Map chip's one-step guide, once the bounties open
+	_map_tour()   # the Map chip's one-step guide, once the bounties open (on a visit no moment has taken)
 
 # The Home chest (dev167): Luna's chest opens and STAYS open while this overlay shows the
 # Store's chests, opened right here with crystals; it closes when the overlay goes.
@@ -2581,7 +2691,7 @@ func _hero_gift_moment() -> void:
 	var next_planet := String(StageData.AREAS[1].name) if StageData.AREAS.size() > 1 else "the next planet"
 	Moment.show(self, {"title": String(hd.name), "chip": "A NEW HERO JOINS YOU", "col": Heroes.element_color(String(hd.element)), "big": true,
 		"tex": load(pp) if ResourceLoader.exists(pp) else null,
-		"text": "A scrap-belt robot with twin welders: every third pair of shots arcs to a second enemy. He is strong on %s. He is yours, free." % next_planet,
+		"text": "Strong on %s. Yours, free." % next_planet,   # (one sentence: his mechanic lives in his Stats, first-hour review finding 13)
 		"go_text": "FLY WITH HIM", "go": func():
 			get_tree().root.set_meta("gear_page", 0)
 			get_tree().root.set_meta("gear_hero", id)
@@ -2591,12 +2701,18 @@ func _hero_gift_moment() -> void:
 # Systems appear one at a time (Unlocks). The first one opened since the last visit gets
 # one glass pop-up with a Show me button that opens it; an old save takes what it already
 # has as seen (Unlocks.settle), so a veteran is not greeted with a queue of pop-ups.
+# ONE UNLOCK MOMENT A HOME VISIT, NEVER CHAINED (SETTLED-2026-12-07.md FIRST-HOUR FIXES (b); Rudy's rule "never two sheets in
+# a row"): the earliest new thing of the ladder (Unlocks.fresh is in ladder order), each with its one-sentence hello. A
+# visit = this Home (one hub, tabs included): a moment of any kind this visit (the new hero, a stage offer, a crash resume,
+# an unlock) takes it, and the map guide and the tips wait for a quiet visit too (_moment_visit). Opening a tab first
+# still tells what is new on that tab, there, when nothing else has taken the visit.
+var _moment_visit := false
+
 func _announce_new(for_tab: String = "") -> void:
-	# UNLOCK GUIDES ON TIME (Rudy 2026-12-02: the Workshop's guide came after he had been in it a few times). They
-	# used to come ONE per return to Home, after any stage-offer pop-up, so several opened at once queued up for
-	# visits. Now every new one is told in a row, and opening a tab first tells what is new on that tab, there.
 	var on_tab := for_tab != ""
 	if not is_inside_tree() or _popup_open() or (_current_view != null and not on_tab) or (on_tab and (_current_view == null or _current_view_name != for_tab)):
+		return
+	if _moment_visit:
 		return
 	var s := Progress.read()
 	Unlocks.settle(s)
@@ -2614,6 +2730,7 @@ func _announce_new(for_tab: String = "") -> void:
 	var id: String = fresh[0]
 	Unlocks.mark_seen(s, id)
 	Progress.write(s)
+	_moment_visit = true
 	var u: Dictionary = Unlocks.UNLOCKS[id]
 	var actions: Array = []
 	var go: Array = u.get("go", [])
@@ -2622,17 +2739,24 @@ func _announce_new(for_tab: String = "") -> void:
 			if String(go[1]) != "":
 				get_tree().root.set_meta(go[1], go[2])
 			_on_nav_tap(go[0], NAV_PATHS[go[0]])])
-	elif id == "patrol":
-		actions.append(["Show me", _patrol_open])
+	elif HELLO_GO.has(id):   # the Home things with a page of their own (Patrol, the Lab, the Season Pass, the beacon) or a sheet (Fuel)
+		actions.append(["Show me", Callable(self, String(HELLO_GO[id]))])
 	if UIKit.CLEAN:   # the full-screen unlock moment (moment.gd): the picture, the name, one line, one gold button
 		var act: Callable = actions[0][1] if not actions.is_empty() else Callable()
-		var lay := Moment.show(self, {"title": String(u.name), "text": String(u.text), "tex": Unlocks.pic(id), "go": act, "say": true})
-		if fresh.size() > 1 and lay != null:   # the next new thing straight after this one
-			lay.tree_exited.connect(func():
-				if is_inside_tree():
-					get_tree().create_timer(0.35).timeout.connect(_announce_new.bind(for_tab if _current_view != null else "")))
+		Moment.show(self, {"title": String(u.name), "text": String(u.text), "tex": Unlocks.pic(id), "go": act, "say": true})
 		return
 	_side_popup("NEW: %s" % String(u.name).to_upper(), String(u.text), actions)
+
+# where an unlock moment's Show me goes when its entry has no tab to open ("go" empty)
+const HELLO_GO := {"patrol": "_patrol_open", "research": "_lab_open", "season": "_season_open", "beacon": "_beacon_open", "fuel": "_fuel_sheet"}
+func _lab_open() -> void:
+	_smooth_change_scene("res://research_page.tscn")
+func _season_open() -> void:
+	_smooth_change_scene("res://season_page.tscn")
+func _beacon_open() -> void:
+	var b := _dot_btns.get("BeaconButton", null) as BaseButton
+	if b != null and is_instance_valid(b):
+		b.pressed.emit()   # (the beacon's own tap: it opens the Beacon Platform)
 
 # capture hook (tools/dev/capture.gd CAP_CALL="_dbg_moment|daily"): the unlock moment for one id
 func _dbg_whats_new(open = 0) -> void:   # CAP_CALL="_dbg_whats_new|2": the first two earlier builds opened

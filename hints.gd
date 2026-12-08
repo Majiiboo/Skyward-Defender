@@ -84,15 +84,30 @@ static func show(host: Control, ids: Array, top: float = -1.0, lift: float = 0.0
 	var id := next(d, ids)
 	if id == "":
 		return ""
-	mark(d, id)
-	Progress.write(d)
+	# MARKED SEEN ON ITS OK (FIRST-HOUR FIXES (g)), not as it shows: a card that timed out, or went with a page change or
+	# Back, was never read; it shows again on the next visit. A tap on the card is its OK.
 	var card := Commander.card(String(HINTS[id].title), String(HINTS[id].text), "calm", HOLD)   # the commander says it (commander.gd)
+	var ok_btn := card.get_child(0) as BaseButton
+	if ok_btn != null:
+		ok_btn.pressed.connect(func() -> void:
+			var d2 := Progress.read()
+			if not seen(d2, id):
+				mark(d2, id)
+				Progress.write(d2))
+	# the phone's Back closes it (AppGuard.close_top_sheet reads "back"); it is not marked seen then
+	var wc: WeakRef = weakref(card)
+	card.set_meta("back", func() -> void:
+		var c = wc.get_ref()
+		if c != null:
+			_close_now(c as Control))
 	if top >= 0.0:   # (moved before it joins the page: its slide-in reads its place when it is added)
 		var ch: float = card.offset_bottom - card.offset_top
 		card.anchor_top = 0.0
 		card.anchor_bottom = 0.0
 		card.offset_top = top
 		card.offset_bottom = top + ch
+	if top < 0.0 and lift <= 0.0:   # ABOVE THE INFO CARD (FIRST-HOUR FIXES (g)): never over the page's one gold action
+		lift = _lift_above(host)
 	card.offset_top -= lift   # (before it enters the tree: its slide-in reads where it stands then)
 	card.offset_bottom -= lift
 	host.add_child(card)
@@ -108,6 +123,43 @@ static func show(host: Control, ids: Array, top: float = -1.0, lift: float = 0.0
 	host.child_entered_tree.connect(away)
 	_unhook_with(card, host, away)
 	return id
+
+# how far to raise a hint card so it sits just above the page's info card (the kit's "InfoCard", or the control the page
+# names with set_meta("hint_above", ...): the Heroes page's hero card) and never covers its gold button. 0 = no info card
+# on show (the card keeps its place at the foot). The card stays below the top fifth of the page.
+static func _lift_above(host: Control) -> float:
+	var above: Control = null
+	if host.has_meta("hint_above") and is_instance_valid(host.get_meta("hint_above")):
+		above = host.get_meta("hint_above") as Control
+	if above == null or not above.is_visible_in_tree():
+		above = host.find_child("InfoCard", true, false) as Control
+	if above == null or not above.is_visible_in_tree() or above.size.y <= 0.0:
+		return 0.0
+	var hr := host.get_global_rect()
+	var gap: float = hr.end.y - above.get_global_rect().position.y   # from the page's foot up to the card's top
+	return clampf(gap + 6.0 - 14.0, 0.0, maxf(hr.size.y * 0.8 - 100.0, 0.0))
+
+# a card going away without its OK (Back, a page change): it fades as a tap would, and stays unseen
+static func _close_now(c: Control) -> void:
+	if c == null or not is_instance_valid(c) or c.has_meta("closing"):
+		return
+	c.set_meta("closing", true)
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for ch in c.get_children():
+		if ch is Control:
+			(ch as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var mo := UIKit.mo()
+	if mo == null:
+		c.queue_free()
+		return
+	mo.to(c, "modulate:a", 0.0, UIKit.MotionT.FADE)   # (the house fade: Motion)
+	mo.then(c, "modulate:a", c.queue_free)
+
+# the hint card showing on `host`, closed (a page change: hub.gd _close_guides); not marked seen
+static func close_card(host: Control) -> void:
+	if host != null and host.has_meta("hint_card") and is_instance_valid(host.get_meta("hint_card")):
+		_close_now(host.get_meta("hint_card") as Control)
+		host.remove_meta("hint_card")   # (the next card may come at once: it no longer waits for this one's fade)
 
 # (overnight review 2026-12-05) the watcher a hint or a guide puts on its page goes when the card or the guide's
 # layer leaves: it used to stay for the page's whole life, one dead callback for every hint shown
@@ -156,19 +208,19 @@ const TOURS := {
 		{"title": "What it takes", "at": "box", "pic": "ic_alloy",
 			"text": "What goes in sits on the left, what comes out on the right. Red is short. + and - pick how many."},
 		{"title": "Make it", "at": "go", "pic": "@el",
-			"text": "The bottom button makes it. Essence: pick an element first. Ranking up your hero (his stars) takes HIS element."},
+			"text": "The bottom button makes it. Essence: pick an element first. Ascending your hero (his stars) takes HIS element."},
 	],
 	"elements": [
 		{"title": "Six elements", "at": "list", "pic": "el_fire",
-			"text": "Each enemy kind takes more from one element."},
+			"text": "On each planet one element hits harder."},
 		{"title": "Essence", "at": "essence", "pic": "el_ice",
-			"text": "Each element has its essence. Ranking up a hero (his stars) takes his own. Bosses, Trials and the Forge give it."},
+			"text": "Each element has its essence. A hero ascends (his stars) with his own. Bosses, Trials and the Forge give it."},
 		{"title": "Any hero wins", "at": "duty", "pic": "@el",
 			"text": "The right element is a small boost, not a must. A levelled favourite wins anywhere."},
 	],
 	"hero_element": [
 		{"title": "His element", "at": "element", "pic": "@el",
-			"text": "Tap his element to see what it beats."},
+			"text": "Tap to see where he is strong."},
 	],
 	# Home, once the bounties open (stage 6 cleared): the Map chip beside the stage name (Rudy's phone notes 7 Dec,
 	# Modes 6: he never found the Campaign map, its bounties, stars and story)
@@ -201,6 +253,11 @@ static func tour(host: Control, id: String, targets: Dictionary, again: bool = f
 	layer.z_index = 30
 	host.add_child(layer)
 	host.set_meta("tour", layer)
+	var wly: WeakRef = weakref(layer)
+	layer.set_meta("back", func() -> void:   # the phone's Back ends the guide (AppGuard.close_top_sheet); unseen, it plays again
+		var l := wly.get_ref() as Control
+		if l != null:
+			l.queue_free())
 	var ptr := TourPointer.new()
 	ptr.set_anchors_preset(Control.PRESET_FULL_RECT)
 	ptr.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -230,7 +287,11 @@ static func _tour_step(layer: Control, ptr: TourPointer, id: String, targets: Di
 			layer.remove_child(c)
 			c.queue_free()
 	var steps: Array = TOURS[id]
-	if i >= steps.size():
+	if i >= steps.size():   # GOT IT on the last step: only now is it seen (FIRST-HOUR FIXES (g); Back, a page change or
+		var d := Progress.read()   # leaving the page end it unseen, so it plays again)
+		if not seen(d, id):
+			mark(d, id)
+			Progress.write(d)
 		layer.queue_free()
 		return
 	var st: Dictionary = steps[i]
@@ -238,11 +299,6 @@ static func _tour_step(layer: Control, ptr: TourPointer, id: String, targets: Di
 	ptr.target = tgt if (tgt is Control and is_instance_valid(tgt)) else null
 	ptr.tip = String(st.get("tip", "center"))
 	var last := i == steps.size() - 1
-	if last:   # seen once its last step shows (not at the start: see tour)
-		var d := Progress.read()
-		if not seen(d, id):
-			mark(d, id)
-			Progress.write(d)
 	var count := "%d/%d" % [i + 1, steps.size()] if steps.size() > 1 else ""
 	var box := _tour_box(String(st.title), count, String(st.text), _step_pic(String(st.get("pic", "")), targets), "GOT IT" if last else "NEXT")
 	box.name = "TourCard%d" % i

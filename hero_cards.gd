@@ -631,7 +631,7 @@ const NEW_CAT := "card:"
 # what the book reads about this player (the same things the fight's draw reads)
 static func ctx_for(save: Dictionary, hero_id: String) -> Dictionary:
 	return {"hero": hero_id, "lvl": 99 if DevTools.on else Heroes.level(Heroes.read(save), hero_id),
-		"drone": DroneData.unlocked(Turrets.pilot_level(int(save.get("pilot_xp", 0)))),
+		"drone": DroneData.open(save),
 		"talents": 99 if DevTools.on else Talents.count(save), "shape": shape_of(hero_id),
 		"pulse": Base.pulse_open(save), "built": _built(save)}
 

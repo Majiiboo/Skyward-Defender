@@ -59,7 +59,7 @@ const CHEST_ORDER := ["u", "e", "l"]
 # the free packs: claimable once a UTC day, week or 30-day month (`every` picks which: free_left_s). ("paid" is the old
 # line of a paid part that was never sold; not shown.)
 const PACKS_FREE := [
-	{"id": "daily", "name": "Daily Pack", "every": DAY_S, "free": {"coins": 300, "alloy": 3}, "paid": "Coins x3 + Alloy", "color": "rare"},
+	{"id": "daily", "name": "Daily Pack", "every": DAY_S, "free": {"coins": 300, "alloy": 3, "fuel": Energy.DAILY_PACK_FUEL}, "paid": "Coins x3 + Alloy", "color": "rare"},
 	{"id": "weekly", "name": "Weekly Pack", "every": 7 * DAY_S, "free": {"cell": 3, "key_u": 2}, "paid": "Cores + Plasma Cells", "color": "epic"},   # (paid part was "+ an Epic Keycard", then "+ 5 Uncommon Keycards": no keycard is sold)
 	{"id": "monthly", "name": "Monthly Pack", "every": 30 * DAY_S, "free": {"crystals": 20, "core": 1, "ess": 1}, "paid": "Crystals x300 + a Legendary pod", "color": "legendary"},
 ]
@@ -242,13 +242,13 @@ static func _free_block(save: Dictionary) -> Dictionary:
 # entries left these two tables; the Daily Pack no longer holds a Keycard and the Weekly Pack holds two
 # Uncommon ones (Epic Keycards are earned: boss first clears, the event track, the season, star chests).
 const FREE_EVERY := {}
-const FREE_FROM := {"pack_weekly": 10, "pack_monthly": 10}
+const FREE_FROM := {"pack_weekly": 17, "pack_monthly": 17}   # (was 10; the first-hour ladder 2026-12-07: with the Season Pass, Unlocks "packs")
 const LOCKED_S := 2000000000   # "not yet": left_text() reads it as the stage that opens it
 const WEEK_S := 7 * DAY_S      # (= Events.WEEK_S: the event week)
 const MONTH_S := 30 * DAY_S    # (= Season.SEASON_S: the season's 30 days)
 
 static func free_locked(save: Dictionary, key: String) -> bool:
-	return FREE_FROM.has(key) and not DevTools.on and int(save.get("stage_unlocked", 1)) <= int(FREE_FROM[key])
+	return FREE_FROM.has(key) and not Unlocks.open(save, "packs")   # (Unlocks: dev mode, and a save that had them before the ladder keeps them)
 
 # EVERY FREE TIMER TURNS AT 00:00 UTC (SETTLED-2026-12-07.md, 7 Dec; until then the Daily Pack and the free pod waited a
 # rolling 24 h from the claim while the gift, the spin and the deals turned at midnight). A claim is good for its UTC
@@ -288,7 +288,7 @@ static func _mark_free(save: Dictionary, key: String) -> void:
 
 static func left_text(s: int) -> String:
 	if s >= LOCKED_S:
-		return "stage 10"   # ("Free in stage 10": held until stage 10 is cleared, FREE_FROM)
+		return "stage %d" % Unlocks.stage_of("packs")   # ("Free in stage 17": held until that stage is cleared, FREE_FROM)
 	if s >= DAY_S:
 		return "%dd %dh" % [s / DAY_S, (s % DAY_S) / 3600]
 	return "%dh %02dm" % [s / 3600, (s % 3600) / 60] if s >= 3600 else "%dm" % maxi(1, s / 60)

@@ -274,6 +274,7 @@ var _hq_k := 0             # HERO QUESTS: which spot counts the hero on duty's o
 var _hq_n := 0             # ... and how many this fight (added once at the end; kept in the resume note)
 var _level_before := 1
 var _level_after := 1
+var _fuel_got := 0   # the Fuel this fight's pilot level ups paid (Energy.LEVEL_FUEL; the end card says it)
 var fxs: Array = []               # short effect sprites {tex, pos, size, rot, life, max, grow, col}
 var _fx: Node2D                   # additive effect layer
 var _eb_layer: Node2D             # the enemy shots, over the bugs and the hero (_draw_eb_layer)
@@ -989,7 +990,7 @@ func _start_stage() -> void:
 		_drone.body = "scout"
 	if plevel < int(DroneData.PODS[_drone.pod].unlock) and not DevTools.on:
 		_drone.pod = "blaster"
-	_drone_on = DroneData.unlocked(plevel)
+	_drone_on = DroneData.open(sv)   # (by stage since the first-hour ladder, Unlocks "drone")
 	_setup_support(sv)   # the second, support drone (needs a Hangar on the base)
 	_drone_cd = 0.5
 	_drone_beam = {}
@@ -5899,6 +5900,20 @@ func _end_run(won: bool) -> void:
 			patch["boss_gift"] = int(gd.boss_gift)
 			if gd.has("hero"):
 				patch["hero"] = gd.hero
+	# (e1) A PILOT LEVEL UP TOPS UP THE FUEL (Rudy 7 Dec, SETTLED-2026-12-07.md FIRST-HOUR FIXES): +Energy.LEVEL_FUEL a level
+	# gained, over the cap if it comes to that (never wasted), once Fuel is in use (before stage 5 nothing costs it).
+	# Home flies it to the counter (save "fuel_fly", hub.gd _fly_fuel). A loss refunds nothing.
+	_fuel_got = 0
+	if _level_after > _level_before and not _preview and Energy.in_use(d):
+		var fe := {"energy": d.get("energy", Energy.MAX), "energy_t": d.get("energy_t", Time.get_unix_time_from_system()), "fuel_fly": d.get("fuel_fly", 0)}
+		_fuel_got = Energy.LEVEL_FUEL * (_level_after - _level_before)
+		Energy.gain(fe, _fuel_got)
+		for fk in fe:
+			patch[fk] = fe[fk]
+	if won and not _is_trial() and not elite:   # the goal line after a loss names what helps most (Goals.next): a win clears it
+		patch["last_lost"] = 0
+	elif not won and not _is_trial() and not elite and not horde and not boss_rush:
+		patch["last_lost"] = stage
 	_write_save(patch)
 	var ncards := 0
 	for k in card_levels:
@@ -6036,6 +6051,71 @@ func _dmg_rows(compact: bool = false) -> Control:
 	return box
 
 # one loot tile on the end screen: the item's picture big, its amount under it
+# everything this fight paid besides coins and XP (parts, materials, shards) as one reward (the end card's pod, _loot_pod)
+func _loot_reward() -> Dictionary:
+	var r := {}
+	for k in Parts.ORDER:
+		if int(_parts_got.get(k, 0)) > 0:
+			r[String(k)] = int(_parts_got[k])
+	var mats := {}
+	for mk in _mats_got:
+		if int(_mats_got[mk]) > 0:
+			mats[String(mk)] = int(_mats_got[mk])
+	if not mats.is_empty():
+		r["materials"] = mats
+	var sh := {}
+	for sg in [_shards_got, _shards_spot]:
+		if not Dictionary(sg).is_empty() and Heroes.ROSTER.has(String(sg.id)):
+			sh[String(sg.id)] = int(sh.get(String(sg.id), 0)) + int(sg.n)
+	if not sh.is_empty():
+		r["shards"] = sh
+	return r
+
+# THE LOOT POD (FIRST-HOUR FIXES (f)): one tile beside coins and XP, the pod of the best thing inside (Rewards.token_tier)
+# and the total count; a tap opens the list, every item as the house reward tile with its name
+func _loot_pod(r: Dictionary, n: int) -> Control:
+	var list := Rewards.items(r)
+	var tile := UIKit.panel(12)
+	tile.name = "LootPod"
+	tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var tv := HBoxContainer.new()
+	tv.alignment = BoxContainer.ALIGNMENT_CENTER
+	tv.add_theme_constant_override("separation", 4)
+	tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var pod_tex := UIKit.ic("chest2_%s_closed" % Rewards.token_tier(list), "ic_pack")
+	var tic := TextureRect.new()
+	tic.texture = pod_tex
+	tic.custom_minimum_size = Vector2(26, 26)
+	tic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tv.add_child(tic)
+	var tnum := UIKit.label("x%d" % n, 16, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+	tnum.add_theme_font_override("font", title_font)
+	tv.add_child(tnum)
+	tile.add_child(_padded(tv, 4, 0, 4))
+	tile.custom_minimum_size.y = maxf(tile.custom_minimum_size.y, 44.0)   # (a finger's 44 px)
+	tile.mouse_filter = Control.MOUSE_FILTER_STOP
+	tile.gui_input.connect(func(ev: InputEvent):
+		if ev is InputEventMouseButton and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT and not ev.pressed:
+			_loot_sheet(r, pod_tex))
+	return tile
+
+func _loot_sheet(r: Dictionary, pod_tex: Texture2D) -> void:
+	if not _end_panel.visible:
+		return
+	Sfx.play("tap")
+	var sh := UIKit.sheet(_end_panel, {"title": "Loot", "pic": pod_tex, "pic_px": 64, "close": "OK"})
+	(sh.layer as Control).name = "LootSheet"
+	var flow := HFlowContainer.new()
+	flow.alignment = FlowContainer.ALIGNMENT_CENTER
+	flow.add_theme_constant_override("h_separation", 8)
+	flow.add_theme_constant_override("v_separation", 8)
+	var sv := _read_save()
+	for it in Rewards.items(r):
+		flow.add_child(Rewards.tile(it, Vector2(92, 108), sv))
+	(sh.body as VBoxContainer).add_child(flow)
+
 func _loot_tile(tex: Texture2D, text: String, col: Color, tip: String = "") -> Control:
 	var p := PanelContainer.new()
 	var sb := UIKit.box(Color(col.r * 0.14, col.g * 0.14, col.b * 0.2, 0.85), Color(col, 0.55), 10, 1)
@@ -7683,7 +7763,17 @@ func _show_end(won: bool) -> void:
 	# FEWER, CLEARER NUMBERS (first-hour audit): the salvage coins go into the coin tile (one coin number, not
 	# two coin pictures), the first-clear XP is already in the XP tile (its line under the tiles is gone)
 	var coin_all := coins_earned + (int(_gear_got.get("coins", 0)) if not _gear_got.is_empty() else 0)
-	for spec in [["ic_coin", "+" + _grp(coin_all), UIKit.GOLD], ["q_xp", "+" + _grp(_xp_gain), Color(0.85, 0.75, 1.0)], ["ic_kills", _grp(kills), Color.WHITE]]:
+	# THE LOOT AS ONE POD (SETTLED-2026-12-07.md FIRST-HOUR FIXES (f): the stage 5 and 10 cards were a wall of nine to
+	# eleven unlabelled tiles): every part, material and shard this fight paid folds into ONE pod picture with the total
+	# count; a tap opens the full list (Rewards.token, the house prize token). It takes the kills tile's place.
+	var loot_r := _loot_reward()
+	var loot_n := 0
+	for it in Rewards.items(loot_r):
+		loot_n += int(Dictionary(it).get("n", 0))
+	for spec in [["ic_coin", "+" + _grp(coin_all), UIKit.GOLD], ["q_xp", "+" + _grp(_xp_gain), Color(0.85, 0.75, 1.0)], ["pod" if loot_n > 0 else "ic_kills", _grp(kills), Color.WHITE]]:
+		if String(spec[0]) == "pod":
+			rw.add_child(_loot_pod(loot_r, loot_n))
+			continue
 		var tile := UIKit.panel(12)
 		tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var tv := HBoxContainer.new()   # a picture and a number: no words (coins, pilot XP, kills)
@@ -7706,36 +7796,22 @@ func _show_end(won: bool) -> void:
 		rw.add_child(tile)
 		_tip_on(tile, {"ic_coin": "Coins", "q_xp": "Pilot XP" + (" (first clear +%d)" % _xp_bonus if _xp_bonus > 0 else ""), "ic_kills": "Enemies destroyed"}.get(String(spec[0]), ""))
 	v.add_child(rw)
-	# everything this stage dropped, as tiles (big icon, amount) that wrap onto more rows, so a
-	# lucky stage never pushes the box off the screen (Rudy, dev209 playtest)
-	var loot := Control.new()   # (only gathers the tiles; _loot_rows lays them out in centred rows of a known height)
-	if _gift_got != "":   # the hero the first boss gave: his face first among the loot, his name under the title
+	# THE ONE HEADLINE beside the pod: the hero the first boss gave, his face and his name (the loot is in the pod)
+	if _gift_got != "":
+		var loot := Control.new()   # (only gathers the tile; _loot_rows lays it out)
 		var gp := "res://heroes/%s/portrait.png" % Heroes.art_id(_gift_got)
 		loot.add_child(_loot_tile(load(gp) if ResourceLoader.exists(gp) else UIKit.ic("ic_rank"), "HERO", UIKit.GOLD, String(Heroes.ROSTER[_gift_got].name)))
 		v.add_child(UIKit.label("%s JOINS YOU" % String(Heroes.ROSTER[_gift_got].name).to_upper(), 14, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
-	for k in Parts.ORDER:
-		if int(_parts_got.get(k, 0)) > 0:
-			loot.add_child(_loot_tile(Parts.icon(k), "+%d" % int(_parts_got[k]), Color(0.75, 0.9, 1.0), String(Parts.KINDS[k].name)))
-	for sg in [_shards_got, _shards_spot]:   # (the second: the Spotlight hero's own, when the boss shards went to another)
-		if Dictionary(sg).is_empty():
-			continue
-		var sid: String = sg.id
-		var pp := "res://heroes/%s/portrait.png" % Heroes.art_id(sid)
-		loot.add_child(_loot_tile(load(pp) if ResourceLoader.exists(pp) else UIKit.ic("mat_shard", "ic_shard"), "+%d" % int(sg.n), Heroes.element_color(Heroes.element_of(sid)), "%s Shards" % String(Heroes.ROSTER[sid].name)))
-	for mk in _mats_got:
-		if int(_mats_got[mk]) > 0:
-			loot.add_child(_loot_tile(Materials.icon(String(mk)), "+%d" % int(_mats_got[mk]), Materials.color_of(String(mk)), Materials.name_of(String(mk))))
-	if loot.get_child_count() > 0:
 		v.add_child(_loot_rows(loot))
-	loot.queue_free()
+		loot.queue_free()
 	# who did the damage, best first (moved here from the pause menu)
 	# (not on the first win of a save, nor when the hero alone did it all: "100%" says nothing; first-hour audit)
 	var dmg_block: Control = null
 	if not _first_win and _dmg_sources() > 1:
 		dmg_block = _dmg_rows(true)
 		v.add_child(dmg_block)
-	if _level_after > _level_before:
-		v.add_child(UIKit.label("PILOT LEVEL %d!" % _level_after, 15, Color(0.85, 0.75, 1.0), HORIZONTAL_ALIGNMENT_CENTER))
+	if _level_after > _level_before:   # (+30 Fuel with it once Fuel is in use: Energy.LEVEL_FUEL, _end_run)
+		v.add_child(UIKit.label("PILOT LEVEL %d!" % _level_after + ("   +%d %s" % [_fuel_got, Energy.WORD.to_upper()] if _fuel_got > 0 else ""), 15, Color(0.85, 0.75, 1.0), HORIZONTAL_ALIGNMENT_CENTER))
 	var loss_fix := {}   # (a lost campaign stage: the hero upgrade he can pay for now; its line, and the gold button below)
 	if not won and not horde and not boss_rush:   # (those two already say the wave they reached)
 		v.add_child(UIKit.label("Reached wave %d of %d" % [mini(wave_index + 1, waves.size()), waves.size()], 12, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
@@ -7838,10 +7914,11 @@ func _show_end(won: bool) -> void:
 		var up := UIKit.gold_button(String(loss_fix.button), 17)
 		up.custom_minimum_size = Vector2(0, 46)
 		var fix_hero := String(loss_fix.hero)
+		var fix_page := int(loss_fix.get("page", 0))   # (1 = the Base tab: an empty slot to build on)
 		up.pressed.connect(func():
 			if not _end_panel.visible:
 				return
-			get_tree().root.set_meta("gear_page", 0)
+			get_tree().root.set_meta("gear_page", fix_page)
 			get_tree().root.set_meta("gear_hero", fix_hero)
 			UIKit.to_tab(self, "NavGear"))
 		v.add_child(up)
@@ -9266,6 +9343,8 @@ func _maybe_brief() -> void:
 	if elite or StageData.area_stage(stage) != 1:
 		return
 	var ai := StageData.area_index(stage)
+	if ai == 0:   # NO BRIEF BEFORE THE FIRST FIGHT (FIRST-HOUR FIXES (i)): "HOLD TO FIRE, DRAG TO FLY" is stage 1's only voice;
+		return    # the planet's story is the Campaign map's note "First contact" (the same words were told twice)
 	var done: Array = []
 	for v in Array(_read_save().get("areas_briefed", [])):
 		done.append(int(v))   # the save stores numbers as decimals; compare as whole numbers
@@ -11757,7 +11836,7 @@ func _bld_apply(id: String, mult: float) -> void:
 var _cd_drone_cut := 0.0
 func _cd_levelling(sv: Dictionary, _gs: Dictionary) -> void:
 	_cd_drone_cut = 0.0
-	if DroneData.unlocked(Turrets.pilot_level(int(sv.get("pilot_xp", 0)))):
+	if DroneData.open(sv):
 		_cd_drone_cut = DroneData.pulse_cut(int(DroneData.read(sv).level))
 		_pulse_cd_mult *= 1.0 - _cd_drone_cut
 
@@ -12004,6 +12083,10 @@ func _loss_fix() -> Dictionary:
 	var nm := String(Heroes.ROSTER[hid].name)
 	var lv := Heroes.level(h, hid)
 	var cap := Heroes.level_cap(h, hid)
+	# AN EMPTY BASE SLOT FIRST (FIRST-HOUR FIXES (d): the first-hour run lost nine fights from stage 6 with the free slot
+	# never built and the coins for it in hand): the gold button opens the Base tab
+	if Goals.free_slot_build(d):
+		return {"hero": hid, "page": 1, "tip": "Build on the free base slot, then try again.", "button": "Build on the base"}
 	if lv < cap and Heroes.can_level(d, h, hid):
 		return {"hero": hid, "tip": "Level up %s, then try again." % nm, "button": "Level up %s" % nm}
 	if lv >= cap and Heroes.tier(h, hid) < Gates.MAX_STAR and Heroes.why_not_evolve(h, hid, d) == "":

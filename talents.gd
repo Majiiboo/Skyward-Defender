@@ -225,6 +225,11 @@ static func why_not(save: Dictionary, track: String = "") -> String:
 static func affordable(save: Dictionary) -> bool:
 	return blocked_by(save, open_track(save)) == ""
 
+# THE STAR CHART'S DOT (first-hour fixes (h)): only once the chart is open (Unlocks "talents", stage 12) AND a star can be
+# charted right now (level door, coins and materials all there); it lit from the first coins on before
+static func ready_dot(save: Dictionary) -> bool:
+	return Unlocks.open(save, "talents") and affordable(save)
+
 # chart the next star of `track`; "" on success. Changes `save` in place.
 static func buy(save: Dictionary, track: String = "") -> String:
 	if track == "":

@@ -249,7 +249,7 @@ const RECIPES := [
 	{"id": "key_e", "name": "Epic Keycard", "makes": {"key_e": 1}, "needs": {"key_u": 5}, "coins": 1500,   # (was 3 and 500: Epic Pods are worked for, REVIEW-pods.md)
 		"desc": "Five Uncommon Keycards become an Epic Keycard for the Epic Pod."},
 	{"id": "essence", "name": "Essence", "makes": {"ess_ion": 1}, "needs": {"cell": 10, "core": 2}, "coins": 1000, "pick": true,
-		"desc": "Essence of the element you pick. Ranking up a hero takes essence of his own element."},
+		"desc": "Essence of the element you pick. A hero ascends with essence of his own element."},
 ]
 
 # how many more of `r` the Forge makes today (-1 = no daily limit). Save: "forge_daily": {"day": n, id: made}.
@@ -394,7 +394,7 @@ static func stage_drop(stage: int, elite: bool, rng: RandomNumberGenerator, firs
 const HERO_PARTS_FROM := 3      # the stage from which wins pay Suit Patches
 const PATCH_CHANCE := 0.45      # a win off a boss stage: a Suit Patch this often
 const EARLY_BARREL_FROM := 3    # Scrap Barrels from here (weapon Lv.5 asks one) until the stage-11 roll takes over
-const EARLY_ROTOR_FROM := 6     # Rotors from here (the drone opens at pilot Lv.8, about stage 9: Unlocks.DRONE_STAGE_GUESS)
+const EARLY_ROTOR_FROM := 6     # Rotors from here (the drone opens after stage 9: Unlocks "drone")
 const EARLY_PART_CHANCE := 0.45 # a win off a boss stage in those early spans: one this often
 
 # Horde: a barrel and a rotor for every 10 waves survived

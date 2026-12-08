@@ -106,6 +106,10 @@ func _build_clean(col: VBoxContainer) -> void:
 		grid.add_child(t)
 		if fresh.has(mid) and Unlocks.first_sight("mode", mid):
 			UIKit.pop_new(t, 0.35)   # (once, the day it opens; then it just stands)
+	# NEW CHIPS EXPIRE AFTER ONE VISIT (FIRST-HOUR FIXES (a)): seen on this page now, gone next time (they stayed until tapped)
+	if not _save.is_empty() and not DevTools.on:
+		for mid in fresh:
+			Unlocks.opened(_save, "mode", String(mid))
 	if grid.get_child_count() > 0:
 		col.add_child(grid)
 	else:

@@ -13,7 +13,7 @@ extends RefCounted
 # crystals, or to 50 coins for a coin deal); smoke checks every row against the rule. Stage offers use
 # the same worth, priced in real money (StageOffers.PRICE_BANDS). Epic Keycards are never sold: Epic pods are earned only.
 
-const DEALS_FROM := 6
+const DEALS_FROM := 18   # (was 6; the first-hour ladder 2026-12-07, Unlocks "deals")
 const COIN_CR := 20       # coins a crystal is worth everywhere (the Store's Coin Pouch: 600 coins for 30)
 const SHARD_CR := 6       # a hero shard
 const XP_CR := 0.2        # a point of Season XP (a 250-XP tier = 50 crystals)
@@ -62,7 +62,7 @@ static func day() -> int:
 	return Promotion.day()
 
 static func open(save: Dictionary) -> bool:
-	return DevTools.on or int(save.get("stage_unlocked", 1)) > DEALS_FROM
+	return Unlocks.open(save, "deals")
 
 # today's three: one coin deal and two crystal deals, by the date. The day number seeds a fixed draw, so every
 # phone shows the same three and any deal can come up beside any other; the coin deal never sells what a crystal

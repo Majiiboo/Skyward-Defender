@@ -19,84 +19,88 @@ extends RefCounted
 # (UIKit.pin_new) until it is opened once (news / opened below, save "new_seen").
 # The pacing table (what opens when, before and after) is in BALANCE.md "Unlock pacing" and REVIEW-unlocks.md.
 #
-# THE ORDER OF THIS TABLE IS THE ORDER OF THE ANNOUNCEMENTS (first-hour review, 2026-11-25). Home
-# announces ONE system a visit, the first one in this table that is open and not announced yet
-# (fresh()), and a new player opens more than one a stage, so a queue builds up. What nothing else
-# explains goes first: the buttons that appear IN THE FIGHT (ability, AUTO, Core Pulse, the daily
-# twists), then what appears on Home or as a new tab with no pointer (the Base, Promotion and the
-# Trials, the drone, Patrol).
-# The modes and pages that have a hint card of their own (Hints) or a goal line (Goals) can wait a
-# visit or two; the small ones come last. Goals.stage_goal names the FIRST entry of a stage, so
-# within one stage keep the one worth naming first (stage 5: the Base; stage 8: the Season Pass).
 #
-# "quiet": true (first-30-minutes review, 2026-11-30) = the system opens on its stage as before but
-# gets NO full-screen moment. Before this, every Home visit of the first twelve stages opened with a
-# moment and six were still waiting after stage 12. Quiet ones are those a player is led to anyway:
-# a goal line on Home (Daily Challenge, Season Pass, Research), a button with a red dot that appears
-# on Home (Season, Research), a hint card on the page itself (Daily, weekly event, Season, Research),
-# or a new tab of a page he already uses (Repeat quests, Loadouts). What is left is one moment a stage.
+# THE FIRST-HOUR LADDER (SETTLED-2026-12-07.md "FIRST-HOUR FIXES" (c), approved by Rudy 7 Dec): ONE new Home thing a
+# stage, each with ONE moment that says in one sentence what it is for (b). The stage is the one to CLEAR:
+#   2 daily gift, 3 AUTO, 4 Fuel (stages cost from 5), 5 Base, 6 Patrol, 7 Today's Mission (the Core Pulse stays a
+#   fight lesson: quiet), 8 Elements, 9 Drone, 10 the second hero + planet 2 (Heroes.boss_gift: its own moment),
+#   11 Recruit Beacon, 12 Element Trials, 13 Daily twists, 14 Forge, 15 Expedition, 16 Research Lab, 17 Season Pass +
+#   the free weekly/monthly packs, 18 Spin and Deals. The Modes keep 7/12/15/20/25/30/35/40.
+# Home shows ONE moment a visit (hub.gd _announce_new), the earliest stage first (fresh() is sorted by stage_of), never
+# chained: a player who chains stages meets the rest on his next visits, in ladder order.
+# EVERY HOME-VISIBLE BUTTON HAS AN ENTRY HERE (the rule for builders), so this table is the one source of when it shows.
+#
+# "quiet": true = it opens on its stage with no moment; it is taught where it is used (the Core Pulse in the fight, the
+# repeat quests and Loadouts as a new tab, the Star Chart on the Heroes rail, the free packs and the deals beside the
+# moment of their stage). Quiet ones are not named by the goal line or the Next line either (Goals, milestones).
 #
 # A stage written here for a system that has its own gate (Runs.RUN_FROM, Events.EVENT_FROM, ...) is only
 # the fallback: stage_of() reads the system's own number, so the two can never drift apart.
 
 const UNLOCKS := {
-	# the battle buttons and modes of 2026-11-10 (battle.gd ABILITY_FROM / AUTO_FROM, Promotion.DAILY_FROM / TWIST_FROM)
 	"ability":   {"stage": 0,  "quiet": true, "name": "Hero ability", "go": [], "pic": "el_energy", "where": "fight",   # (stage 1 teaches it in the fight since 2026-12-02)
-		"text": "Your hero's big move: tap the glowing core."},   # (CORE TAP merge 2026-12-04: it was a button bottom left)
+		"text": "Your hero's big move: tap the glowing core."},
+	# 2: THE DAILY GIFT (the 7-day calendar and the 30-day track, in the Store): the Gifts button and the Store's gift dot
+	"gifts":     {"stage": 2,  "name": "Daily gift", "go": ["NavStore", "store_tab", 0], "pic": "ic_gift", "where": "home",
+		"text": "A free gift every day in the Store."},
 	"auto":      {"stage": 3,  "name": "AUTO pilot", "go": [], "pic": "ic_energy", "where": "fight",
-		"text": "Let the autopilot fly for you. Your own hands still do better."},
-	"pulse":     {"stage": 7,  "name": "Core Pulse", "go": [], "pic": "st_def", "where": "fight",
-		"text": "Your core tap now also shields the base and stuns enemies near it."},   # (CORE TAP merge 2026-12-04)
-	"twists":    {"stage": 10, "name": "Daily twists", "go": [], "pic": "tw_rapid", "where": "home",
-		"text": "Each day, stages get a twist: one boost, one catch, and more coins."},
+		"text": "Let the autopilot fly for you."},
+	"repeat":    {"stage": 3,  "quiet": true, "name": "Repeat quests", "go": ["NavQuests", "quests_tab", 1], "pic": "tab_repeat", "where": "quests",
+		"text": "Goals that come back bigger every time you claim them."},
+	# 4: FUEL (Energy): stage 5 is the first that costs (Energy.FREE_STAGES); its counter shows on Home from now
+	"fuel":      {"stage": 4,  "name": "Fuel", "go": [], "pic": "res://icons/ic_bolt.svg", "where": "home",
+		"text": "Stages cost 5 Fuel; it refills by itself and with every level."},
 	"turrets":   {"stage": 5,  "name": "The Base",   "go": ["NavGear", "gear_page", 1], "pic": "ic_base", "where": "heroes",
 		"text": "Your base has a free slot. Build something to help it hold."},
-	# ELEMENTS (2026-12-02, Rudy: "There was no introduction to elements"): the stage after the first boss, whose
-	# win paid the first essence. Show me opens the hero page, where the commander points at his element badge
-	# (Hints.tour "hero_element"), and the badge opens the explainer (ElementsChart, with its own guide)
-	"elements":  {"stage": 6,  "name": "Elements",  "go": ["NavGear", "gear_page", 0], "pic": "el_fire", "where": "heroes",
-		"text": "Every hero has an element: a small boost on some planets, never a must. Ranking up needs essence of his element."},
-	# ONE NEW MODE ABOUT EVERY FIVE STAGES, NEVER TWO AT ONCE (Rudy + Luna, SETTLED-2026-12-07.md Modes 3): Today's
-	# Mission 7, Element Trials 12, Expedition 15, Horde 20, Ranks 25, Weekly Event 30, Boss Rush 35, Elite 40. The old
-	# shared "promotion" gate (Trials and Promotion together at 9) is split in two; open(save, "promotion") still reads
-	# as "trials", and a save that had "promotion" open keeps BOTH (kept()).
+	"patrol":    {"stage": 6,  "name": "Patrol",    "go": [], "pic": "patrol", "where": "home",
+		"text": "Loot piles up while you are away: come back and collect it."},
+	"daily":     {"stage": 7,  "name": "Today's Mission", "go": ["NavModes", "", 0], "pic": "ic_gift", "where": "modes",
+		"text": "One new fight a day for crystals; win days in a row for more."},
+	"pulse":     {"stage": 7,  "quiet": true, "name": "Core Pulse", "go": [], "pic": "st_def", "where": "fight",   # (a fight lesson: battle.gd teaches its first use)
+		"text": "Your core tap now also shields the base and stuns enemies near it."},
+	# ELEMENTS: Show me opens the hero page, where the commander points at his element badge (Hints.tour "hero_element")
+	"elements":  {"stage": 8,  "name": "Elements",  "go": ["NavGear", "gear_page", 0], "pic": "el_fire", "where": "heroes",
+		"text": "A hero is stronger on planets of his element."},
+	"drone":     {"stage": 9,  "name": "Drone",     "go": ["NavGear", "gear_page", 2], "pic": "res://drone/body_scout.png", "where": "heroes",
+		"text": "A sidekick that flies and shoots with you."},
+	# 10: the second hero and planet 2 (Heroes.boss_gift, hub.gd _hero_gift_moment)
+	"beacon":    {"stage": 11, "name": "Recruit Beacon", "go": [], "pic": "beacon_recruit", "where": "home",
+		"text": "Open beacons to call new heroes."},
 	"trials":    {"stage": 12, "name": "Element Trials", "go": ["NavModes", "", 0], "pic": "ic_trial", "where": "modes",
 		"text": "Win shards to ascend your heroes."},
-	# the Expedition before the drone: it opens with the Base (stage 5) and was announced three stages late
+	# THE STAR CHART (Talents): its rail button on the Heroes page and its dot (it had no gate and lit a dot from minute two)
+	"talents":   {"stage": 12, "quiet": true, "name": "Star Chart", "go": ["NavGear", "gear_page", 0], "pic": "ic_rank", "where": "heroes",
+		"text": "Lasting boosts for every hero."},
+	"twists":    {"stage": 13, "name": "Daily twists", "go": [], "pic": "tw_rapid", "where": "home",
+		"text": "Each day, stages get a twist: one boost, one catch, and more coins."},
+	"loadouts":  {"stage": 13, "quiet": true, "name": "Loadouts",  "go": ["NavGear", "gear_page", 0], "pic": "tab_hero", "where": "heroes",
+		"text": "Save three kits and switch in one tap."},
+	"workshop":  {"stage": 14, "name": "Forge",  "go": ["NavGear", "gear_page", 3], "pic": "tab_workshop", "where": "heroes",
+		"text": "Three parts make one better part."},
 	"run":       {"stage": 15, "name": "Expedition", "go": ["NavModes", "", 0], "pic": "modes_planet", "where": "modes",
-		"text": "A run of fights in a row. Your cards and health carry over; a boss waits at the end."},
-	# Horde and Boss Rush (2026-12-02, unlock pacing): they had no entry and opened with no word on Home
+		"text": "Fights in a row for a big prize; your cards and lives carry over."},
+	"research":  {"stage": 16, "name": "Research Lab", "go": [], "pic": "ic_lab", "where": "home",
+		"text": "Upgrades that finish while you are away."},
+	"season":    {"stage": 17, "name": "Season Pass", "go": [], "pic": "tab_trophies", "where": "home",
+		"text": "Every fight moves you up a track of rewards."},
+	# the free Weekly and Monthly packs in the Store (store.gd free_locked): they come with the Season Pass, quietly
+	"packs":     {"stage": 17, "quiet": true, "name": "Free packs", "go": ["NavStore", "store_tab", 2], "pic": "pack_weekly", "where": "store",
+		"text": "A free pack every week and every month."},
+	"spin":      {"stage": 18, "name": "Spin and Deals", "go": ["NavStore", "store_tab", 2], "pic": "ic_gift", "where": "store",
+		"text": "A free spin and three deals every day, in the Store."},
+	"deals":     {"stage": 18, "quiet": true, "name": "Daily sale", "go": ["NavStore", "store_tab", 2], "pic": "ic_pack", "where": "store",
+		"text": "Three deals a day."},
 	"horde":     {"stage": 20, "name": "Horde", "go": ["NavModes", "", 0], "pic": "ic_kills", "where": "modes",
 		"text": "Endless waves. See how far you get."},
 	# RANKS (was Promotion, 2026-12-07): ten hard fights, each won once = stronger for good
 	"ranks":     {"stage": 25, "name": "Ranks", "go": ["NavModes", "", 0], "pic": "ic_rank", "where": "modes",
 		"text": "Win a hard fight, rank up for good."},
-	"bossrush":  {"stage": 35, "name": "Boss Rush", "go": ["NavModes", "", 0], "pic": "ic_elite", "where": "modes",
-		"text": "Every boss you have beaten, one after the other."},
-	"drone":     {"level": 8,  "name": "Drone",     "go": ["NavGear", "gear_page", 2], "pic": "res://drone/body_scout.png", "where": "heroes",
-		"text": "A sidekick that flies and shoots with you."},
-	# Patrol only matters once you have been away, and its Home button wears a red dot then (loot to collect)
-	# (unlock pacing 2026-12-02: 6 -> 4; stage 6 opened five things at once and stage 4 only the Daily Spin)
-	"patrol":    {"stage": 4,  "quiet": true, "name": "Patrol",    "go": [], "pic": "patrol", "where": "home",
-		"text": "Your drone gathers coins and parts while you are away."},
-	"daily":     {"stage": 7,  "quiet": true, "name": "Today's Mission", "go": ["NavModes", "", 0], "pic": "ic_gift", "where": "modes",
-		"text": "A new twist every day. Keep the streak going."},
-	"season":    {"stage": 8,  "quiet": true, "name": "Season Pass", "go": [], "pic": "tab_trophies", "where": "home",
-		"text": "Every fight moves you up a track of rewards."},
 	"event":     {"stage": 30, "quiet": true, "name": "Weekly event", "go": ["NavModes", "", 0], "pic": "event", "where": "modes",
 		"text": "A themed week with its own twists and rewards."},
-	"research":  {"stage": 12, "quiet": true, "name": "Research Lab", "go": ["NavGear", "gear_page", 1], "pic": "ic_lab", "where": "home",
-		"text": "Permanent upgrades that keep working while you are away."},
-	# (unlock pacing 2026-12-02: 8 -> 11; stage 8 already opens the Season Pass and the Armory, and 11-14 had nothing)
-	"workshop":  {"stage": 11, "name": "Forge",  "go": ["NavGear", "gear_page", 3], "pic": "tab_workshop", "where": "heroes",
-		"text": "Refine three parts into a better one, and craft what high levels need."},
-	"repeat":    {"stage": 3,  "quiet": true, "name": "Repeat quests", "go": ["NavQuests", "quests_tab", 1], "pic": "tab_repeat", "where": "quests",
-		"text": "Goals that come back bigger every time you claim them."},
+	"bossrush":  {"stage": 35, "name": "Boss Rush", "go": ["NavModes", "", 0], "pic": "ic_elite", "where": "modes",
+		"text": "Every boss you have beaten, one after the other."},
 	"elite":     {"stage": 40, "name": "Elite",     "go": ["NavModes", "", 0], "pic": "ic_elite", "where": "modes",
 		"text": "Your stages again, much tougher. Better loot."},
-	# (unlock pacing 2026-12-02: 12 -> 13; stage 12 opens Research, Horde and Hull Plating)
-	"loadouts":  {"stage": 13, "quiet": true, "name": "Loadouts",  "go": ["NavGear", "gear_page", 0], "pic": "tab_hero", "where": "heroes",
-		"text": "Save three kits and switch in one tap."},
 }
 
 # THE STAGES BEFORE THE 2026-12-02 PACING (only the ones that moved LATER). An old save that has not been
@@ -104,6 +108,17 @@ const UNLOCKS := {
 const MOVED_LATER := {"workshop": 8, "loadouts": 12,
 	# the modes spread out on 2026-12-07 (SETTLED-2026-12-07.md Modes 3): their stages before it
 	"trials": 9, "ranks": 9, "horde": 12, "event": 18, "bossrush": 21, "elite": 25}
+# THE FIRST-HOUR LADDER (2026-12-07): table version 2 (save "unlocks_v"). What each system opened at before it; the
+# drone opened at a pilot level (MOVED_2_LEVEL). A save played on an older build that has not met this table yet is
+# judged by these too (old_rules), so what it already had stays: settle() keeps it for good, then marks the save 2.
+# A brand-new save never reads them (no "unlocks_kept" yet, on stage 1).
+const MOVED_2 := {"gifts": 0, "patrol": 4, "elements": 6, "beacon": 5, "twists": 10, "workshop": 8, "research": 12,
+	"season": 8, "packs": 10, "spin": 4, "deals": 6, "talents": 0}
+const MOVED_2_LEVEL := {"drone": 8}
+const TABLE_V := 2
+# the entries with no moment before version 2 (new ones, or quiet then): an old save that has them open already is not
+# greeted with their hello now (settle)
+const HELLO_2 := ["gifts", "fuel", "patrol", "daily", "beacon", "research", "season", "spin"]
 # the gate split of 2026-12-07: what an old save calls "promotion" covers both
 const SPLIT := {"trials": "promotion", "ranks": "promotion"}
 
@@ -117,7 +132,15 @@ static func stage_of(id: String) -> int:
 		"event":    return Events.EVENT_FROM
 		"run":      return Runs.RUN_FROM
 		"bossrush": return BossRush.RUSH_FROM
+		"spin":     return Spin.SPIN_FROM
+		"deals":    return Deals.DEALS_FROM
+		"twists":   return Promotion.TWIST_FROM - 1   # (the twists ride on stages from TWIST_FROM: the one before is the one to clear)
 	return int(UNLOCKS.get(id, {}).get("stage", 0))
+
+# a save played on a build before the first-hour ladder that has not been settled by this one: it keeps the old stages
+# (MOVED_2). Every save that has met Home since 2026-12-02 carries "unlocks_kept"; a new save gets "unlocks_v" with it.
+static func old_rules(save: Dictionary) -> bool:
+	return int(save.get("unlocks_v", 0)) < TABLE_V and save.has("unlocks_kept")
 
 # is this system shown yet?
 static func open(save: Dictionary, id: String) -> bool:
@@ -133,7 +156,12 @@ static func open(save: Dictionary, id: String) -> bool:
 		var s := stage_of(id)
 		if not save.has("unlocks_kept") and MOVED_LATER.has(id):
 			s = mini(s, int(MOVED_LATER[id]))   # an old save, not settled yet: the stage it was used to
+		var old2 := old_rules(save)
+		if old2 and MOVED_2.has(id):
+			s = mini(s, int(MOVED_2[id]))   # (the first-hour ladder: the same for a save from before it)
 		if su > s:
+			return true
+		if old2 and MOVED_2_LEVEL.has(id) and Turrets.pilot_level(int(save.get("pilot_xp", 0))) >= int(MOVED_2_LEVEL[id]):
 			return true
 	if u.has("level") and Turrets.pilot_level(int(save.get("pilot_xp", 0))) >= int(u.level):
 		return true
@@ -172,13 +200,19 @@ static func hint(id: String) -> String:
 		return "Unlocks at pilot Lv.%d" % int(u.level)
 	return ""
 
-# systems that are open but have not been announced yet (in table order)
+# systems that are open but have not been announced yet, in LADDER order (the stage that opened them, then the table):
+# a player who chained stages meets them one a visit in the order he earned them (Core Pulse never before the Base)
 static func fresh(save: Dictionary) -> Array:
 	var seen: Array = save.get("seen_new", [])
 	var out: Array = []
 	for id in UNLOCKS:
 		if open(save, id) and not seen.has(id) and not (SPLIT.has(id) and seen.has(String(SPLIT[id]))) and not bool(UNLOCKS[id].get("quiet", false)):
 			out.append(id)   # (a save that was told about "promotion" is not told about the two halves again)
+	var order: Array = UNLOCKS.keys()
+	out.sort_custom(func(a: String, b: String) -> bool:
+		var sa := stage_of(a)
+		var sb := stage_of(b)
+		return sa < sb or (sa == sb and order.find(a) < order.find(b)))
 	return out
 
 static func mark_seen(save: Dictionary, id: String) -> void:
@@ -195,6 +229,7 @@ static func settle(save: Dictionary) -> void:
 		return   # (dev mode opens everything: nothing of it is kept for when it is switched off)
 	var kept: Array = save.get("unlocks_kept", [])
 	var first_keep := not save.has("unlocks_kept")
+	var upgrade := old_rules(save)   # (the first visit of a save from before the first-hour ladder: judged by the old stages once)
 	var open_now: Array = []
 	for id in UNLOCKS:
 		if open(save, id):
@@ -202,6 +237,13 @@ static func settle(save: Dictionary) -> void:
 			if not kept.has(id):
 				kept.append(id)
 	save["unlocks_kept"] = kept
+	save["unlocks_v"] = TABLE_V
+	if upgrade and save.has("seen_new"):   # what had no moment before and is open already gets none now (no hello for old news)
+		var seen2: Array = save.get("seen_new", [])
+		for id in HELLO_2:
+			if open_now.has(id) and not seen2.has(id):
+				seen2.append(id)
+		save["seen_new"] = seen2
 	if first_keep and int(save.get("stage_unlocked", 1)) > 1:
 		# the systems this build adds to the table (Horde, Boss Rush) are not announced to a player who has them
 		var seen0: Array = save.get("seen_new", [])
@@ -234,7 +276,8 @@ static func _tex(p: String) -> Texture2D:
 # Besides the systems above it counts what a stage clear brings that a player looks forward to: a building,
 # a base slot, a new planet, the second hero, the next Expedition and the chip rarities, so late in the
 # game the card still has something a few stages away.
-const DRONE_STAGE_GUESS := 9   # about where pilot Lv.8 comes (REVIEW-first-hour.md: "about stage 7" to "after 12")
+const DRONE_STAGE_GUESS := 9   # (a "level" entry only: the drone opens by stage since the first-hour ladder)
+const NOT_NEXT := ["elements", "fuel", "twists", "gifts"]   # explainers: their moment tells them, the Next line does not
 
 static func milestones(save: Dictionary) -> Array:
 	var out: Array = []
@@ -247,6 +290,10 @@ static func milestones(save: Dictionary) -> Array:
 		if id == "ability" or open(save, id):
 			continue
 		var u: Dictionary = UNLOCKS[id]
+		# (first-hour review 7 Dec, finding 16: "Next" names a mode, a hero, a building or a planet he can look forward
+		# to, never an explainer he will not act on: no quiet entry, no fight control, no Elements / Fuel / twists / gift)
+		if bool(u.get("quiet", false)) or String(u.get("where", "")) == "fight" or NOT_NEXT.has(id):
+			continue
 		if u.has("level"):   # the drone: by pilot level; ordered at a guessed stage, never behind you
 			out.append({"id": id, "name": String(u.name), "stage": maxi(DRONE_STAGE_GUESS, cleared + 1) + (1 if plv < int(u.level) - 2 else 0), "when": "pilot Lv.%d" % int(u.level), "pic": pic(id), "where": String(u.get("where", "home"))})
 			continue

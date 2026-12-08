@@ -835,7 +835,7 @@ to raise it" % cap   # the cap follows the hero s step (Arsenal)
 	_place_rail()
 	_power_label.text = "POWER %d" % Heroes.power(_read())
 	if _talent_btn:
-		UIKit.dot(_talent_btn, Talents.affordable(_read()))   # a node is ready to buy (dev197)
+		UIKit.dot(_talent_btn, Talents.ready_dot(_read()))   # a star can be charted now, once the Star Chart is open (first-hour fixes (h))
 	_paint_wallet()
 	# the hero's milestones so far (every 5 levels), in place of the old set bonuses
 	var hid := _hero_id()
@@ -930,6 +930,7 @@ func _new_tab_chips() -> void:
 		_pin_new(tb, Vector2(-2, -9))
 		if Unlocks.first_sight("tab", tid):
 			UIKit.pop_new(tb, 0.3)
+		Unlocks.opened({}, "tab", tid)   # NEW CHIPS EXPIRE AFTER ONE VISIT (FIRST-HOUR FIXES (a)): this visit shows it, the next does not
 
 func _hidden_pages() -> Array:
 	var d := _read()
@@ -956,6 +957,7 @@ func _show_page(i: int) -> void:
 	if i != 0 and Hints.tour_on(self) != null:   # the element guide is about the Hero tab: it ends when he leaves it
 		Hints.tour_on(self).queue_free()
 		remove_meta("tour")
+	Hints.close_card(self)   # a hint card is about the tab it came on: another tab closes it (FIRST-HOUR FIXES (g); unseen, it comes back)
 	# (phase 2) the pager has slid to the page and filled it if it was new or out of date (_prep_page); this is
 	# what opening a tab MEANS: its word in the title row, its tips
 	_power_label.text = ("POWER %d" % Heroes.power(_read())) if i == 0 else ""
@@ -2196,7 +2198,7 @@ func _page_tips(i: int) -> void:
 			if Turrets.mount_open(0, t_unlocked):
 				list = [["turrets", null]]
 		2:
-			if DroneData.unlocked(pilot_level):
+			if DroneData.open(_read()):
 				list = [["drone", null]]
 		3:
 			return   # the Forge has its own first-time guide (forge.gd _guide, started by _show_page: tab_shown)
@@ -2225,6 +2227,10 @@ func _page_tips(i: int) -> void:
 		var eb := _hero_tags.get_node_or_null("HeroElement") if _hero_tags != null else null
 		if eb != null and Hints.tour(self, "hero_element", {"element": eb, "pic": UIKit.element_icon(String(eb.get_meta("el", "ion")))}):
 			return
+	if i == 0 and _hero_panel != null and is_instance_valid(_hero_panel):   # the hint sits above his card, never over LEVEL UP (Hints._lift_above)
+		set_meta("hint_above", _hero_panel)
+	elif has_meta("hint_above"):
+		remove_meta("hint_above")
 	Hints.show(self, hl)
 
 # every NEW chip of this page (UIKit.pin_new) keeps the page's own drawing order: the kit lifts its chip three
@@ -2956,7 +2962,7 @@ func _paint_hero() -> void:
 		_paint_hero_clean(id, own)
 	_power_label.text = "POWER %d" % Heroes.power(_read())
 	if _talent_btn:
-		UIKit.dot(_talent_btn, Talents.affordable(_read()))   # a node is ready to buy (dev197)
+		UIKit.dot(_talent_btn, Talents.ready_dot(_read()))   # a star can be charted now, once the Star Chart is open (first-hour fixes (h))
 	_paint_wallet()
 	# the platform's buildings light up with the duty hero's tier, in his element colour
 	if _plat:   # (the hero IN VIEW: a locked hero's platform is his element's colour, never the hero on duty's)
@@ -3371,7 +3377,7 @@ func _place_rail() -> void:
 	var h: float = maxf(_stage.size.y, _stage.custom_minimum_size.y)
 	var sv := _read()
 	var groups: Array = [[[_slot_tiles.get("Weapon", null), true], [_kit_btn, true], [_abl_btn, Unlocks.open(sv, "ability")],
-		[_wing_btn, not Heroes.wing_choices(hero).is_empty()]], [[_talent_btn, true], [_stats_sq, true], [_cards_btn, true]]]
+		[_wing_btn, not Heroes.wing_choices(hero).is_empty()]], [[_talent_btn, Unlocks.open(sv, "talents")], [_stats_sq, true], [_cards_btn, true]]]   # (the Star Chart from its stage: Unlocks "talents", first-hour fixes (h))
 	var n := 0
 	for g in groups:
 		for e in g:
@@ -6388,7 +6394,7 @@ func _dbg_cards_page(hero_id: String = "", tab: String = "0", card: String = "",
 		(layer.get_meta("pick_tab") as Callable).call(int(tab))
 	if card != "":
 		HeroCards.detail(self, card, {"hero": hid, "lvl": int(lvl), "shape": HeroCards.shape_of(hid),
-			"pulse": Base.pulse_open(sv), "built": HeroCards._built(sv), "drone": DroneData.unlocked(Turrets.pilot_level(int(sv.get("pilot_xp", 0))))})
+			"pulse": Base.pulse_open(sv), "built": HeroCards._built(sv), "drone": DroneData.open(sv)})
 
 func _dbg_ability() -> void:
 	_ability_sheet()

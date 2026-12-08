@@ -9,7 +9,7 @@ extends RefCounted
 # Save "season": {"n": season number, "xp": n, "free": tiers claimed, "prem": tiers claimed,
 # "premium": bool}. A save from another season starts fresh.
 
-const SEASON_FROM := 8
+const SEASON_FROM := 17   # (was 8; the first-hour ladder 2026-12-07, Unlocks "season")
 const SEASON_S := 30 * 86400
 const TIERS := 30
 const TIER_XP := 250             # (was 100 until 2026-12-01: an hour a day finished all 30 tiers in a week of a 30-day season)
@@ -39,7 +39,7 @@ static func left_text() -> String:
 	return "%dh %02dm" % [s / 3600, (s % 3600) / 60]
 
 static func open(save: Dictionary) -> bool:
-	return DevTools.on or int(save.get("stage_unlocked", 1)) > SEASON_FROM
+	return Unlocks.open(save, "season")
 
 static func state(save: Dictionary) -> Dictionary:
 	var e = save.get("season", {})

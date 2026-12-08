@@ -231,6 +231,9 @@ func _initialize() -> void:
 	# ---- KIT: the shared kit pass (ui_states.gd, REVIEW-kit.md) ----
 	_check_kit()
 	# ---- end KIT ----
+	# ---- FIRSTHOUR: the first-hour fixes (SETTLED-2026-12-07.md FIRST-HOUR FIXES (a)-(d), (e1)-(e3), (f)-(i); REVIEW-firsthour.md) ----
+	await _check_firsthour()
+	# ---- end FIRSTHOUR ----
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -246,7 +249,7 @@ func _check_pn5_home_fx() -> void:
 	# 1. the Modes dot: a lost Mission fight leaves it; the first won step clears it
 	var lost := {"stage_unlocked": 20, "coins": 0, "event": {"week": Events.week(), "points": 5, "claimed": 0}}
 	var got: Dictionary = Promotion.daily_finish(lost, false, 0.0, 0.0)
-	_expect(int(got.steps) == 0 and Promotion.daily_steps_taken(lost) == 0 and bool(hub_s.home_marks(lost).NavModes), "pn5 home fx: a lost Mission fight records no step, the Modes dot stays")
+	_expect(int(got.steps) == 0 and Promotion.daily_steps_taken(lost) == 0 and not bool(hub_s.home_marks(lost).NavModes), "pn5 home fx (first-hour fixes (a)): a lost Mission fight records no step; Today's Mission lights no Modes dot any more (its card says NEW TODAY)")
 	var won := lost.duplicate(true)
 	won["mission"] = {"day": Promotion.day(), "steps": 1, "last": -1, "streak": 0}
 	_expect(not bool(hub_s.home_marks(won).NavModes), "pn5 home fx: the first won step (event points in) clears the Modes dot")
@@ -298,15 +301,15 @@ func _check_pn5_home() -> void:
 	# 1. every thing the sheet listed lights its Home entry, and clears once it is dealt with
 	var busy := {"stage_unlocked": 20, "coins": 0}   # nothing taken: free pod, free spin, mission, event week all new
 	var m: Dictionary = hub_s.home_marks(busy)
-	_expect(bool(m.ChestButton), "pn5 home: a free pod lights the Pods button")
+	_expect(not bool(m.ChestButton) and bool(m.NavStore), "pn5 home (first-hour fixes (a), one signal per thing): a free pod lights the Store tab, not the Pods button too")
 	_expect(bool(m.NavStore) and bool(m.GiftsButton) == bool(Progress.attention(busy).store), "pn5 home: the free spin / gift lights the Store (and Gifts follows the Store's gift rule)")
-	_expect(bool(m.NavModes), "pn5 home: a mission with no step won today / an event week with no points lights Modes")
-	_expect(bool(m.ResearchButton) == Research.wants(busy) and bool(m.SeasonButton) == Season.claimable(busy) and bool(m.NavQuests) == bool(Progress.attention(busy).quests), "pn5 home: the Lab, Season and Quests dots follow their own rules")
+	_expect(not bool(m.NavModes) or (Unlocks.open(busy, "event") and int(Events.state(busy).points) == 0), "pn5 home: Today's Mission lights no Modes dot; only an event week with no points does")
+	_expect(bool(m.ResearchButton) == Research.ready(busy) and bool(m.SeasonButton) == Season.claimable(busy) and bool(m.NavQuests) == bool(Progress.attention(busy).quests), "pn5 home: the Lab, Season and Quests dots follow their own rules")
 	var at: Dictionary = Progress.attention(busy)
 	at["patrol"] = true
 	at["quests"] = true
 	var m2: Dictionary = hub_s.home_marks(busy, at)
-	_expect(bool(m2.PatrolButton) and bool(m2.NavQuests) and bool(m2.DailyButton), "pn5 home: Patrol loot lights Patrol, quests to claim light Quests")
+	_expect(bool(m2.PatrolButton) and bool(m2.NavQuests) and not bool(m2.DailyButton), "pn5 home: Patrol loot lights Patrol, quests to claim light Quests (the Daily button is gone: one signal per thing)")
 	var calm := {"stage_unlocked": 20, "coins": 0, "seen_build": BuildInfo.BUILD, "attend": {"day": 2, "last": Progress.today()},
 		"spin": {"day": Spin.day(), "used": 1}, "mission": {"day": Promotion.day(), "steps": 1, "last": -1, "streak": 0},
 		"event": {"week": Events.week(), "points": 1, "claimed": 0},
@@ -343,8 +346,10 @@ func _check_pn5_home() -> void:
 	var mb: Button = hub._find_button(hub, "MenuButton")
 	var pods: Button = hub._find_button(hub, "ChestButton")
 	_expect(mb != null and mb.get_node_or_null("Dot") != null, "pn5 home: the menu button wears a dot while What's New is unseen")
-	_expect(pods != null and pods.get_node_or_null("Dot") != null, "pn5 home: the Pods button wears a dot for the free pod")
-	_expect(hub._nav_btn("NavModes").get_node_or_null("Dot") != null, "pn5 home: the Modes tab wears a dot for today's mission")
+	_expect(pods != null and (pods.get_node_or_null("Dot") == null or not (pods.get_node("Dot") as CanvasItem).visible), "pn5 home: the Pods button wears no dot for the free pod (the Store tab says it: first-hour fixes (a))")
+	var mdot := hub._nav_btn("NavModes").get_node_or_null("Dot") as CanvasItem
+	var sv_ev := Progress.read()   # (this old-style save keeps the weekly event it had at stage 20: Unlocks.MOVED_LATER)
+	_expect((mdot != null and mdot.visible) == (Unlocks.open(sv_ev, "event") and int(Events.state(sv_ev).points) == 0), "pn5 home: the Modes dot is the event week's only; Today's Mission lights none (first-hour fixes (a): its card says NEW TODAY)")
 	hub._menu_popup()
 	await process_frame
 	var row_dot := false
@@ -891,7 +896,7 @@ func _check_sweep_data() -> void:
 			_expect(StageData.ENEMIES.has(String((fr as Dictionary).get(String(role), ""))), "every family has a %s" % role)
 	# every quest, trophy and repeat goal counts a stat the game keeps (record_run, bump, or worked out)
 	var kept := ["runs", "kills", "gems", "cards", "seconds", "coins_total", "stages", "perfect", "bosses", "bosses_any", "upgrades", "turret_upgrades",
-		"merges", "chests", "best_stage", "pilot_level", "planets", "hours", "stars"]
+		"merges", "chests", "best_stage", "pilot_level", "planets", "hours", "stars", "buildings", "hero_level"]   # (the last two: worked out, the first-hour career quests)
 	for tbl in [Progress.DAILY_POOL, Progress.CAREER, Progress.TROPHIES, Progress.REPEAT]:
 		for m in tbl:
 			var st := String((m as Dictionary).stat)
@@ -2387,19 +2392,19 @@ func _check_unlocks() -> void:
 	_expect(Unlocks.open(s, "nothing_like_this"), "unknown ids are always open")
 	_expect(Unlocks.fresh(s).is_empty(), "fresh save: nothing to announce")
 	s["stage_unlocked"] = 6
-	_expect(Unlocks.open(s, "turrets") and Unlocks.open(s, "patrol") and not Unlocks.open({"stage_unlocked": 4}, "patrol"), "stage 5 cleared: turrets open; patrol after stage 4 (unlock pacing 2026-12-02)")
-	_expect(Unlocks.fresh(s) == ["auto", "turrets"], "stage 5 cleared: AUTO and the Base to announce (the ability is taught in stage 1) (the Expedition waits for stage 15 since 2026-12-02), table order; the quiet ones (Daily Challenge, repeat quests) get no moment (%s)" % str(Unlocks.fresh(s)))
+	_expect(Unlocks.open(s, "turrets") and not Unlocks.open(s, "patrol") and Unlocks.open({"stage_unlocked": 7}, "patrol"), "stage 5 cleared: turrets open; patrol after stage 6 (the first-hour ladder 2026-12-07)")
+	_expect(Unlocks.fresh(s) == ["gifts", "auto", "fuel", "turrets"], "stage 5 cleared: the gift, AUTO, Fuel and the Base to announce, in ladder order (one a Home visit); the quiet ones (repeat quests) get no moment (%s)" % str(Unlocks.fresh(s)))
 	_expect(Unlocks.open({"stage_unlocked": 8}, "daily") and not Unlocks.open(s, "daily") and Unlocks.open(s, "repeat") and not Unlocks.open({"stage_unlocked": 2, "parts": {"alloy": 9}}, "workshop"), "quiet systems still open on their stage; three Alloy no longer open the Workshop")
 	Unlocks.mark_seen(s, "turrets")
 	Unlocks.mark_seen(s, "repeat")
-	for nid in ["ability", "auto", "daily", "run"]:
+	for nid in ["ability", "auto", "daily", "run", "gifts", "fuel"]:
 		Unlocks.mark_seen(s, nid)
 	_expect(Unlocks.fresh(s).is_empty(), "announced once")
 	s["stage_unlocked"] = 7
-	_expect(Unlocks.fresh(s) == ["elements"] and Unlocks.open(s, "patrol"), "stage 6 cleared: Patrol (open since 4) quiet; Elements is announced (2026-12-02, the guide to elements) (%s)" % str(Unlocks.fresh(s)))
-	Unlocks.mark_seen(s, "elements")
+	_expect(Unlocks.fresh(s) == ["patrol"] and Unlocks.open(s, "patrol"), "stage 6 cleared: Patrol is announced (the first-hour ladder: its hello) (%s)" % str(Unlocks.fresh(s)))
+	Unlocks.mark_seen(s, "patrol")
 	s["pilot_xp"] = Turrets.xp_for_level(8)
-	_expect(Unlocks.open(s, "drone") and not Unlocks.open(s, "promotion") and Unlocks.open({"stage_unlocked": 10}, "promotion") and not Unlocks.open({"stage_unlocked": 25}, "elite") and Unlocks.open({"stage_unlocked": 26}, "elite"), "Lv.8: the drone; Trials after stage 9, Elite after stage 25 (2026-12-02)")
+	_expect(not Unlocks.open(s, "drone") and Unlocks.open({"stage_unlocked": 10}, "drone") and not Unlocks.open(s, "promotion") and Unlocks.open({"stage_unlocked": 13}, "promotion") and not Unlocks.open({"stage_unlocked": 25}, "elite") and Unlocks.open({"stage_unlocked": 26}, "elite"), "Lv.8 alone no longer opens the drone (stage 9 does); Trials after stage 12, Elite after stage 25")
 	var old := {"pilot_xp": Turrets.xp_for_level(12), "stage_unlocked": 20}
 	Unlocks.settle(old)
 	_expect(Unlocks.fresh(old).is_empty(), "an old save takes what it has as seen")
@@ -2409,7 +2414,7 @@ func _check_unlocks() -> void:
 	Unlocks.settle(n1)
 	_expect(Unlocks.open_modes(n1) == ["standard"], "a new save: Modes shows just the Campaign (%s)" % str(Unlocks.open_modes(n1)))
 	var nu := Unlocks.next_up(n1)
-	_expect(not nu.is_empty() and int(nu.stage) == 3, "a new save: the Next card names a stage-3 unlock (%s)" % str(nu))
+	_expect(not nu.is_empty() and int(nu.stage) == 5, "a new save: the Next line names The Base (stage 5): AUTO is a fight control, the first-hour review keeps explainers off it (%s)" % str(nu))
 	_expect(String(Unlocks.next_up(n1, "modes").get("name", "")) == "Today's Mission", "the Modes page's Next card: Today's Mission (%s)" % str(Unlocks.next_up(n1, "modes")))
 	var late := {"pilot_xp": Turrets.xp_for_level(40), "stage_unlocked": 41, "exped": {"done": 7}}   # (kept up with Expeditions)
 	_expect(not Unlocks.next_up(late).is_empty() and int(Unlocks.next_up(late).stage) <= 45, "stage 40: something new within five stages (%s)" % str(Unlocks.next_up(late)))
@@ -2432,7 +2437,7 @@ func _check_unlocks() -> void:
 	_expect(Unlocks.open(old2, "workshop"), "an old save, not settled: the Forge it had at stage 8 stays")
 	Unlocks.settle(old2)
 	_expect(Unlocks.open(old2, "workshop") and Array(old2.unlocks_kept).has("workshop"), "settled: the Forge is kept for good")
-	_expect(not Unlocks.open({"pilot_xp": 0, "stage_unlocked": 10, "unlocks_kept": []}, "workshop"), "a new save at stage 9 cleared: the Forge waits for stage 11")
+	_expect(not Unlocks.open({"pilot_xp": 0, "stage_unlocked": 14, "unlocks_kept": [], "unlocks_v": 2}, "workshop") and Unlocks.open({"stage_unlocked": 15, "unlocks_kept": [], "unlocks_v": 2}, "workshop"), "a new save at stage 13 cleared: the Forge waits for stage 14")
 	_expect(Unlocks.open({"stage_unlocked": 2, "elite_unlocked": 3}, "elite") and Unlocks.open({"stage_unlocked": 2, "best_horde": 4}, "horde"), "a mode already played stays")
 	var ns := {"stage_unlocked": 1}
 	_expect(Unlocks.news(ns, "mode", ["standard"]).is_empty() and Unlocks.news(ns, "mode", ["standard", "daily"]) == ["daily"], "NEW: what was there first is seen, what opens later is new")
@@ -3276,15 +3281,15 @@ func _check_hero_line() -> void:
 
 # the next goal on Home, the daily stage twists, hero abilities (2026-11-10)
 func _check_goals() -> void:
-	_expect(Goals.next({"stage_unlocked": 1}).text == "Win your first fight" and Goals.stage_goal(3).text == "Clear stage 3: the AUTO pilot", "stage goals: AUTO at 3 (the ability works from stage 1 since 2026-12-02) (%s)" % Goals.stage_goal(3).text)
+	_expect(Goals.next({"stage_unlocked": 1}).text == "Win your first fight" and Goals.stage_goal(3).text == "Clear stage 3: AUTO pilot", "stage goals: AUTO at 3 (the ability works from stage 1 since 2026-12-02) (%s)" % Goals.stage_goal(3).text)
 	_expect(String(Goals.stage_goal(4).text) == "Clear stage 5: The Base", "stage 5 opens the Base (%s)" % Goals.stage_goal(4).text)
-	_expect(String(Goals.stage_goal(9).text).contains(String(StageData.AREAS[1].name)) or String(Goals.stage_goal(9).text).contains("Trials"), "stage 9 opens Trials (since 2026-12-02), stage 10 the next planet (%s)" % Goals.stage_goal(9).text)
+	_expect(String(Goals.stage_goal(9).text) == "Clear stage 9: Drone", "stage 9 opens the drone (the first-hour ladder 2026-12-07) (%s)" % Goals.stage_goal(9).text)
 	var far := {"coins": 0, "stage_unlocked": 4, "pilot_xp": 0, "store_free": {"chest_u": 9999999999, "chest_e": 9999999999, "pack_daily": 9999999999, "pack_weekly": 9999999999, "pack_monthly": 9999999999}}
 	_expect(String(Goals.next(far).text).begins_with("Clear stage 5"), "nothing to do now: the next stage unlock (%s)" % Goals.next(far).text)
 	far["coins"] = 500
 	_expect(Goals.next(far).text == "Level up Rook" and Goals.next(far).go[0] == "NavGear", "coins for a level: Level up Rook")
 	far.erase("store_free")
-	_expect(Goals.next(far).text == "A free supply pod is waiting", "a free chest comes before a level")
+	_expect(Goals.next(far).text == "Level up Rook", "a free pod lights the Store tab: the goal line does not name it (first-hour fixes (d)) (%s)" % Goals.next(far).text)
 	# the first boss gives the second hero: the stages before it say so, and after it the line says where he is strong
 	var nofree := {"chest_u": 9999999999, "chest_e": 9999999999, "pack_daily": 9999999999, "pack_weekly": 9999999999, "pack_monthly": 9999999999}
 	var pre := {"coins": 0, "stage_unlocked": 9, "pilot_xp": 0, "store_free": nofree}
@@ -3299,12 +3304,12 @@ func _check_goals() -> void:
 	post.hero.levels["sparks"] = 10
 	_expect(String(Goals.next(post).get("hero", "")) == "sparks", "round2: 'fly him' opens the Heroes page on the hero it names")
 	# twists: none on planet 1 or on boss stages, a good + bad pair elsewhere, the same all day, different stages differ somewhere
-	_expect(Promotion.stage_twist(5, 100).is_empty() and Promotion.stage_twist(20, 100).is_empty(), "no twist before stage 11 or on a boss stage")
-	var tw := Promotion.stage_twist(12, 100)
-	_expect(tw.size() == 2 and bool(Promotion.MODS[tw[0]].good) and not bool(Promotion.MODS[tw[1]].good) and tw == Promotion.stage_twist(12, 100), "a twist is one advantage + one disadvantage, fixed for the day")
+	_expect(Promotion.stage_twist(5, 100).is_empty() and Promotion.stage_twist(20, 100).is_empty() and Promotion.stage_twist(13, 100).is_empty(), "no twist before stage 14 (the first-hour ladder: they open once 13 is cleared) or on a boss stage")
+	var tw := Promotion.stage_twist(16, 100)
+	_expect(tw.size() == 2 and bool(Promotion.MODS[tw[0]].good) and not bool(Promotion.MODS[tw[1]].good) and tw == Promotion.stage_twist(16, 100), "a twist is one advantage + one disadvantage, fixed for the day")
 	var seen := {}
 	for d in 30:
-		seen[str(Promotion.stage_twist(12, 100 + d))] = true
+		seen[str(Promotion.stage_twist(16, 100 + d))] = true
 	_expect(seen.size() >= 6, "the pair changes from day to day (%d different in 30 days)" % seen.size())
 	for id in Heroes.ORDER:
 		_expect(Heroes.ABILITIES.has(id) and String(Heroes.ABILITIES[id].name) != "", "hero %s has an ability" % id)
@@ -4162,7 +4167,7 @@ func _check_bossrush() -> void:
 func _check_spin() -> void:
 	var s := {"stage_unlocked": 2, "crystals": 40}
 	_expect(not Spin.open(s) and Spin.why_not(s) != "", "closed before stage %d" % Spin.SPIN_FROM)
-	s["stage_unlocked"] = 10
+	s["stage_unlocked"] = Spin.SPIN_FROM + 1
 	_expect(Spin.free_ready(s) and Spin.cost(s) == 0 and Spin.left(s) == 1 + Spin.EXTRA_MAX, "open: the first spin of the day is free")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
@@ -4387,9 +4392,9 @@ func _check_deals() -> void:
 	for p in Deals.POOL:
 		if Dictionary(p.give).has("season_xp"):
 			sx = p
-	var s_shut := {"stage_unlocked": Season.SEASON_FROM, "crystals": 1000}
+	var s_shut := {"stage_unlocked": Season.SEASON_FROM, "crystals": 1000, "unlocks_kept": ["deals"], "unlocks_v": 2}   # (the deals kept from before the first-hour ladder; they open after the season now)
 	_expect(Deals.open(s_shut) and not Season.open(s_shut) and Deals.locked(s_shut, sx) != "" and Deals.why_not(s_shut, sx) == Deals.locked(s_shut, sx), "Season XP is not sold before the season opens (%s)" % Deals.why_not(s_shut, sx))
-	var s_on := {"stage_unlocked": Season.SEASON_FROM + 1, "crystals": 1000}
+	var s_on := {"stage_unlocked": maxi(Season.SEASON_FROM, Deals.DEALS_FROM) + 1, "crystals": 1000}
 	_expect(Deals.why_not(s_on, sx) == "", "... and is once it is")
 	s_on["season"] = {"n": Season.number(), "xp": Season.TIERS * Season.TIER_XP}
 	_expect(Deals.why_not(s_on, sx) != "" and Deals.why_not(s_on, Deals.POOL[0]) == "", "... nor once every tier is reached (the other deals still are)")
@@ -4660,8 +4665,9 @@ func _check_forge_guide() -> void:
 	fg._guide(true)
 	_expect(Hints.tour_on(fg) != null and Hints.show(fg, ["base"]) == "" and not Hints.seen(Progress.read(), "forge_merge"), "Forge: a guide playing blocks a plain hint and is not marked seen at its start")
 	await Hints.dbg_advance(fg, Hints.TOURS["forge_merge"].size() - 1)
-	_expect(Hints.seen(Progress.read(), "forge_merge") and Hints.tour_on(fg) != null, "Forge: the guide is marked seen at its last step")
+	_expect(not Hints.seen(Progress.read(), "forge_merge") and Hints.tour_on(fg) != null, "Forge: the guide is NOT marked seen when its last step shows (first-hour fixes (g): only its GOT IT marks it)")
 	await Hints.dbg_advance(fg, 1)
+	_expect(Hints.seen(Progress.read(), "forge_merge"), "Forge: GOT IT on the last step marks the guide seen")
 	await process_frame
 	fg._guide(true)
 	var lay := Hints.tour_on(fg)
@@ -6851,13 +6857,13 @@ func _check_home_sweep() -> void:
 	_expect(Energy.WORD == "Fuel", "the fuel word is Energy.WORD")
 	_expect(not hub_s.fuel_shown({"stage_unlocked": Energy.FREE_STAGES}) and hub_s.fuel_shown({"stage_unlocked": Energy.FREE_STAGES + 1}), "fuel shows on Home from stage %d, the first that costs" % (Energy.FREE_STAGES + 1))
 	var today := Progress.today()
-	var fresh := {"stage_unlocked": 2}
+	var fresh := {"stage_unlocked": 3}   # (the daily gift is the stage-2 thing of the first-hour ladder: Home is quiet before)
 	_expect(hub_s.rail_claim("GiftsButton", fresh) and not hub_s.rail_claim("DailyButton", fresh), "Home rail: a new day shows Gifts (the daily gift waits), not Daily (no mission done)")
 	_expect(hub_s.gifts_go(fresh) == ["NavStore", "store_tab", 0], "Gifts opens the Store tab that holds the daily gift")
-	var offer := {"stage_unlocked": 2, "attend": {"day": 2, "last": today}, "stage_offer_dot": true}
+	var offer := {"stage_unlocked": 3, "attend": {"day": 2, "last": today}, "stage_offer_dot": true}
 	var offer_go: Array = ["NavStore", "store_tab", 1, "offers_tab", 3] if StageOffers.on() else ["NavStore", "store_tab", 2]   # (otherwise Supplies, where the free spin is since LONGEVITY-MAP.md item 7)
 	_expect(hub_s.rail_claim("GiftsButton", offer) == StageOffers.on() and hub_s.gifts_go(offer) == offer_go, "Gifts opens Offers > Stage for a new stage offer (only while stage offers are on sale)")
-	var none := {"stage_unlocked": 2, "attend": {"day": 2, "last": today}}
+	var none := {"stage_unlocked": 3, "attend": {"day": 2, "last": today}}
 	_expect(not hub_s.rail_claim("GiftsButton", none), "Gifts hides when the Store holds nothing to claim")
 	var dd := {"stage_unlocked": 2}
 	var ms := Progress.daily(dd)
@@ -6881,7 +6887,7 @@ func _check_home_sweep() -> void:
 	_expect(tag != null and (tag.get_child(0) as Label).text == "PODS", "Home: the pods button carries its word")
 	var gifts: Button = hub._find_button(hub, "GiftsButton")
 	var daily: Button = hub._find_button(hub, "DailyButton")
-	_expect(gifts != null and gifts.visible and gifts.get_node_or_null("FootTag") != null and daily != null and not daily.visible, "Home: Gifts shows with its word (the daily gift waits), the calendar hides (nothing to claim)")
+	_expect(gifts != null and gifts.visible and gifts.get_node_or_null("FootTag") != null and (daily == null or not daily.visible), "Home: Gifts shows with its word (the daily gift waits); the calendar is gone (the Quests tab says it)")
 	var sv := Progress.read()
 	sv["coins"] = 777
 	Progress.write(sv)
@@ -7435,7 +7441,7 @@ func _check_night_round4() -> void:
 	_expect(FileAccess.get_file_as_string("res://stage_map.gd").contains("var current := s == unlocked and not cleared"), "round4: stage 60 won must not show as the next stage")
 	var at4: Dictionary = Progress.attention({"stage_unlocked": 1})   # (the Home dots are one table since 2026-12-05: hub.gd home_marks)
 	at4["modes"] = true
-	_expect(hub_src.contains("UIKit.dot(_nav_btn(nav)") and Progress.attention({"stage_unlocked": 1}).has("modes") and bool((load("res://hub.gd") as GDScript).call("home_marks", {"stage_unlocked": 1}, at4).NavModes), "round4: the Modes tab must wear a dot for a waiting event reward")
+	_expect(hub_src.contains("UIKit.dot(_nav_btn(nav)") and Progress.attention({"stage_unlocked": 1}).has("modes") and bool((load("res://hub.gd") as GDScript).call("home_marks", {"stage_unlocked": 3}, at4).NavModes), "round4: the Modes tab must wear a dot for a waiting event reward")
 	_expect(FileAccess.get_file_as_string("res://mode_page.gd").contains("\"Win today: day %d  ·  +%d crystals\" % [pay_streak, pay_streak]"), "round4: the streak line must name what today's win pays")   # (Today's Mission has its own page since 2026-12-07)
 	_expect(not hub_src.contains("load(\"res://icons/gear_on.png\") if kind == \"gear\""), "round4: the Patrol sheet must not show a weapon it never pays")
 	# 13. the phone's Back on a layer that names its own Back, and a sheet inside it first
@@ -8960,7 +8966,7 @@ func _check_beacon_platform() -> void:
 	var hs := {"stage_unlocked": 27, "selected_stage": 26, "coins": 5000, "crystals": 500, "hints_on": false, "tips": ["calendar"],
 		"energy": Energy.MAX, "energy_t": Time.get_unix_time_from_system(), "materials": {"beacon": 12, "beacon_e": 1},
 		"beacon": {"opens": 95, "wanted": "frost", "guar": 1}}
-	_expect(not BeaconPage.home_open({"stage_unlocked": 3}) and BeaconPage.home_open({"stage_unlocked": 6}) and BeaconPage.home_open({"stage_unlocked": 2, "materials": {"beacon": 1}}), "Home: the beacon shows after the first mini-boss, or once a beacon is held")
+	_expect(not BeaconPage.home_open({"stage_unlocked": 11}) and BeaconPage.home_open({"stage_unlocked": 12}) and not BeaconPage.home_open({"stage_unlocked": 2, "materials": {"beacon": 1}}) and BeaconPage.home_open({"stage_unlocked": 2, "beacon": {"opens": 1}}), "Home: the beacon shows from its ladder stage (11 cleared), or once one was opened; a beacon held early waits (first-hour fixes (c))")
 	Progress.write(hs)
 	var hub: Control = (load("res://hub.tscn") as PackedScene).instantiate()
 	root.add_child(hub)
@@ -10985,7 +10991,7 @@ func _check_ov_research() -> void:
 	var broke := {"stage_unlocked": 30, "coins": 0, "research_tree": {"done": ["R"]}}
 	var rich := {"stage_unlocked": 30, "coins": 999999, "parts": {"alloy": 99999, "cell": 99999}, "research_tree": {"done": ["R"]}}
 	var hub_rs: GDScript = load("res://hub.gd")
-	_expect(Research.idle(broke) and not bool(hub_rs.call("home_marks", broke).ResearchButton) and bool(hub_rs.call("home_marks", rich).ResearchButton), "ov research: the Lab's dot names a free lab only when a level can start")
+	_expect(Research.idle(broke) and not bool(hub_rs.call("home_marks", broke).ResearchButton) and not bool(hub_rs.call("home_marks", rich).ResearchButton), "ov research (first-hour fixes (a): dots for arrivals): a free lab lights no dot, with or without the coins")
 	# 6. the shade's top inset is cached (no JNI call a frame)
 	var pgs := FileAccess.get_file_as_string("res://research_page.gd")
 	var sh := pgs.substr(pgs.find("func _draw_shade("), 300)
@@ -13030,8 +13036,8 @@ func _check_homeinfo() -> void:
 		"homeinfo: on stage 20 the Radar reads New building: Radar, with its picture; the Base tab and Modes keep after stage 20 (%s)" % str(radar))
 	# (review: "beat this stage" only where the stage is shown: Home on that very stage; a replay keeps after stage 20)
 	var keep6 := Progress.read()
-	for sel in [20, 19]:
-		Progress.write({"stage_unlocked": 20, "selected_stage": sel, "coins": 0, "crystals": 0, "energy": 30, "energy_t": int(now), "hints_on": false, "boss_gift": 2,
+	for sel in [20, 19]:   # (coins for a level: the goal pill is "Level up", not a stage line, so the Next line shows: first-hour review finding 16)
+		Progress.write({"stage_unlocked": 20, "selected_stage": sel, "coins": 999999, "crystals": 0, "energy": 30, "energy_t": int(now), "hints_on": false, "boss_gift": 2,
 			"last_seen": int(now), "seen_build": BuildInfo.BUILD, "pilot_xp": Turrets.xp_for_level(60), "heroes": {"owned": ["rook", "sparks"]}})
 		var h6: Control = (load("res://hub.tscn") as PackedScene).instantiate()
 		root.add_child(h6)
@@ -13180,9 +13186,9 @@ func _check_campaign_7dec() -> void:
 	Campaign.mark_read(b, 2, 0)
 	_expect(Campaign.new_bounties(b) == 0 and not Campaign.map_dot(b), "campaign 7dec: after a visit nothing new waits, no dot")
 	var gs := FileAccess.get_file_as_string("res://goals.gd")
-	_expect(gs.find("Campaign.new_bounties(save) >= BOUNTY_GOAL_AT") > gs.find("A star chest is waiting in the Campaign") and gs.find("Campaign.new_bounties(save)") < gs.find("var free_go := free_store_go(save)"), "campaign 7dec: 'New bounties are waiting' sits under the star chest in the goal chain")
+	_expect(gs.find("A star chest is waiting in the Campaign") < 0 and gs.find("New bounties are waiting") < 0, "campaign 7dec + first-hour fixes (d): the goal line names neither a star chest nor new bounties (the Map chip's dot and its guide say them)")
 	var gl := Goals.next({"coins": 0, "stage_unlocked": 21, "pilot_xp": 0, "campaign": {"seen_upto": 1}})
-	_expect(String(gl.get("text", "")) == "New bounties are waiting" and String(gl.get("scene", "")) == "res://stage_map.tscn", "campaign 7dec: the bounty line opens the map (%s)" % str(gl))
+	_expect(String(gl.get("text", "")) != "New bounties are waiting", "first-hour fixes (d): new bounties are the Map chip's dot, not the goal line (%s)" % str(gl))
 	_expect(Hints.TOURS.has("map_bounty") and String(Hints.TOURS.map_bounty[0].at) == "map", "campaign 7dec: a one-step guide points at the Map chip")
 	# 3. planet tags: a few words each
 	_expect(StageData.AREA_TAGS.size() == StageData.AREAS.size(), "campaign 7dec: a tag per planet")
@@ -14078,3 +14084,213 @@ func _check_kit() -> void:
 	_expect(dsrc.contains("UIStates.stat_tile(") and dsrc.contains("UIStates.node(c, p"), "kit: the drone card's tiles and track come from the kit")
 	print("kit: checked (%d failures in all so far)" % fails)
 # ==== END KIT ====
+
+# ==== FIRSTHOUR (the first-hour fixes, 7 Dec: SETTLED-2026-12-07.md FIRST-HOUR FIXES; REVIEW-firsthour.md) ====
+func _check_firsthour() -> void:
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	var hub_s: GDScript = load("res://hub.gd")
+	var STORE = load("res://store.gd")
+	# (c) THE LADDER: one new Home thing a stage, 2 to 18 (10 is the second hero's own moment)
+	var want := {2: "gifts", 3: "auto", 4: "fuel", 5: "turrets", 6: "patrol", 7: "daily", 8: "elements", 9: "drone", 11: "beacon",
+		12: "trials", 13: "twists", 14: "workshop", 15: "run", 16: "research", 17: "season", 18: "spin"}
+	for st in range(2, 19):
+		var loud: Array = []
+		for id in Unlocks.UNLOCKS:
+			if Unlocks.stage_of(String(id)) == st and not bool(Unlocks.UNLOCKS[id].get("quiet", false)):
+				loud.append(String(id))
+		if st == 10:
+			_expect(loud.is_empty() and Heroes.GIFT_STAGE == 10, "firsthour: stage 10 brings the second hero and planet 2 only (%s)" % str(loud))
+		else:
+			_expect(loud == [String(want[st])], "firsthour: stage %d brings ONE Home thing, %s (%s)" % [st, String(want[st]), str(loud)])
+	for m in [["daily", 7], ["trials", 12], ["run", 15], ["horde", 20], ["ranks", 25], ["event", 30], ["bossrush", 35], ["elite", 40]]:
+		_expect(Unlocks.stage_of(String(m[0])) == int(m[1]), "firsthour: the Modes keep their stages (%s %d)" % [String(m[0]), int(m[1])])
+	_expect(bool(Unlocks.UNLOCKS.pulse.get("quiet", false)), "firsthour: the Core Pulse stays a fight lesson (no Home moment)")
+	# every system's own gate says the same as the table (new saves: version 2)
+	var at := func(st: int) -> Dictionary: return {"stage_unlocked": st + 1, "unlocks_kept": [], "unlocks_v": Unlocks.TABLE_V}
+	var before := func(st: int) -> Dictionary: return {"stage_unlocked": st, "unlocks_kept": [], "unlocks_v": Unlocks.TABLE_V}
+	_expect(not Spin.open(before.call(18)) and Spin.open(at.call(18)) and not Deals.open(before.call(18)) and Deals.open(at.call(18)), "firsthour: Spin and Deals open once stage 18 is cleared")
+	_expect(not Season.open(before.call(17)) and Season.open(at.call(17)) and STORE.free_locked(before.call(17), "pack_weekly") and not STORE.free_locked(at.call(17), "pack_monthly"), "firsthour: the Season Pass and the free weekly/monthly packs open once stage 17 is cleared")
+	_expect(not Research.open(before.call(16)) and Research.open(at.call(16)), "firsthour: the Research Lab opens once stage 16 is cleared")
+	_expect(not Unlocks.open(before.call(14), "workshop") and Unlocks.open(at.call(14), "workshop"), "firsthour: the Forge opens once stage 14 is cleared")
+	_expect(Promotion.stage_twist(13, 100).is_empty() and not Promotion.stage_twist(14, 100).is_empty(), "firsthour: the twists ride on stages from 14 (13 cleared)")
+	_expect(not BeaconPage.home_open(before.call(11)) and BeaconPage.home_open(at.call(11)), "firsthour: the Recruit Beacon stands on Home once stage 11 is cleared")
+	var lv8: Dictionary = before.call(9)
+	lv8["pilot_xp"] = Turrets.xp_for_level(12)
+	_expect(not DroneData.open(lv8) and DroneData.open(at.call(9)) and int(DroneData.BODIES.scout.unlock) <= 1 and int(DroneData.PODS.blaster.unlock) <= 1, "firsthour: the drone opens by stage 9 (not by pilot level), its starting body and pod with it")
+	var tal: Dictionary = at.call(11)
+	tal["coins"] = 999999
+	tal["pilot_xp"] = Turrets.xp_for_level(20)
+	_expect(Talents.affordable(tal) and not Talents.ready_dot(tal) and Talents.ready_dot(at.call(12).merged({"coins": 999999, "pilot_xp": Turrets.xp_for_level(20)})), "firsthour (h): the Star Chart's dot waits for its stage (12) and a star he can chart")
+	_expect(not Unlocks.open(before.call(8), "elements") and Unlocks.open(at.call(8), "elements") and not Unlocks.open(before.call(6), "patrol") and Unlocks.open(at.call(6), "patrol"), "firsthour: Elements at 8, Patrol at 6")
+	_expect(Energy.FREE_STAGES == 4 and not Energy.in_use(before.call(4)) and Energy.in_use(at.call(4)), "firsthour: Fuel shows once stage 4 is cleared; stages cost from 5")
+	# OLD SAVES KEEP WHAT THEY HAD (MOVED_2) and are not greeted with hellos for old news
+	var old := {"stage_unlocked": 7, "pilot_xp": Turrets.xp_for_level(8), "unlocks_kept": ["turrets", "auto", "repeat"], "seen_new": ["auto", "turrets", "elements"]}
+	for id in ["patrol", "spin", "deals", "elements", "beacon", "drone", "talents", "gifts"]:
+		_expect(Unlocks.open(old, id), "firsthour: a save from before the ladder still has %s" % id)
+	_expect(not Unlocks.open(old, "season") and not Unlocks.open(old, "research"), "firsthour: ... and nothing it did not have (Season at 8, Lab at 12 were still ahead)")
+	Unlocks.settle(old)
+	_expect(int(old.get("unlocks_v", 0)) == Unlocks.TABLE_V and Array(old.unlocks_kept).has("spin") and Array(old.unlocks_kept).has("drone") and Array(old.unlocks_kept).has("beacon"), "firsthour: settled once, it keeps them for good (%s)" % str(old.unlocks_kept))
+	var fr_old := Unlocks.fresh(old)
+	for id in ["patrol", "spin", "gifts", "beacon"]:
+		_expect(not fr_old.has(id), "firsthour: an old save gets no hello for %s it already had (%s)" % [id, str(fr_old)])
+	_expect(Unlocks.open(old, "spin") and Unlocks.open(old, "drone"), "firsthour: after settling the old save still has the spin and the drone")
+	_expect(not Unlocks.old_rules({"stage_unlocked": 1}) and not Unlocks.old_rules({"stage_unlocked": 9, "unlocks_kept": [], "unlocks_v": 2}), "firsthour: a new save never reads the old stages")
+	# (b) ONE moment a visit, in ladder order, never chained
+	var chain := {"stage_unlocked": 9, "unlocks_kept": [], "unlocks_v": 2, "seen_new": []}
+	var fr := Unlocks.fresh(chain)
+	_expect(fr.size() >= 2 and String(fr[0]) == "gifts" and fr.find("turrets") < fr.find("elements") and fr.find("elements") < fr.find("drone") or fr.has("drone") == false, "firsthour: what waits is told in ladder order (%s)" % str(fr))
+	var hsrc := FileAccess.get_file_as_string("res://hub.gd")
+	var ann := hsrc.substr(hsrc.find("func _announce_new("), hsrc.find("const HELLO_GO") - hsrc.find("func _announce_new("))
+	_expect(ann.length() > 200 and not ann.contains("tree_exited.connect") and ann.contains("if _moment_visit:") and ann.contains("_moment_visit = true"), "firsthour (b): one unlock moment a Home visit, never chained")
+	_expect(not hsrc.contains("create_timer(0.35).timeout.connect(_announce_new)") and hsrc.contains("_moment_visit = true   # (the offer takes the visit"), "firsthour (b): a stage offer takes the visit; no unlock moment chains after it")
+	_expect(hsrc.contains("or _moment_visit or _map_chip == null"), "firsthour (b): the map guide waits for a visit no moment took")
+	for id in ["daily", "fuel", "beacon", "patrol", "season", "research"]:
+		var tx := String(Unlocks.UNLOCKS[id].text)
+		_expect(not bool(Unlocks.UNLOCKS[id].get("quiet", false)) and tx.split(".", false).size() == 1 and tx.length() <= 70, "firsthour (b): %s has its one-sentence hello (%s)" % [id, tx])
+	for id in ["fuel", "beacon", "patrol", "season", "research"]:
+		_expect(Array(Unlocks.UNLOCKS[id].go).size() > 0 or (hub_s.get_script_constant_map().get("HELLO_GO", {}) as Dictionary).has(id), "firsthour (b): %s's hello has a Show me" % id)
+	# (a) HOME SIGNALS
+	var q1 := {"stage_unlocked": 2, "coins": 99999}   # a free pod, the gift, the spin all waiting: still nothing lit
+	var m1: Dictionary = hub_s.home_marks(q1)
+	var lit: Array = []
+	for k in m1:
+		if bool(m1[k]):
+			lit.append(k)
+	_expect(lit.is_empty() and not hub_s.rail_claim("GiftsButton", q1), "firsthour (a): no dots at all while stage_unlocked <= 2 (%s)" % str(lit))
+	var q3 := {"stage_unlocked": 4, "unlocks_kept": [], "unlocks_v": 2}
+	var m3: Dictionary = hub_s.home_marks(q3)
+	_expect(not bool(m3.ChestButton) and bool(m3.NavStore) == bool(STORE.free_waiting(q3)) and not bool(m3.DailyButton), "firsthour (a): the free pod lights the Store tab only; the Daily button never")
+	_expect(bool(m3.GiftsButton) == bool(Progress.attention(q3).store) and not bool(m3.NavModes), "firsthour (a): the gift on the Gifts button; no Modes dot for the Mission")
+	var lab := {"stage_unlocked": 30, "coins": 999999, "parts": {"alloy": 99999, "cell": 99999}, "research_tree": {"done": ["R"]}}
+	_expect(not bool(hub_s.home_marks(lab).ResearchButton) and bool(hub_s.home_marks(lab).ResearchButton) == Research.ready(lab), "firsthour (a): the Lab lights only when a research has finished")
+	_expect(not Progress.attention(lab).gear or not Research.ready(lab), "firsthour (a): finished research is not the Heroes tab's dot too")
+	var hidden: Dictionary = {}
+	for d in hub_s.get_script_constant_map().get("RIGHT_RAIL", []):
+		hidden[String((d as Dictionary).id)] = bool((d as Dictionary).get("hidden", false))
+	_expect(bool(hidden.get("DailyButton", false)), "firsthour (a): the Daily button is gone from Home (the Quests tab says it)")
+	_expect(hsrc.contains("Unlocks.opened(hs, \"home\", hid)") and FileAccess.get_file_as_string("res://modes.gd").contains("Unlocks.opened(_save, \"mode\", String(mid))") and FileAccess.get_file_as_string("res://gear.gd").contains("Unlocks.opened({}, \"tab\", tid)   # NEW CHIPS EXPIRE"), "firsthour (a): NEW chips on Home, Modes and the Heroes tabs expire after one visit")
+	# Home itself on a brand-new save: no dot anywhere, no Gifts, no element chip, no Daily
+	var keep := Progress.read()
+	Progress.write({"stage_unlocked": 1, "coins": 0, "crystals": 60, "energy": Energy.MAX, "energy_t": Time.get_unix_time_from_system(), "hints_on": false})
+	var hub: Control = (load("res://hub.tscn") as PackedScene).instantiate()
+	root.add_child(hub)
+	for i in 4:
+		await process_frame
+	var dots := 0
+	for nav in ["NavStore", "NavGear", "NavModes", "NavQuests"]:
+		var dn := hub._nav_btn(nav).get_node_or_null("Dot") as CanvasItem
+		if dn != null and dn.visible:
+			dots += 1
+	for bn in ["ChestButton", "GiftsButton", "MenuButton"]:
+		var b: Button = hub._find_button(hub, bn)
+		if b != null and b.is_visible_in_tree():
+			var dn2 := b.get_node_or_null("Dot") as CanvasItem
+			if dn2 != null and dn2.visible:
+				dots += 1
+	var gifts: Button = hub._find_button(hub, "GiftsButton")
+	var eb := hub.find_child("ElementsButton", true, false) as Control
+	var md := hub.find_child("MapDot", true, false) as Control
+	_expect(dots == 0 and (gifts == null or not gifts.is_visible_in_tree()) and eb != null and not eb.visible and md != null and not md.visible, "firsthour (a): the first Home: no dot, no Gifts, no element chip, no gold Map dot (dots %d)" % dots)
+	_expect(String(hub._goal_btn.text).begins_with("Win your first fight") and (hub._next_slot == null or not hub._next_slot.visible), "firsthour (d)/16: the first Home says Win your first fight, and no second forward line")
+	# (e) earned Fuel flies to the counter
+	hub.queue_free()
+	await process_frame
+	Progress.write({"stage_unlocked": 8, "coins": 0, "crystals": 60, "energy": 50, "energy_t": Time.get_unix_time_from_system(), "hints_on": false, "unlocks_kept": [], "unlocks_v": 2,
+		"seen_new": Unlocks.UNLOCKS.keys(), "fuel_fly": 30})
+	hub = (load("res://hub.tscn") as PackedScene).instantiate()
+	root.add_child(hub)
+	for i in 4:
+		await process_frame
+	_expect(int(hub.get("_fuel_hold")) == 30 and String(hub._energy_btn.text).begins_with("20/"), "firsthour (e): earned Fuel waits to fly in; the counter leaves it out until it lands (%s)" % hub._energy_btn.text)
+	hub.call("_fuel_land", 30, true)
+	await process_frame
+	_expect(int(hub.get("_fuel_hold")) == 0 and String(hub._energy_btn.text).begins_with("50/") and not Progress.read().has("fuel_fly") and hub.find_child("FuelPlus", true, false) != null, "firsthour (e): it lands: the counter reads the new total and \"+30\" shows on it (%s)" % hub._energy_btn.text)
+	hub.queue_free()
+	await process_frame
+	Progress.write(keep)
+	var eg := {"energy": 55, "energy_t": Time.get_unix_time_from_system()}
+	Energy.gain(eg, Energy.LEVEL_FUEL)
+	_expect(int(eg.energy) == 85 and int(eg.fuel_fly) == 30 and Energy.update(eg) == 85, "firsthour (e1): a level up's +30 may go over the cap and stays (%d)" % int(eg.energy))
+	var gr := {"energy": 10, "energy_t": Time.get_unix_time_from_system()}
+	Progress.grant(gr, {"fuel": 20, "coins": 5})
+	_expect(int(gr.energy) == 30 and int(gr.coins) == 5 and int(gr.fuel_fly) == 20, "firsthour (e2): a reward's Fuel is granted and noted to fly")
+	var fuel_q := 0
+	for c in Progress.CAREER:
+		if int(Dictionary((c as Dictionary).reward).get("fuel", 0)) > 0:
+			fuel_q += 1
+	var ids: Array = Progress.CAREER.map(func(c: Dictionary) -> String: return String(c.id))
+	_expect(fuel_q >= 3 and ids.has("c_win3") and ids.has("c_build1") and ids.has("c_hero5"), "firsthour (e2): the first-hour career quests (win, build, level) pay Fuel")
+	_expect(Progress.stat({"base": {"slots": ["shield_gen", "radar", "", ""], "levels": {"shield_gen": 1, "radar": 1}}}, "buildings") == 2.0 and Progress.stat({"hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 6}}}, "hero_level") == 6.0, "firsthour (e2): the build and level quests count what they say")
+	_expect(int(Dictionary(STORE.PACKS_FREE[0].free).get("fuel", 0)) == Energy.DAILY_PACK_FUEL and Energy.DAILY_PACK_FUEL == 10, "firsthour (e3): the free Daily pack gives +10 Fuel")
+	_expect(Rewards.name_of({"k": "fuel"}) == "Fuel" and Rewards.icon_of({"k": "fuel"}) != null and not (load("res://quests.gd") as GDScript).call("reward_items", {"fuel": 20}).is_empty(), "firsthour (e): Fuel shows as a reward with its bolt")
+	var bsrc := FileAccess.get_file_as_string("res://battle.gd")
+	_expect(bsrc.contains("Energy.LEVEL_FUEL * (_level_after - _level_before)") and bsrc.contains("Energy.in_use(d)"), "firsthour (e1): a pilot level up in a fight pays +30 Fuel once Fuel is in use")
+	for st in Store_pods_with_fuel():
+		_expect(false, "firsthour (e): no Fuel inside pods (%s)" % st)
+	# (d) THE GOAL LINE
+	var gsrc := FileAccess.get_file_as_string("res://goals.gd")
+	for line in ["Research is ready: collect it", "Season rewards are waiting", "A star chest is waiting", "New bounties are waiting", "Today's Mission is waiting", "var free_go := free_store_go(save)"]:
+		_expect(not gsrc.contains(line), "firsthour (d): the goal line never names what has a dot (%s)" % line)
+	var lost := {"stage_unlocked": 7, "coins": 5000, "last_lost": 7, "unlocks_kept": [], "unlocks_v": 2}
+	_expect(Goals.free_slot_build(lost) and String(Goals.next(lost).text) == "A base slot is free: build on it", "firsthour (d): after a loss the free base slot comes first (%s)" % String(Goals.next(lost).text))
+	lost["base"] = {"slots": ["shield_gen", "radar", "", ""], "levels": {"shield_gen": 1, "radar": 1}}
+	_expect(String(Goals.next(lost).text).begins_with("Level up"), "firsthour (d): ... then a hero level (%s)" % String(Goals.next(lost).text))
+	_expect(bsrc.contains("if Goals.free_slot_build(d):") and bsrc.contains("\"button\": \"Build on the base\""), "firsthour (d): the loss card's gold button names the empty base slot")
+	_expect(bsrc.contains("patch[\"last_lost\"] = stage") and bsrc.contains("patch[\"last_lost\"] = 0"), "firsthour (d): a Campaign loss is remembered, a win clears it")
+	# (f) the win card: one pod with the count
+	_expect(bsrc.contains("rw.add_child(_loot_pod(loot_r, loot_n))") and not bsrc.contains("loot.add_child(_loot_tile(Parts.icon(k)"), "firsthour (f): the loot folds into one pod picture with a count (tap = the list)")
+	# (g) hint cards and guides
+	var hcard := Control.new()
+	hcard.size = Vector2(480, 800)
+	root.add_child(hcard)
+	var hd := Progress.read()
+	hd["hints"] = []
+	hd["hints_on"] = true
+	Progress.write(hd)
+	var shown := Hints.show(hcard, ["base"])
+	var hc := hcard.get_meta("hint_card", null) as Control
+	_expect(shown == "base" and hc != null and hc.has_meta("back") and not Hints.seen(Progress.read(), "base"), "firsthour (g): a hint card is not marked seen as it shows, and Back can close it")
+	(hc.get_child(0) as BaseButton).pressed.emit()
+	_expect(Hints.seen(Progress.read(), "base"), "firsthour (g): its OK marks it seen")
+	var hd2 := Progress.read()
+	hd2["hints"] = []
+	Progress.write(hd2)
+	await create_timer(0.6).timeout
+	Hints.show(hcard, ["base"])
+	var hc2 := hcard.get_meta("hint_card", null) as Control
+	Hints.close_card(hcard)
+	_expect(hc2 != null and hc2.has_meta("closing") and not hcard.has_meta("hint_card") and not Hints.seen(Progress.read(), "base"), "firsthour (g): a page change closes it unseen (it comes back)")
+	var info := UIStates.card()
+	hcard.add_child(info)
+	info.position = Vector2(0, 600)
+	info.size = Vector2(480, 200)
+	_expect(Hints._lift_above(hcard) > 150.0, "firsthour (g): a hint card sits above the page's info card (lift %.0f)" % Hints._lift_above(hcard))
+	hcard.queue_free()
+	var hk := Progress.read()
+	hk["hints"] = keep.get("hints", [])
+	hk["hints_on"] = keep.get("hints_on", true)
+	Progress.write(keep)
+	var hisrc := FileAccess.get_file_as_string("res://hints.gd")
+	_expect(hisrc.contains("layer.set_meta(\"back\"") and hisrc.contains("if i >= steps.size():   # GOT IT on the last step"), "firsthour (g): a guide closes with Back and is marked seen on GOT IT")
+	_expect(hsrc.contains("func _close_guides()") and hsrc.find("_close_guides()") < hsrc.find("func _show_view(") + 200, "firsthour (g): a page change closes Home's guide (the stage-7 map guide never follows him to other tabs)")
+	# (h) Heroes rails as they unlock
+	var gsrc2 := FileAccess.get_file_as_string("res://gear.gd")
+	_expect(gsrc2.contains("[_talent_btn, Unlocks.open(sv, \"talents\")]") and gsrc2.contains("Talents.ready_dot(_read())"), "firsthour (h): the Star Chart rail appears with its stage, its dot only when a star can be charted")
+	# (i) no planet brief before stage 1's fight; Ascend everywhere
+	_expect(bsrc.contains("if ai == 0:   # NO BRIEF BEFORE THE FIRST FIGHT"), "firsthour (i): no planet brief on stage 1")
+	for f in ["res://hints.gd", "res://materials.gd", "res://unlocks.gd", "res://gear.gd", "res://elements_chart.gd"]:
+		var src := FileAccess.get_file_as_string(f)
+		_expect(not src.contains("Ranking up") and not src.contains("ranking up"), "firsthour (i): \"Ascend\", never \"Ranking up\" (%s)" % f)
+	DevTools.on = dev0
+	print("firsthour: checked (%d failures in all so far)" % fails)
+
+# pods never hold Fuel (Rudy 7 Dec: Fuel is earned, pods keep a predictable identity)
+func Store_pods_with_fuel() -> Array:
+	var out: Array = []
+	var st = load("res://store.gd")
+	for t in st.KEY_CHESTS:
+		if JSON.stringify(st.KEY_CHESTS[t]).contains("\"fuel\""):
+			out.append(String(t))
+	return out
+# ==== END FIRSTHOUR ====

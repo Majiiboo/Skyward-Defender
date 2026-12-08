@@ -23,7 +23,7 @@ extends RefCounted
 # running project as finished, free: it was paid for). The old entry is left in the save one version (and in the
 # .bak), then goes (section 7 of the plan).
 
-const RESEARCH_FROM := 12
+const RESEARCH_FROM := 16   # (was 12; the first-hour ladder 2026-12-07, Unlocks "research")
 const MAX_LEVEL := 5
 # THE WAITS, per level, in seconds (Rudy 2026-12-04; starting values, tuned in the big balance pass). They replace
 # the per-tier waits (OLD_TIME_S) for the tree. A node with fewer levels than its row (X1, X2) takes the row's first.
@@ -68,7 +68,7 @@ static func now() -> int:
 	return int(Time.get_unix_time_from_system())
 
 static func open(save: Dictionary) -> bool:
-	return DevTools.on or int(save.get("stage_unlocked", 1)) > RESEARCH_FROM
+	return Unlocks.open(save, "research")
 
 # ------------------------------------------------------------------------------------------------ the save
 static func read(save: Dictionary) -> Dictionary:

@@ -135,14 +135,10 @@ static func order(r: Dictionary, n: int) -> Array:
 			rest.append([item, ceremony(item), false])
 	return first + rest + last
 
-# Home shows the beacon once beacons matter: after the first mini-boss, or as soon as one is held or was opened
+# Home shows the beacon from its stage of the first-hour ladder (Unlocks "beacon": stage 11, 2026-12-07; it was stage 5,
+# or as soon as a beacon was held, which put it beside PLAY in the first minutes), or once one was opened
 static func home_open(save: Dictionary) -> bool:
-	if int(save.get("stage_unlocked", 1)) > 5 or int(Beacons.state(save).opens) > 0:
-		return true
-	for k in Beacons.KINDS:
-		if Beacons.have(save, String(k)) > 0:
-			return true
-	return false
+	return Unlocks.open(save, "beacon") or int(Beacons.state(save).opens) > 0
 
 # a beacon is held that can be opened now (the red dot on Home's beacon)
 static func can_open(save: Dictionary) -> bool:

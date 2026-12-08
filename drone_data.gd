@@ -14,7 +14,7 @@ const UNLOCK_LEVEL := 8        # pilot level that unlocks the drone
 const MAX_LEVEL := 20   # 2 a star (Gates): 10 at five gold stars, 20 at red 5
 
 const BODIES := {
-	"scout":   {"name": "Scout",   "unlock": 8,  "rate": 1.3, "dmg": 0.8, "range": 380.0, "element": "ion",
+	"scout":   {"name": "Scout",   "unlock": 1,  "rate": 1.3, "dmg": 0.8, "range": 380.0, "element": "ion",
 		"desc": "Fire rate +30%"},
 	"striker": {"name": "Striker", "unlock": 14, "rate": 1.0, "dmg": 1.15, "range": 520.0, "element": "solar",
 		"desc": "Harder hits, longer range"},
@@ -22,18 +22,18 @@ const BODIES := {
 		"desc": "Blocks a shot every 5 s"},
 	# round 2 (Luna, dev184): three bodies BOUGHT like heroes and turrets ("grade", "cost" or
 	# "crystals"); each its own machine and element (DESIGN-turrets-drones.md)
-	"spark":   {"name": "Spark Bot", "unlock": 8, "rate": 1.15, "dmg": 0.9, "range": 400.0, "element": "scavenger", "grade": 2,
+	"spark":   {"name": "Spark Bot", "unlock": 1, "rate": 1.15, "dmg": 0.9, "range": 400.0, "element": "scavenger", "grade": 2,
 		"cost": {"coins": 6000, "alloy": 20, "cell": 4}, "crystals": 120, "arc": 2,
 		"desc": "Hits arc to 2 more enemies"},
-	"wisp":    {"name": "Wisp",      "unlock": 8, "rate": 1.0, "dmg": 1.0, "range": 460.0, "element": "void", "grade": 3,
+	"wisp":    {"name": "Wisp",      "unlock": 1, "rate": 1.0, "dmg": 1.0, "range": 460.0, "element": "void", "grade": 3,
 		"cost": {"coins": 14000, "cell": 10, "core": 2}, "crystals": 280, "phase": true,
 		"desc": "Its bolts pass through 1 enemy"},
-	"bat":     {"name": "Night Bat", "unlock": 8, "rate": 1.2, "dmg": 1.1, "range": 520.0, "element": "nightmare", "grade": 4,
+	"bat":     {"name": "Night Bat", "unlock": 1, "rate": 1.2, "dmg": 1.1, "range": 520.0, "element": "nightmare", "grade": 4,
 		"cost": {"coins": 30000, "cell": 16, "core": 5}, "crystals": 520, "crit": 0.15,
 		"desc": "Crit rate +15%"},
 }
 const PODS := {
-	"blaster": {"name": "Twin Blaster", "unlock": 8,  "every": 0.7, "damage": 0.45,
+	"blaster": {"name": "Twin Blaster", "unlock": 1,  "every": 0.7, "damage": 0.45,
 		"desc": "Twin quick bolts"},
 	"beam":    {"name": "Beam",         "unlock": 12, "every": 1.4, "damage": 1.4,
 		"desc": "Instant beam, never misses"},
@@ -70,8 +70,14 @@ static func read(save: Dictionary) -> Dictionary:
 		"level": clampi(int(d.get("level", 1)), 1, MAX_LEVEL), "stars": stars,
 		"support": String(d.get("support", "")) if SUPPORT.has(String(d.get("support", ""))) else ""}
 
-static func unlocked(pilot_level: int) -> bool:
+static func unlocked(pilot_level: int) -> bool:   # (the old pilot-level gate: the tools' simulators still use it)
 	return pilot_level >= UNLOCK_LEVEL or DevTools.on
+
+# THE DRONE OPENS BY STAGE (the first-hour ladder, 2026-12-07: stage 9 cleared, Unlocks "drone"; it was pilot Lv.8,
+# "about stage 9" and no stage the player could see). A save that had it by pilot level keeps it (Unlocks.MOVED_2_LEVEL).
+# The starting body and pod ("unlock": 1) come with it; the later ones keep their pilot levels.
+static func open(save: Dictionary) -> bool:
+	return Unlocks.open(save, "drone")
 
 # +25% per level (Lv.10 = 3.25x before 2026-12-02); LATE_LEVEL more a level past Lv.6 (REVIEW-buildings-2.md):
 # Lv.10 x4.45, Lv.20 x9.95 (were 3.25 and 5.75). Lv.1-6 unchanged.

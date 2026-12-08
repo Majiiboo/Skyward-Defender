@@ -451,7 +451,7 @@ static func mods_row(mods: Array, size_px: int = 11, px: float = 20.0, long: boo
 # how thin the line is); the stage pays TWIST_COINS on the coins picked up. Boss stages (every
 # 5th) keep their own show and have none. Home names today's pair under the stage; the battle
 # banner and the pause menu already list modifiers.
-const TWIST_FROM := 11
+const TWIST_FROM := 14   # (was 11; the first-hour ladder 2026-12-07: the twists open once stage 13 is cleared, Unlocks "twists")
 const TWIST_GOOD := ["rapid", "sharpshooter", "fortified", "reinforced", "turret_boost", "overcharge"]
 const TWIST_BAD := ["swift_bugs", "thick_shells", "double_spit", "weak_shield"]   # Turrets down stays a trial thing
 const TWIST_COINS := 1.2

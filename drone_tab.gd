@@ -162,7 +162,7 @@ func refresh(arrive: bool = false) -> void:
 	host._power_label.text = ""
 	host._paint_wallet()
 	_ensure_page()
-	if not DroneData.unlocked(_plv()):
+	if not DroneData.open(host._read()):
 		_close_drawer(false)
 		TabKit.clear(_col)
 		_stage = null
@@ -231,8 +231,8 @@ func _locked_view() -> void:
 	tr.custom_minimum_size = Vector2(0, 150)
 	v.add_child(tr)
 	v.add_child(UIKit.title("Drone", 24, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
-	v.add_child(UIKit.locked_chip_row("Pilot Lv.%d" % DroneData.UNLOCK_LEVEL))
-	v.add_child(UIKit.sheet_bar(float(_plv()), float(DroneData.UNLOCK_LEVEL), "Flies beside you and shoots with you."))
+	v.add_child(UIKit.locked_chip_row("Clear stage %d" % Unlocks.stage_of("drone")))   # (by stage since the first-hour ladder)
+	v.add_child(UIKit.sheet_bar(float(int(host._read().get("stage_unlocked", 1)) - 1), float(Unlocks.stage_of("drone")), "Flies beside you and shoots with you."))
 	_col.add_child(p)
 
 # ------------------------------------------------------------------ the drone view

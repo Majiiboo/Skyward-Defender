@@ -5,7 +5,7 @@ extends RefCounted
 # only turns the wheel to it. Save "spin": {"day": n, "used": spins taken today}.
 # Opens once stage SPIN_FROM is cleared. A reason to open the game every day, and a small crystal sink.
 
-const SPIN_FROM := 4
+const SPIN_FROM := 18   # (was 4; the first-hour ladder 2026-12-07: Spin and Deals at 18, Unlocks "spin")
 const EXTRA_MAX := 3
 const EXTRA_COST := 30
 # clockwise from the top; "w" = weight (chance = w / the sum)
@@ -25,7 +25,7 @@ static func day() -> int:
 	return Promotion.day()
 
 static func open(save: Dictionary) -> bool:
-	return DevTools.on or int(save.get("stage_unlocked", 1)) > SPIN_FROM
+	return Unlocks.open(save, "spin")   # (dev mode, and a save that had it before the ladder: Unlocks)
 
 static func used(save: Dictionary) -> int:
 	var s = save.get("spin", {})

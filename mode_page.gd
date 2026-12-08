@@ -13,10 +13,10 @@ class_name ModePage
 const IDS := ["mission", "trials", "horde", "ranks", "event", "bossrush"]
 const NAMES := {"mission": "Today's Mission", "trials": "Element Trials", "horde": "Horde", "ranks": "Ranks",
 	"event": "Weekly Event", "bossrush": "Boss Rush"}
-const LINES := {"mission": "One new challenge a day. Keep the streak.", "trials": "Win shards to ascend your heroes.",
+const LINES := {"mission": "One new fight a day for crystals; win days in a row for more.", "trials": "Win shards to ascend your heroes.",
 	"horde": "Wave after wave. How high can you climb?", "ranks": "Win a hard fight once. Stronger for good.",
 	"bossrush": "Boss after boss. How far can you go?"}
-const HINT := {"mission": "daily", "event": "event", "bossrush": "bossrush"}   # its one-line hello (hints.gd), once
+const HINT := {"event": "event", "bossrush": "bossrush"}   # its one-line hello (hints.gd), once (Today's Mission: its unlock moment says it, Unlocks "daily")
 
 var mode := "mission"
 var _save := {}

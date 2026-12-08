@@ -6,11 +6,15 @@ extends RefCounted
 # next thing a stage clear unlocks.
 # next(save) -> {"text": ..., "go": [nav tab, root meta, index]} ("go" empty = it is a stage to clear)
 
-# what clearing a Standard stage opens, beyond the Unlocks table: the battle buttons (battle.gd
-# ABILITY_FROM / AUTO_FROM / RUNNER_FROM), the daily twists (Promotion.TWIST_FROM), speed x1.5
-const STAGE_OPENS := {3: "the AUTO pilot", 7: "the Core Pulse", 10: "game speed x1.5"}
-const BOUNTY_GOAL_AT := 5   # new bounties (Campaign.new_bounties) before the goal line names them
+# what clearing a Standard stage opens, beyond the Unlocks table (the AUTO pilot and the Core Pulse are table entries now;
+# game speed x1.5 at stage 10 was always overwritten by the planet's name, so it was never said here: first-hour review)
+const STAGE_OPENS := {}
+const BOUNTY_GOAL_AT := 5   # (kept for the tools: bounties have the Map chip's dot and their guide, never the goal line)
 
+# THE GOAL LINE NEVER NAMES WHAT ALREADY HAS A DOT (SETTLED-2026-12-07.md FIRST-HOUR FIXES (d)): finished research, season
+# rewards, a star chest, new bounties, a free pod or pack and Today's Mission each light their own signal on Home (hub.gd
+# home_marks), so the ONE "what next" line is spent on the path: level up, build, the next stage. AFTER A LOSS (save
+# "last_lost", battle.gd _end_run) it names the one thing that helps most first: the free base slot, then a hero level.
 # keep_spot: this Home visit already shows the Spotlight line (hub.gd _paint_goal), so it stays for the visit
 static func next(save: Dictionary, keep_spot: bool = false) -> Dictionary:
 	var h := Heroes.read(save)
@@ -24,34 +28,24 @@ static func next(save: Dictionary, keep_spot: bool = false) -> Dictionary:
 	var su := int(save.get("stage_unlocked", 1))
 	if su <= 1:
 		return {"text": "Win your first fight", "go": [], "stage": 1}
+	if int(save.get("last_lost", 0)) > 0:   # he just lost a Campaign stage: what helps most, first
+		if free_slot_build(save):
+			return {"text": "A base slot is free: build on it", "go": ["NavGear", "gear_page", 1], "fix": true}
+		if lv < cap and Heroes.can_level(save, h, id):
+			return {"text": "Level up %s" % hname, "go": ["NavGear", "gear_page", 0], "fix": true}
 	if su <= 3:
 		# the second and third stage teach the loop fight -> reward -> upgrade -> fight (first-30-minutes
 		# review, 2026-11-30: the line said only "Clear stage n" here, with the coins for a level in hand
 		# and two daily quests done; the first level-up then came with the Store's free haul, nine at once)
 		if lv < cap and Heroes.can_level(save, h, id):
 			return {"text": "Level up %s" % hname, "go": ["NavGear", "gear_page", 0]}
-		for m in Progress.daily(save.duplicate(true)):
-			if bool(m.done) and not bool(m.claimed):
-				return {"text": "A quest reward is waiting", "go": ["NavQuests", "quests_tab", 0]}
+		if su <= 2:   # (only while Home shows no dots at all: from stage 3 the Quests tab's dot says it)
+			for m in Progress.daily(save.duplicate(true)):
+				if bool(m.done) and not bool(m.claimed):
+					return {"text": "A quest reward is waiting", "go": ["NavQuests", "quests_tab", 0]}
 		var early := stage_goal(su)
 		if not early.is_empty():
 			return early
-	if Research.ready(save):   # a finished project (Research): collect it
-		return {"text": "Research is ready: collect it", "go": [], "scene": "res://research_page.tscn"}
-	if Season.claimable(save):
-		return {"text": "Season rewards are waiting", "go": [], "scene": "res://season_page.tscn"}
-	for ca in StageData.AREAS.size():   # a planet's star chest (Campaign)
-		if Campaign.chest_ready(save, ca):
-			return {"text": "A star chest is waiting in the Campaign", "go": [], "scene": "res://stage_map.tscn"}
-	# NEW BOUNTIES (Rudy's phone notes 7 Dec, Modes 6: he never found them): a few stages cleared since the last map visit,
-	# each with a bounty still to win. Not after every win (one new bounty a stage would hold the line): from BOUNTY_GOAL_AT
-	if Campaign.new_bounties(save) >= BOUNTY_GOAL_AT:
-		return {"text": "New bounties are waiting", "go": [], "scene": "res://stage_map.tscn", "bounty": true}
-	# a free POD sends him to the Pods tab; a free PACK (Daily / Weekly / Monthly) to Offers on its own section
-	# (night round 2: a ready Daily Pack said "A free supply pod is waiting" and opened the Pods tab, where nothing was free)
-	var free_go := free_store_go(save)
-	if not free_go.is_empty():
-		return free_go
 	# A SECOND HERO WHO SUITS THIS PLANET (2026-11-30, with the hero the first boss gives): every planet is
 	# weak to one element (the Elements sheet on Home). When a hero he owns but is not flying would hit
 	# as hard here as the one on duty, the line says so; when that hero is still behind, it says to level him.
@@ -80,20 +74,10 @@ static func next(save: Dictionary, keep_spot: bool = false) -> Dictionary:
 		if Unlocks.open(save, "promotion") and Promotion.etrial_steps(save, el) == 0:
 			return {"text": "%s needs shards: win a Trial" % hname, "go": ["NavModes", "", 0]}
 		if Contracts.open(save):
-			return {"text": "%s needs shards: Quests > Career" % hname, "go": ["NavQuests", "quests_tab", 1]}
+			return {"text": "%s needs shards: hero quests" % hname, "go": ["NavQuests", "quests_tab", 1]}
 	# a free slot on the base and the coins for a building (the Base page opens after stage 5)
-	if Unlocks.open(save, "turrets"):
-		var bs := Base.read(save)
-		var free_slot := false
-		for i in Base.SLOTS:
-			if Base.slot_open(i, su) and String(bs.slots[i]) == "":
-				free_slot = true
-		if free_slot:
-			for bid in Base.ORDER:
-				if not Base.owned(bs, bid) and Base.can_build(save, bid):
-					if int(save.get("coins", 0)) >= Base.build_cost(bid):
-						return {"text": "A base slot is free: build on it", "go": ["NavGear", "gear_page", 1]}
-					break
+	if free_slot_build(save):
+		return {"text": "A base slot is free: build on it", "go": ["NavGear", "gear_page", 1]}
 	# THE FIRST BOSS GIVES THE SECOND HERO (Heroes.boss_gift): the three stages before it say so
 	if su >= Heroes.GIFT_STAGE - 2 and su <= Heroes.GIFT_STAGE and Heroes.gift_locked(save, Heroes.GIFT_HERO):
 		return {"text": "Beat the %s: a new hero joins you" % String(StageData.AREAS[0].boss), "go": [], "stage": Heroes.GIFT_STAGE}
@@ -103,8 +87,6 @@ static func next(save: Dictionary, keep_spot: bool = false) -> Dictionary:
 		for hid in Heroes.pool():
 			if not Heroes.owned(h, hid) and Heroes.can_afford(save, hid):
 				return {"text": "A new hero can join: %s" % String(Heroes.ROSTER[hid].name), "go": ["NavGear", "gear_page", 0]}
-	if Promotion.daily_open(save) and not Promotion.daily_done(save):
-		return {"text": "Today's Mission is waiting", "go": ["NavModes", "", 0]}
 	if Research.can_start_any(save):   # (not when the coins are short or everything is finished)
 		return {"text": "The lab is free: start research", "go": [], "scene": "res://research_page.tscn"}
 	# THE WEEKLY SPOTLIGHT (Spotlight, LONGEVITY-MAP.md 4c): the week's hero, owned but not on duty: one short line,
@@ -129,6 +111,24 @@ static func next(save: Dictionary, keep_spot: bool = false) -> Dictionary:
 # HEAT (LONGEVITY-MAP.md item 6) joined in the integration of the freeze branches (REVIEW-fz-integrated.md): after
 # an Expedition under way, one day in HEAT_GOAL_EVERY the line names the next Heat step still open (heat_goal), so
 # the Expedition, Boss Rush and Horde lines keep their days too.
+# an open base slot stands empty and he has the coins for a building he can put there (the Base opens after stage 5).
+# The goal line names it, and after a loss so do the loss card's gold button (battle.gd _loss_fix) and the line first.
+static func free_slot_build(save: Dictionary) -> bool:
+	if not Unlocks.open(save, "turrets"):
+		return false
+	var su := int(save.get("stage_unlocked", 1))
+	var bs := Base.read(save)
+	var free_slot := false
+	for i in Base.SLOTS:
+		if Base.slot_open(i, su) and String(bs.slots[i]) == "":
+			free_slot = true
+	if not free_slot:
+		return false
+	for bid in Base.ORDER:
+		if not Base.owned(bs, bid) and Base.can_build(save, bid):
+			return int(save.get("coins", 0)) >= Base.build_cost(bid)
+	return false
+
 const HEAT_GOAL_EVERY := 3
 static func endless_goal(save: Dictionary) -> Dictionary:
 	if not Runs.active(save).is_empty():
@@ -168,7 +168,7 @@ static func stage_goal(stage_unlocked: int) -> Dictionary:
 	for uid in Unlocks.UNLOCKS:
 		var u: Dictionary = Unlocks.UNLOCKS[uid]
 		# (a quiet one is not named: the Next card on Home names it; the goal line keeps the big ones, 2026-12-02)
-		if u.has("stage") and not bool(u.get("quiet", false)) and not opens.has(Unlocks.stage_of(String(uid))):
+		if u.has("stage") and not bool(u.get("quiet", false)) and not Unlocks.NOT_NEXT.has(String(uid)) and not opens.has(Unlocks.stage_of(String(uid))):
 			opens[Unlocks.stage_of(String(uid))] = String(u.name)
 	var slot_text := {}   # stage -> "base slot n"
 	for i in Base.SLOT_OPENS_AFTER.size():

@@ -43,6 +43,11 @@ const DAILY_KEY := {"key_u": 1}
 
 # ---- career: one-time milestones
 const CAREER := [
+	# THE FIRST-HOUR CAREER QUESTS (Rudy 7 Dec, (e2)): win fights, build the first building, level the hero; they pay
+	# Fuel, so a player who keeps playing earns his fights back (amounts: first guesses for the balance pass)
+	{"id": "c_win3", "text": "Win 3 stages", "stat": "best_stage", "goal": 3, "reward": {"coins": 100, "fuel": 20}},
+	{"id": "c_build1", "text": "Build your first building", "stat": "buildings", "goal": 2, "reward": {"coins": 150, "fuel": 20}},   # (the Shield Generator stands from the start: the first one BUILT is the second)
+	{"id": "c_hero5", "text": "Level your hero to Lv.5", "stat": "hero_level", "goal": 5, "reward": {"coins": 100, "fuel": 20}},
 	{"id": "c_stage5", "text": "Clear stage 5", "stat": "best_stage", "goal": 5, "reward": {"coins": 300, "crystals": 5}},
 	{"id": "c_planet1", "text": "Complete the Hive World", "stat": "best_stage", "goal": 10, "reward": {"coins": 600, "crystals": 15}},
 	{"id": "c_planet2", "text": "Complete the Scrap Belt", "stat": "best_stage", "goal": 20, "reward": {"coins": 1000, "crystals": 30}},
@@ -92,6 +97,8 @@ static func grant(d: Dictionary, reward: Dictionary) -> Dictionary:
 	d["coins"] = int(d.get("coins", 0)) + int(reward.get("coins", 0))
 	d["crystals"] = int(d.get("crystals", 0)) + int(reward.get("crystals", 0))
 	d["pilot_xp"] = int(d.get("pilot_xp", 0)) + int(reward.get("pilot_xp", 0))
+	if int(reward.get("fuel", 0)) > 0:   # earned Fuel (Energy.gain: the first-hour career quests, the free Daily pack)
+		Energy.gain(d, int(reward.fuel))
 	# upgrade parts (Store, chests)
 	for k in Parts.all_order():   # parts and materials (materials.gd) at the top level of a reward
 		if int(reward.get(k, 0)) > 0:
@@ -219,6 +226,15 @@ static func stat(d: Dictionary, key: String) -> float:
 			return float(StageData.area_index(int(d.get("stage_unlocked", 1))) + 1)
 		"hours":
 			return float(s.get("seconds", 0.0)) / 3600.0
+		"buildings":   # buildings he owns (the Shield Generator counts: every base starts with it)
+			return float(Dictionary(Base.read(d).levels).size())
+		"hero_level":   # his best hero's level
+			var hh := Heroes.read(d)
+			var best := 0
+			for hid in Heroes.pool():
+				if Heroes.owned(hh, hid):
+					best = maxi(best, Heroes.level(hh, hid))
+			return float(best)
 		"stars":
 			var total := 0
 			var st = d.get("stars", {})
@@ -413,7 +429,7 @@ static func attention(d: Dictionary) -> Dictionary:
 		q[3] = false
 	q.append(Codex.claimable(d))   # the Collection tab: a category reward is waiting
 	return {"quests": q[0] or q[1] or q[2] or q[3] or q[4], "quests_tabs": q, "store": bool(attend(d).claimable) or Monthly.waiting(d) or Spin.free_ready(d) or (bool(d.get("stage_offer_dot", false)) and StageOffers.on()),
-		"gear": parts_merge or Arsenal.ready(d, Arsenal.raw_selected(d)) or Talents.affordable(d) or Research.ready(d), "gear_ws": [parts_merge, gear_merge], "patrol": patrol, "modes": Events.open(d) and Events.claimable(d)}   # a talent node ready to buy (dev197)
+		"gear": parts_merge or Arsenal.ready(d, Arsenal.raw_selected(d)) or Talents.ready_dot(d), "gear_ws": [parts_merge, gear_merge], "patrol": patrol, "modes": Events.open(d) and Events.claimable(d)}   # a talent node ready to buy (dev197)
 
 # anything waiting to be claimed (for a red dot on Home)
 static func has_claimable(d: Dictionary) -> bool:
