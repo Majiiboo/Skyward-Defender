@@ -406,7 +406,7 @@ static func rail_skin(b: Button, radius: int = RAIL_R) -> void:
 
 # a small square icon button (a picture or one letter), 44 px for a finger, in the rail look
 static func icon_button(tex: Texture2D, letter: String, nm: String, px: float = 44.0) -> Button:
-	var bt := Button.new()
+	var bt := TapButton.new()   # (8 Dec, REVIEW-fuelcap.md / Home V4: the house touch area, 50 x 50 to the finger, for every caller)
 	bt.name = nm
 	bt.tooltip_text = nm
 	bt.focus_mode = Control.FOCUS_NONE

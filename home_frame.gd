@@ -6,7 +6,7 @@ extends Control
 # hub.gd registers each control with add_dock(control, side, pad): side 0 = top bar,
 # -1 / 1 = left / right edge tab, 2 = free tile.
 
-const CYAN := Color(0.18, 0.9, 1.0)
+const SHADE := UIKit.T_BG   # (Home V4, tokens: the shade behind the top bar is the background token; the unused hot cyan went)
 
 var line_bottom_y := 0.0     # where the edge lines end (the nav bar's top line)
 var line_top_y := 0.0        # where they start (just under the top docks)
@@ -43,8 +43,8 @@ func _draw() -> void:
 				# top bar: no box (Rudy, dev107), the buttons float free over a soft shade
 				# that fades out below them, so they read on any world
 				var y1: float = r.end.y + 26.0
-				var top := Color(0.0, 0.01, 0.04, 0.6 * a)
-				var clear := Color(0.0, 0.01, 0.04, 0.0)
+				var top := Color(SHADE, 0.66 * a)
+				var clear := Color(SHADE, 0.0)
 				draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(size.x, 0), Vector2(size.x, y1), Vector2(0, y1)]),
 					PackedColorArray([top, top, clear, clear]))
 			-1:

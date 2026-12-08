@@ -12,12 +12,15 @@ const NAV_DIM := Color(0.38, 0.41, 0.5, 0.72)   # look of an inactive tab icon (
 const NAV_LIFT := -5.0                           # how far the active icon rises (stays inside the bar)
 const NAV_BUMP := 4.0                            # space above the nav bar (nav_dock.gd bump_h)
 
-const CYAN := Color(0.18, 0.9, 1.0)
-const PURPLE := Color(0.71, 0.55, 1.0)
-const GOLD := Color(1.0, 0.8, 0.3)
-const MUTED := Color(0.62, 0.70, 0.84)
-const GLASS_FILL := Color(0.03, 0.045, 0.10, 0.5)
-const GLASS_LINE := Color(1, 1, 1, 0.10)
+# THE ONE TOKEN SET (DESIGN-DECISIONS.md A8 row 1; REVIEW-tokens.md "not done": Home's own colours, done in Home V4). The
+# old names point at the tokens. Elite's purple left the interface: Elite's hue lives in the WORLD (the EliteTint over
+# the battle, world light), its segment and its tag are the interface's like Standard's.
+const CYAN := UIKit.T_SELECT
+const PURPLE := UIKit.T_SELECT
+const GOLD := UIKit.T_GOLD
+const MUTED := UIKit.T_TEXT2
+const GLASS_FILL := Color(UIKit.T_PANEL, 0.85)
+const GLASS_LINE := UIKit.T_BORDER
 
 # HOME, 8 DEC (DESIGN-DECISIONS.md section 0, "A8"; REVIEW-home.md): the gold button says FIGHT (row 6); every Home
 # control is at least TAP_MIN to the finger (row 4); the side column's places are fixed slots of SLOT_PX (row 5)
@@ -99,7 +102,7 @@ var _current_view_name := "NavBattle"
 var _stage_block: Control
 var _action_row: Control
 var _mode_tag: Label
-var _twist_box: HBoxContainer   # today's twist on the selected stage (Promotion.stage_twist)
+var _twist_box: Container   # what matters for this fight: the threat and today's twists as chips (Home V4: an HFlowContainer)
 var _goal_btn: Button           # the next goal, one line, one tap (Goals.next)
 var _next_slot: VBoxContainer     # holds the one Next card (Unlocks.next_up, UIKit.next_card)
 var _goal := {}
@@ -393,25 +396,23 @@ func _xp_ring(b: Button) -> void:
 	ring.draw.connect(func():
 		var c := ring.size * 0.5
 		var r := minf(minf(c.x, c.y), 22.0) - 1.5   # (round the drawn face: the button's finger area is bigger, TAP_MIN)
-		ring.draw_arc(c, r, 0.0, TAU, 48, Color(1, 1, 1, 0.14), 2.5, true)
+		# (Home V4, tokens: the empty ring is the bar track, the filled part selection blue as every level bar since the
+		# token pass; it was cyan running to purple)
+		ring.draw_arc(c, r, 0.0, TAU, 48, UIKit.T_TRACK, 2.5, true)
 		if f > 0.0:
-			# from the top, clockwise; the colour runs cyan to purple along the way
-			var steps := maxi(2, int(48 * f))
-			for i in steps:
-				var a0 := -PI / 2.0 + TAU * f * float(i) / steps
-				var a1 := -PI / 2.0 + TAU * f * float(i + 1) / steps
-				ring.draw_arc(c, r, a0, a1, 3, CYAN.lerp(PURPLE, float(i) / steps), 2.5, true)
+			# from the top, clockwise
+			ring.draw_arc(c, r, -PI / 2.0, -PI / 2.0 + TAU * f, maxi(3, int(48 * f)), UIKit.T_SELECT, 2.5, true)
 		# level badge, bottom-right
 		var bc := c + Vector2(r * 0.72, r * 0.72)
 		var txt := str(level)
 		# (level 100+ since the cap at 60 went, REVIEW-smalls.md: three digits ran over the old 9.5 circle)
 		var br := 8.0 if txt.length() < 2 else (9.5 if txt.length() < 3 else 11.0)
-		ring.draw_circle(bc, br, Color(0.04, 0.06, 0.17))
-		ring.draw_arc(bc, br, 0.0, TAU, 24, CYAN.lerp(PURPLE, f), 1.2, true)
+		ring.draw_circle(bc, br, UIKit.T_BG)
+		ring.draw_arc(bc, br, 0.0, TAU, 24, UIKit.T_BORDER, 1.2, true)
 		var font := ring.get_theme_default_font()
 		var fs := 10 if txt.length() < 3 else 9
 		var w := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		ring.draw_string(font, bc + Vector2(-w * 0.5, fs * 0.36), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.WHITE))
+		ring.draw_string(font, bc + Vector2(-w * 0.5, fs * 0.36), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UIKit.T_TEXT))
 	b.add_child(ring)
 
 # THE RANK WON as a small badge on the profile's bottom-left (the level sits bottom-right): Ranks, SETTLED-2026-12-07.md
@@ -501,7 +502,7 @@ func _foot_tag(b: Control, word: String) -> void:
 	var tb := PanelContainer.new()
 	tb.name = "FootTag"
 	tb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var sb := UIKit.box(Color(0.03, 0.055, 0.11, 0.96), Color(1, 1, 1, 0.1), 7, 1)
+	var sb := UIKit.box(Color(UIKit.T_PANEL, 0.96), UIKit.T_BORDER, 7, 1)   # (tokens, as the Lab's own tag: research_badge.gd)
 	sb.content_margin_left = 5
 	sb.content_margin_right = 5
 	sb.content_margin_top = 0
@@ -699,23 +700,205 @@ func _build_home() -> void:
 		patrol.offset_bottom = -159.0
 		row.add_child(patrol)
 
-# ---- the CLEAN Home (Rudy's pick, 2026-11-09: mock-up "Home 3") ----
-# The planet big behind, the stage name big at the top left, every side button in one column on
-# the right, a round gold PLAY above the nav, and the Home battle small and shadowed far away
-# (afk_wallpaper DISTANT). Same node names as before, so tips, dots and the chest fx still find them.
+# ---- HOME V4 (PAGE-SPECS.md 1.12, ChatGPT's written specification; DESIGN-DECISIONS.md row 10, APPROVED by Rudy 8 Dec) ----
+# Top to bottom, one column inside 16-unit margins (the spec's numbers are starting targets; content, scaling and
+# accessibility win):
+#   02 TOP BAR (about 76 from the top of the screen): the profile left (face, XP ring, level, rank badge), the three
+#      currencies in FIXED slots with no box round each (Fuel, coins, crystals: a slot keeps its place while Fuel is not
+#      in use yet), the menu top-right.
+#   the EVENT SLOT: the slim live-event strip goes here (set_event_strip); empty, it takes no room. Its height is part
+#      of the layout, so the world shrinks by it and nothing else moves.
+#   01 THE WORLD: the planet at the top and the calm battle (afk_wallpaper.gd) in a zone of its own that takes ALL the
+#      spare height (tall screens give it to the world, never to panels or gaps). The three shortcuts (Recruit Beacon,
+#      Research Lab, Gifts: DESIGN-DECISIONS.md A8 row 5) stand in fixed slots at its top-right; a slot not open yet
+#      stays empty and the world shows through it.
+#   03 THE MISSION CARD (content-driven height): where am I going (the stage, its planet, the stage arrows, Map, the
+#      next unlock), what am I facing (Enemies: the Strip / Portraits test switch still works; the element chip),
+#      what matters for this fight (threat and today's twists as chips), what am I working toward (the goal line);
+#      Standard / Elite inside it.
+#   04 OPERATIONS: Patrol and the Supply Pod, two cards of one design, equal width and height, side by side: small
+#      windows onto their activities with Luna's drone and pod pictures large on them. Dark second rank, never gold.
+#   05 FIGHT: the one gold action, 64 high, its Fuel cost on it, in the same place in every state.
+#   06 the existing bottom bar.
+# A short screen cuts decoration first (smaller gaps, shorter operations cards: _fit_v4), then compacts the mission
+# card (the threat and twist chips join the Enemies row when they fit); text and touch targets never shrink. If it
+# still does not fit, the middle (world, mission, operations) scrolls; the top bar, FIGHT and the bottom bar stay.
+# The same node names as before (TopBar, StageBlock, NameBlock, NameRow, MapChip, IntelButton, GoalButton, ChestButton,
+# PatrolButton, GiftsButton, ResearchButton, BeaconButton, ActionRow, PlayButton, MainWord ...), so dots, tours, the
+# chest's opening and every check still find them. REVIEW-homev4.md lists every item that moved.
+const V4_MARGIN := 16.0          # the outer margins (Safe has 12 of them: the column adds the rest)
+const V4_GAP := 12.0             # the standard spacing
+const V4_GAP_SHORT := 8.0        # ... on a short screen (decoration is cut first)
+const V4_TOP_H := 60.0           # the top bar's row (with Safe's own top margin and the spacer: about 76)
+const V4_RADIUS := 12            # card corners (spec 10-12)
+const V4_OPS_H := 96.0           # the two operations cards
+const V4_OPS_H_SHORT := 80.0     # ... on a short screen
+const V4_FIGHT_H := 64.0         # FIGHT (spec: 64 preferred)
+const V4_WORLD_MIN := 140.0      # the world is never squeezed under this: below it the middle scrolls
+const V4_SHORT_H := 880.0        # a screen shorter than this is "short" (480 x 800 is)
+const V4_CUR_W := 100.0          # one currency's fixed slot
+const V4_SLOT := Vector2(58, 64) # one shortcut's fixed slot (its button 54 round + the word at its foot)
+const V4_PAD := 4.0              # the column's own side margin (Safe 12 + this = V4_MARGIN)
+
+var _world_zone: Control = null      # 01: the world's zone (the far fight stands in it: AfkWallpaper.set_world)
+var _mid_scroll: KineticScroll = null
+var _mid_col: VBoxContainer = null
+var _event_slot: VBoxContainer = null
+var _shortcuts: HBoxContainer = null
+var _mission: PanelContainer = null
+var _ops_row: HBoxContainer = null
+var _face_row: HBoxContainer = null
+var _goal_row: HBoxContainer = null
+var _toggle: Control = null
+var _arrows: Array[Button] = []
+var _el_btn: Button = null           # the element chip (its icon, and "Strong here" when the hero on duty is strong here)
+var _weak_word: Label = null
+var _ops_status := {}                # card button name -> its status Label
+var _gaps: Array[Control] = []       # the spacers that shrink on a short screen
+var _fit_h := -1.0                   # the screen height _fit_v4 last laid out for
+var _top_bar_node: Control = null
+var _short := false
+
 func _build_home_clean() -> void:
 	var home: Control = $Safe/Home
-	# top bar: the profile (XP ring + level) left, power / coins / crystals pills right
+	var hs := Progress.read()
+	var colm := VBoxContainer.new()
+	colm.name = "HomeColumn"
+	colm.add_theme_constant_override("separation", 0)
+	colm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	colm.set_anchors_preset(Control.PRESET_FULL_RECT)
+	home.add_child(colm)
+	# 02 THE TOP BAR
+	colm.add_child(_v4_space(6.0, false))
+	var top := _top_bar_v4(hs)
+	colm.add_child(_v4_pad(top))
+	colm.add_child(_v4_space(6.0, false))
+	_frame.add_dock(top, 0, Vector2(0, 4))   # the soft shade behind the top bar (no box round anything)
+	var et := Timer.new()
+	et.wait_time = 2.0
+	et.autostart = true
+	et.timeout.connect(_on_power_tick)
+	add_child(et)
+	# the EVENT SLOT (the slim live-event strip; empty = no room taken)
+	_event_slot = VBoxContainer.new()
+	_event_slot.name = "EventSlot"
+	_event_slot.add_theme_constant_override("separation", 0)
+	_event_slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_event_slot.visible = false
+	colm.add_child(_v4_pad(_event_slot))
+	# THE MIDDLE: the world, the mission card, the operations; it scrolls only when it cannot fit
+	_mid_scroll = KineticScroll.new()
+	_mid_scroll.name = "HomeMiddle"
+	_mid_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	colm.add_child(_mid_scroll)
+	var mid_pad := MarginContainer.new()
+	mid_pad.name = "MiddlePad"
+	mid_pad.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	mid_pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mid_pad.add_theme_constant_override("margin_left", int(V4_PAD))
+	mid_pad.add_theme_constant_override("margin_right", int(V4_PAD))
+	_mid_col = VBoxContainer.new()
+	_mid_col.name = "MiddleColumn"
+	_mid_col.add_theme_constant_override("separation", 0)
+	_mid_col.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_mid_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mid_pad.add_child(_mid_col)
+	_mid_scroll.set_content(mid_pad)
+	# 01 THE WORLD (it takes every spare unit) and the three shortcuts at its top-right
+	_world_zone = Control.new()
+	_world_zone.name = "WorldZone"
+	_world_zone.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_world_zone.custom_minimum_size = Vector2(0, V4_WORLD_MIN)
+	_world_zone.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_mid_col.add_child(_world_zone)
+	_world_zone.add_child(_shortcuts_v4(hs))
+	# 03 THE MISSION CARD
+	_mission = _mission_card_v4(hs)
+	_mid_col.add_child(_mission)
+	_mid_col.add_child(_v4_space(V4_GAP, true))
+	# 04 THE OPERATIONS
+	_ops_row = _ops_row_v4(hs)
+	_mid_col.add_child(_ops_row)
+	_mid_col.add_child(_v4_space(V4_GAP, true))
+	# 05 FIGHT (outside the scroll: it never moves)
+	var row := VBoxContainer.new()
+	row.name = "ActionRow"
+	row.add_theme_constant_override("separation", 0)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_action_row = row
+	var play := _play_button()
+	row.add_child(play)
+	colm.add_child(_v4_pad(row))
+	# A BUTTON THAT HAS JUST APPEARED (2026-12-02): it pops in once and wears NEW until it is tapped (Unlocks.news)
+	# (the Season Pass's NEW is the Store's now: store.gd _new_here("season"))
+	var fresh_home := Unlocks.news(hs, "home", Unlocks.open_home(hs))
+	for pair in [["patrol", "PatrolButton"], ["research", "ResearchButton"]]:
+		var hb := home.find_child(String(pair[1]), true, false) as Control
+		if hb == null or not hb.visible or not fresh_home.has(String(pair[0])):
+			continue
+		UIKit.pin_new(hb, Vector2(-8, -4))
+		if Unlocks.first_sight("home", String(pair[0])):
+			UIKit.pop_new(hb, 0.6)
+		var hid := String(pair[0])
+		# NEW CHIPS EXPIRE AFTER ONE VISIT (FIRST-HOUR FIXES (a): PATROL NEW stood from stage 4 to 15): seen now, gone next visit
+		Unlocks.opened(hs, "home", hid)
+		(hb as BaseButton).pressed.connect(func(): UIKit.unpin_new(hb))
+	_paint_ops(hs)
+	_tap_pass(home)   # every Home control at least TAP_MIN to the finger (A8 row 4)
+	_fit_v4(true)
+
+# a spacer of `h` (shrinks to V4_GAP_SHORT on a short screen when `gap`)
+func _v4_space(h: float, gap: bool) -> Control:
+	var c := Control.new()
+	c.custom_minimum_size = Vector2(0, h)
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if gap:
+		c.name = "Gap"
+		_gaps.append(c)
+	return c
+
+# the column's side margin round one row (the middle has its own: MiddlePad)
+func _v4_pad(c: Control) -> MarginContainer:
+	var m := MarginContainer.new()
+	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	m.add_theme_constant_override("margin_left", int(V4_PAD))
+	m.add_theme_constant_override("margin_right", int(V4_PAD))
+	m.add_child(c)
+	c.visibility_changed.connect(func(): m.visible = c.visible)
+	m.visible = c.visible
+	return m
+
+# SHORT SCREENS (spec 1.12): decoration goes first (the gaps 12 -> 8, the operations cards 96 -> 80), then the mission
+# card compacts (its threat and twist chips join the Enemies row when they fit). Text and touch targets never shrink.
+# Called on a new screen height (and once at build).
+func _fit_v4(force: bool = false) -> void:
+	if _mission == null:
+		return
+	var h := get_viewport_rect().size.y
+	if not force and absf(h - _fit_h) < 0.5:
+		return
+	_fit_h = h
+	_short = h < V4_SHORT_H
+	for g in _gaps:
+		if is_instance_valid(g):
+			g.custom_minimum_size.y = V4_GAP_SHORT if _short else V4_GAP
+	if _ops_row != null:
+		for c in _ops_row.get_children():
+			(c as Control).custom_minimum_size.y = V4_OPS_H_SHORT if _short else V4_OPS_H
+		for b in [_find_button(_ops_row, "PatrolButton"), _find_button(_ops_row, "ChestButton")]:
+			if b != null:
+				_ops_art(b)
+	_paint_twist(0 if mode == "Elite" else Heat.for_fight(Progress.read(), stage))
+
+# ---------------------------------------------------------------- 02 the top bar
+func _top_bar_v4(hs: Dictionary) -> HBoxContainer:
 	var top := HBoxContainer.new()
 	top.name = "TopBar"
 	top.add_theme_constant_override("separation", 6)
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	top.offset_left = 14.0
-	top.offset_right = -14.0
-	top.offset_top = 8.0
-	home.add_child(top)
-	var profile := _icon_button("ProfileButton", "profile", 44.0, 40.0, 32, Color(PURPLE, 0.0))
+	top.custom_minimum_size = Vector2(0, V4_TOP_H)
+	top.alignment = BoxContainer.ALIGNMENT_BEGIN
+	var profile := _icon_button("ProfileButton", "profile", 44.0, 42.0, 34, Color(GLASS_LINE, 0.0))
 	profile.icon = _hero_face()
 	profile.pressed.connect(_profile_popup)
 	_xp_ring(profile)
@@ -725,105 +908,151 @@ func _build_home_clean() -> void:
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_child(spacer)
-	# the fuel counter (Energy.WORD): hidden while every stage the player can pick is free (fuel_shown)
+	# the three currencies, each in its FIXED slot (Fuel's stays while Fuel is not in use: fuel_shown)
 	_energy_btn = _chip_button("EnergyButton", load("res://icons/ic_bolt.svg"), "")
-	_energy_btn.visible = fuel_shown(Progress.read())
+	_energy_btn.visible = fuel_shown(hs)
 	_energy_btn.pressed.connect(_fuel_sheet)
-	top.add_child(_energy_btn)
+	top.add_child(_cur_slot("FuelSlot", _energy_btn))
 	_coin_btn = _chip_button("CoinButton", UIKit.ic("ic_coin", "ui_coin"), _fmt(coins))
 	_coin_btn.pressed.connect(func():   # (Rudy's 7 Dec note 14: coins go to the Store's coin packs, no info box)
 		get_tree().root.set_meta("store_tab", 2)   # Store > Supplies (an old number: store.gd OLD_TAB) ...
 		get_tree().root.set_meta("supply_kind", "Coins")   # ... opened at Coin packs
 		_on_nav_tap("NavStore", NAV_PATHS["NavStore"]))
-	top.add_child(_coin_btn)
+	top.add_child(_cur_slot("CoinSlot", _coin_btn))
 	_crystal_btn = _chip_button("CrystalButton", UIKit.ic("ic_crystal", "ui_crystal"), _fmt(crystals))
 	_crystal_btn.pressed.connect(func():
 		get_tree().root.set_meta("store_tab", 4)   # Store > Crystals (store.gd OLD_TAB: 4 = Crystals, always shown)
 		_on_nav_tap("NavStore", NAV_PATHS["NavStore"]))
-	top.add_child(_crystal_btn)
-	# the menu (Rudy, 2026-11-09: back in the corner): Settings and everything that is not the profile
-	var menu := _round_button("MenuButton", Icons.get_icon("menu"), 44.0, 18)   # 44 like the pills beside it (size check 2026-12-03; was 34)
+	top.add_child(_cur_slot("CrystalSlot", _crystal_btn))
+	# the menu, top-right (What's New, Field Guide, Settings)
+	var menu := _round_button("MenuButton", Icons.get_icon("menu"), 40.0, 18)
 	menu.pressed.connect(_menu_popup)
 	_dot_btns["MenuButton"] = menu   # a red dot while this build's What's New is unseen (home_marks)
 	top.add_child(menu)
-	var et := Timer.new()
-	et.wait_time = 2.0
-	et.autostart = true
-	et.timeout.connect(_on_power_tick)
-	add_child(et)
-	_frame.add_dock(top, 0, Vector2(0, 4))   # the soft shade behind the top bar
+	return top
 
-	# the stage block, top left: STAGE 1 · HIVE WORLD + the weak element, the name big, then
-	# Standard / Elite and the arrows
+# a currency's fixed place: the button fills it; hidden, the place stays and nothing beside it moves
+func _cur_slot(slot_name: String, b: Button) -> Control:
+	var s := Control.new()
+	s.name = slot_name
+	s.custom_minimum_size = Vector2(V4_CUR_W, TAP_MIN)
+	s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	s.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	s.add_child(b)
+	return s
+
+# ---------------------------------------------------------------- 01 the three shortcuts
+# Recruit Beacon (after stage 11), Research Lab (16), Gifts (2), each in a FIXED slot at the world's top-right (A8 row 5).
+func _shortcuts_v4(hs: Dictionary) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.name = "Shortcuts"
+	row.add_theme_constant_override("separation", 6)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	row.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	row.offset_top = 6.0
+	row.offset_right = 0.0
+	_shortcuts = row
+	var beacon: Button = _beacon_button(hs) if BeaconPage.home_open(hs) else null
+	row.add_child(_home_slot("RecruitSlot", beacon))
+	var rbtn: Button = null
+	if Research.open(hs):   # the Research Lab on Home (Rudy 2026-11-26: he never found it on the Base page)
+		rbtn = _round_button("ResearchButton", Research.lab_pic(), 54.0, 34)
+		ResearchBadge.attach(rbtn)   # a ring round it while a project runs + a small tag: LAB / time left / DONE
+		_add_dot(rbtn)
+		_dot_btns["ResearchButton"] = rbtn
+		rbtn.pressed.connect(func(): _smooth_change_scene("res://research_page.tscn"))
+	row.add_child(_home_slot("ResearchSlot", rbtn))
+	# GIFTS: from its stage on, always in its place (A8 row 5); a red dot while the Store holds a gift (home_marks)
+	var gifts: Button = null
+	for d in RIGHT_RAIL:
+		if String(d.id) == "GiftsButton":
+			gifts = _round_rail(d)
+	row.add_child(_home_slot("GiftsSlot", gifts))
+	gifts.visible = rail_claim("GiftsButton", hs)
+	return row
+
+# A FIXED PLACE (A8 row 5): a slot the size of a shortcut; its button (null = not open yet) sits at its top. A slot with
+# no button, or a hidden one, keeps its room, so nothing beside it moves.
+func _home_slot(slot_name: String, b: Button) -> Control:
+	var s := Control.new()
+	s.name = slot_name
+	s.custom_minimum_size = V4_SLOT
+	s.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if b != null:
+		b.set_anchors_preset(Control.PRESET_CENTER_TOP)
+		b.offset_left = -SLOT_PX * 0.5
+		b.offset_right = SLOT_PX * 0.5
+		b.offset_top = 0.0
+		b.offset_bottom = SLOT_PX
+		s.add_child(b)
+	return s
+
+# ---------------------------------------------------------------- 03 the mission card
+func _mission_card_v4(hs: Dictionary) -> PanelContainer:
+	var card := PanelContainer.new()
+	card.name = "MissionCard"
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var cs := UIStates.glass(V4_RADIUS)   # the kit's matte card: the panel token, ONE structural border, a soft shadow
+	cs.content_margin_left = 12
+	cs.content_margin_right = 8
+	cs.content_margin_top = 8
+	cs.content_margin_bottom = 8
+	card.add_theme_stylebox_override("panel", cs)
 	var sb := VBoxContainer.new()
 	sb.name = "StageBlock"
-	sb.add_theme_constant_override("separation", 8)
+	sb.add_theme_constant_override("separation", 2)
 	sb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	sb.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	sb.offset_left = 20.0
-	sb.offset_top = 72.0
-	sb.custom_minimum_size = Vector2(330, 0)
-	home.add_child(sb)
+	card.add_child(sb)
 	_stage_block = sb
+	# WHERE AM I GOING: "STAGE 25 · MAGMA WORLD", the name, the arrows, Map, then the next unlock
 	var tag_row := HBoxContainer.new()
-	tag_row.add_theme_constant_override("separation", 6)
+	tag_row.name = "TagRow"
 	tag_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_mode_tag = UIKit.label("STAGE 1", 12, MUTED)
+	_mode_tag = UIKit.label("STAGE 1", 12, UIKit.T_TEXT2)
 	tag_row.add_child(_mode_tag)
-	_weak_icon = TextureRect.new()
-	_weak_icon.custom_minimum_size = Vector2(18, 18)
-	_weak_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_weak_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_weak_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	# the weakness icon is a button: it opens the Elements chart (ElementsChart)
-	var eb := Button.new()
-	eb.name = "ElementsButton"
-	eb.custom_minimum_size = Vector2(44, 30)
-	for st in ["normal", "hover", "focus", "disabled"]:
-		eb.add_theme_stylebox_override(st, UIKit.pill(Color(UIKit.CARD, 0.75), 12, Vector2.ZERO))
-	eb.add_theme_stylebox_override("pressed", UIKit.pill(UIKit.CARD_HI, 12, Vector2.ZERO))
-	_weak_icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 6)   # centred inside its pill
-	_weak_icon.offset_top = (TAP_MIN - 18.0) * 0.5   # (the button is TAP_MIN tall to the finger, its pill drawn 30: the icon stays 18 in the middle)
-	_weak_icon.offset_bottom = -(TAP_MIN - 18.0) * 0.5
-	eb.add_child(_weak_icon)
-	eb.pressed.connect(func(): ElementsChart.show(self, stage))
-	UIKit.tap_tall(eb, TAP_MIN, 30.0)   # the weakness chip: a TAP_MIN finger area, drawn 30 as before (size check 2026-12-03)
-	UIKit.press_fx(eb)
-	tag_row.add_child(eb)
 	sb.add_child(tag_row)
 	_stage_btn = Button.new()
 	_stage_btn.name = "StageNameButton"
 	_stage_btn.flat = true
 	_stage_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_stage_btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_stage_btn.custom_minimum_size = Vector2(330, 0)
+	_stage_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_stage_btn.custom_minimum_size = Vector2(120, 0)
 	_stage_btn.add_theme_font_override("font", UIKit.title_font())
-	_stage_btn.add_theme_font_size_override("font_size", 44)
+	_stage_btn.add_theme_font_size_override("font_size", 28)
 	_stage_btn.add_theme_constant_override("line_spacing", -6)
-	_stage_btn.add_theme_color_override("font_color", Color.WHITE)
-	_stage_btn.add_theme_color_override("font_hover_color", Color.WHITE)
-	_stage_btn.add_theme_color_override("font_pressed_color", CYAN)
-	_stage_btn.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.35))
-	_stage_btn.add_theme_constant_override("outline_size", 4)
+	for c in ["font_color", "font_hover_color", "font_focus_color"]:
+		_stage_btn.add_theme_color_override(c, UIKit.T_TEXT)
+	_stage_btn.add_theme_color_override("font_pressed_color", UIKit.T_SELECT)
 	for st in ["normal", "hover", "pressed", "focus"]:
-		_stage_btn.add_theme_stylebox_override(st, StyleBoxEmpty.new())
-	_stage_btn.pressed.connect(func(): _smooth_change_scene("res://stage_map.tscn"))   # the stage trail (the Campaign later)
-	# THE NAME BLOCK (Home tidy, 2026-12-05): the big stage name with the NEXT unlock as a small quiet line under it,
-	# one block (it used to be a banner row of its own under the goal line: six rows over an empty middle)
+		var e := StyleBoxEmpty.new()
+		e.content_margin_left = 0
+		_stage_btn.add_theme_stylebox_override(st, e)
+	_stage_btn.pressed.connect(func(): _smooth_change_scene("res://stage_map.tscn"))   # (the name opens the map too)
+	# THE NAME BLOCK (Home tidy, 2026-12-05): the name row, then the NEXT unlock as a quiet line under it
 	var name_box := VBoxContainer.new()
 	name_box.name = "NameBlock"
-	name_box.add_theme_constant_override("separation", -4)
+	name_box.add_theme_constant_override("separation", -2)
 	name_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	# THE MAP CHIP (Rudy's phone notes 7 Dec, Modes 6: he never knew the Campaign map existed; the stage name opened it
-	# but nothing said it could be tapped): a small trail icon + "Map" right of the name, a gold dot while a star chest,
-	# a fresh story note or new bounties wait there (Campaign.map_dot)
 	var name_row := HBoxContainer.new()
 	name_row.name = "NameRow"
-	name_row.add_theme_constant_override("separation", 8)
+	name_row.add_theme_constant_override("separation", 4)
 	name_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	name_row.custom_minimum_size = Vector2(368.0, 0)   # (a little wider than the block's 330, up to the side column: the name keeps about its old room)
-	_stage_btn.custom_minimum_size = Vector2(368.0 - MAP_CHIP_W - 8.0, 0)   # (fitted to the name in _paint_map_chip: the chip follows it)
 	name_row.add_child(_stage_btn)
+	# the stage arrows (only once there is a second stage to pick: before the first win there is one stage)
+	var multi := DevTools.on or int(hs.get("stage_unlocked", 1)) > 1
+	_arrows.clear()
+	for spec in [["PrevButton", "chev_l", -1], ["NextButton", "chev_r", 1]]:
+		var ab := _round_button(String(spec[0]), Icons.get_icon(String(spec[1])), 38.0, 16)
+		var dd: int = int(spec[2])
+		ab.pressed.connect(func(): _change_stage(dd))
+		ab.visible = multi
+		name_row.add_child(ab)
+		_arrows.append(ab)
+	# MAP, a small labelled button (Rudy's phone notes 7 Dec, Modes 6: he never knew the Campaign map existed)
 	_map_chip = _make_map_chip()
 	name_row.add_child(_map_chip)
 	name_box.add_child(name_row)
@@ -832,27 +1061,44 @@ func _build_home_clean() -> void:
 	_next_slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	name_box.add_child(_next_slot)
 	sb.add_child(name_box)
-	# what this stage throws at you: up to five small portraits, a tap opens "This stage"
+	# WHAT AM I FACING: the enemies (portraits or the strip, Settings > General > Enemy preview), the element chip
+	_face_row = HBoxContainer.new()
+	_face_row.name = "FaceRow"
+	_face_row.add_theme_constant_override("separation", 8)
+	_face_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_intel_btn = Button.new()
 	_intel_btn.name = "IntelButton"
 	_intel_btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	for st in ["normal", "hover", "focus"]:
-		_intel_btn.add_theme_stylebox_override(st, UIKit.pill(Color(UIKit.CARD, 0.6), 20, Vector2.ZERO))
-	_intel_btn.add_theme_stylebox_override("pressed", UIKit.pill(UIKit.CARD_HI, 20, Vector2.ZERO))
+	_intel_btn.focus_mode = Control.FOCUS_NONE
 	_intel_btn.pressed.connect(_intel_sheet)
-	UIKit.tap_tall(_intel_btn, 44.0, 38.0)   # a 44 px finger area, the pill still drawn 38 (size check 2026-12-03)
 	UIKit.press_fx(_intel_btn)
-	sb.add_child(_intel_btn)
-	var ctl := HBoxContainer.new()
-	ctl.add_theme_constant_override("separation", 8)
-	ctl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	sb.add_child(ctl)
-	ctl.visible = DevTools.on or int(Progress.read().get("stage_unlocked", 1)) > 1   # before the first win there is one stage and no Elite: nothing to switch (first-30-minutes review)
+	_face_row.add_child(_intel_btn)
+	var fsp := Control.new()
+	fsp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fsp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_face_row.add_child(fsp)
+	_el_btn = _element_chip()
+	_face_row.add_child(_el_btn)
+	sb.add_child(_face_row)
+	# WHAT MATTERS FOR THIS FIGHT: the threat and today's twists as chips (_paint_twist)
+	_twist_box = HFlowContainer.new()
+	_twist_box.name = "TwistRow"
+	_twist_box.add_theme_constant_override("h_separation", 6)
+	_twist_box.add_theme_constant_override("v_separation", 4)
+	_twist_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sb.add_child(_twist_box)
+	# WHAT AM I WORKING TOWARD: Standard / Elite (once Elite is open) and the goal line, one tap
+	_goal_row = HBoxContainer.new()
+	_goal_row.name = "GoalRow"
+	_goal_row.add_theme_constant_override("separation", 8)
+	_goal_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var toggle := PanelContainer.new()
-	var tgl := UIKit.pill(Color(UIKit.CARD, 0.85), 22, Vector2(3, 0))   # (no padding top and bottom: the segments fill it, size check 2026-12-03)
-	tgl.expand_margin_top = -(TAP_MIN - 44.0) * 0.5   # (drawn 44 as before; the segments are TAP_MIN to the finger)
-	tgl.expand_margin_bottom = -(TAP_MIN - 44.0) * 0.5
+	toggle.name = "ModeToggle"
+	var tgl := UIKit.pill(UIKit.T_INSET, 19, Vector2(3, 0))   # (a well sunk into the card: the segments fill it)
+	tgl.expand_margin_top = -(TAP_MIN - 38.0) * 0.5   # (drawn 38; the segments are TAP_MIN to the finger)
+	tgl.expand_margin_bottom = -(TAP_MIN - 38.0) * 0.5
 	toggle.add_theme_stylebox_override("panel", tgl)
+	toggle.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var seg := HBoxContainer.new()
 	seg.add_theme_constant_override("separation", 0)
 	toggle.add_child(seg)
@@ -862,127 +1108,213 @@ func _build_home_clean() -> void:
 	_elite_btn = _segment_button("EliteButton", "Elite")
 	_elite_btn.pressed.connect(func(): _set_mode("Elite"))
 	seg.add_child(_elite_btn)
-	ctl.add_child(toggle)
 	toggle.visible = elite_unlocked   # Standard / Elite only once Elite is open (hidden, not greyed: Rudy 2026-12-02)
-	var prev := _round_button("PrevButton", Icons.get_icon("chev_l"), 44.0, 16)
-	prev.pressed.connect(func(): _change_stage(-1))
-	ctl.add_child(prev)
-	var next := _round_button("NextButton", Icons.get_icon("chev_r"), 44.0, 16)
-	next.pressed.connect(func(): _change_stage(1))
-	ctl.add_child(next)
-	# today's twist on this stage (planet 2 on), then the next goal: one line, one tap
-	_twist_box = HBoxContainer.new()
-	_twist_box.add_theme_constant_override("separation", 10)
-	_twist_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	sb.add_child(_twist_box)
+	_toggle = toggle
+	_goal_row.add_child(toggle)
 	_goal_btn = Button.new()
 	_goal_btn.name = "GoalButton"
 	_goal_btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_goal_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_goal_btn.focus_mode = Control.FOCUS_NONE
 	_goal_btn.add_theme_font_size_override("font_size", 13)
 	for st in ["normal", "hover", "focus"]:
-		_goal_btn.add_theme_stylebox_override(st, UIKit.pill(Color(UIKit.CARD, 0.85), 16, Vector2(14, 7)))
-	_goal_btn.add_theme_stylebox_override("pressed", UIKit.pill(UIKit.CARD_HI, 16, Vector2(14, 7)))
+		_goal_btn.add_theme_stylebox_override(st, UIKit.pill(UIKit.T_RAISED, 16, Vector2(14, 7)))
+	_goal_btn.add_theme_stylebox_override("pressed", UIKit.pill(UIKit.T_RAISED.lightened(0.12), 16, Vector2(14, 7)))
 	for c in ["font_color", "font_hover_color", "font_pressed_color"]:
 		_goal_btn.add_theme_color_override(c, UIKit.TEXT)
 	_goal_btn.pressed.connect(_on_goal)
-	UIKit.tap_tall(_goal_btn, 44.0, 31.0)   # "Level up Rook": a 44 px finger area, the pill drawn as before (size check 2026-12-03)
+	UIKit.tap_tall(_goal_btn, TAP_MIN, 31.0)   # "Level up Rook": a finger-sized area, the pill drawn 31
+	_goal_btn.custom_minimum_size.x = TAP_MIN   # (its words make it wider; this keeps tap_min from pulling the pill in at build, when it has none yet)
 	UIKit.press_fx(_goal_btn)
-	sb.add_child(_goal_btn)
+	_goal_row.add_child(_goal_btn)
+	sb.add_child(_goal_row)
+	return card
 
-	# the side column, top right. THE OPERATIONS first: the Supply Pod and, from its stage, Patrol (Luna's props; the
-	# Home spec's zone 04: their side-by-side cards wait for the approved Home layout). Then THE SHORTCUTS (DESIGN-DECISIONS.md
-	# A8 row 5): exactly three, the Recruit Beacon (bottom left, beside FIGHT), Gifts and the Research Lab, each in a FIXED
-	# place once unlocked (Gifts after stage 2, Recruit 11, Lab 16: Unlocks). Every place is a slot of its own: a slot whose
-	# button is not open yet stays empty and nothing under it moves up. Season left Home for Store > Supplies > This month
-	# (its banner there); the Starter Pack is in Store > Crystals (REVIEW-home.md lists every move).
-	var col := VBoxContainer.new()
-	col.name = "SideColumn"
-	col.add_theme_constant_override("separation", 12)
-	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	col.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	col.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	col.offset_right = -16.0
-	col.offset_top = 70.0
-	home.add_child(col)
-	# every button of the column carries a short word at its foot, the same tag as the Lab's (2026-12-02 sweep)
-	var hs := Progress.read()
-	var pods := _prop_button("ChestButton", "chest", _chest_popup)
-	_foot_tag(pods, "Pods")
-	col.add_child(pods)
+# the element chip: the planet's element to bring (its icon: a tap opens the planet sheet, ElementsChart) and, when the
+# hero on duty IS that element, the house "Strong here" words and green edge (ElementsChart.pill_button's look; words,
+# not a colour alone). Hidden until Elements open (stage 8). Painted by _paint_weak.
+func _element_chip() -> Button:
+	var eb := Button.new()
+	eb.name = "ElementsButton"
+	eb.focus_mode = Control.FOCUS_NONE
+	eb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var h := HBoxContainer.new()
+	h.name = "ElementRow"
+	h.add_theme_constant_override("separation", 5)
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_weak_icon = TextureRect.new()
+	_weak_icon.custom_minimum_size = Vector2(18, 18)
+	_weak_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_weak_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_weak_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_weak_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(_weak_icon)
+	_weak_word = UIKit.label("Strong here", 12, UIKit.T_TEXT)
+	_weak_word.name = "StrongWord"
+	_weak_word.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_weak_word.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(_weak_word)
+	eb.add_child(h)
+	eb.pressed.connect(func(): ElementsChart.show(self, stage))
+	UIKit.press_fx(eb)
+	return eb
+
+# ---------------------------------------------------------------- 04 the operations
+func _ops_row_v4(hs: Dictionary) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.name = "OpsRow"
+	row.add_theme_constant_override("separation", int(V4_GAP))
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var pat: Button = null
 	if Unlocks.open(hs, "patrol"):   # Patrol appears after stage 6 (Unlocks)
-		pat = _prop_button("PatrolButton", "drone", _patrol_open)
-		_foot_tag(pat, "Patrol")
-	col.add_child(_home_slot("PatrolSlot", pat))
-	# GIFTS: from its stage on, always in its place (A8 row 5); a red dot while the Store holds a gift (home_marks)
-	var gifts: Button = null
-	for d in RIGHT_RAIL:
-		if String(d.id) == "GiftsButton":
-			gifts = _round_rail(d)
-	col.add_child(_home_slot("GiftsSlot", gifts))
-	gifts.visible = rail_claim("GiftsButton", hs)
-	var rbtn: Button = null
-	if Research.open(hs):   # the Research Lab on Home (Rudy 2026-11-26: he never found it on the Base page)
-		rbtn = _round_button("ResearchButton", Research.lab_pic(), 54.0, 34)
-		ResearchBadge.attach(rbtn)   # a ring round it while a project runs + a small tag: LAB / time left / DONE
-		_add_dot(rbtn)
-		_dot_btns["ResearchButton"] = rbtn
-		rbtn.pressed.connect(func(): _smooth_change_scene("res://research_page.tscn"))
-	col.add_child(_home_slot("ResearchSlot", rbtn))
-	# A BUTTON THAT HAS JUST APPEARED (2026-12-02): it pops in once and wears NEW until it is tapped (Unlocks.news)
-	# (the Season Pass's NEW is the Store's now: store.gd _new_here("season"))
-	var fresh_home := Unlocks.news(hs, "home", Unlocks.open_home(hs))
-	for pair in [["patrol", "PatrolButton"], ["research", "ResearchButton"]]:
-		var hb := col.find_child(String(pair[1]), true, false) as Control
-		if hb == null or not fresh_home.has(String(pair[0])):
-			continue
-		UIKit.pin_new(hb, Vector2(-8, -4))
-		if Unlocks.first_sight("home", String(pair[0])):
-			UIKit.pop_new(hb, 0.6)
-		var hid := String(pair[0])
-		# NEW CHIPS EXPIRE AFTER ONE VISIT (FIRST-HOUR FIXES (a): PATROL NEW stood from stage 4 to 15): seen now, gone next visit
-		Unlocks.opened(hs, "home", hid)
-		(hb as BaseButton).pressed.connect(func(): UIKit.unpin_new(hb))
+		pat = _ops_card("PatrolButton", "drone", "PATROL", _patrol_open)
+	row.add_child(_ops_slot("PatrolSlot", pat))
+	var pods := _ops_card("ChestButton", "chest", "SUPPLY POD", _chest_popup)
+	row.add_child(_ops_slot("PodSlot", pods))
+	return row
 
-	# THE RECRUIT BEACON (beacon_prop.gd, 5 Dec 2026): Luna's beacon stands on the left, opposite the pods, low beside
-	# PLAY; a tap opens the Beacon Platform (beacon_page.gd)
-	if BeaconPage.home_open(hs):
-		home.add_child(_beacon_button(hs))
-
-	# the round gold PLAY above the nav (on Home the Battle tab no longer starts a fight)
-	var row := VBoxContainer.new()
-	row.name = "ActionRow"
-	row.add_theme_constant_override("separation", 20)   # the PLAY label clears the Reactor ring
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.alignment = BoxContainer.ALIGNMENT_END
-	row.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	row.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	row.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	row.offset_bottom = -4.0
-	home.add_child(row)
-	_action_row = row
-	var play := _play_button()
-	row.add_child(play)
-	# FIGHT, not PLAY (DESIGN-DECISIONS.md A8 row 6): the word says what the player is about to do
-	var pl := UIKit.title(MAIN_WORD, 15, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
-	pl.name = "MainWord"
-	pl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
-	pl.add_theme_constant_override("outline_size", 4)
-	row.add_child(pl)
-	_tap_pass(home)   # every Home control at least TAP_MIN to the finger (A8 row 4)
-
-# A FIXED PLACE in the side column (A8 row 5): a slot as big as a column button; its button (null = not open yet)
-# fills it. A slot with no button, or a hidden one, keeps its room, so the places under it never move.
-func _home_slot(slot_name: String, b: Button) -> Control:
+# an operations card's fixed half of the row: equal width (and height) whether or not its card is open yet
+func _ops_slot(slot_name: String, b: Button) -> Control:
 	var s := Control.new()
 	s.name = slot_name
-	s.custom_minimum_size = Vector2(SLOT_PX, SLOT_PX)
-	s.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	s.size_flags_stretch_ratio = 1.0
+	s.custom_minimum_size = Vector2(0, V4_OPS_H)
 	s.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if b != null:
 		b.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		s.add_child(b)
 	return s
+
+# A WINDOW ONTO AN ACTIVITY (spec 1.12): the card is one button; Luna's drone or pod stands large on its left (her
+# pictures moved and sized only), the name and one status line on its right. Dark second rank: no gold on it.
+func _ops_card(node_name: String, kind: String, title: String, on_press: Callable) -> Button:
+	var b := Button.new()
+	b.name = node_name
+	b.focus_mode = Control.FOCUS_NONE
+	b.clip_contents = false
+	b.custom_minimum_size = Vector2(TAP_MIN * 2.0, V4_OPS_H_SHORT)   # (it fills its half of the row; this only keeps tap_min from shrinking its look)
+	var n := UIStates.glass(V4_RADIUS)
+	var p := n.duplicate() as StyleBoxFlat
+	p.bg_color = Color(UIKit.T_RAISED, 0.96)
+	for st in ["normal", "hover", "disabled"]:
+		b.add_theme_stylebox_override(st, n)
+	b.add_theme_stylebox_override("pressed", p)
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	var prop := HomeProp.new()
+	prop.name = "Prop"
+	prop.kind = kind
+	prop.still = kind == "chest"   # the pod stands still (Rudy's phone notes 7 Dec, item 9); the Patrol drone keeps its float
+	prop.home = true   # (the house idle rules: the drone hovers only while idle motion may run; still props are drawn once)
+	prop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(prop)
+	var txt := VBoxContainer.new()
+	txt.name = "OpsText"
+	txt.add_theme_constant_override("separation", 2)
+	txt.alignment = BoxContainer.ALIGNMENT_CENTER
+	txt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	txt.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var tl := UIKit.title(title, 15, UIKit.T_TEXT)
+	tl.name = "OpsTitle"
+	tl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	txt.add_child(tl)
+	var st_l := UIKit.label("", 12, UIKit.T_TEXT2)
+	st_l.name = "OpsStatus"
+	st_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	st_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	txt.add_child(st_l)
+	b.add_child(txt)
+	_ops_status[node_name] = st_l
+	_dot_btns[node_name] = b
+	UIKit.press_fx(b)
+	b.pressed.connect(on_press)
+	_ops_art(b)
+	return b
+
+# the picture's box and the words' room, for the card's height (96, or 80 on a short screen)
+func _ops_art(b: Button) -> void:
+	var h := V4_OPS_H_SHORT if _short else V4_OPS_H
+	var art := h - 8.0
+	var prop := b.get_node_or_null("Prop") as Control
+	if prop != null:
+		prop.position = Vector2(6.0, 4.0)
+		prop.size = Vector2(art, art)
+	var txt := b.get_node_or_null("OpsText") as Control
+	if txt != null:
+		txt.offset_left = art + 12.0
+		txt.offset_right = -8.0
+
+# the two status lines (the 2-second tick and every repaint): what Patrol holds, when the next pod opens
+func _paint_ops(s: Dictionary) -> void:
+	var pl := _ops_status.get("PatrolButton", null) as Label
+	if pl != null and is_instance_valid(pl):
+		var p := Patrol.read(s)
+		var got := Patrol.ready(p)
+		var c := int(got.get("coins", 0))
+		var t := "Stage %d" % int(p.stage)
+		if bool(home_marks(s).get("PatrolButton", false)):
+			t = "%s coins waiting" % UIKit.num(c) if c > 0 else "Loot waiting"
+		elif c > 0:
+			t = "%s coins so far" % UIKit.num(c)
+		if pl.text != t:
+			pl.text = t
+	var cl := _ops_status.get("ChestButton", null) as Label
+	if cl != null and is_instance_valid(cl):
+		var best := pod_main(s, Materials.read(s))
+		var t2 := ""
+		if not best.is_empty():
+			t2 = "Free pod ready" if String(best[1]) == "free" else "Keycard ready"
+		else:
+			for tier in STORE.CHEST_ORDER:
+				var ch: Dictionary = STORE.KEY_CHESTS[tier]
+				if ch.free:
+					var left := int(STORE.free_left_s(s, "chest_" + String(tier), STORE.DAY_S))
+					t2 = "Free pod in %s" % STORE.left_text(left) if left > 0 and left < STORE.LOCKED_S else "Open pods"
+					break
+		if t2 == "":
+			t2 = "Open pods"
+		if cl.text != t2:
+			cl.text = t2
+
+# ---------------------------------------------------------------- the event slot
+# THE SLIM LIVE-EVENT STRIP (PAGE-SPECS.md 1.3 "Event"; SETTLED-2026-12-07.md "LIVE EVENTS"): one strip under the top
+# bar, name, time left as a duration, token count. The live-event framework is LATER (not built), so nothing fills the
+# slot yet; whatever fills it later calls this. Its height comes out of the world, nothing else moves. null = empty.
+func set_event_strip(c: Control) -> void:
+	if _event_slot == null:
+		return
+	for k in _event_slot.get_children():
+		_event_slot.remove_child(k)
+		k.queue_free()
+	if c != null:
+		_event_slot.add_child(c)
+		_event_slot.add_child(_v4_space(6.0, false))
+	_event_slot.visible = c != null
+
+# capture hook (CAP_CALL="_dbg_event_strip"): a stand-in strip, filled from the weekly event's own name, time and tokens,
+# only to see the layout with its height (not a feature: no live event exists yet)
+func _dbg_event_strip() -> void:
+	var s := Progress.read()
+	var p := PanelContainer.new()
+	p.name = "EventStrip"
+	var sb := UIKit.box(Color(UIKit.T_PANEL, 0.94), UIKit.T_BORDER, V4_RADIUS, 1)
+	sb.content_margin_left = 12
+	sb.content_margin_right = 12
+	sb.content_margin_top = 6
+	sb.content_margin_bottom = 6
+	p.add_theme_stylebox_override("panel", sb)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	h.add_child(UIKit.iconed(UIKit.ic("event"), String(Events.theme().get("name", "Event")), 13, UIKit.T_TEXT, 18.0))
+	var sp := Control.new()
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(sp)
+	h.add_child(UIKit.label(Events.left_text(), 12, UIKit.T_TEXT2))
+	h.add_child(UIKit.label("%d tokens" % Events.tokens(s), 12, UIKit.T_TEXT2))
+	p.add_child(h)
+	set_event_strip(p)
 
 # TOUCH TARGETS (A8 row 4, the device rule): every button on Home is at least TAP_MIN x TAP_MIN to the finger. A button
 # drawn smaller keeps its look: its own pictures shrink back inside (expand margins), only the finger's area grows.
@@ -1050,7 +1382,7 @@ func _menu_popup() -> void:
 	var held: Array = [null]   # (the layer, once made: a lambda keeps the value a local had when it was made)
 	var shut := func() -> void: UIKit.dialog_close(held[0] as Control)
 	var panel := PanelContainer.new()
-	var sb := UIKit.box(UIKit.CARD, Color(1, 1, 1, 0.1), 14, 1)
+	var sb := UIKit.box(UIKit.CARD, UIKit.T_BORDER, 14, 1)
 	sb.shadow_color = Color(0, 0, 0, 0.45)
 	sb.shadow_size = 14
 	sb.set_content_margin_all(6)
@@ -1073,7 +1405,7 @@ func _menu_popup() -> void:
 		var row := Button.new()
 		row.text = String(en[0])
 		row.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		row.custom_minimum_size = Vector2(168, 44)
+		row.custom_minimum_size = Vector2(168, TAP_MIN)   # (Home V4: 50 to the finger, as every Home control)
 		row.add_theme_font_override("font", UIKit.title_font())
 		row.add_theme_font_size_override("font_size", 15)
 		var rn := StyleBoxEmpty.new()
@@ -1140,24 +1472,29 @@ func _profile_popup() -> void:
 			[UIKit.ic("ic_elite"), "Bosses beaten", UIKit.num(int(Progress.stat(sv, "bosses")))],
 			[UIKit.ic("st_rate"), "Hours in battle", "%.1f" % Progress.stat(sv, "hours")]]})
 
-# a top-bar pill: icon + number in Oxanium on a dark pill
+# a top-bar currency: icon + number in Oxanium, NO box round it (Home V4, PAGE-SPECS.md 1.2 zone 02 and 1.11 check 4);
+# it sits in a fixed slot (_cur_slot). A press answers with the house spring (press_fx), not a box.
 func _chip_button(node_name: String, icon: Texture2D, text: String) -> Button:
 	var b := Button.new()
 	b.name = node_name
 	b.text = text
 	b.icon = icon
+	b.focus_mode = Control.FOCUS_NONE
 	b.add_theme_constant_override("icon_max_width", 22)
 	b.add_theme_constant_override("h_separation", 5)
 	b.add_theme_font_override("font", UIKit.title_font())
 	b.add_theme_font_size_override("font_size", 15)
-	for c in ["font_color", "font_hover_color", "font_pressed_color"]:
+	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 		b.add_theme_color_override(c, UIKit.TEXT)
-	b.custom_minimum_size = Vector2(0, 44)   # (2026-12-02 touch audit: was 34)
+	b.add_theme_color_override("font_outline_color", Color(UIKit.T_BG, 0.7))   # (over the planet: the number keeps its edge)
+	b.add_theme_constant_override("outline_size", 3)
+	b.custom_minimum_size = Vector2(0, TAP_MIN)
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	b.add_theme_stylebox_override("normal", UIKit.pill(Color(UIKit.CARD, 0.85), 22, Vector2(10, 0)))
-	b.add_theme_stylebox_override("hover", UIKit.pill(Color(UIKit.CARD, 0.85), 22, Vector2(10, 0)))
-	b.add_theme_stylebox_override("pressed", UIKit.pill(Color(UIKit.CARD_HI, 0.95), 22, Vector2(10, 0)))
-	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	var e := StyleBoxEmpty.new()
+	e.content_margin_left = 2
+	e.content_margin_right = 2
+	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
+		b.add_theme_stylebox_override(st, e)
 	UIKit.press_fx(b)
 	return b
 
@@ -1197,29 +1534,23 @@ func _prop_button(node_name: String, kind: String, on_press: Callable) -> Button
 	b.pressed.connect(on_press)
 	return b
 
-# the beacon prop: a see-through button the size of Luna's beacon (no round frame: it stands on the ground), its count
-# badge and the house red dot while a beacon can be opened, the house foot tag
-const BEACON_BOX := Vector2(84, 108)
+# THE RECRUIT BEACON as a shortcut (Home V4: one of the three, in its fixed slot at the world's top-right; it stood
+# bottom left beside FIGHT until Home V4): Luna's beacon (beacon_prop.gd: her picture placed and sized, its glow, its count
+# badge) in the house round button, the house red dot while a beacon can be opened, the house foot tag
+const BEACON_BOX := Vector2(54, 54)
 func _beacon_button(s: Dictionary) -> Button:
-	var b := Button.new()
-	b.name = "BeaconButton"
-	b.custom_minimum_size = BEACON_BOX
-	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
-		b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
-	b.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	b.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	b.offset_left = 12.0
-	b.offset_right = 12.0 + BEACON_BOX.x
-	b.offset_bottom = -34.0
-	b.offset_top = -34.0 - BEACON_BOX.y
+	var b := _round_button("BeaconButton", null, SLOT_PX, 0)
 	var prop := BeaconProp.new()
 	prop.name = "Prop"
 	prop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	prop.offset_left = 3.0
+	prop.offset_right = -3.0
+	prop.offset_top = 2.0
+	prop.offset_bottom = -4.0
 	prop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(prop)
 	prop.set_state(s)
 	_foot_tag(b, "Recruit")
-	(b.get_node("FootTag") as Control).offset_bottom = 12.0
 	_dot_btns["BeaconButton"] = b
 	UIKit.dot(b, BeaconPage.can_open(s))
 	UIKit.press_fx(b)
@@ -1246,9 +1577,10 @@ func _round_rail(def: Dictionary) -> Button:
 
 # the round gold PLAY: a gold disc, a dark play triangle, a halo ring that keeps breathing out
 func _play_button() -> Button:
-	if UIKit.CLEAN:   # the Reactor (play_reactor.gd): turning ring, two-tone disc, cost badge
+	if UIKit.CLEAN:   # FIGHT (play_reactor.gd, Home V4): the wide gold button, 64 high, its Fuel cost on it
 		var r := PlayReactor.new()
 		r.cost_fn = func() -> int: return Energy.cost(mode == "Elite", stage)
+		r.set_word(MAIN_WORD)
 		r.pressed.connect(func():
 			# ONE LAUNCH, NEVER LOST (2026-12-02 sweep): while a page or a scene is changing, this tap starts nothing and
 			# charges nothing. Once the fuel is paid the launch owns the screen (a bar tap waits, a page button does
@@ -1374,7 +1706,7 @@ func _segment_button(node_name: String, text: String) -> Button:
 	b.custom_minimum_size = Vector2(100, 34)
 	b.add_theme_font_size_override("font_size", 14)
 	if UIKit.CLEAN:
-		b.custom_minimum_size = Vector2(0, 44)   # the whole 44 of the toggle is the finger's (size check 2026-12-03; the lit capsule is still drawn 38: _paint_segment)
+		b.custom_minimum_size = Vector2(0, TAP_MIN)   # the whole toggle is the finger's (A8 row 4; the lit capsule is still drawn 38: _paint_segment)
 		b.add_theme_font_size_override("font_size", 13)
 	for st in ["normal", "hover", "pressed", "focus"]:
 		b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
@@ -1567,15 +1899,26 @@ func _process(_delta: float) -> void:
 		_view_container.size = Vector2(size.x, nb.get_global_rect().position.y)
 	if _frame != null:
 		_frame.visible = $Safe.visible
-		_frame.line_top_y = $Safe/Home.get_node("TopBar").get_global_rect().end.y + 10.0
+		if _top_bar_node == null:
+			_top_bar_node = $Safe/Home.find_child("TopBar", true, false) as Control   # (Home V4: inside the column; found once)
+		var tb := _top_bar_node
+		if tb != null and is_instance_valid(tb):
+			_frame.line_top_y = tb.get_global_rect().end.y + 10.0
 		_frame.line_bottom_y = nb.get_global_rect().position.y - NAV_BUMP + 2.0
-	# Tell the wallpaper where the soldier may fly (between the stage name and the bottom row).
-	if $Safe.visible:
+	# Tell the wallpaper where the world's zone is (Home V4: between the top bar and the mission card; it takes the spare
+	# height). The far fight stands in it: its horizon just above the card, the bugs fading in under the zone's top.
+	if $Safe.visible and _world_zone != null:
+		_fit_v4()
+		var wz := _world_zone.get_global_rect()
+		var wtop := wz.position.y
+		if _mid_scroll != null:   # (while the middle scrolls, the zone's top may pass under the top bar: the world starts below the bar)
+			wtop = maxf(wtop, _mid_scroll.get_global_rect().position.y)
+		$AFK.set_world(wtop, wz.end.y)
+		$AFK.play_top = wz.end.y   # the far hero's feet stay clear of the mission card
+	elif $Safe.visible and _stage_block != null:   # (the old look)
 		$AFK.fly_top = _stage_block.get_global_rect().end.y + 30.0
-		$AFK.menu_floor = _stage_block.get_global_rect().end.y   # a missed shot shrinks away before it (afk_wallpaper.gd shot_alpha)
+		$AFK.menu_floor = _stage_block.get_global_rect().end.y
 		$AFK.fly_bottom = _action_row.get_global_rect().position.y - 24.0
-		if _action_row.get_child_count() > 0:   # the top of the PLAY ring: the far hero keeps clear of it
-			$AFK.play_top = (_action_row.get_child(0) as Control).get_global_rect().position.y
 	# Keep each nav button centred in its slot (x only; tweens own y and scale).
 	for tab in NAV_TABS:
 		var btn := _nav_btn(tab)
@@ -1594,21 +1937,25 @@ func _update_stage_label() -> void:
 	_paint_weak(psv)
 	_mode_tag.add_theme_color_override("font_color", PURPLE if is_elite else CYAN)
 	_stage_btn.text = StageData.stage_name(stage)
-	_paint_map_chip(psv)   # (the Map chip follows the name's width)
+	_paint_map_chip(psv)   # (the gold "something waits" dot on Map)
 	_stage_btn.modulate.a = 1.0 if stage <= _top_stage() else 0.5
 	_paint_twist(0 if is_elite else Heat.for_fight(psv, stage))
 	_paint_intel()
 	if _action_row != null and _action_row.get_child_count() > 0:
-		(_action_row.get_child(0) as CanvasItem).queue_redraw()   # the FIGHT's Fuel badge follows the stage (the calm Reactor draws only on a change)
+		var fb := _action_row.get_child(0)
+		if fb.has_method("refresh"):
+			fb.call("refresh")   # FIGHT's Fuel cost follows the stage (it is drawn only on a change)
+		else:
+			(fb as CanvasItem).queue_redraw()
 	if UIKit.CLEAN:
-		# no "WEAK TO" words: the element icon after the line says it (Rudy, dev209)
+		# no "WEAK TO" words: the element chip says it (Rudy, dev209); Elite says so in words, the world wears its hue
 		_mode_tag.text = "%s %d  ·  %s" % ["ELITE" if is_elite else "STAGE", stage, String(StageData.area(stage).name).to_upper()]
-		_mode_tag.add_theme_color_override("font_color", Color(0.79, 0.7, 1.0) if is_elite else MUTED)
+		_mode_tag.add_theme_color_override("font_color", UIKit.T_TEXT2)
 		var hh := 0 if is_elite else Heat.for_fight(psv, stage)   # HEAT: PLAY fights at the planet's pick: say so here
 		if hh > 0:
 			_mode_tag.text = "STAGE %d  ·  HEAT %d" % [stage, hh]
 			_mode_tag.add_theme_color_override("font_color", Heat.COL)
-		_stage_btn.add_theme_color_override("font_color", Color(0.9, 0.85, 1.0) if is_elite else Color.WHITE)
+		_stage_btn.add_theme_color_override("font_color", UIKit.T_TEXT)
 	# Elite look (Rudy, dev167): a purple hue over the world, and the stage name in a frame
 	# coloured by the mode
 	if _elite_tint:
@@ -1635,16 +1982,17 @@ func _update_stage_label() -> void:
 
 func _paint_segment(b: Button, selected: bool, left: bool) -> void:
 	if UIKit.CLEAN:
-		# a white pill for Standard, a purple one for Elite, nothing behind the other
-		var on_col: Color = UIKit.TEXT if left else Color(0.63, 0.48, 1.0)
-		var cap := UIKit.pill(on_col if selected else Color(1, 1, 1, 0.0), 19, Vector2(14, 0))   # half of 38: a capsule
+		# (Home V4, tokens) the picked half is a light capsule with dark words, the other half quiet words on the well: the
+		# same for Standard and Elite (Elite's purple lives in the world: the EliteTint over the battle). Selected is a fill
+		# and an ink, never a border alone.
+		var cap := UIKit.pill(UIKit.T_TEXT if selected else Color(UIKit.T_TEXT, 0.0), 19, Vector2(14, 0))   # half of 38: a capsule
 		cap.expand_margin_top = -(maxf(b.custom_minimum_size.y, 44.0) - 38.0) * 0.5   # drawn 38 inside the button (size check 2026-12-03; TAP_MIN 8 Dec)
 		cap.expand_margin_bottom = cap.expand_margin_top
 		for st in ["normal", "hover", "pressed"]:
 			b.add_theme_stylebox_override(st, cap)
-		var ink: Color = (Color(0.043, 0.075, 0.133) if left else Color.WHITE) if selected else MUTED
+		var ink: Color = UIKit.T_BG if selected else UIKit.T_TEXT2
 		b.add_theme_color_override("font_color", ink)
-		b.add_theme_color_override("font_hover_color", ink if selected else Color.WHITE)
+		b.add_theme_color_override("font_hover_color", ink if selected else UIKit.T_TEXT)
 		b.add_theme_color_override("font_pressed_color", ink)
 		return
 	var s := StyleBoxFlat.new()
@@ -1715,6 +2063,8 @@ func _paint_goal(s: Dictionary) -> void:
 	# here any more; the Heroes button of the bar and his face in the roster wear the gold up-arrow badge (_refresh_dots,
 	# UIKit.ascend_badge). No other goal takes the line meanwhile: the top stays four rows.
 	_goal_btn.visible = not _goal.is_empty() and not bool(_goal.get("ascend", false))
+	if _goal_row != null:   # (Home V4) the row of Standard / Elite and the goal: gone when it holds neither (the world takes the room)
+		_goal_row.visible = _goal_btn.visible or (_toggle != null and _toggle.visible)
 	# NEXT UP (2026-12-02): the very next unlock, unless the goal line already names that stage; since 2026-12-05 a
 	# quiet sub-line under the stage name (UIKit.next_line), no banner. Painted again only when it changes (2-s tick).
 	if _next_slot != null and is_instance_valid(_next_slot):
@@ -1777,16 +2127,74 @@ func _paint_twist(hh: int = 0) -> void:
 	if _twist_box == null:
 		return
 	for c in _twist_box.get_children():
+		_twist_box.remove_child(c)
 		c.queue_free()
 	# HEAT (hh > 0): the fight has the step's own twists and pay, never today's pair (battle.gd _start_stage)
 	var tw: Array = (Heat.mods(hh) if hh > 0 else Promotion.stage_twist(stage)) if mode == "Normal" else []
 	var pay_k: float = Heat.pay(hh) if hh > 0 else Promotion.TWIST_COINS
-	_twist_box.visible = not tw.is_empty() or hh > 0
-	if not _twist_box.visible:
+	if not UIKit.CLEAN:
+		_twist_box.visible = not tw.is_empty() or hh > 0
+		if not _twist_box.visible:
+			return
+		if not tw.is_empty():
+			_twist_box.add_child(Promotion.mods_row(tw, 11, 18.0))
+		_twist_box.add_child(UIKit.iconed(UIKit.ic("ic_coin", "ui_coin"), "+%d%%" % roundi((pay_k - 1.0) * 100.0), 11, UIKit.GOLD, 16.0))
 		return
-	if not tw.is_empty():
-		_twist_box.add_child(Promotion.mods_row(tw, 11, 18.0))
-	_twist_box.add_child(UIKit.iconed(UIKit.ic("ic_coin", "ui_coin"), "+%d%%" % roundi((pay_k - 1.0) * 100.0), 11, UIKit.GOLD, 16.0))
+	# HOME V4: WHAT MATTERS FOR THIS FIGHT, as chips: the threat first (the boss, then the stage's strongest trait:
+	# StageIntel.tags, the same words as the Enemies sheet), then today's twists (a boost in green, a catch in red, each
+	# with its icon and its name: never a colour alone) and the coins they add
+	var chips: Array = []
+	# (not in the first fights: the first Home is the first-fight goal and FIGHT, quiet_home; the Enemies sheet still says it)
+	var tags: Array = [] if quiet_home(Progress.read()) else StageIntel.tags(stage)
+	for i in mini(tags.size(), 2):
+		chips.append(_v4_chip(null, String(tags[i].name), UIKit.T_TEXT))
+	for m in tw:
+		if Promotion.MODS.has(m):
+			chips.append(_v4_chip(Promotion.mod_icon(m), String(Promotion.MODS[m].name), UIKit.T_UPGRADE if bool(Promotion.MODS[m].good) else UIKit.T_WARN_TEXT))
+	if not tw.is_empty() or hh > 0:
+		chips.append(_v4_chip(UIKit.ic("ic_coin", "ui_coin"), "+%d%%" % roundi((pay_k - 1.0) * 100.0), UIKit.T_TEXT))
+	for c in chips:
+		_twist_box.add_child(c)
+	_twist_box.visible = not chips.is_empty()
+	_place_twists()
+
+# SHORT SCREENS, THE MISSION CARD COMPACTS (spec 1.12, after the decoration): the chips join the Enemies row when they fit
+# there (the row is one line shorter); else, and on a tall screen, they keep their own row under it
+func _place_twists() -> void:
+	if _twist_box == null or _face_row == null or _stage_block == null:
+		return
+	var inline := false
+	if _short and _twist_box.visible:
+		var room := _face_row.size.x if _face_row.size.x > 0.0 else 420.0
+		var need := _intel_btn.get_combined_minimum_size().x + 8.0 + 8.0
+		if _el_btn != null and _el_btn.visible:
+			need += _el_btn.get_combined_minimum_size().x + 8.0
+		for c in _twist_box.get_children():
+			need += (c as Control).get_combined_minimum_size().x + 6.0
+		inline = need <= room
+	var want: Node = _face_row if inline else _stage_block
+	if _twist_box.get_parent() != want:
+		_twist_box.get_parent().remove_child(_twist_box)
+		want.add_child(_twist_box)
+		if inline:
+			want.move_child(_twist_box, 1)   # (after the Enemies button, before the spacer and the element chip)
+		else:
+			want.move_child(_twist_box, _face_row.get_index() + 1)
+	_twist_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+
+# one chip of the mission card: a small sunk pill, an icon (or none) and a word
+func _v4_chip(icon: Texture2D, text: String, col: Color) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := UIKit.pill(UIKit.T_INSET, 12, Vector2(8, 3))
+	p.add_theme_stylebox_override("panel", sb)
+	if icon != null:
+		var row := UIKit.iconed(icon, text, 11, col, 16.0)
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		p.add_child(row)
+	else:
+		p.add_child(UIKit.label(text, 11, col))
+	return p
 
 func _change_stage(d: int) -> void:
 	stage = clampi(stage + d, 1, _top_stage())
@@ -2100,20 +2508,20 @@ const MAP_TOUR_WAIT := 1.3   # (after the visit's moments, which start at 0.5-0.
 func _make_map_chip() -> Button:
 	var b := Button.new()
 	b.name = "MapChip"
-	b.custom_minimum_size = Vector2(MAP_CHIP_W, 44)
+	b.custom_minimum_size = Vector2(MAP_CHIP_W, TAP_MIN)
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	b.focus_mode = Control.FOCUS_NONE
-	for st in ["normal", "hover", "focus", "disabled"]:
-		b.add_theme_stylebox_override(st, UIKit.pill(Color(UIKit.CARD, 0.85), 16, Vector2.ZERO))
-	b.add_theme_stylebox_override("pressed", UIKit.pill(UIKit.CARD_HI, 16, Vector2.ZERO))
+	for st in ["normal", "hover", "focus", "disabled"]:   # (Home V4: a raised button on the mission card, the house second rank)
+		b.add_theme_stylebox_override(st, UIKit.pill(UIKit.T_RAISED, 17, Vector2.ZERO))
+	b.add_theme_stylebox_override("pressed", UIKit.pill(UIKit.T_RAISED.lightened(0.12), 17, Vector2.ZERO))
 	var row := UIKit.iconed(UIKit.ic("map_chip", "q_stage"), "Map", 14, UIKit.TEXT, 20.0)
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.set_anchors_preset(Control.PRESET_FULL_RECT)
-	row.offset_top = 7.0   # (44 tall to the finger, the pill drawn 30)
-	row.offset_bottom = -7.0
+	row.offset_top = (TAP_MIN - 34.0) * 0.5   # (TAP_MIN tall to the finger, the pill drawn 34)
+	row.offset_bottom = -(TAP_MIN - 34.0) * 0.5
 	b.add_child(row)
-	UIKit.tap_tall(b, 44.0, 30.0)
+	UIKit.tap_tall(b, TAP_MIN, 34.0)
 	UIKit.press_fx(b)
 	var dot := Panel.new()   # the gold "something waits" dot (not the red claim dot: nothing is claimed on Home)
 	dot.name = "MapDot"
@@ -2138,14 +2546,7 @@ func _make_map_chip() -> Button:
 func _paint_map_chip(s: Dictionary) -> void:
 	if _map_chip == null or not is_instance_valid(_map_chip):
 		return
-	# the name takes its own width (up to the row's room, then it wraps), so the chip sits right after it
-	var nw := UIKit.title_font().get_string_size(_stage_btn.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 44).x + 8.0
-	var room := 368.0 - MAP_CHIP_W - 8.0
-	if nw > room:   # a name on two lines ("Crown of Storms"): as wide as its longest line, so the chip stays beside it
-		# (review 7 Dec: the button took the whole room and the chip stood off by itself against the side column)
-		nw = UIKit.title_font().get_multiline_string_size(_stage_btn.text, HORIZONTAL_ALIGNMENT_LEFT, room - 8.0, 44).x + 8.0
-	if absf(_stage_btn.custom_minimum_size.x - minf(nw, room)) > 0.5:
-		_stage_btn.custom_minimum_size.x = minf(nw, room)
+	# (Home V4: the name fills the row up to the arrows and Map, which stand at the card's right edge; a long name wraps)
 	var dot := _map_chip.get_node_or_null("MapDot") as Control
 	if dot != null:
 		dot.visible = Campaign.map_dot(s) and not quiet_home(s)   # (no dots at all in the first fights: first-hour fixes (a))
@@ -2383,11 +2784,16 @@ func _chest_open_fx(hold: bool = false) -> void:
 	var prop := b.get_node_or_null("Prop") as HomeProp
 	if prop:
 		prop.open(hold)
-	IconFx.play(b, "beam", b.size * 0.5 + Vector2(0, -8), 0.5)
-	b.pivot_offset = b.size * 0.5
-	var tw := create_tween()
-	tw.tween_property(b, "scale", Vector2(1.08, 1.08), 0.12).set_trans(Tween.TRANS_SINE)
-	tw.tween_property(b, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	# (Home V4: the pod is a card now: the beam rises from Luna's pod, and the card answers with a small bump through
+	# Motion, the house springs, instead of a tween's 8 % hop)
+	IconFx.play(b, "beam", (prop.position + prop.size * 0.5 + Vector2(0, -8)) if prop else b.size * 0.5 + Vector2(0, -8), 0.5)
+	var mo := UIKit.mo()
+	if mo != null and not Perf.lite():
+		b.pivot_offset = b.size * 0.5
+		mo.to(b, "scale", Vector2(1.03, 1.03), UIKit.MotionT.POP)
+		mo.then(b, "scale", func() -> void:
+			if is_instance_valid(b):
+				mo.to(b, "scale", Vector2.ONE, UIKit.MotionT.SETTLE))
 
 func _find_button(n: Node, nm: String) -> Button:
 	if n.name == nm and n is Button:
@@ -2573,23 +2979,32 @@ var _weak_painted := 0   # the pill and the edge it was painted with last (the 2
 var _weak_edge := Color(-1, -1, -1, -1)   # five new boxes every tick re-ran its theme and surface, 2026-12-02 perf audit)
 
 func _paint_weak(s: Dictionary) -> void:
-	if _weak_icon == null or not is_instance_valid(_weak_icon) or not (_weak_icon.get_parent() is Button):
+	if _el_btn == null or not is_instance_valid(_el_btn) or _weak_icon == null or not is_instance_valid(_weak_icon):
 		return
 	# (first-hour review 7 Dec, finding 2: the element chip showed a system nobody had met yet) only once Elements open
-	(_weak_icon.get_parent() as Control).visible = Unlocks.open(s, "elements")
+	_el_btn.visible = Unlocks.open(s, "elements")
 	var m :=Heroes.element_mult(Heroes.element_of(Heroes.selected(Heroes.read(s))), stage)
-	var edge: Color = ElementsChart.GREEN if m > 1.0 else Color(0, 0, 0, 0)
-	var eb: Button = _weak_icon.get_parent()
+	var strong := m > 1.0
+	var edge: Color = ElementsChart.GREEN if strong else Color(0, 0, 0, 0)
+	var eb: Button = _el_btn
 	if eb.get_instance_id() == _weak_painted and edge == _weak_edge:
 		return
 	_weak_painted = eb.get_instance_id()
 	_weak_edge = edge
+	# HOME V4: the element advantage in WORDS too ("Strong here", the house pill's look: ElementsChart.pill_button),
+	# not a green edge alone; with no advantage the chip is the element's icon (a tap still explains the planet)
+	if _weak_word != null:
+		_weak_word.visible = strong
+	var w := 44.0
+	if strong and _weak_word != null:
+		w = 18.0 + 5.0 + _weak_word.get_combined_minimum_size().x + 22.0
 	for st in ["normal", "hover", "focus", "disabled", "pressed"]:
-		var sb := UIKit.box(UIKit.CARD_HI if st == "pressed" else Color(UIKit.CARD, 0.75), edge, 12, 0 if edge.a <= 0.0 else 2)
-		sb.expand_margin_left = -(maxf(eb.custom_minimum_size.x, 44.0) - 44.0) * 0.5   # (drawn 44 wide as before; the finger's area is TAP_MIN)
-		sb.expand_margin_right = sb.expand_margin_left
+		var fill: Color = UIKit.T_RAISED.lightened(0.12) if st == "pressed" else (Color(ElementsChart.GREEN, 0.16) if strong else UIKit.T_RAISED)
+		var sb := UIKit.box(fill, Color(edge, 0.7), 15, 0 if edge.a <= 0.0 else 1)
 		eb.add_theme_stylebox_override(st, sb)
-	UIKit.tap_tall(eb, TAP_MIN, 30.0)   # the fresh boxes are drawn 30 tall again inside the TAP_MIN tap area (size check review 2026-12-03)
+	eb.custom_minimum_size = Vector2(w, 30.0)
+	UIKit.tap_tall(eb, TAP_MIN, 30.0)   # drawn 30 tall inside the TAP_MIN finger area
+	tap_min(eb)   # (the icon alone is drawn 44 wide: TAP_MIN wide to the finger)
 
 # EVERY RED DOT ON HOME, by button name (Rudy's phone notes 2026-12-05, item 1: the Welcome back sheet that listed
 # what was waiting is gone; each thing it listed lights its own Home entry instead, in the house dot):
@@ -2646,6 +3061,7 @@ func _refresh_dots(s: Dictionary) -> void:
 	_paint_weak(s)
 	_paint_goal(s)
 	_paint_map_chip(s)   # the gold dot on the Map chip (Campaign.map_dot)
+	_paint_ops(s)   # (Home V4) the Patrol and Supply Pod cards' status lines
 	var at := Progress.attention(s)
 	var want := home_marks(s, at)
 	var asc := ascend_mark(s)
@@ -2867,7 +3283,7 @@ func _intel_face(e: Dictionary, px: float, seen: bool) -> Control:
 	var p := Panel.new()
 	p.custom_minimum_size = Vector2(px, px)
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	p.add_theme_stylebox_override("panel", UIKit.box(Color(0.02, 0.04, 0.08, 0.92), UIKit.GOLD if e.boss else Color(1, 1, 1, 0.12), px * 0.5, 2 if e.boss else 1))
+	p.add_theme_stylebox_override("panel", UIKit.box(Color(UIKit.T_BG, 0.92), UIKit.GOLD if e.boss else UIKit.T_BORDER, px * 0.5, 2 if e.boss else 1))
 	var tr := TextureRect.new()
 	tr.texture = StageIntel.tex(String(e.id))
 	tr.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -2882,7 +3298,7 @@ func _intel_face(e: Dictionary, px: float, seen: bool) -> Control:
 	p.add_child(tr)
 	if not seen:
 		tr.modulate = Color(0.16, 0.2, 0.28, 1.0)   # a dark shape: something to meet
-		var q := UIKit.title("?", int(px * 0.5), Color(1, 1, 1, 0.6), HORIZONTAL_ALIGNMENT_CENTER)
+		var q := UIKit.title("?", int(px * 0.5), Color(UIKit.T_TEXT, 0.6), HORIZONTAL_ALIGNMENT_CENTER)
 		q.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		q.set_anchors_preset(Control.PRESET_FULL_RECT)
 		p.add_child(q)
@@ -2937,7 +3353,7 @@ func _paint_intel_pill(portraits: bool) -> void:
 	var drawn := 38.0 if portraits else STRIP_DRAWN
 	var k := -(TAP_MIN - drawn) * 0.5
 	for st in ["normal", "hover", "focus", "pressed"]:
-		var sb := UIKit.pill(UIKit.CARD_HI if st == "pressed" else Color(UIKit.CARD, 0.6 if portraits else 0.8), 20 if portraits else 15, Vector2.ZERO)
+		var sb := UIKit.pill(UIKit.CARD_HI if st == "pressed" else UIKit.T_INSET, 20 if portraits else 15, Vector2.ZERO)   # (Home V4: a well sunk into the mission card)
 		sb.expand_margin_top = k
 		sb.expand_margin_bottom = k
 		_intel_btn.add_theme_stylebox_override(st, sb)
@@ -2964,7 +3380,7 @@ func _paint_intel_strip() -> void:
 			tr.self_modulate = Color(0.4, 0.47, 0.6, 0.9)   # not met yet: a plain shape (lighter than the portraits' dark one: the strip has no disc to set it off)
 			# ... and a small "?" at its lower right (review: "not met" must not be told by a tint alone; small, so the
 			# shape still reads as an enemy, which the strip has no word for)
-			var q := UIKit.title("?", 10, Color(1, 1, 1, 0.9), HORIZONTAL_ALIGNMENT_CENTER)
+			var q := UIKit.title("?", 10, Color(UIKit.T_TEXT, 0.9), HORIZONTAL_ALIGNMENT_CENTER)
 			q.name = "StripUnmet"
 			q.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			q.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
@@ -3018,7 +3434,7 @@ func _intel_sheet() -> void:
 	for e in all:
 		var known: bool = seen.has(e.id)
 		var row := PanelContainer.new()
-		var rs := UIKit.box(Color(UIKit.CARD_HI, 0.45), Color(UIKit.GOLD, 0.5) if e.boss else Color(1, 1, 1, 0.04), 16, 1)
+		var rs := UIKit.box(Color(UIKit.CARD_HI, 0.45), Color(UIKit.GOLD, 0.5) if e.boss else Color(UIKit.T_BORDER, 0.6), 16, 1)
 		rs.content_margin_left = 10
 		rs.content_margin_right = 12
 		rs.content_margin_top = 6
@@ -3055,7 +3471,7 @@ func _intel_sheet() -> void:
 			bar.custom_minimum_size = Vector2(64, 8)
 			bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			bar.add_theme_stylebox_override("background", UIKit.pill(Color(1, 1, 1, 0.08), 4, Vector2.ZERO))
+			bar.add_theme_stylebox_override("background", UIKit.pill(UIKit.T_TRACK, 4, Vector2.ZERO))
 			bar.add_theme_stylebox_override("fill", UIKit.pill(UIKit.CYAN, 4, Vector2.ZERO))
 			h.add_child(bar)
 			UIKit.glide_bar(bar)
@@ -3121,11 +3537,11 @@ func _fuel_sheet() -> void:
 	var bolt: Texture2D = load("res://icons/ic_bolt.svg")
 	var es := Progress.read()
 	var e := Energy.update(es)
-	var o := {"pic": bolt, "pic_px": 56, "pic_col": Color(0.44, 0.94, 0.72),
+	var o := {"pic": bolt, "pic_px": 56, "pic_col": UIKit.T_UPGRADE,
 		"bar": [float(mini(e, Energy.MAX)), float(Energy.MAX), "%d / %d  ·  %s" % [e, Energy.MAX, Energy.full_text(es)]]}
 	Energy.refill_offer(o, es, func():
 		_on_energy_changed()
-		UIKit.toast(self, "+%d %s" % [Energy.REFILL, Energy.WORD], bolt, Color(0.44, 0.94, 0.72)))
+		UIKit.toast(self, "+%d %s" % [Energy.REFILL, Energy.WORD], bolt, UIKit.T_UPGRADE))
 	_side_popup(Energy.WORD, "+1 every %d minutes, up to %d." % [int(Energy.REGEN_S / 60.0), Energy.MAX], [], o)
 
 func _dbg_fuel() -> void:   # capture hook: the fuel counter's own sheet (a tap on it)

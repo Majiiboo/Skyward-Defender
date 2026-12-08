@@ -246,6 +246,9 @@ func _initialize() -> void:
 	# ---- FUELCAP: the level-up Fuel cap (capacity + 30) and the touch areas (REVIEW-fuelcap.md) ----
 	await _check_fuelcap()
 	# ---- end FUELCAP ----
+	# ---- HOME V4: the Home layout of PAGE-SPECS.md 1.12 (DESIGN-DECISIONS.md row 10; REVIEW-homev4.md) ----
+	await _check_home_v4()
+	# ---- end HOME V4 ----
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -6895,8 +6898,8 @@ func _check_home_sweep() -> void:
 	var iw := hub.find_child("IntelWord", true, false) as Label
 	_expect(iw != null and iw.text == "Enemies" and iw.is_visible_in_tree(), "Home: the enemy chip says Enemies")
 	var pods: Button = hub._find_button(hub, "ChestButton")
-	var tag: Node = pods.get_node_or_null("FootTag") if pods != null else null
-	_expect(tag != null and (tag.get_child(0) as Label).text == "PODS", "Home: the pods button carries its word")
+	var tag := pods.find_child("OpsTitle", true, false) as Label if pods != null else null   # (Home V4: the pod is a card with its name)
+	_expect(tag != null and tag.text == "SUPPLY POD", "Home: the pods card carries its name")
 	var gifts: Button = hub._find_button(hub, "GiftsButton")
 	var daily: Button = hub._find_button(hub, "DailyButton")
 	_expect(gifts != null and gifts.visible and gifts.get_node_or_null("FootTag") != null and (daily == null or not daily.visible), "Home: Gifts shows with its word (the daily gift waits); the calendar is gone (the Quests tab says it)")
@@ -8991,7 +8994,7 @@ func _check_beacon_platform() -> void:
 	if bb != null:
 		var br := bb.get_global_rect()
 		var clash := ""
-		for nm in ["ChestButton", "PatrolButton", "StageBlock", "SideColumn"]:
+		for nm in ["ChestButton", "PatrolButton", "StageBlock", "MissionCard", "ResearchButton", "GiftsButton", "TopBar"]:
 			var o := hub.find_child(nm, true, false) as Control
 			if o != null and o.is_visible_in_tree() and o.get_global_rect().intersects(br):
 				clash = nm
@@ -8999,7 +9002,10 @@ func _check_beacon_platform() -> void:
 		if play != null and play.get_child_count() > 0 and (play.get_child(0) as Control).get_global_rect().intersects(br):
 			clash = "PLAY"
 		_expect(clash == "", "Home: the beacon covers no other button (%s)" % clash)
-		_expect(br.position.x < hub.size.x * 0.5, "Home: the beacon stands on the left, opposite the pods")
+		# (Home V4: the Recruit Beacon is one of the three shortcuts, in its fixed slot at the world's top-right; it stood
+		# bottom left beside PLAY until then)
+		var rs := hub.find_child("RecruitSlot", true, false) as Control
+		_expect(rs != null and bb.get_parent() == rs and rs.get_parent().name == "Shortcuts", "Home V4: the beacon stands in its shortcut slot")
 	_expect(FileAccess.get_file_as_string("res://hub.gd").contains("\"res://beacon_page.tscn\""), "Home: a tap on the beacon opens the Beacon Platform")
 	hub.queue_free()
 	await process_frame
@@ -14653,11 +14659,18 @@ func _check_home_a8() -> void:
 	for row in [[1, false, false, false], [3, true, false, false], [12, true, true, false], [17, true, true, true], [21, true, true, true]]:
 		var st: int = row[0]
 		var h: Control = await _home_a8_build(_home_a8_save(st))
-		var col := h.find_child("SideColumn", true, false) as Control
+		# (Home V4: the three shortcuts stand in a row of fixed slots at the world's top-right; Pods and Patrol are the two
+		# operations cards, in fixed halves of their row)
+		var col := h.find_child("Shortcuts", true, false) as Control
 		var names: Array = []
 		for c in col.get_children():
 			names.append(String(c.name))
-		_expect(names == ["ChestButton", "PatrolSlot", "GiftsSlot", "ResearchSlot"], "home a8 (row 5): the side column is Pods, then fixed slots Patrol, Gifts, Lab at stage %d (%s)" % [st, str(names)])
+		_expect(names == ["RecruitSlot", "ResearchSlot", "GiftsSlot"], "home a8 (row 5): the shortcuts are fixed slots Recruit, Lab, Gifts at stage %d (%s)" % [st, str(names)])
+		var ops := h.find_child("OpsRow", true, false) as Control
+		var onames: Array = []
+		for c in ops.get_children():
+			onames.append(String(c.name))
+		_expect(onames == ["PatrolSlot", "PodSlot"] and h.find_child("ChestButton", true, false) != null, "home a8 / V4: the operations are a Patrol half and a Supply Pod half at stage %d (%s)" % [st, str(onames)])
 		var g := h.find_child("GiftsButton", true, false) as Control
 		_expect(g != null and g.is_visible_in_tree() == bool(row[1]), "home a8 (row 5): Gifts %s at stage_unlocked %d" % ["shows" if row[1] else "hidden", st])
 		_expect((h.find_child("BeaconButton", true, false) != null) == bool(row[2]), "home a8 (row 5): Recruit Beacon %s at stage_unlocked %d" % ["stands" if row[2] else "not yet", st])
@@ -14666,11 +14679,11 @@ func _check_home_a8() -> void:
 		for nm in ["SeasonButton", "StarterButton", "DailyButton", "EventButton", "PromoButton", "RanksButton"]:
 			_expect(h.find_child(nm, true, false) == null, "home a8 (row 5): no %s on Home at stage %d (Season: Store > Supplies > This month)" % [nm, st])
 		# fixed places: a slot's place never depends on what is open in the slots above it
-		for sn in ["PatrolSlot", "GiftsSlot", "ResearchSlot"]:
+		for sn in ["RecruitSlot", "ResearchSlot", "GiftsSlot"]:
 			var sl := col.get_node(sn) as Control
-			var y := sl.get_global_rect().position.y
+			var y := sl.get_global_rect().position
 			if slot_y.has(sn):
-				_expect(absf(float(slot_y[sn]) - y) < 0.5, "home a8 (row 5): the %s keeps its place at stage %d (%.1f, was %.1f)" % [sn, st, y, float(slot_y[sn])])
+				_expect((slot_y[sn] as Vector2).distance_to(y) < 0.5, "home a8 (row 5): the %s keeps its place at stage %d (%s, was %s)" % [sn, st, str(y), str(slot_y[sn])])
 			slot_y[sn] = y
 		# FIGHT, not PLAY
 		var mw := h.find_child("MainWord", true, false) as Label
@@ -14829,3 +14842,210 @@ func _check_fuelcap() -> void:
 	_expect(load("res://tools/dev/touch_audit.gd") != null, "fuelcap: the touch audit loads")
 	print("fuelcap: checked (%d failures in all so far)" % fails)
 # ==== END FUELCAP ====
+# ==== HOME V4: the Home layout of PAGE-SPECS.md 1.12 (DESIGN-DECISIONS.md row 10, approved by Rudy 8 Dec; REVIEW-homev4.md) ====
+# Home is built inside a SubViewport of 480 x h, so the three device heights are measured here the way a phone lays it out.
+func _v4_hub(save: Dictionary, h: int) -> Dictionary:
+	Progress.write(save)
+	var vp := SubViewport.new()
+	vp.size = Vector2i(480, h)
+	vp.disable_3d = true
+	get_root().add_child(vp)
+	var hub: Control = (load("res://hub.tscn") as PackedScene).instantiate()
+	vp.add_child(hub)
+	for i in 6:
+		await process_frame
+	return {"vp": vp, "hub": hub}
+
+func _v4_free(d: Dictionary) -> void:
+	(d.vp as Node).queue_free()
+	await process_frame
+
+func _v4_rect(hub: Node, nm: String) -> Rect2:
+	var c := hub.find_child(nm, true, false) as Control
+	return c.get_global_rect() if c != null and c.is_visible_in_tree() else Rect2()
+
+func _v4_save(st: int, sel: int, extra: Dictionary = {}) -> Dictionary:
+	var now := int(Time.get_unix_time_from_system())
+	var s := {"stage_unlocked": st, "selected_stage": sel, "coins": 12500, "crystals": 300, "pilot_xp": 9000, "energy": 55, "energy_t": now,
+		"hints_on": false, "boss_gift": 2, "last_seen": now, "seen_build": BuildInfo.BUILD, "heroes": {"owned": ["rook", "sparks"]},
+		"unlocks_kept": [], "unlocks_v": 2}
+	s.merge(extra, true)
+	return s
+
+func _check_home_v4() -> void:
+	var was_dev := DevTools.on
+	DevTools.on = false
+	var keep := Progress.read()
+	var HUB: GDScript = load("res://hub.gd")
+	var now := int(Time.get_unix_time_from_system())
+	# --- 1. the regions top to bottom at 800, 960 and 1100 (stage 26 picked: today's twists, 26 cleared)
+	var world_h := {}
+	var fight_at := {}
+	var card_h := {}
+	for h: int in [800, 960, 1100]:
+		var d: Dictionary = await _v4_hub(_v4_save(27, 26), h)
+		var hub: Control = d.hub
+		var top := _v4_rect(hub, "TopBar")
+		var world := _v4_rect(hub, "WorldZone")
+		var card := _v4_rect(hub, "MissionCard")
+		var ops := _v4_rect(hub, "OpsRow")
+		var fight := _v4_rect(hub, "PlayButton")
+		var nav := (hub.get_node("NavBar") as Control).get_global_rect()
+		print("home v4: 480x%d  top bar to %d  |  world %d (from %d)  |  mission card %d  |  operations %d  |  FIGHT %dx%d at %d  |  bottom bar from %d (%d tall)" % [h,
+			int(top.end.y + 6.0), int(world.size.y), int(world.position.y), int(card.size.y), int(ops.size.y), int(fight.size.x), int(fight.size.y), int(fight.position.y), int(nav.position.y), int(h - nav.position.y)])
+		_expect(top.end.y + 6.0 >= 66.0 and top.end.y + 6.0 <= 84.0, "home v4 (spec 1.12): the resource bar is about 76 at %d (%d)" % [h, int(top.end.y + 6.0)])
+		_expect(world.position.y >= top.end.y - 0.5 and card.position.y >= world.end.y - 0.5 and ops.position.y > card.end.y and fight.position.y > ops.end.y and fight.end.y <= nav.position.y + 0.5,
+			"home v4 (zones 01-06): top bar, world, mission card, operations, FIGHT, bottom bar in that order, none over another at %d" % h)
+		_expect(absf(fight.size.y - 64.0) <= 1.0 and absf(fight.position.x - 16.0) <= 1.0 and absf(fight.end.x - 464.0) <= 1.0, "home v4: FIGHT is 64 high across the 16 margins at %d (%s)" % [h, str(fight)])
+		_expect(absf(card.position.x - 16.0) <= 1.0 and absf(card.end.x - 464.0) <= 1.0 and absf(ops.position.x - 16.0) <= 1.0, "home v4: the mission card and the operations keep the 16 margins at %d" % h)
+		_expect(nav.position.y - fight.end.y <= 24.0, "home v4: FIGHT sits just over the bottom bar at %d (%d between)" % [h, int(nav.position.y - fight.end.y)])
+		_expect(world.size.y >= float(HUB.get("V4_WORLD_MIN")) - 0.5, "home v4: the world keeps at least %d at %d (%d)" % [int(HUB.get("V4_WORLD_MIN")), h, int(world.size.y)])
+		var pat := _v4_rect(hub, "PatrolButton")
+		var pod := _v4_rect(hub, "ChestButton")
+		_expect(absf(pat.size.x - pod.size.x) <= 1.0 and absf(pat.size.y - pod.size.y) <= 1.0 and absf(pat.position.y - pod.position.y) <= 0.5 and pat.end.x < pod.position.x,
+			"home v4 (spec 1.12): Patrol and the Supply Pod are equal cards side by side at %d (%s / %s)" % [h, str(pat.size), str(pod.size)])
+		# the art is the identity: Luna's drone and pod large on the cards, and no gold on them
+		for nm in ["PatrolButton", "ChestButton"]:
+			var cb := hub.find_child(nm, true, false) as Button
+			var pr := cb.get_node_or_null("Prop") as Control
+			var nsb := cb.get_theme_stylebox("normal") as StyleBoxFlat
+			_expect(pr != null and pr.size.y >= 64.0 and nsb != null and nsb.bg_color.to_html(false) != UIKit.T_GOLD.to_html(false) and cb.get_node_or_null("GoldCorners") == null,
+				"home v4: the %s card shows Luna's picture %d high, on a dark card with no gold" % [nm, int(pr.size.y) if pr != null else 0])
+		var aw = hub.get_node("AFK")
+		_expect(absf(float(aw.world_bottom) - card.position.y) <= 1.0 and absf(float(aw.world_top) - world.position.y) <= 1.0, "home v4: the far battle stands in the world's zone (its bottom at the mission card) at %d" % h)
+		world_h[h] = world.size.y
+		fight_at[h] = fight
+		card_h[h] = card.size.y
+		if h == 800:
+			var short_ok := true
+			for g in hub.find_children("Gap", "Control", true, false):
+				short_ok = short_ok and absf((g as Control).custom_minimum_size.y - float(HUB.get("V4_GAP_SHORT"))) < 0.5
+			_expect(short_ok and absf(pod.size.y - float(HUB.get("V4_OPS_H_SHORT"))) <= 1.0, "home v4 (short screens): at 800 the gaps are %d and the operations cards %d (decoration cut first)" % [int(HUB.get("V4_GAP_SHORT")), int(HUB.get("V4_OPS_H_SHORT"))])
+		# --- every Home control at least 50 to the finger (A8 row 4), the mission card's own included
+		var small: Array = []
+		for b in hub.get_node("Safe/Home").find_children("*", "BaseButton", true, false):
+			var bc := b as Control
+			if bc.is_visible_in_tree() and (bc.size.x < 49.5 or bc.size.y < 49.5):
+				small.append("%s %dx%d" % [bc.name, int(bc.size.x), int(bc.size.y)])
+		_expect(small.is_empty(), "home v4: every Home button is at least 50 x 50 at %d (%s)" % [h, str(small)])
+		if h == 960:
+			# --- the mission card answers the four questions
+			var mc := hub.find_child("MissionCard", true, false) as Control
+			var mtx := _texts_of(mc)
+			var mapc := mc.find_child("MapChip", true, false) as Control
+			_expect(mc.find_child("StageNameButton", true, false) != null and mapc != null and _texts_of(mapc).contains("Map") and mtx.contains("STAGE 26"),
+				"home v4 (where am I going): the stage, its planet and a labelled Map button inside the mission card")
+			_expect(mc.find_child("PrevButton", true, false) != null and mc.find_child("NextButton", true, false) != null and mc.find_child("ModeToggle", true, false) != null,
+				"home v4: the stage arrows and Standard / Elite live inside the mission card")
+			_expect(mc.find_child("IntelButton", true, false) != null and mc.find_child("ElementsButton", true, false) != null, "home v4 (what am I facing): Enemies and the element chip in the card")
+			var tws: Array = Promotion.stage_twist(26)
+			var tw_ok := not tws.is_empty()
+			for m in tws:
+				tw_ok = tw_ok and mtx.contains(String(Promotion.MODS[m].name))
+			_expect(tw_ok, "home v4 (what matters): today's twists show as chips with their names (%s)" % str(tws))
+			var gb := mc.find_child("GoalButton", true, false) as Button
+			_expect(gb != null and gb.is_visible_in_tree() and gb.text != "", "home v4 (what am I working toward): the goal line is in the mission card (%s)" % (gb.text if gb != null else "none"))
+			# --- currencies: fixed slots, no box round each
+			var no_box := true
+			for nm in ["EnergyButton", "CoinButton", "CrystalButton"]:
+				var cur := hub.find_child(nm, true, false) as Button
+				no_box = no_box and cur != null and cur.get_theme_stylebox("normal") is StyleBoxEmpty and String(cur.get_parent().name).ends_with("Slot")
+			_expect(no_box, "home v4 (zone 02): Fuel, coins and crystals sit in fixed slots with no box round each")
+			_expect(_v4_rect(hub, "ProfileButton").position.x < 60.0 and _v4_rect(hub, "MenuButton").end.x > 420.0, "home v4: the profile at the left, the menu top-right")
+			# --- one gold action: FIGHT, still at rest, its Fuel cost on it
+			var fb := hub.find_child("PlayButton", true, false) as PlayReactor
+			var ct := fb.find_child("FightCostText", true, false) as Label
+			_expect(fb != null and not fb.is_processing() and ct != null and ct.text == str(Energy.cost(false, 26)), "home v4: FIGHT stands still and shows its Fuel cost (%s)" % (ct.text if ct != null else "none"))
+			var golds := 0
+			for b in hub.get_node("Safe/Home").find_children("*", "Button", true, false):
+				var sbn := (b as Button).get_theme_stylebox("normal") as StyleBoxFlat
+				if (b as Control).is_visible_in_tree() and sbn != null and sbn.bg_color.a > 0.5 and sbn.bg_color.to_html(false) == UIKit.T_GOLD.to_html(false):
+					golds += 1
+			_expect(golds == 0 and fb.get_node_or_null("GoldCorners") != null, "home v4: FIGHT is the one gold action (no other gold button on Home: %d)" % golds)
+			fb.launch()
+			_expect(fb.is_processing(), "home v4: FIGHT answers its launch")
+			await create_timer(0.8).timeout
+			_expect(not fb.is_processing(), "home v4: ... and stands still again after it")
+			# --- the slim event strip: its height comes out of the world, nothing else moves
+			var strip := Control.new()
+			strip.custom_minimum_size = Vector2(0, 32)
+			var c0 := _v4_rect(hub, "MissionCard")
+			var w0 := _v4_rect(hub, "WorldZone")
+			hub.call("set_event_strip", strip)
+			for i in 3:
+				await process_frame
+			var c1 := _v4_rect(hub, "MissionCard")
+			var w1 := _v4_rect(hub, "WorldZone")
+			_expect(absf(c1.position.y - c0.position.y) < 0.5 and _v4_rect(hub, "PlayButton") == fight and w1.size.y < w0.size.y - 30.0 and w1.position.y >= strip.get_global_rect().end.y - 0.5,
+				"home v4 (event): the strip sits under the top bar; the world gives up its room (%d -> %d), the card and FIGHT stay" % [int(w0.size.y), int(w1.size.y)])
+			hub.call("set_event_strip", null)
+		await _v4_free(d)
+	_expect(absf(float(card_h[1100]) - float(card_h[960])) < 0.5 and absf((float(world_h[1100]) - float(world_h[960])) - 140.0) <= 1.0,
+		"home v4 (tall screens): the 140 extra units of a 1100 screen all go to the world (%d -> %d)" % [int(world_h[960]), int(world_h[1100])])
+	# --- 2. FIGHT never moves between states (normal, boss, event, new player), at 960
+	var states := {"new player": _v4_save(1, 1, {"coins": 0, "crystals": 0, "pilot_xp": 0}), "boss": _v4_save(27, 20),
+		"full": _v4_save(46, 45, {"materials": {"beacon": 4, "key_u": 2}, "patrol": {"stage": 45, "since": now - 32400, "stored_s": 0, "store": {}}})}
+	var w_new := 0.0
+	for k in states:
+		var d: Dictionary = await _v4_hub(states[k], 960)
+		var hub: Control = d.hub
+		_expect(_v4_rect(hub, "PlayButton") == fight_at[960], "home v4: FIGHT is in the same place for the %s state (%s)" % [k, str(_v4_rect(hub, "PlayButton"))])
+		if k == "new player":
+			w_new = _v4_rect(hub, "WorldZone").size.y
+			var hidden := true
+			for nm in ["PrevButton", "NextButton", "ModeToggle", "ElementsButton", "PatrolButton", "GiftsButton", "BeaconButton", "ResearchButton"]:
+				var c := hub.find_child(nm, true, false) as Control
+				hidden = hidden and (c == null or not c.is_visible_in_tree())
+			var tr := hub.find_child("TwistRow", true, false) as Control
+			_expect(hidden and (tr == null or not tr.is_visible_in_tree()), "home v4 (new player): the stage arrows, Elite, the element chip, Patrol, the shortcuts and the chips are hidden at stage 1")
+			_expect(w_new > float(world_h[960]) + 30.0, "home v4 (new player): the world takes the freed room (%d, mid-game %d)" % [int(w_new), int(world_h[960])])
+			_expect(String(hub.get("_goal_btn").text).begins_with("Win your first fight"), "home v4 (new player): the first-fight goal and FIGHT")
+		elif k == "boss":
+			var aw = hub.get_node("AFK")
+			_expect(String(aw.get("_boss")) == "boss" and _texts_of(hub.find_child("MissionCard", true, false)).contains("Boss"), "home v4 (boss): the planet's boss looms in the world (her own art) and the card says Boss")
+		else:
+			var pt := hub.find_child("PatrolButton", true, false) as Control
+			var stx := _texts_of(pt) if pt != null else ""
+			var pod := hub.find_child("ChestButton", true, false) as Control
+			_expect(stx.contains("coins waiting") and _texts_of(pod).contains("Free pod ready"), "home v4: the operations cards say what waits (%s | %s)" % [stx, _texts_of(pod)])
+			_expect((hub.find_child("ModeToggle", true, false) as Control).is_visible_in_tree() and (hub.find_child("BeaconButton", true, false) as Control).is_visible_in_tree()
+				and (hub.find_child("ResearchButton", true, false) as Control).is_visible_in_tree(), "home v4 (all open): Elite, the Recruit Beacon and the Lab show")
+		await _v4_free(d)
+	# --- 3. Strong here: in words when the hero on duty is strong on the stage's planet
+	var strong_at := -1
+	for s in range(1, 27):
+		if Heroes.element_mult(Heroes.element_of("rook"), s) > 1.0:
+			strong_at = s
+			break
+	if strong_at > 0:
+		var d3: Dictionary = await _v4_hub(_v4_save(27, strong_at), 960)
+		var sw := (d3.hub as Node).find_child("StrongWord", true, false) as Label
+		_expect(sw != null and sw.is_visible_in_tree() and sw.text == "Strong here", "home v4: 'Strong here' in words on stage %d (the hero's element)" % strong_at)
+		await _v4_free(d3)
+	# --- 4. a very short screen: the middle scrolls, FIGHT and the bottom bar stay
+	var d4: Dictionary = await _v4_hub(_v4_save(46, 44, {"materials": {"beacon": 4}}), 600)
+	var ms := (d4.hub as Node).find_child("HomeMiddle", true, false) as KineticScroll
+	var f4 := _v4_rect(d4.hub, "PlayButton")
+	var n4 := ((d4.hub as Node).get_node("NavBar") as Control).get_global_rect()
+	_expect(ms != null and ms.max_scroll() > 0.5 and f4.size.y > 60.0 and f4.end.y <= n4.position.y + 0.5 and f4.position.y > 0.0, "home v4 (too short): at 480x600 the middle scrolls (%d) while FIGHT stays over the bar" % (int(ms.max_scroll()) if ms != null else -1))
+	await _v4_free(d4)
+	# --- 5. tokens: Home's old colours are gone; the old names point at the tokens
+	var src := FileAccess.get_file_as_string("res://hub.gd")
+	var old_cols := ["Color(0.18, 0.9, 1.0)", "Color(0.71, 0.55, 1.0)", "Color(1.0, 0.8, 0.3)", "Color(0.62, 0.70, 0.84)", "Color(0.03, 0.045, 0.10", "Color(0.44, 0.94, 0.72)", "Color(0.63, 0.48, 1.0)", "Color(0.03, 0.055, 0.11", "Color(0.04, 0.06, 0.17)"]
+	var left: Array = []
+	for oc in old_cols:
+		if src.contains(oc):
+			left.append(oc)
+	_expect(left.is_empty() and HUB.get("CYAN") == UIKit.T_SELECT and HUB.get("GOLD") == UIKit.T_GOLD and HUB.get("MUTED") == UIKit.T_TEXT2 and HUB.get("GLASS_LINE") == UIKit.T_BORDER,
+		"home v4 (tokens): hub.gd's old palette is gone (%s)" % str(left))
+	var ib := UIStates.icon_button(null, "i", "T")
+	_expect(ib is TapButton, "home v4: UIStates.icon_button is a TapButton (50 to the finger for every caller)")
+	ib.free()
+	# --- 6. an old save with nothing in it still opens Home
+	var d6: Dictionary = await _v4_hub({}, 960)
+	_expect((d6.hub as Node).find_child("PlayButton", true, false) != null and (d6.hub as Node).find_child("MissionCard", true, false) != null, "home v4: an empty old save opens the new Home")
+	await _v4_free(d6)
+	Progress.write(keep)
+	DevTools.on = was_dev
+	print("home v4: checked (%d failures in all so far)" % fails)
+# ==== END HOME V4 ====

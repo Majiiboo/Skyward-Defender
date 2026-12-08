@@ -68,6 +68,31 @@ var play_top := -1.0:     # hub: the top of the PLAY ring on screen (-1 = not kn
 		if absf(v - play_top) > 0.5:
 			play_top = v
 			_replace_if_still()
+# HOME V4 (PAGE-SPECS.md 1.12, approved 8 Dec): the world has a zone of its own between the top bar and the mission card,
+# and it takes the spare height. hub.gd tells where that zone is on screen (set_world); the far fight then stands in it:
+# Luna's ground and its horizon just above the mission card (RIDGE_ABOVE), the bugs fading in under the zone's top. -1 =
+# not told (the old placement: the horizon near the foot of the screen, the bugs under menu_floor).
+const RIDGE_ABOVE := 18.0   # the horizon line sits this far above the zone's bottom (the mission card's top)
+var world_top := -1.0
+var world_bottom := -1.0
+func set_world(top: float, bottom: float) -> void:
+	if absf(top - world_top) < 0.5 and absf(bottom - world_bottom) < 0.5:
+		return
+	world_top = top
+	world_bottom = bottom
+	_layout()
+	queue_redraw()
+	if _far != null:
+		_far.queue_redraw()
+		_far_fx.queue_redraw()
+	_replace_if_still()
+
+# where Luna's ground meets its own lower edge on screen (the horizon is FAR_RIDGE screen widths above it)
+func _floor_y() -> float:
+	if world_bottom > 0.0:
+		return world_bottom - RIDGE_ABOVE + size.x * FAR_RIDGE
+	return size.y * FAR_FLOOR
+
 var _spawn := 0.3         # (the first bugs come in at once: Home shows a fight, not an empty sky)
 var _wave := 1.5
 var _fire := 0.0
@@ -232,12 +257,14 @@ func _layout() -> void:
 		# the fight runs in a full-size space of its own; the layer shrinks it onto the horizon
 		var bottom := size.y * 0.80
 		_far.scale = Vector2(FAR_SCALE, FAR_SCALE)
-		var ridge := size.y * FAR_FLOOR - size.x * FAR_RIDGE   # the pilot hovers just in front of the horizon glow
+		var ridge := _floor_y() - size.x * FAR_RIDGE   # the pilot hovers just in front of the horizon glow
 		_far.position = Vector2(size.x * 0.5 * (1.0 - FAR_SCALE), ridge - (bottom - 20.0) * FAR_SCALE)
 		# the haze line (where a bug starts to fade in) stays under the stage block on every screen: on a 16:9
 		# phone or a tablet 30 % of the height put the bugs over the NEXT / ASCEND rows (review of item 4)
 		var top := size.y * 0.30
-		if menu_floor > 0.0:
+		if world_top > 0.0:   # (Home V4) a bug is whole 30 under the world zone's top: it fades in right under the top bar
+			top = (world_top + 30.0 - _far.position.y) / FAR_SCALE + FADE_FROM - 60.0
+		elif menu_floor > 0.0:
 			top = maxf(top, (menu_floor - _far.position.y) / FAR_SCALE + FADE_FROM + 20.0)
 		top = minf(top, bottom - 150.0)
 		var moved := top - fly_top
@@ -536,7 +563,7 @@ func _draw() -> void:
 	if DISTANT:
 		shift *= 0.3   # the far fight barely moves the sky
 	if _world != "":
-		var bottom := size.y * FAR_FLOOR if DISTANT else _horizon_y() + STRIP_DROP
+		var bottom := _floor_y() if DISTANT else _horizon_y() + STRIP_DROP
 		if _world_fade < 1.0 and _world_prev != "":
 			Backdrop.draw_world(self, size, bottom, _world_prev, _stars, _t, shift)
 			Backdrop.draw_world(self, size, bottom, _world, _stars, _t, shift, smoothstep(0.0, 1.0, _world_fade))
@@ -550,7 +577,7 @@ func _draw() -> void:
 	_draw_ship()
 	if DISTANT:
 		if _world == "":
-			Backdrop.draw_horizon(self, size, size.y * FAR_FLOOR, elite, _city, _t)
+			Backdrop.draw_horizon(self, size, _floor_y(), elite, _city, _t)
 		return   # the fight is drawn small by the FarFight layer (draw_fight); no base strip
 	_draw_boss(self)
 	if _world == "":
