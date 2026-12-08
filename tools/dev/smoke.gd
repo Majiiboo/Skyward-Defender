@@ -237,6 +237,9 @@ func _initialize() -> void:
 	# ---- PLANETS: the Campaign as planets (SETTLED-2026-12-07.md "CAMPAIGN AS PLANETS", REVIEW-planets.md) ----
 	await _check_planets()
 	# ---- end PLANETS ----
+	# ---- FUELCAP: the level-up Fuel cap (capacity + 30) and the touch areas (REVIEW-fuelcap.md) ----
+	await _check_fuelcap()
+	# ---- end FUELCAP ----
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -14230,7 +14233,7 @@ func _check_firsthour() -> void:
 	_expect(int(Dictionary(STORE.PACKS_FREE[0].free).get("fuel", 0)) == Energy.DAILY_PACK_FUEL and Energy.DAILY_PACK_FUEL == 10, "firsthour (e3): the free Daily pack gives +10 Fuel")
 	_expect(Rewards.name_of({"k": "fuel"}) == "Fuel" and Rewards.icon_of({"k": "fuel"}) != null and not (load("res://quests.gd") as GDScript).call("reward_items", {"fuel": 20}).is_empty(), "firsthour (e): Fuel shows as a reward with its bolt")
 	var bsrc := FileAccess.get_file_as_string("res://battle.gd")
-	_expect(bsrc.contains("Energy.LEVEL_FUEL * (_level_after - _level_before)") and bsrc.contains("Energy.in_use(d)"), "firsthour (e1): a pilot level up in a fight pays +30 Fuel once Fuel is in use")
+	_expect(bsrc.contains("Energy.level_gain(fe, _level_after - _level_before)") and bsrc.contains("Energy.in_use(d)"), "firsthour (e1): a pilot level up in a fight pays +30 Fuel once Fuel is in use (up to capacity + 30 since 8 Dec: fuelcap)")
 	for st in Store_pods_with_fuel():
 		_expect(false, "firsthour (e): no Fuel inside pods (%s)" % st)
 	# (d) THE GOAL LINE
@@ -14523,3 +14526,55 @@ func _check_planets() -> void:
 	DevTools.on = was_dev
 	print("planets: checked (%d failures in all so far)" % fails)
 # ==== END PLANETS ====
+
+# ==== FUELCAP: the level-up Fuel cap and the touch areas (DESIGN-DECISIONS.md 0 row 4, IMPLEMENTATION-QUEUE 4.01; REVIEW-fuelcap.md) ====
+func _check_fuelcap() -> void:
+	var now := Time.get_unix_time_from_system()
+	# (1) a pilot level up lifts Fuel to capacity + 30 at most (90 today); Fuel above that is neither added to nor taken
+	_expect(Energy.level_cap() == Energy.MAX + 30, "fuelcap: the level-up cap is capacity + 30 (%d)" % Energy.level_cap())
+	var a := {"energy": 55, "energy_t": now}
+	var ga := Energy.level_gain(a, 1)
+	_expect(ga == 30 and int(a.energy) == 85 and int(a.fuel_fly) == 30, "fuelcap: 55 + one level = 85 (the full +30 under the cap)")
+	var b := {"energy": 80, "energy_t": now}
+	var gb := Energy.level_gain(b, 1)
+	_expect(gb == 10 and int(b.energy) == 90 and int(b.fuel_fly) == 10, "fuelcap: 80 + one level stops at 90 and says +10 (%d)" % gb)
+	var c := {"energy": 120, "energy_t": now}
+	var gc := Energy.level_gain(c, 2)
+	_expect(gc == 0 and int(c.energy) == 120 and not c.has("fuel_fly"), "fuelcap: Fuel already above 90 is kept; a level adds nothing")
+	var d := {"energy": 20, "energy_t": now}
+	var gd := Energy.level_gain(d, 3)
+	_expect(gd == 70 and int(d.energy) == 90, "fuelcap: three levels from 20 stop at 90 (+70, not +90)")
+	_expect(Energy.level_gain({"energy": 10, "energy_t": now}, 0) == 0, "fuelcap: no level, no Fuel")
+	# the other sources stay as they were (uncapped)
+	var e := {"energy": 100, "energy_t": now}
+	Progress.grant(e, {"fuel": 20})
+	Energy.gain(e, Energy.DAILY_PACK_FUEL)
+	_expect(int(e.energy) == 130, "fuelcap: quest Fuel and the Daily pack are not capped (%d)" % int(e.energy))
+	var bsrc := FileAccess.get_file_as_string("res://battle.gd")
+	_expect(bsrc.contains("_fuel_got = Energy.level_gain(fe, _level_after - _level_before)"), "fuelcap: the fight's level-up Fuel goes through the cap, and the end card says what was really paid")
+	# (2) the touch area: a small control answers up to 50 x 50 (at most PAD_MAX a side), never over a neighbour
+	_expect(TouchPad.MIN == 50.0, "fuelcap: touch areas aim at 50 x 50 units (~48 dp)")
+	var box := Control.new()
+	box.size = Vector2(480, 400)
+	root.add_child(box)
+	var row := Control.new()
+	row.size = Vector2(480, 400)
+	box.add_child(row)
+	var one := Button.new()
+	row.add_child(one)
+	_expect(TouchPad.pad(one) and one.get_script() == TouchPad, "fuelcap: a plain button takes the touch area")
+	var two := TapButton.new()
+	row.add_child(two)
+	one.position = Vector2(100, 100)
+	one.size = Vector2(30, 30)
+	two.position = Vector2(134, 100)   # 4 units to the right of `one`
+	two.size = Vector2(30, 30)
+	_expect(bool(one.call("_has_point", Vector2(-9, 15))) and bool(one.call("_has_point", Vector2(15, 39))) and not bool(one.call("_has_point", Vector2(-11, 15))), "fuelcap: a 30-unit button answers 10 units around it (50 across)")
+	_expect(not bool(one.call("_has_point", Vector2(35, 15))), "fuelcap: its area stops where the neighbour's own button begins")
+	_expect(bool(one.call("_has_point", Vector2(31, 15))) and not bool(two.call("_has_point", Vector2(-3, 15))) and bool(two.call("_has_point", Vector2(-1, 15))), "fuelcap: in the gap between two, the nearer one takes the touch")
+	_expect(TouchPad.pad(two), "fuelcap: a TapButton counts as padded")
+	box.queue_free()
+	await process_frame
+	_expect(load("res://tools/dev/touch_audit.gd") != null, "fuelcap: the touch audit loads")
+	print("fuelcap: checked (%d failures in all so far)" % fails)
+# ==== END FUELCAP ====

@@ -227,6 +227,7 @@ func _top() -> Control:
 	_chip.expand_icon = true
 	_chip.add_theme_constant_override("icon_max_width", 20)
 	_chip.custom_minimum_size = Vector2(0, 36)
+	TouchPad.pad(_chip)   # (touch area 50 tall: REVIEW-fuelcap.md)
 	_chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	for st in ["normal", "hover", "pressed", "focus"]:
 		_chip.add_theme_stylebox_override(st, UIKit.pill(Color(UIKit.CYAN, 0.16), 14, Vector2(10, 4)))
@@ -258,6 +259,7 @@ func _top() -> Control:
 		c.text = String(def.name)
 		c.add_theme_font_size_override("font_size", 13)
 		c.custom_minimum_size = Vector2(0, TOP_ROW_H)
+		TouchPad.pad(c)   # (touch area 50 x 50: REVIEW-fuelcap.md)
 		var col: Color = def.col
 		for st in ["normal", "hover", "pressed", "focus"]:
 			c.add_theme_stylebox_override(st, UIKit.pill(Color(col, 0.13), 14, Vector2(11, 3)))

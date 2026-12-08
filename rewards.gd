@@ -697,6 +697,7 @@ static func token(reward: Dictionary, px: float = 56.0, o: Dictionary = {}) -> B
 	b.name = "RewardToken"
 	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size = Vector2(px, px)
+	TouchPad.pad(b)   # (a small token answers over 50 x 50, never over a neighbour: REVIEW-fuelcap.md)
 	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	b.set_meta("reward", reward)
