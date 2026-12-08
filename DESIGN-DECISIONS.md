@@ -1,0 +1,182 @@
+# Design decisions (the index)
+
+**Index:** [DESIGN-BIBLE.md](DESIGN-BIBLE.md) · [PAGE-SPECS.md](PAGE-SPECS.md) · [TEAM-HANDOFF.md](TEAM-HANDOFF.md) ·
+[IMPLEMENTATION-QUEUE.md](IMPLEMENTATION-QUEUE.md) · [ART-QUEUE.md](ART-QUEUE.md)
+
+A living list started 8 Dec 2026, for Rudy, ChatGPT (the design reviewer), Luna and Claude. Each row is one
+decision: what was decided, why, its status, its date and where the full argument is.
+
+## How a decision gets in here
+1. Anyone may propose or challenge: Rudy, ChatGPT, Claude or Luna.
+2. The team argues it out and brings Rudy ONE settled answer.
+3. **Rudy approves. Only then is it written here as APPROVED**, with the date and where he said it.
+4. Claude builds only from APPROVED rows (and the PAGE-SPECS.md entries built on them). A mockup is an exploration,
+   never an instruction to remove anything.
+5. The long arguments stay in the SETTLED-*.md files, the REVIEW-*.md files and the session notes. This file holds
+   only the verdict. A replaced decision moves to "Superseded"; it is not deleted.
+
+**Status:** **APPROVED** = Rudy said yes (it may not be built yet) · **PROPOSED** = waiting for Rudy, including what the
+team settled without his written yes · **BUILT** = in the game (dev481 or the build named) · **LATER** = agreed
+direction, deliberately not now.
+
+**About the BUILT rows from S7:** Claude and Luna settled them on 7 Dec from Rudy's phone notes and built them into
+dev480/481. The repo holds no written "yes" from Rudy for them. They stand as built until a design session changes them.
+
+**Sources:** S5 = [SETTLED-2026-12-05.md](SETTLED-2026-12-05.md) · S7 = [SETTLED-2026-12-07.md](SETTLED-2026-12-07.md) ·
+**GWR** = S7 "THE GAME-WIDE REVIEW" (the reviewer's review, ADOPTED by Rudy 8 Dec) · **H1** = Home Design Session 01,
+8 Dec (ChatGPT + Rudy; Claude + Luna reviewed it; no other repo file holds it yet) · **T8** = the team set-up, 8 Dec
+(ChatGPT's proposal, accepted by Rudy) · GD = [GAME-DESIGN.md](GAME-DESIGN.md) · OC =
+[OUTSTANDING-CONCEPTS.md](OUTSTANDING-CONCEPTS.md) · FH = [FIRST-HOUR-2026-12-07.md](FIRST-HOUR-2026-12-07.md) ·
+CL = [CLAUDE.md](CLAUDE.md) "Rules that matter" · DB = [DESIGN-BAR.md](DESIGN-BAR.md) · MS =
+[MOTION-STANDARD.md](MOTION-STANDARD.md) · RK = [REVIEW-kit.md](REVIEW-kit.md) (what ui_states.gd / ui_kit.gd really
+do) · LM = [LONGEVITY-MAP.md](LONGEVITY-MAP.md) "Decisions".
+
+---
+
+## 1. Team and process
+| Decision | Why | Status | Date | Source |
+|---|---|---|---|---|
+| Roles. Rudy: final decisions, creative vision, player experience. ChatGPT: game design, UX, visual concepts, critical review. Claude: architecture, building, balancing, technical testing. Luna: artwork, visual identity, keeping the art consistent. Anyone may challenge; Rudy approves. | One owner per area, one decider | APPROVED | 8 Dec | T8 |
+| GitHub (Majiiboo/Skyward-Defender) is the source of truth. ChatGPT and Luna only read it; only Claude commits, and he pushes after each change. A decision counts only once it is approved and written here. | Everyone reads one place; no drift | APPROVED | 8 Dec | T8 |
+| Claude + Luna bring Rudy ONE answer; Luna reviews every build. | Rudy does not referee | APPROVED | 5 Dec | CL "NEWEST OF ALL" |
+| POLISH milestone, no new features or content systems. Roadmap: testing, then visual standard, combat quality, balance and economy, game-wide polish, closed test. | Quality must catch up | APPROVED | 8 Dec | GWR |
+| Five design sessions: Home, Heroes, Combat, Base, Campaign; rules settled before Claude builds. | Design before code | APPROVED | 8 Dec | GWR |
+| ChatGPT's 5-phase sprint (foundation, core pages, game experience, supporting systems, handoff). Each page: review, problems, proposal, concepts, discussion, approved spec. Nothing redesigned for its own sake. Target: midnight Wed 9 Dec (Toronto). | One ordered pass | PROPOSED (no written OK for the timetable) | 8 Dec | T8 |
+| Checks are not player tests: watch one truly new player for 15 min in silence (first: Rudy's wife on dev481). Audio is a priority. | Real frustrations | APPROVED | 8 Dec | GWR; [FRESH-EYES-TEST.md](FRESH-EYES-TEST.md) |
+| Device pass on every build (480x800/960/1100, touch targets of at least 44); a real phone signs off a screen. | Screens were checked on a PC only | BUILT (check routine since dev481) | 7 Dec | S7 "GRAMMAR ADDENDUM" |
+| Freeze on new systems; one big balance pass after the content; no fixed pace target. | No half-done tracks | APPROVED | 3-4 Dec | LM; CL |
+
+## 2. Visual identity
+| Decision | Why | Status | Date | Source |
+|---|---|---|---|---|
+| "Quiet cinematic sci-fi": dark cinematic surroundings, a matte precise interface, richly coloured subjects, gold achievements. Effects are feedback, not decoration. | The art carries the identity | APPROVED | 8 Dec | GWR |
+| Keep the dark universe; NO repaints of the library; art that improves what exists comes first. | Luna is the bottleneck | APPROVED | 8 Dec | GWR |
+| Elements by colour AND shape; no state shown by colour alone. | Colour-blind, sunlight | APPROVED; BUILT (states) | 7-8 Dec | GWR; RK |
+| One state language (done, in use, next, locked, final, selected). | Learn it once | BUILT dev481 | 7 Dec | S7 page grammar; RK |
+| Only the ONE main next thing on a page pulses; every other "next" is a still outline with "N to go". | One focus | PROPOSED (Claude's call on a kit question; the build still pulses more than one thing on some pages, e.g. the Base card) | 7 Dec | S7 end of "FIRST-HOUR FIXES"; RK |
+| Page grammar: one star, one info card, three questions (what, how strong, next + cost), one currency per page (the currency test); locked = silhouette + one requirement; upgrades show "have -> get". | Fewer competing priorities | BUILT dev481 | 7 Dec | S7 "THE PAGE GRAMMAR" |
+| Motion tiers: idle only on the star (3-6 s), taps under 0.25 s, achievements 1-2 s and skippable; idle parks in Battery saver. | Calm but alive | BUILT dev481 | 7 Dec | S7 addendum; MS |
+| Round element medallions (dark metal, light inside, our sigils). | One element sign | BUILT slot; the medallion form PROPOSED (team, S7 big outside review); art QUEUED ([ART-QUEUE.md](ART-QUEUE.md) #4) | 7 Dec | RK; S7 |
+| ONE palette, the Session set: background #090F19, panel #152333, border #304253, text #E7EDF4 / #9BAEC0, gold #E4BD65. It replaces the reviewer's earlier set; state colours blue #79BBD9, green #70C99B, red #D67575 pending until the session confirms them. Full table: [DESIGN-BIBLE.md](DESIGN-BIBLE.md) section 3. | One colour set | PROPOSED (not in code) | 8 Dec | H1 review; S7 "THIRD OUTSIDE REVIEW" |
+| Decoration budget (one glow per screen, 1 px borders, rarity as a thin frame) + a calm pass (dots never outlive a visit, "4 left today", one NEW chip). | Calmness scored lowest | PROPOSED (team 7 Dec) | 7 Dec | OC A1-A3 |
+| Luna's line for the bible: "The world may move; the interface stays still." | The look in one sentence | PROPOSED | 8 Dec | H1 review |
+| Design bar, 7 rules (incl. no plain surfaces); motion as smooth as a Samsung phone; Inter + Oxanium (sprint Phase 1 may revisit the fonts); one gold button per screen. | Rudy's standard | APPROVED | 30 Nov-3 Dec | DB; MS; CL |
+
+## 3. Home
+| Decision | Why | Status | Date | Source |
+|---|---|---|---|---|
+| A HYBRID: campaign first, operations second; "arriving at your own command station overlooking an alien world", not a dashboard of chores. Cinematic art, matte interface; notifications only when they matter. | The interface frames the art | APPROVED | 8 Dec | H1 |
+| A LARGE, PARTLY VISIBLE PLANET at the top (Luna's planet art, changing with progress, no heavy frames). | The planet is the star | APPROVED | 8 Dec | H1 |
+| Layout: 01 world; 02 profile, pilot level, coins, crystals, Fuel (fixed places, no boxes); 03 ONE mission card (stage, enemies, threat, element advantage, next big unlock, Map); 04 Patrol + Supply Pod; 05 one gold FIGHT with its Fuel cost, always in place; 06 bottom bar as agreed. | World to action | APPROVED | 8 Dec | H1 |
+| Patrol and Supply Pod: two side-by-side cards of one design; the art gives identity; neither competes with Fight. | Reachable, not dominant | APPROVED | 8 Dec | H1 |
+| At most THREE prominent shortcuts. | Home shows what to do NEXT | APPROVED | 8 Dec | H1; GWR |
+| The three = Recruit Beacon, Research Lab, Gifts. Season moves to Store > Supplies > This month. | Loops that change while away | PROPOSED (Claude + Luna) | 8 Dec | H1 review |
+| Keep the battle wallpaper (equipped hero vs this stage's enemies), roomier and calmer: no damage numbers, shake, flashes, big particles; off in Battery saver / reduced motion. | Life without noise | APPROVED | 8 Dec | H1 |
+| States: normal; boss (feels big); event (slim banner only); new player (unlocked systems hidden, not shown locked). | Home grows with you | APPROVED | 8 Dec | H1 |
+| Test a compact enemy strip (tap for details) instead of four big faces. | Room for the planet | PROPOSED (experiment) | 8 Dec | H1 |
+| No new Home art; a Patrol painting and a horizon haze band only if the mockup asks. Next: a high-fidelity mockup, then PAGE-SPECS and ART-QUEUE entries. | Spare Luna | PROPOSED | 8 Dec | H1 review |
+| Bottom bar: only the open tab's name, no circle, no glow. | Calm | BUILT dev480 (commit cc129a6); APPROVED in H1 | 7-8 Dec | S7 Home; H1 |
+| One signal per thing; no dots before stage 2; dots for arrivals; one unlock moment per visit. | Noisy first hour | APPROVED; BUILT dev481 | 7 Dec | S7 first-hour (a)(b) |
+| "Weak" element dropped; one "Strong here" chip; a Field Guide; What's New as a timeline. | Less to read | BUILT dev480 | 7 Dec | S7 Home |
+
+## 4. Heroes
+| Decision | Why | Status | Date | Source |
+|---|---|---|---|---|
+| Six new heroes (Cinder, Tusk, Prism, Arc, Solstice, Berg), 18 in all; no new element. | A chase hero per element | APPROVED; BUILT dev479 | 5 Dec | S5 "Rudy's answers" |
+| Stars, not stage gates; the hero progression plan (rarities, shards, beacons, chips). | Earned growth | APPROVED; BUILT | Nov-3 Dec | CL; [HERO-PROGRESSION-PLAN.md](HERO-PROGRESSION-PLAN.md) |
+| The beacon reveal is all cards, bigger by rarity. | Rudy's call | APPROVED; BUILT | 5 Dec | S5 |
+| Looks are cosmetic forever, bought with Look Shards, never a random draw; evolutions keep the theme. | Fair, customisable | BUILT dev479 | 6 Nov-5 Dec | S5; CL |
+| Solstice: violet + blue-white accents + a clear sigil (Luna's v2). | Reads as Electric | APPROVED as a direction (one of the 36 answers); Luna starts on Rudy's explicit OK ([ART-QUEUE.md](ART-QUEUE.md) #5) | 8 Dec | GWR |
+| Orbit to Uncommon with a fair conversion (Prism to Epic is built). | Rarity follows looks | PROPOSED (balance pass) | 5 Dec | S5; OC A13 |
+| Heroes page: a left column of owned heroes, a compact right rail, one info card, instant LEVEL UP, an "All heroes" drawer. Never shrink the hero. | Narrow portrait screens | BUILT dev481 | 7 Dec | S7 Heroes page + CHANGE |
+
+## 5. Weapon, Base, Drone, Forge
+| Decision | Why | Status | Date | Source |
+|---|---|---|---|---|
+| One weapon per hero, Specialty at Legendary; no cooldown card. | Focus on how each hero shoots | APPROVED; BUILT | 30 Nov-2 Dec | CL |
+| Weapon page: stage, sockets, track; Specialty as the gold end node; Preview. | One subject per band | BUILT dev481 | 7 Dec | S7 "WEAPON PAGE" |
+| Weapon looks travel with hero looks. | Clarity | PROPOSED (team) | 7 Dec | OC A11 |
+| Rename one "Tesla Coil" Specialty: Arc's is now "Storm Pylon". | No two Specialties share a name | BUILT dev481 | 7 Dec | S7 "WEAPON PAGE"; REVIEW-weapon.md |
+| A Lv.15 crowd-control step for single-target weapons (prototype). | The 45-60 wall | APPROVED | 4 / 8 Dec | LM 4; GWR |
+| The base is a loadout set before the fight; cards are for the hero; base themes. | Clear roles | APPROVED; BUILT | 18 Nov-2 Dec | CL |
+| The BASE is an identity pillar: give it more weight. | It is why you fight | APPROVED | 8 Dec | GWR |
+| Base tab: the deck is the star, three tiers per building, Next names the evolution, the other buildings dim but never vanish. | Readable growth | BUILT dev481 (tier art PROPOSED, QUEUED: [ART-QUEUE.md](ART-QUEUE.md) #6) | 7 Dec | S7 "BASE TAB" |
+| Tier-up: Lv.5 small, Lv.10 full screen. | Big moments stay rare | APPROVED | 8 Dec | GWR |
+| Healing only from a building, drone or card; no passive regeneration. | Healing is chosen | APPROVED | 1 Dec | CL |
+| Research as one tree, levels inside nodes, one bench, no auto-continue. | Patience pays | APPROVED; BUILT | 4 Dec | [RESEARCH-TREE-PLAN.md](RESEARCH-TREE-PLAN.md) |
+| Drone: one screen, practice targets, CHASSIS / WEAPON / WINGMAN sockets, a combined preview. | No gaps | BUILT dev481 | 7 Dec | S7 "DRONE TAB" |
+| Forge: READY NOW, REFINE, CRAFT on one page; a 3:1 stage. "Load" prepares, "Make" spends. | What can I make now | BUILT dev481; Load/Make APPROVED | 7-8 Dec | S7 "FORGE"; GWR |
+
+## 6. Campaign, Modes and Expedition
+| Decision | Why | Status | Date | Source |
+|---|---|---|---|---|
+| The Campaign is fixed; it never scales to the player. | Upgrades must count | APPROVED | 5 Dec | S5 |
+| Campaign as planets: opens on the current planet, ten stages on an arc, "planet cleared". | Rudy's idea | BUILT dev481 | 7 Dec | S7 "CAMPAIGN AS PLANETS" |
+| One family per planet, each with its own BEHAVIOUR (Hive and Scrap done; four wait for Rudy's play). | Planets must not play alike | APPROVED; partly BUILT | 4 / 8 Dec | [ENEMY-VARIETY-PLAN.md](ENEMY-VARIETY-PLAN.md) |
+| Set-pieces at stages 9, 29, 59 (planets 2, 4, 5 later); a shorter Elite planet-clear moment. | Memorable beats | BUILT dev479; Elite APPROVED | 5 / 8 Dec | S5; GWR |
+| Modes: still tiles in a fixed order, a page per mode, one new mode every ~5 stages, one picture per prize. Ranks print their +6%. | Easy to scan; no hidden stats | BUILT dev480 | 7 Dec | S7 "Modes" |
+| Expeditions do not scale; from Expedition 2, a recommended level; looks per planet, painted maps (1-3 built). The planet picker came later (team, BUILT dev480, S7 "Modes" 8). | Rudy's call | APPROVED; BUILT (4-12 LATER) | 3-5 Dec | S5 |
+| Late Expeditions a real challenge; meteors behind or beside the planet. | Endgame, readability | APPROVED | 8 Dec | GWR |
+| Leaving an Expedition fight costs a life. | Kept as built | BUILT; GD 12 lists it open: confirm | 3 Dec | [README-RUDY.md](README-RUDY.md) |
+| Live events + Charge Lines (after launch; never on the device clock). | Not at the forefront | LATER | 7 Dec | S7 "LIVE EVENTS" |
+
+## 7. Patrol, Store, first hour
+| Decision | Why | Status | Date | Source |
+|---|---|---|---|---|
+| Patrol page: rate strip, a three-segment 12 h bar, ten slots, free COLLECT, Claim again for 5 then 10 Fuel, twice a day. | Shows the slowdown without words | BUILT dev480 | 7 Dec | S7 "Patrol page" |
+| Store: five tabs, Supplies with countdowns, one tile, honest prices. | Habits without pressure | BUILT dev480 | 7 Dec | S7 "Store" |
+| Rewarded ads only; stage offers for real money only. | Never block | APPROVED | 27 Nov / 3 Dec | CL |
+| Unlock ladder: one Home thing per stage (2-18); modes at 7/12/15/20/25/30/35/40, each with a one-line hello. | Never two at once | APPROVED; BUILT dev481 | 7 Dec | S7 first-hour (c); GD 7.1 |
+| No Fuel refund on a loss; Fuel earned back (+30 per level up, early quests, +10 in the Daily pack); refill capped at capacity +30 for now. | Learning must not starve | APPROVED; BUILT except the cap (refill uncapped today: [IMPLEMENTATION-QUEUE.md](IMPLEMENTATION-QUEUE.md) 4.01) | 7-8 Dec | S7 (e1-e3); GWR |
+| Hints: at most 3 unsolicited showings. All ten power paths stay, each with a one-sentence reason, opened and used before the next. | Gradual depth | APPROVED (the hint cap not built yet: IMPLEMENTATION-QUEUE.md 5.01) | 8 Dec | GWR |
+| AUTO stays at stage 3; revisit if new players switch it on before 10 and never off. | Watch real behaviour | APPROVED | 8 Dec | GWR |
+
+## 8. Economy and fair play
+| Decision | Why | Status | Date | Source |
+|---|---|---|---|---|
+| Free for a lifetime; money buys speed, never the ceiling. | Long life | APPROVED | Nov-3 Dec | GD 9.5 |
+| ONE fair-play definition and ONE odds page for every random reward. | Trust | APPROVED | 8 Dec | GWR |
+| Fair-play pack: odds, last 100 pulls, real-money price, the Belgium rule, Marks, Star Dust 3:1. "Star Dust" stays. | Laws and goodwill | BUILT dev479; name APPROVED 8 Dec | 5-8 Dec | S5; GD 9.3 |
+| Prefer earned beacons and fixed-price hero routes; a regional check before launch; sell cosmetics, the pass, convenience; never sell the cure to a frustration we built. A clear route to the hero you want. | Fair money | APPROVED | 8 Dec | GWR |
+| Daily: mostly playing; Collect All for ordinary rewards; no obligation to come back. | Less chore | APPROVED (not built) | 8 Dec | GWR |
+| Stellar odds/price, Marks prices, Belgium on pods, crystals for beacons, a free beacon budget, Look Shards, Fuel in pods, Fuel price. | Open | PROPOSED | 5-7 Dec | OC B2-B3, B11-B17 |
+
+## 9. Combat and balance
+| Decision | Why | Status | Date | Source |
+|---|---|---|---|---|
+| More enemies, not bigger hits; AUTO never safer than playing by hand; no new text on the fight screen. | Standing rules | APPROVED | Nov | CL |
+| Visual priority: warnings, hero, base, enemies and shots, rewards, decoration; friendly effects never hide a warning. | Readability | APPROVED | 8 Dec | GWR |
+| Test the hero 12% bigger (same hit area; Arc first). | Presence | APPROVED (as a test) | 8 Dec | GWR |
+| Target circles + homing missiles (missiles do not blow up bugs; circles may overlap); evolution main + partner; red glow on tough bugs; boss escorts; one core tap. | Earlier calls | APPROVED; BUILT | 2-5 Dec | S5; CL; LM |
+| Elite and Champion fire MORE shots; medals inside Heat. | Rule-safe challenge | PROPOSED (balance pass) | 5 Dec | OC A14 |
+| One balance pass: 18 heroes, stages 1-60, economy, light / regular / heavy players. Heroes balanced on single target, crowd control, survival; rarity never decides the endgame. | Every number is a guess | APPROVED | 8 Dec | GWR; [BALANCE-PASS-PLAN.md](BALANCE-PASS-PLAN.md) |
+| First boss: most players win within two tries. The 45-60 wall: equipment flow + wave make-up + the Lv.15 step. | The first win must land | APPROVED | 8 Dec | GWR |
+| After-60 Expedition, Mission / Horde pay, Ember's event tier. | Open | PROPOSED | 5 Dec | OC B7-B9 |
+
+## 10. Content scope
+| Decision | Why | Status | Date | Source |
+|---|---|---|---|---|
+| Launch with 60 EXCELLENT stages and enough modes; the next planet comes after launch. | Quality over volume | APPROVED | 8 Dec | GWR |
+| 18 heroes only if each is tested (16 + 2 in season one beats 18 with 2 broken). | Quality over count | APPROVED | 8 Dec | GWR |
+| On hold: guilds, more progression layers, a 7th element, new monetisation. Later: stages 61-100, Charge Lines, hero seasons and Galactic looks, live events, the trophy wall, the comic, Mythic gates, the card deck. | Polish first | LATER | 4-8 Dec | GWR; [CAMPAIGN-100-PLAN.md](CAMPAIGN-100-PLAN.md); OC C |
+
+---
+
+## Open conflicts (build neither side yet)
+- **Matte panels or "no plain surfaces"?** DB rule 7 (Rudy, 30 Nov) wants quiet depth on every surface; GWR and H1 want
+  a matte interface with few gradients. Sprint Phase 1 should restate rule 7.
+- **The panel edge:** the built kit has ONE thin cyan edge (RK). The third review retires the hot cyan from controls,
+  and the Session set's border is #304253.
+- **The Home planet:** S7 said a quarter disc at half brightness; H1 says a large, partly visible planet. H1 is newer;
+  the brightness is still to set in the mockup.
+- **Leaving an Expedition costs a life:** built and kept, yet GD 12 lists it as open.
+
+## Superseded
+| Old | Now | Date |
+|---|---|---|
+| Launch with 12 heroes (LM 9) | 18 if tested, else 16 + 2 (GWR) | 8 Dec |
+| Launch with 80 stages (CAMPAIGN-100 lean) | 60 excellent stages (GWR) | 8 Dec |
+| Five buttons in Home's right rail | At most three shortcuts (H1) | 8 Dec |
+| The reviewer's palette (S7 third review) | The Session set, if approved (H1 review) | 8 Dec, PROPOSED |
+| Weak element x0.9 | Bonus only (S7 Home) | 7 Dec |
+| Fuel refund on a lost first try | Fuel earned back (S7 e1-e3) | 7 Dec |
