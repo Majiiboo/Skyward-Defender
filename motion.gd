@@ -59,7 +59,20 @@ const LEGACY_LOOK := 0.25   # how often the old-tween / preview checks run while
 const LEAK_LOOK := 0.5      # how often a parked screen's drawing is counted
 const LEAK_FPS := 10.0      # a parked screen drawing this often has an unregistered loop (see apply_policy)
 
-var reduced := false        # Android "Remove animations" (animator scale 0, read through Native: read_reduced)
+var reduced := false        # Android "Remove animations" (animator scale 0, read through Native: read_reduced) OR the game's own
+                            # "Reduce motion" (user_reduced): either one = reduced motion
+# THE GAME'S OWN "REDUCE MOTION" (Settings > General, save "reduce_motion", default off; DESIGN-DECISIONS.md A8 rows 3-4,
+# REVIEW-home.md): a comfort setting, independent of Battery saver. It works exactly like Android's "Remove animations":
+# springs jump to their target (fades still fade), every ambient loop (idle bobbing, pulsing, Home's far battle) stops.
+var user_reduced := false
+
+# the save's "reduce_motion" switch (Settings calls it on a change; hub.gd and _ready read it from the save)
+func apply_from(save: Dictionary) -> void:
+	set_user_reduced(bool(save.get("reduce_motion", false)))
+
+func set_user_reduced(on: bool) -> void:
+	user_reduced = on
+	read_reduced()
 var family := "still"       # what is moving now (motion_meter.gd logs frames by it)
 var parked := false         # nothing is drawn unless something changes
 var resting := false        # the safety cap is on
@@ -97,6 +110,7 @@ func _ready() -> void:
 		if RenderingServer.has_changed():   # (a frame with something new in it, whether or not low-processor mode is on)
 			_drawn_n += 1)
 	_apply(0, false)
+	user_reduced = bool(Progress.read().get("reduce_motion", false))   # (the game's own Reduce motion, from the first screen on)
 	read_reduced()
 	# (phase 2) the SubViewports in the tree are counted as they come and go: _legacy_moving() used to walk the whole
 	# tree for them on the frame a motion settled (2-3 ms on this PC, the worst frame of a tab slide)
@@ -681,7 +695,7 @@ func apply_policy() -> void:
 # (phase 7) Android "Remove animations" (Developer options, animator duration scale 0) -> reduced motion. Read at
 # start and whenever the game comes back to the front (the phone's setting may have changed meanwhile).
 func read_reduced() -> void:
-	reduced = Native.animator_scale() <= 0.0
+	reduced = Native.animator_scale() <= 0.0 or user_reduced
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_RESUMED or what == NOTIFICATION_APPLICATION_FOCUS_IN:
