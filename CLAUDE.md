@@ -5,6 +5,22 @@ detail, word for word) are in HISTORY.md: do not read it whole, Grep it for a na
 need how something was built. The long-term plan is in ROADMAP.md. Findings of measured
 reviews are in the REVIEW-*.md files.
 
+## LATEST (2026-12-08, evening): A8 foundation items MERGED on main (not pushed, no APK yet); Home V4 being built
+- Merged into main (each built + reviewed in a worktree, SMOKE OK on the merge; MODES check was running): review-tokens8
+  (the nine tokens UIKit.T_*; REVIEW-tokens.md), review-home8 (FIGHT, fixed shortcuts Recruit/Lab/Gifts, Season to Store,
+  calm Home battle, Reduce motion setting, Strip/Portraits A/B switch in Settings; REVIEW-home.md), review-fuelcap8
+  (Fuel level-up cap capacity+30, tools/dev/touch_audit.gd, hit areas >= 50; REVIEW-fuelcap.md). Merge commit a21fb714.
+- Home V4 (PAGE-SPECS.md 1.12, APPROVED by Rudy 8 Dec, DESIGN-DECISIONS row 10): workflow "home-v4" (run
+  wf_45af6a25-ec8) builds it in a worktree, then a reviewer puts the result on branch review-homev4 with the capture set
+  for ChatGPT in captures_review/homev4_final/. Next: merge review-homev4, smoke + modes, send ChatGPT the captures and
+  the wallpaper mp4, bump the build, export an APK for Rudy's phone.
+- Rook's portrait is in (tools/cut_portrait.gd). Luna is painting the six element medallions: el_medal_laser saved in
+  art_src/medals/; the rest arrive one per message in her Muse chat; when all six are in, cut them to
+  icons/el_medal_<laser|electric|ice|void|dark|fire>.png (UIKit.element_icon reads them; REVIEW-kit.md), then import.
+- ChatGPT has the six Heroes captures (captures_review/heroes02/) and the side-rail measurement (the rail does not
+  constrain the hero; the k<=1 cap in PilotShowcase._draw_pose holds him at 290 tall; about +15% possible at 960+).
+  Luna's view on hero scale and the platform is still to be asked (send her the captures).
+
 ## NEWEST OF ALL (2026-12-08): dev481 built, PUSHED (HEAD on GitHub), installed on Rudy's phone AND his wife's (fresh save)
 - THE TEAM IS FOUR NOW: Rudy decides; ChatGPT (the outside reviewer) = design, UX, concepts, review; Claude = build,
   balance, testing; Luna = art. Claude talks to ChatGPT in Rudy's Chrome (tab "Design hero page", chatgpt.com, Rudy

@@ -105,7 +105,7 @@ focus); Upgrade green #70C99B (gains); Warning red #D67575 (errors, unmet). Rari
 **What the code draws today** (BUILT, `ui_kit.gd` / `ui_states.gd`; these are NOT tokens, they are what the token
 switch replaces): gold `UIKit.GOLD` #FFC845; hot cyan `UIKit.CYAN`
 #4FE0FF; small text `UIKit.SOFT` #8FA2BD; glass #090F1C at 93% with one thin cyan edge (30%). The hot cyan retiring
-from controls is PROPOSED with the palette. No token set is wired into the code yet.
+from controls is PROPOSED with the palette. BUILT 8 Dec: the nine tokens are UIKit.T_* in ui_kit.gd (REVIEW-tokens.md); Home moves onto them with Home V4.
 
 **Decoration budget per screen** (PROPOSED, third outside review): one glow (the star's); panels flat with ONE 1 px
 structural border, no outer glow; rarity colour only as a thin frame on faces and cards; coloured text only for gold
