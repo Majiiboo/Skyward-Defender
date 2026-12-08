@@ -2189,6 +2189,27 @@ Other useful files:
 - export_presets.cfg — the Android export settings. Do not change the
   version code to a lower number; the next build must be 54 or higher.
 
+## dev481: every page on one design, planets for the Campaign, a calmer first hour (9 test builds since dev472)
+
+Built 5-7 Dec with Luna and checked on the PC each time (quick check, long check 78 of 78); dev479 and dev481 were put
+on your phone. Decisions behind it: SETTLED-2026-12-05.md and SETTLED-2026-12-07.md; the whole game is described in
+GAME-DESIGN.md, and everything still open is in OUTSTANDING-CONCEPTS.md.
+
+- **Six new heroes:** Cinder, Tusk, Prism, Arc, Solstice and Berg join (18 in all), each with Luna's full fight set.
+- **Recruit platform:** beacons open on their own platform with card reveals, a Stellar Beacon, Marks to buy the hero
+  you want, Star Dust from spare shards, the odds and your last pulls always shown.
+- **Heroes page:** the hero is the star; your heroes in a column, the buttons on the right, one info card, LEVEL UP
+  that levels at once, and an "All heroes" drawer with filters.
+- **Weapon, Base, Drone, Forge:** one weapon track to Legendary; a bigger base whose buildings name their next
+  evolution; a drone you build from three parts; a Forge that shows what you can make now.
+- **Campaign as planets:** fly planet to planet, ten stages around each, "planet cleared" when you beat its boss.
+- **Modes and Expedition:** a new Modes page with Luna's painted tiles, each mode on its own page, modes opening one by
+  one; Expeditions picked by their planet.
+- **Home, Patrol, Store:** a quieter Home with one thing to do next, a Patrol page, a five-tab Store with a free item
+  first in every section.
+- **First hour:** new things arrive one stage at a time, each with one sentence; Fuel comes back from level ups and
+  early quests; elements are a bonus only.
+
 ## dev472: three days of building - heroes to collect, a growing Lab, new enemies, the freeze round (10 test builds since dev462)
 
 Built 3-5 Dec with Luna; each part checked on the PC (quick check, long check 78 of 78) and the test builds put on
