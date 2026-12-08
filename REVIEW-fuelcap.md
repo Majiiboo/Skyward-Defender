@@ -155,3 +155,45 @@ because it comes from the test save, not from this change.
 - **The Fuel replay never pays for a retry.** A real player who loses pays 5 Fuel a try, so his bar will sit lower
   than 80-90. Whether 90 is the right final number belongs to the balance pass.
 - Nothing was heard.
+
+## Review (8 Dec, a second pair of eyes, branch review-fuelcap8)
+Checked against the task, DESIGN-DECISIONS.md section 0 (row 4), DESIGN-BIBLE.md and REVIEW-kit.md.
+
+**Fuel cap: done as asked.**
+- Only the level-up path is capped (battle.gd `_end_run` through `Energy.level_gain`). Quests, the Daily pack, the
+  crystal refill and the timed refill still use the old paths, uncapped. No other place pays level-up Fuel (hub.gd's
+  `Energy.gain` is a capture hook only).
+- Capacity is the fixed `Energy.MAX` (60), so the cap is 90 everywhere. Fuel above 90 is never taken away (smoke
+  checks 120 stays 120). Old saves: nothing to migrate.
+- The measurements were read again from the builder's logs (`before.log`, `after.log` FUELAT lines): 85/180/215/250
+  before, 85/90/90/80 after, as reported. One small correction: the pilot LEVELS were not the same all the way, only
+  at the end (Lv.13 at stage 20 in both). Mid-run the capped replay was a level ahead (stage 10: Lv.10 vs Lv.9;
+  stage 15: Lv.12 vs Lv.11), because the autopilot's fights differ a little from run to run. That does not change the
+  picture: before, the bar climbs past 200; after, it holds 80-90.
+
+**Touch areas: done as asked, one more fixed.**
+- The audit was run again here (480x960): the same 14 as the builder found. 13 are on Home (hub.gd, for the home
+  builder, listed above). The 14th, the Heroes Looks hanger (49x50), is now fixed: the hanger sits 3 units from the
+  rail instead of 2 (gear.gd `_place_rail`), so its touch area is a full 50 x 50. The look is unchanged (one unit to
+  the left). Audit of the Heroes page after: 0 small. **After the review: 13 small, all on Home.**
+- TouchPad / TapButton: read through. A padded area never takes a point that lies on another pressable control,
+  the nearer control wins in a gap, and a ScrollContainer still clips the area at its edge (Godot's hit test). Large
+  surfaces (over 120 both ways: a map, a whole card) are not neighbours, so a small button inside a card answers a
+  few units of the card around it. That was already so with TapButton's old 7 units; now it is at most 12.
+- Nothing drawn was changed: no colours, no borders, no new text, Luna's art untouched. One gold action a screen is
+  unchanged on every page looked at. Back buttons all still work (MODES OK plays every way into a fight and back).
+
+**Device pass (my own save folder, 42 pictures in `captures_review/rv_fuelcap/`).** I looked at Heroes (800, 1100),
+Base, Forge (top and scrolled), Forge in the Heroes tab (1100), Settings, Star Chart, Today's Mission, Store
+Supplies, Research and Expedition (960): nothing overlaps, no text is cut, nothing new sits under the bottom bar.
+The first-time guide boxes in the Forge, Base, Heroes and Research pictures come from the test save, not from this
+change.
+
+**Checks:** SMOKE OK (after the hanger fix). MODES OK: 78 of 78 (started just before the hanger fix; that fix only
+moves a menu button one unit).
+
+**Still open (not mine to change here):**
+- DESIGN-BIBLE.md section 6 and DESIGN-DECISIONS section 1 still say "touch targets of at least 44". The built
+  standard is now 50 units (~48 dp on the S25 Ultra). A doc update for whoever keeps those files.
+- Home's 13 (hub.gd) and `UIStates.icon_button` (ui_states.gd) as listed above.
+- No real-phone finger test; sheets, drawers and the fight screen were not audited.

@@ -3432,7 +3432,7 @@ func _place_rail() -> void:
 		_name_box.offset_top = name_y
 	if _looks_btn != null and is_instance_valid(_looks_btn):
 		_looks_btn.visible = own
-		_looks_btn.position = Vector2(w - RAIL_W - HANGER_PX - 2.0, 0.0)   # (the stage's top corner, beside the rail)
+		_looks_btn.position = Vector2(w - RAIL_W - HANGER_PX - 3.0, 0.0)   # (the stage's top corner, beside the rail; 3 from it so its touch area is a full 50: REVIEW-fuelcap.md)
 
 # the info card's border is his RARITY's colour (no rarity chip), a faint glow of it on the card
 func _card_rarity(id: String) -> void:
