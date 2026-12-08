@@ -3004,6 +3004,7 @@ func _paint_hero_clean(id: String, own: bool) -> void:
 	ei.name = "HeroElement"
 	ei.set_meta("el", el)   # (the guide shows HIS element's picture: Hints.tour "pic")
 	ei.focus_mode = Control.FOCUS_NONE
+	TouchPad.pad(ei)   # (touch area 50 tall: REVIEW-fuelcap.md)
 	var eh := UIKit.iconed(UIKit.element_icon(el), Heroes.element_name(el), 12, UIKit.TEXT, 20.0)
 	eh.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for c in eh.get_children():
@@ -3361,6 +3362,7 @@ func _hanger_btn() -> Button:
 		b.draw_line(c + Vector2(0, -3.5), c + Vector2(-11, 5), hc, 1.8, true)
 		b.draw_line(c + Vector2(0, -3.5), c + Vector2(11, 5), hc, 1.8, true)
 		b.draw_line(c + Vector2(-11, 5), c + Vector2(11, 5), sw[0] as Color, 2.6, true))
+	TouchPad.pad(b)   # (the 44 round answers over 50 x 50: REVIEW-fuelcap.md)
 	UIKit.press_fx(b)
 	return b
 
@@ -7721,6 +7723,7 @@ func _looks_sheet() -> void:
 	_lk_wallet.name = "LookShards"
 	_lk_wallet.focus_mode = Control.FOCUS_NONE
 	_lk_wallet.custom_minimum_size = Vector2(84, 44)
+	TouchPad.pad(_lk_wallet)   # (touch area 50 tall: REVIEW-fuelcap.md)
 	for st in ["normal", "hover", "pressed", "focus"]:
 		_lk_wallet.add_theme_stylebox_override(st, UIKit.pill(UIKit.CARD_HI, 14, Vector2(10, 2)))
 	_lk_wallet.pressed.connect(func(): Sources.show(self, Skins.SHARD))
@@ -7987,6 +7990,7 @@ func _looks_tile(id: String, data: Dictionary, e: Dictionary, keys: Array, show_
 			d.name = "Cw_" + ck.replace("/", "_")
 			d.focus_mode = Control.FOCUS_NONE
 			d.custom_minimum_size = Vector2(44, 44)
+			TouchPad.pad(d)   # (touch area 50 x 50: REVIEW-fuelcap.md)
 			for st in ["normal", "hover", "pressed", "focus"]:
 				d.add_theme_stylebox_override(st, StyleBoxEmpty.new())
 			var dc := Skins.swatch(id, ck)
@@ -8006,6 +8010,7 @@ func _looks_tile(id: String, data: Dictionary, e: Dictionary, keys: Array, show_
 			more.name = "CwMore_" + String(e.key)
 			more.focus_mode = Control.FOCUS_NONE
 			more.custom_minimum_size = Vector2(44, 44)
+			TouchPad.pad(more)   # (touch area 50 x 50: REVIEW-fuelcap.md)
 			more.text = "+%d" % (keys.size() - 2)
 			more.add_theme_font_override("font", UIKit.title_font())
 			more.add_theme_font_size_override("font_size", 13)

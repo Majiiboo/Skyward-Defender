@@ -350,6 +350,7 @@ func _row(name: String, control: Control, help: String = "", name_col: Color = U
 func _info_btn(id: String) -> Button:
 	var b := Button.new()
 	b.custom_minimum_size = Vector2(38, ROW_H)
+	TouchPad.pad(b)   # (touch area 50 wide: REVIEW-fuelcap.md)
 	for st in ["normal", "hover", "pressed", "disabled", "focus"]:
 		b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
 	var open: bool = _help == id
@@ -368,6 +369,7 @@ func _info_btn(id: String) -> Button:
 func _toggle(on: bool, on_press: Callable, col: Color = UIKit.CYAN) -> Button:
 	var b := Button.new()
 	b.custom_minimum_size = Vector2(58, 44)
+	TouchPad.pad(b)   # (touch area 50 tall: REVIEW-fuelcap.md)
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	for st in ["normal", "hover", "pressed", "disabled", "focus"]:
 		b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
@@ -399,6 +401,7 @@ func _choice(name: String, help: String, options: Array, current: Variant, on_pi
 		var b := Button.new()
 		b.text = String(o[0])
 		b.custom_minimum_size = Vector2(64, 44)
+		TouchPad.pad(b)   # (touch area 50 tall, never over the next pill: REVIEW-fuelcap.md)
 		b.add_theme_font_size_override("font_size", 13)
 		for c in ["font_color", "font_pressed_color", "font_hover_color", "font_focus_color"]:
 			b.add_theme_color_override(c, UIKit.GOLD_INK if on else UIKit.SOFT)

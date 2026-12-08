@@ -11,7 +11,7 @@ var OUT := ""
 const SHOW := [0, 1, 2, 3, 4, 5, 6, 7, 10, 11, 12, 15]   # Home pictures after these stages (0 = first Home)
 const PAGES := [1, 7, 12]                              # Modes and Heroes too
 const FIGHTS := [1, 3, 4, 5, 10]                       # a fight picture at the start of these stages
-const LAST := 15
+var LAST := 15   # FH_LAST=20: go further (the Fuel measure of REVIEW-fuelcap.md reads stages 5, 10, 15, 20)
 const AG := preload("res://app_guard.gd")
 
 func _initialize() -> void:
@@ -20,6 +20,8 @@ func _initialize() -> void:
 		quit(1)
 		return
 	OUT = OS.get_environment("FH_OUT")
+	if OS.get_environment("FH_LAST").is_valid_int():
+		LAST = int(OS.get_environment("FH_LAST"))
 	if OUT == "":
 		OUT = ProjectSettings.globalize_path("res://captures_review/firsthour/run/")
 	if not OUT.ends_with("/"):
@@ -271,6 +273,7 @@ func _run() -> void:
 	for st in range(1, LAST + 1):
 		await fight(st)
 		await home_visit(st, SHOW.has(st))
+		print("FUELAT ", st, " ", Energy.update(Progress.read()), " pilot Lv.", Turrets.pilot_level(int(Progress.read().get("pilot_xp", 0))))
 		if PAGES.has(st):
 			await tab(st, "NavModes", "modes")
 			await home_visit(st, false)

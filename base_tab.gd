@@ -364,7 +364,9 @@ func _lv_bar(lv: int, col: Color) -> Control:
 
 # a small square icon button (the pod card's swap and i): the shared kit's rail / socket look, 44 px for a finger
 func _icon_btn(tex: Texture2D, letter: String, nm: String) -> Button:
-	return UIStates.icon_button(tex, letter, nm)
+	var b := UIStates.icon_button(tex, letter, nm)
+	TouchPad.pad(b)   # (the 44 square answers over 50 x 50, never over a neighbour: REVIEW-fuelcap.md)
+	return b
 
 # the one live set chip a pod card may carry: the set this building helps most right now ("3/4" and its symbol)
 func _live_set_chip(data: Dictionary, id: String) -> Control:

@@ -253,6 +253,7 @@ func _twists(mods: Array) -> HBoxContainer:
 		var b := Button.new()
 		b.focus_mode = Control.FOCUS_NONE
 		b.custom_minimum_size = Vector2(44, 44)
+		TouchPad.pad(b)   # (touch area 50 x 50: REVIEW-fuelcap.md)
 		b.tooltip_text = "%s: %s" % [String(md.name), String(md.text)]
 		var col: Color = Promotion.GOOD_COL if good else Promotion.BAD_COL
 		var sb := UIKit.box(Color(col.r * 0.18, col.g * 0.18, col.b * 0.22, 0.9), Color(col, 0.55), 14, 1)
