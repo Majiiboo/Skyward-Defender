@@ -12,14 +12,14 @@ extends RefCounted
 const TITLE := "What's New"
 
 const NOTES := [
-	["New Modes page", "Campaign on top, every mode a tile, each with its own page."],
-	["Expeditions", "Pick an expedition by its planet: swipe or tap the arrows."],
-	["Ranks", "Promotion is now Ranks: climb ten badges, each one for good."],
-	["Patrol", "Its own page: see your rate, the 12 hour store and every slot."],
-	["Store", "Five tabs, one tidy grid, and a free pick first in every section."],
-	["Elements", "Elements are a bonus only now. The Field Guide has them all."],
-	["Campaign map", "Tap Map next to the stage name for bounties, chests and story."],
-	["Home", "Your planet rises at the top. What's New keeps every build."],
+	["Heroes", "Your hero takes the stage. Heroes in a column, buttons on the right."],
+	["All heroes", "Every hero in one collection, with filters."],
+	["Weapons", "One upgrade track to Legendary. See what comes next."],
+	["Base", "Bigger base. Each building shows its next evolution."],
+	["Drone", "Build your companion: chassis, weapon and wingman."],
+	["Forge", "Ready now: see what you can make in one look."],
+	["Campaign", "Fly planet to planet. Clear a planet to land on the next."],
+	["First hour", "New things arrive one at a time. Fuel comes from level ups."],
 ]
 
 # a NEW player has never seen any build: he is not shown a list of changes (the first-hour review found
