@@ -1382,7 +1382,7 @@ func _state_pill(text: String, kind: String = "plain", icon: Texture2D = null, c
 
 # a crystal price (red when he cannot pay), with its real-money price small after it while crystals are sold (fair.gd)
 func _price_pill(price: int, ok: bool) -> PanelContainer:
-	var p := _state_pill(full_num(price), "plain", UIKit.ic("ic_crystal", "ui_crystal"), UIKit.TEXT if ok else UIKit.T_WARN)
+	var p := _state_pill(full_num(price), "plain", UIKit.ic("ic_crystal", "ui_crystal"), UIKit.TEXT if ok else UIKit.RED)
 	var mh := Fair.hint(price, 10)
 	if mh != null and p.get_child_count() > 0 and p.get_child(0) is HBoxContainer:
 		mh.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -1635,7 +1635,7 @@ func _code_popup() -> void:
 		var used: Array = d.get("codes_used", [])
 		if not CODES.has(code):
 			msg.text = "Not a valid code"
-			msg.add_theme_color_override("font_color", UIKit.T_WARN)
+			msg.add_theme_color_override("font_color", UIKit.RED)
 		elif used.has(code):
 			msg.text = "Already used"
 			msg.add_theme_color_override("font_color", Color(1.0, 0.75, 0.4))
@@ -2050,7 +2050,7 @@ func _deal_tile(deal: Dictionary) -> Button:
 	elif String(dl.cur) == "crystals":   # (a crystal price with its real-money price: _price_pill, fair.gd)
 		dstate = _price_pill(int(dl.cost), can)
 	else:
-		dstate = _state_pill(full_num(int(dl.cost)), "plain", UIKit.ic("ic_coin", "ui_coin"), UIKit.TEXT if can else UIKit.T_WARN)
+		dstate = _state_pill(full_num(int(dl.cost)), "plain", UIKit.ic("ic_coin", "ui_coin"), UIKit.TEXT if can else UIKit.RED)
 	# the name without its number when it is one thing ("8 Plasma Cells" -> "Plasma Cells", the 8 in the corner)
 	var give: Dictionary = dl.give
 	var nm := String(dl.name)
@@ -2279,7 +2279,7 @@ func _chest_card(tier: String, mats: Dictionary) -> Button:
 		act.add_theme_font_override("font", UIKit.title_font())
 		if not DevTools.on and int(d.get("crystals", 0)) < int(c.crystals):   # cannot pay: the number in red
 			for cn in ["font_color", "font_hover_color", "font_pressed_color"]:
-				act.add_theme_color_override(cn, UIKit.T_WARN)
+				act.add_theme_color_override(cn, UIKit.RED)
 	act.custom_minimum_size = Vector2(0, 42)
 	var open_how := how
 	act.pressed.connect(func():
@@ -2363,7 +2363,7 @@ func _fill_event() -> void:
 		var item: Dictionary = it
 		var left: int = int(item.limit) - Events.shop_bought(d, String(item.id))
 		var can: bool = Events.shop_why_not(d, String(item.id)) == ""
-		var state := _state_pill("Sold out", "plain", null, UIKit.SOFT) if left <= 0 else _state_pill(str(int(item.cost)), "plain", tok, UIKit.TEXT if can else UIKit.T_WARN)
+		var state := _state_pill("Sold out", "plain", null, UIKit.SOFT) if left <= 0 else _state_pill(str(int(item.cost)), "plain", tok, UIKit.TEXT if can else UIKit.RED)
 		var give: Dictionary = item.give
 		var nm := String(item.name)
 		var count := ""

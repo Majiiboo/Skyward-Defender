@@ -1621,7 +1621,7 @@ func _hq_faces() -> Control:
 	var hh := Heroes.read(d)
 	var p := PanelContainer.new()
 	p.name = "HeroFaces"
-	var sb := UIKit.box(Color(UIKit.CARD, 0.94), Color(UIKit.CYAN, 0.14), 22)
+	var sb := UIKit.box(Color(UIKit.CARD, 0.94), UIKit.T_BORDER, 22)
 	sb.set_content_margin_all(10)
 	p.add_theme_stylebox_override("panel", sb)
 	var g := GridContainer.new()
@@ -1649,9 +1649,11 @@ func _hq_face(hh: Dictionary, hid: String) -> Control:
 	b.custom_minimum_size = Vector2(60, 60)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.focus_mode = Control.FOCUS_NONE
-	var fill := Color(ecol.r * 0.22, ecol.g * 0.22, ecol.b * 0.26) if own else Color(0.06, 0.08, 0.13)
-	var line: Color = UIKit.GOLD if on else (Color(ecol, 0.5) if own else Color(1, 1, 1, 0.06))
-	var sb := UIKit.box(fill, line, 16, 3 if on else 1)
+	var fill := Color(ecol.r * 0.22, ecol.g * 0.22, ecol.b * 0.26) if own else UIKit.T_INSET
+	var line: Color = Color(ecol, 0.5) if own else UIKit.T_BORDER
+	var sb := UIKit.box(fill, line, 16, 1)
+	if on:   # the hero whose ladder is shown: SELECTED in the kit (selection fill + cool frame + lift), not a gold border alone
+		sb = UIStates.frame_style(sb, UIStates.SELECTED)   # (tokens review 8 Dec: gold reads as IN USE; a border was the only sign)
 	for st in ["normal", "hover", "pressed", "disabled"]:
 		b.add_theme_stylebox_override(st, sb)
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())

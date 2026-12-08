@@ -139,3 +139,51 @@ note in this save (`campaign_800.png` is the page without it). The picked hero-c
 - Older pages not yet on the kit (the Research tree, the Ranks climb, the Expedition board) keep a few of their own
   near-copies where they draw inside their scene.
 - No real phone, no sunlight test, no colour-blind simulation. Fonts unchanged.
+
+## Review (8 Dec, a second pair of eyes before merging)
+
+I merged the builder's branch on top of main and checked it against what was asked: the nine values, dark text on
+gold, the kit and the surfaces mixed from the tokens, the menu sweep, never a border alone, and the contrast. The
+work does what it says. Nothing that was only PROPOSED was built, no control or tap was removed, nothing is saved
+(old saves are untouched), Back works as before, every page still has one gold main button, and none of Luna's
+pictures was redrawn (picture tints such as the coin on gold and locked = dark are unchanged).
+
+**Three things fixed:**
+
+1. **"You cannot pay" in red was hard to read on a raised button.** The warning red #D67575 passes on a panel
+   (5.0 : 1), but on a raised button or a cost pill (the crystal price on a pod's button, the part counts in the
+   Forge, the Fuel refill price) it was 4.2 : 1, under the 4.5 asked. Before the switch it was 6.9 : 1, so this was
+   new. Red WORDS now use `UIKit.RED` = the warning red mixed 15% toward the primary text (`T_WARN_TEXT`, a mix of
+   two tokens, no new colour): 4.9 : 1 on a raised button, 5.9 : 1 on a panel. The red dot and anything that is not
+   words keep the pure #D67575. The pages that wrote the token directly for words (Heroes, Forge, Store, Season,
+   Star Chart) now use `UIKit.RED`.
+2. **Career > Heroes showed the picked hero by a gold border only** (and gold means "in use"). The picked face is now
+   SELECTED through the kit: the selection fill, the cool frame and the lift (`quests.gd`, `_hq_face`). Its panel's
+   cyan hairline is now the structural border.
+3. **A selected node on a track was shown by two thin rings only** (the stage picked for Home on the Campaign route,
+   the tapped node of the weapon track). `UIStates.node_selected` now lays a soft filled band of selection light
+   round the node first, outside it so the node's own state stays readable, then the lit ring.
+
+The quick check has two new lines for 2 and 3 and two new contrast pairs (warning words on a raised button and on a
+panel). The token test now expects `UIKit.RED` to be the warning-words colour. After the fixes: SMOKE OK (0 failures)
+and MODES OK, 78 of 78.
+
+**Checked and left as is:** the open tab, the selected cards (Forge recipe, pickers), the hero faces (lift + halo),
+the chip sockets (the new halo), the Base pods, the filter chips (tick), the Beacon doors and the Settings switches
+all show selection by more than a border. The mode page's "who flies" faces use a thicker ring AND dim the others, so
+they have a second sign. The hard-coded colours left inside the kit itself are in the old non-CLEAN branches, which
+never run.
+
+**My device pass** (my own save folder; pictures in `captures_review/rv_tokens/`, not in git, all read): Home, Hero,
+Base, Drone, Forge, Store, Modes, Settings, Quests and Campaign at 480 x 800, 960 and 1100, plus the hero-chip
+drawer, Career > Heroes before and after fix 2, and the Campaign after fix 3. No overlaps, no cut text, nothing under
+the bottom bar; the gold reads warmer and calmer and the dark text on it is crisp. What shows in some pictures and is
+NOT from this pass: first-time hints and the "Turrets retired" toast of the test save, and the Commander's story note
+on the Campaign's first visit.
+
+**Still open (unchanged from the builder's list):** Home's own colours in `hub.gd` / `home_prop.gd` / one divider in
+`settings.gd` (left for the Home V4 pass, which is changing those files now); the words `battle.gd` colours itself on
+the pause and end cards; the taste questions (level bar blue or green, the softer red dot, a lit edge on some cards);
+DESIGN-BIBLE.md section 3 still says no token set is in the code (a shared doc, for whoever updates the docs). New
+taste question: is the lifted red for words (fix 1) fine, or should the team pick a final warning red that passes on
+every surface? No real phone, no sunlight test, no colour-blind simulation.

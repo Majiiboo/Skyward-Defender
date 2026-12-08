@@ -885,7 +885,7 @@ func _repaint_upgrade(wlayer: Control) -> void:
 		var labels: Array = (cp as Control).find_children("*", "Label", true, false)
 		if not labels.is_empty():
 			var short := coins < _wpn_price(_lvl(gear.equipped["Weapon"])) and not DevTools.on
-			(labels[0] as Label).add_theme_color_override("font_color", UIKit.T_WARN if short else UIKit.TEXT)
+			(labels[0] as Label).add_theme_color_override("font_color", UIKit.RED if short else UIKit.TEXT)
 
 func _on_upgrade_pressed() -> void:
 	var id: String = gear.equipped[selected_slot]
@@ -5295,10 +5295,10 @@ func _refresh_ws_craft() -> void:
 		for k in rec.needs:
 			var hv := int(have.get(k, 0))
 			var nd := int(rec.needs[k])
-			nrow.add_child(UIKit.iconed(_part_tex(String(k)), "%d / %d" % [hv, nd], 11, UIKit.T_UPGRADE if hv >= nd else UIKit.T_WARN, 18.0))
+			nrow.add_child(UIKit.iconed(_part_tex(String(k)), "%d / %d" % [hv, nd], 11, UIKit.T_UPGRADE if hv >= nd else UIKit.RED, 18.0))
 		var cc := int(rec.get("coins", 0))
 		if cc > 0:
-			nrow.add_child(UIKit.iconed(UIKit.ic("ic_coin"), UIKit.num(cc), 11, Color.WHITE if coins >= cc else UIKit.T_WARN, 18.0))
+			nrow.add_child(UIKit.iconed(UIKit.ic("ic_coin"), UIKit.num(cc), 11, Color.WHITE if coins >= cc else UIKit.RED, 18.0))
 		v.add_child(nrow)
 		# the essence recipe: pick the element
 		if rec.get("pick", false):
@@ -5354,7 +5354,7 @@ var _lvl_layer: Control
 var _lvl_token := 0       # a new number every press: an old hold loop stops
 var _lvl_did := false     # this press levelled him (so releasing on a fresh ASCEND button does nothing)
 const GOOD := UIKit.T_UPGRADE
-const SHORT := UIKit.T_WARN
+const SHORT := UIKit.RED
 
 func _on_level_btn() -> void:
 	if UIKit.CLEAN:
@@ -7172,7 +7172,7 @@ func _dbg_chips(slot: String = "2") -> void:   # CAP_CALL="_dbg_chips|3": the ro
 func _cost_pill(icon: Texture2D, need: int, have: int) -> Control:
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel", UIKit.pill(Color(UIKit.CARD_HI, 0.7), 12, Vector2(9, 4)))
-	p.add_child(UIKit.iconed(icon, UIKit.num(need), 13, UIKit.T_WARN if have < need and not DevTools.on else UIKit.TEXT, 16.0))
+	p.add_child(UIKit.iconed(icon, UIKit.num(need), 13, UIKit.RED if have < need and not DevTools.on else UIKit.TEXT, 16.0))
 	return p
 
 func _dbg_winfo() -> void:

@@ -19,7 +19,7 @@ extends Control
 #   starchart_glint.webp     -> talents/glint.png      (else a streak of light drawn in code)
 # The new star pictures are white light on black: they are drawn on the additive layer and tinted.
 
-const SHORT := UIKit.T_WARN   # a price you cannot pay reads red, everywhere
+const SHORT := UIKit.RED   # a price you cannot pay reads red, everywhere
 const TAB_NAMES := {"rifle": "Rifle", "dome": "Dome", "watcher": "Watcher", "hive": "Hive Mother"}
 
 var d := {}

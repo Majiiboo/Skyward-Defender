@@ -2306,7 +2306,7 @@ class ForgeBox extends Control:
 	const SLOT_AT := Vector2(44, 36)      # ... and where its ring sits in it
 	const FOOT_H := 60.0         # the strip under the chamber: what will come out, in words
 	const FOOT_PAD := 8.0
-	const RED := UIKit.T_WARN
+	const RED := UIKit.RED
 	const FLY_T := 0.26          # a picture's flight from its slot into the chamber
 	const FLY_MAX := 8           # 99 Alloy do not fly one by one: at most this many pictures a slot
 	const FLASH_AT := 1.2        # the flash comes no sooner than this

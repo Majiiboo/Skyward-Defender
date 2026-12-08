@@ -14551,7 +14551,7 @@ func _check_tokens() -> void:
 		_expect(c.to_html(false) == String(hexes[k]), "tokens: UIKit.%s is #%s (got #%s)" % [k, hexes[k], c.to_html(false)])
 	# the names the game already used now point at the tokens
 	_expect(UIKit.CYAN == UIKit.T_SELECT and UIKit.GOLD == UIKit.T_GOLD and UIKit.TEXT == UIKit.T_TEXT and UIKit.SOFT == UIKit.T_TEXT2
-		and UIKit.MUTED == UIKit.T_TEXT2 and UIKit.CARD == UIKit.T_PANEL and UIKit.RED == UIKit.T_WARN and UIKit.GOLD_INK == UIKit.T_BG,
+		and UIKit.MUTED == UIKit.T_TEXT2 and UIKit.CARD == UIKit.T_PANEL and UIKit.RED == UIKit.T_WARN_TEXT and UIKit.GOLD_INK == UIKit.T_BG,
 		"tokens: UIKit's old colour names point at the token set")
 	_expect(UIStates.SEL == UIKit.T_SELECT and UIStates.USE == UIKit.T_GOLD and UIStates.GOOD == UIKit.T_UPGRADE and UIStates.EDGE == UIKit.T_BORDER,
 		"tokens: the state language (SELECTED, IN USE, gains, the glass edge) draws from the tokens")
@@ -14561,7 +14561,8 @@ func _check_tokens() -> void:
 		["secondary text on a raised button", UIKit.T_TEXT2, UIKit.T_RAISED], ["primary text on a raised button", UIKit.T_TEXT, UIKit.T_RAISED],
 		["dark text on gold", UIKit.GOLD_INK, UIKit.T_GOLD], ["gold on panel", UIKit.T_GOLD, UIKit.T_PANEL],
 		["selection blue on panel", UIKit.T_SELECT, UIKit.T_PANEL], ["upgrade green on panel", UIKit.T_UPGRADE, UIKit.T_PANEL],
-		["warning red on panel", UIKit.T_WARN, UIKit.T_PANEL], ["primary text on the SELECTED fill", UIKit.T_TEXT, UIKit.T_SEL_FILL]]
+		["warning red on panel", UIKit.T_WARN, UIKit.T_PANEL], ["primary text on the SELECTED fill", UIKit.T_TEXT, UIKit.T_SEL_FILL],
+		["warning words on a raised button", UIKit.RED, UIKit.T_RAISED], ["warning words on panel", UIKit.RED, UIKit.T_PANEL]]
 	var line := PackedStringArray()
 	for p in pairs:
 		var r := tok_contrast(p[1], p[2])
@@ -14595,6 +14596,10 @@ func _check_tokens() -> void:
 	_expect(not UIKit.T_SEL_FILL.is_equal_approx(UIKit.T_PANEL), "tokens: the SELECTED fill differs from a panel")
 	# a picked chip socket: the filled halo under the ring (gear.gd)
 	_expect(FileAccess.get_file_as_string("res://gear.gd").count("UIStates.draw_selected_halo(") >= 2, "tokens: a picked socket shows the SELECTED halo, not the ring alone")
+	# (review 8 Dec) a selected node on a track (Campaign route, weapon track) wears a filled band, not two rings only; the
+	# hero picked in Career > Heroes is SELECTED in the kit (fill + cool frame + lift), not a gold border alone
+	_expect(FileAccess.get_file_as_string("res://ui_states.gd").contains("_ring(ci, p, r + 5.0, shape, Color(SEL, 0.22), 8.0)"), "tokens: a selected node has a filled band of selection light")
+	_expect(FileAccess.get_file_as_string("res://quests.gd").contains("sb = UIStates.frame_style(sb, UIStates.SELECTED)"), "tokens: the hero picked in Career > Heroes is SELECTED through the kit")
 	# the hot cyan #4FE0FF is retired from the kit and the swept menus (world light keeps it: the Campaign's planet arc,
 	# the Expedition board, the Research branch colours; Home's own colours are hub.gd's, left for the Home pass)
 	for f in ["ui_kit.gd", "ui_states.gd", "tab_strip.gd", "tab_kit.gd", "store.gd", "quests.gd", "mode_page.gd", "nav_icon.gd", "forge.gd", "drone_tab.gd", "base_tab.gd"]:

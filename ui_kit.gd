@@ -25,6 +25,8 @@ const T_TRACK := T_PANEL * 0.35 + T_BORDER * 0.65      # the empty part of a bar
 const T_INSET := T_BG * 0.5 + T_PANEL * 0.5            # a well sunk into a panel (a strip behind tabs, a value box)
 const T_OFF_TEXT := Color(0.6078, 0.6824, 0.7529, 0.62) # secondary text, faded: the words on a switched-off button
 const T_SEL_FILL := T_PANEL * 0.78 + T_SELECT * 0.22   # the SELECTED fill: a selected thing is never a border alone
+const T_WARN_TEXT := T_WARN * 0.85 + T_TEXT * 0.15     # warning red as WORDS ("you cannot pay"): lifted a little toward the primary
+# (T_WARN_TEXT:) text so it passes 4.5:1 on a raised button too (pure #D67575 there is 4.2:1; this is 4.9:1; review 8 Dec). Dots stay T_WARN.
 
 # the names the whole game already uses, now pointing at the tokens
 const CYAN := T_SELECT     # (was the hot cyan #4FE0FF: it retires from the interface; selection blue takes its jobs)
@@ -2160,7 +2162,7 @@ static func _toast_out(wrap: Control, dy: float) -> void:
 #                motion only on what is ready to tap (UIKit.breathe); all of it off under Perf.lite()
 # =====================================================================================
 const SIDE := 16
-const RED := T_WARN                 # "you cannot" (a price you cannot pay, a missing material)
+const RED := T_WARN_TEXT            # "you cannot" (a price you cannot pay, a missing material)
 const LOCKED_TINT := Color(0.32, 0.37, 0.48, 0.85)   # multiply a locked thing's picture by this: a dark shape, still readable
 
 # A FINGER-SIZED TAP AREA, THE SAME LOOK (size check 2026-12-03): a short button grows to `h` px tall and its

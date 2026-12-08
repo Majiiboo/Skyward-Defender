@@ -123,6 +123,9 @@ static func node(ci: CanvasItem, p: Vector2, r: float, state: int, col: Color, s
 
 # SELECTED on a track (the node you tapped): a cool ring round it (it never looks like IN USE's warm ring)
 static func node_selected(ci: CanvasItem, p: Vector2, r: float, shape: int = CIRCLE) -> void:
+	# a soft FILLED band of the selection light round the node first (row A8-1: a ring alone would make the border the
+	# only sign; tokens review 8 Dec), drawn outside the node so its own state stays readable, then the lit rings
+	_ring(ci, p, r + 5.0, shape, Color(SEL, 0.22), 8.0)
 	_ring(ci, p, r + 6.0, shape, Color(SEL, 0.75), 1.6)
 	_ring(ci, p, r + 9.0, shape, Color(SEL, 0.2), 2.0)
 
