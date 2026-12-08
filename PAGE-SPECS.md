@@ -238,12 +238,50 @@ Not a dashboard of chores. (APPROVED, Session 01)
 3. At most three shortcuts at any stage of the game; Patrol and Pod cards share one design and carry no gold.
 4. Currencies in fixed positions, no box round each.
 5. The planet is the largest art on screen; the wallpaper's enemies are brighter than it.
-6. The wallpaper shows no damage numbers, shake, flashes or big particles; it is still under Battery saver and
-   "Remove animations".
+6. The wallpaper shows no damage numbers, shake, flashes or big particles; it is still under Battery saver or
+   Reduce motion (two independent settings: comfort and performance).
 7. A fresh save at stage 1 shows only the first-fight goal and FIGHT (BUILT: "Win your first fight" + PLAY).
 8. No dot before stage 2; one unlock moment per visit.
 9. Every dev481 Home item in 1.8 is reachable or has a DESIGN-DECISIONS.md row that moved it.
 10. The fresh-eyes test (FRESH-EYES-TEST.md): the new player starts a fight without help.
+
+### 1.12 Home V4 written specification (ChatGPT, 8 Dec) — IN REVIEW, waiting for Rudy's approval
+ChatGPT wrote this in place of another high-fidelity mockup; Claude builds it from Luna's existing art only after
+Rudy approves it. The written rules win over the exact drawing coordinates.
+
+| Region | Specification |
+|---|---|
+| Outer margins | 16 units |
+| Standard spacing | 12 units |
+| Structural border | 1 unit |
+| Card corner radius | 10-12 units |
+| Resource bar (top) | about 76 units |
+| Animated world | flexible height (takes the spare space) |
+| Shortcut targets | at least 50 units |
+| Mission card | content-driven height |
+| Operations cards (Patrol, Supply Pod) | equal width and height, side by side |
+| FIGHT | 64 units preferred |
+| Bottom bar | the existing 120 units |
+
+The dimensions are starting targets; content, device scaling and accessibility come first.
+
+How it behaves:
+- Tall screens: extra space goes to the animated world, not bigger panels or gaps.
+- Short screens: cut decorative space first, then compact the mission information; never shrink text or touch
+  targets below the rules. If it still does not fit, the middle scrolls while FIGHT and the bottom bar stay.
+- New players: unavailable controls are hidden and the world takes the freed space.
+- Boss stages: the existing boss art and encounter information, not a different Home layout.
+- Live events: the slim event strip stays; the layout accounts for its height.
+- The wallpaper must never be squeezed so small it loses its purpose.
+- The Patrol and Supply Pod cards are small windows onto their activities, using the drone and pod art
+  prominently, not generic rectangular buttons.
+- The mission card answers four things: where am I going, what am I facing, what matters for this fight, and what
+  am I working toward.
+- Keep all existing functionality: a control missing from the drawing is not permission to remove it.
+
+Review captures ChatGPT wants once it is built: 480x800, 480x960, 480x1100; a fresh save at stage 1; a boss
+stage; a fully unlocked Home; Reduce motion on; compact enemy strip (A) and today's portraits (B); a short recording
+of the wallpaper. The Patrol card painting and the horizon haze wait until this build has been seen.
 
 ---
 
