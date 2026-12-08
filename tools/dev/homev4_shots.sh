@@ -77,7 +77,7 @@ if [ -n "$REC" ]; then
 		mv "$f" "$OUT/rec/frame_$(printf '%03d' $i).png"
 		i=$((i + 1))
 	done
-	rm -f "$OUT"/rec/f[0-9]*.png
+	rm -f "$OUT"/rec/f[0-9]*.png "$OUT"/rec/*.wav
 	"$FF" -y -loglevel error -framerate 15 -i "$OUT/rec/frame_%03d.png" -pix_fmt yuv420p -vf "scale=480:960" "$OUT/homev4_wallpaper.mp4" \
 		&& echo "recorded $OUT/homev4_wallpaper.mp4 ($i frames)"
 fi
