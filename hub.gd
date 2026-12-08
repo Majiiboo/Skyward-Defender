@@ -2961,7 +2961,18 @@ func _paint_intel_strip() -> void:
 		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		if not seen.has(e.id):
-			tr.modulate = Color(0.4, 0.47, 0.6, 0.9)   # not met yet: a plain shape (lighter than the portraits' dark one: the strip has no disc to set it off)
+			tr.self_modulate = Color(0.4, 0.47, 0.6, 0.9)   # not met yet: a plain shape (lighter than the portraits' dark one: the strip has no disc to set it off)
+			# ... and a small "?" at its lower right (review: "not met" must not be told by a tint alone; small, so the
+			# shape still reads as an enemy, which the strip has no word for)
+			var q := UIKit.title("?", 10, Color(1, 1, 1, 0.9), HORIZONTAL_ALIGNMENT_CENTER)
+			q.name = "StripUnmet"
+			q.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			q.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+			q.add_theme_constant_override("outline_size", 3)
+			q.position = Vector2(STRIP_PX - 8.0, STRIP_PX - 12.0)
+			q.size = Vector2(10, 13)
+			q.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			tr.add_child(q)
 		if bool(e.boss):   # the boss: a short gold line under him (a shape, not only a colour: the line itself)
 			var ln := ColorRect.new()
 			ln.color = UIKit.GOLD

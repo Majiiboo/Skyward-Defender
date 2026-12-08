@@ -14643,12 +14643,26 @@ func _check_home_a8() -> void:
 		mo.set_user_reduced(false)
 		_expect(mo.reduced == (Native.animator_scale() <= 0.0), "home a8 (Reduce motion): off again, Motion follows only the phone's own setting")
 	drone.queue_free()
+	# --- (review) the Recruit Beacon breathes only to say something: beacons held or the luck hum (row 3)
+	var bcn := BeaconProp.new()
+	bcn.set_state({})
+	_expect(not bcn._signals(), "home a8 (row 3, review): the Recruit Beacon stands still with nothing held and no hum")
+	bcn.set_state({"materials": {"beacon": 1}})
+	_expect(bcn._signals(), "home a8 (row 3, review): a held beacon still makes it glow and pulse")
+	bcn.free()
 	# --- the enemy preview A/B (row 9): the strip, the same sheet on a tap
 	var h3: Control = await _home_a8_build(_home_a8_save(12, {"enemy_preview": "strip"}))
 	var ib := h3.find_child("IntelButton", true, false) as Control
 	var strip := h3.find_child("IntelStrip", true, false)
 	_expect(strip != null and h3.find_child("IntelRow", true, false) == null and ib != null and ib.size.y >= 49.5, "home a8 (row 9): Enemy preview Strip shows the slim strip, 50 to the finger")
 	_expect(strip != null and strip.find_children("StripFace", "TextureRect", true, false).size() >= 1, "home a8 (row 9): the strip holds the stage's enemies")
+	var seen_now: Array = Array(Progress.read().get("seen_enemies", []))
+	var unmet_n := 0
+	for e in StageIntel.short(int(h3.get("stage")), 6):
+		if not seen_now.has((e as Dictionary).id):
+			unmet_n += 1
+	var marks_n: int = strip.find_children("StripUnmet", "Label", true, false).size() if strip != null else -1
+	_expect(marks_n == unmet_n, "home a8 (row 9, review): each enemy not met yet wears a '?' in the strip too, not a tint alone (%d marks, %d not met)" % [marks_n, unmet_n])
 	if ib != null:
 		(ib as BaseButton).pressed.emit()
 	await process_frame

@@ -100,4 +100,47 @@ Pictures (not in git): `captures_review/home/`, 480 x 800, 960 and 1100. `f1_*` 
   Reduce motion and Battery saver it stands still. Question for Rudy: should it stand still always ("the interface
   stays still")?
 - The Map chip's gold dot, the Gifts red dot and the Patrol drone's hover are the only things on Home that can draw
-  the eye by themselves; none of them pulses.
+  the eye by themselves; none of them pulses. (Review: not quite, the Recruit Beacon breathed too; fixed, see below.)
+
+## Review (8 Dec, a second pair of eyes; branch review-home8)
+
+Merged on top of main (f2da617 is an ancestor). Every point of the task was checked against the code and on my own
+pictures (`captures_review/rv_home/`, own save folder `skybound_sim_rv_home`; 480 x 800, 960 and 1100: a fresh stage-1
+save, stage 12, stage 20 (a boss stage), stage 25 (all three shortcuts), stage 12 with Reduce motion, stage 20 with
+Battery saver, the Strip on stages 1, 12 and 20, and Settings > General).
+
+**Confirmed as asked:** FIGHT on the gold button (and "Fight" on the old-look tab); Standard / Elite and the arrows
+untouched and working; the side column is Pods, then fixed Patrol, Gifts and Lab places that never move (an empty place
+keeps its room: at stage 12 the Lab's place is empty and nothing shifts); Gifts from stage 2, Recruit 11, Lab 16 as in
+unlocks.gd; Season reached from Store > Supplies > This month (store.gd already had the banner, and the Supplies tab
+already carries the Season claim dot, so the Store tab's dot leads somewhere real); Season's unlock moment on Home
+still opens its page and its Back returns Home; Starter stays in Store > Crystals; nothing else lost a way in. No hint
+or tutorial named the Home button PLAY (the Campaign map's own PLAY is another page, out of scope). FIGHT is still at
+rest; the far battle has no sparks, rings, damage numbers or shake; Reduce motion and Battery saver both give a complete
+still picture (world, hero, bugs); Reduce motion is its own save key, off on an old save; the Enemy preview switch
+defaults to Portraits. One gold action on Home (FIGHT). Luna's art is only placed, never redrawn. Nothing of the Home V4
+layout was built (the task said it was not approved; DESIGN-DECISIONS row 10 approved it later the same day).
+
+**Fixed in this review:**
+1. **The Recruit Beacon still breathed at rest** (row 3, "the interface stays still"; the note above said only the
+   drone's hover moved by itself). Its dome and ground ring pulsed slowly forever, beacons or not. Now it stands still
+   when it has nothing to say, like the pod, and is not redrawn; it still glows and pulses while a beacon waits and when
+   the luck counter hums (a signal, not decoration). `beacon_prop.gd _signals`.
+2. **The Strip told "not met yet" by a tint alone** (never colour alone). An unmet enemy in the strip was only a darker,
+   bluer picture, while the portraits show a "?". Now each unmet face in the strip carries a small "?" at its lower
+   right, small enough that the shape still reads as an enemy (the strip has no "Enemies" word). The tint no longer dims
+   an unmet boss's gold underline (self_modulate instead of modulate).
+3. Smoke: two new checks in the HOME A8 block (the beacon stands still at rest and still signals a waiting beacon; one
+   "?" per unmet face in the strip).
+
+**Seen and left (not wrong, worth knowing):**
+- The bigger finger areas (50 instead of 44) push the stage block down a little: at 960 the goal line sits about 25 px
+  lower than in dev481 (each row is a few px taller to the finger, drawn the same). No overlap at 800 / 960 / 1100.
+- The Map chip ends a few pixels left of the Pods button on one-line names ("Ember Reach", "Breaker Yard"): tight but
+  not touching, and it was so before.
+- The Strip on stage 1 is one small shape with a "?" and no word; Portraits says "Enemies". A point for Rudy's A/B.
+- Pods and Patrol stay on Home as the two "operations" (Home V4 zone 04), not shortcuts: right by the spec.
+- Gifts now shows from stage 2 on, always (the row's "fixed position once unlocked"); its dot says when a gift waits.
+- Still not done: no real phone (sizes in dp), nothing heard.
+
+**Checks after the fixes:** SMOKE OK (0 failures). MODES OK: 78 of 78 (modes_check.gd, after the fixes).
