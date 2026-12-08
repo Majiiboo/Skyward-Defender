@@ -79,7 +79,15 @@ func go_back() -> void:
 
 # a fight: Back opens the pause menu, and closes it again; it never skips a card pick or an end screen
 func _back_in_fight(b: Node) -> void:
-	if bool(b.get("picking")) or bool(b.get("game_over")) or bool(b.get("stage_cleared")):
+	if bool(b.get("game_over")) or bool(b.get("stage_cleared")):
+		# a sheet opened ON the end card (the loot pod's list, first-hour fixes (f)) closes; the card itself stays
+		var ep = b.get("_end_panel")
+		if ep is Control and is_instance_valid(ep) and (ep as Control).visible:
+			var sh := (ep as Control).get_node_or_null("SheetHost")   # (battle.gd _end_sheet_host)
+			if sh != null:
+				close_top_sheet(sh)
+		return
+	if bool(b.get("picking")):
 		return
 	if b.has_method("_toggle_pause"):
 		b.call("_toggle_pause")

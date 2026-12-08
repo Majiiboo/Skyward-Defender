@@ -1704,6 +1704,8 @@ func _on_goal() -> void:
 		get_tree().root.set_meta("gear_hero", String(_goal.hero))
 	if _goal.has("offers"):   # a free pack: Store > Offers on its own section
 		get_tree().root.set_meta("offers_tab", int(_goal.offers))
+	if int(_goal.get("base_slot", -1)) >= 0:   # "A base slot is free": the Base tab opens on that empty pod (base_tab.gd)
+		get_tree().root.set_meta("base_slot", int(_goal.base_slot))
 	_on_nav_tap(String(go[0]), NAV_PATHS[String(go[0])])
 
 func _paint_twist(hh: int = 0) -> void:

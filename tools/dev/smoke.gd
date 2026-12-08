@@ -14282,6 +14282,14 @@ func _check_firsthour() -> void:
 	for f in ["res://hints.gd", "res://materials.gd", "res://unlocks.gd", "res://gear.gd", "res://elements_chart.gd"]:
 		var src := FileAccess.get_file_as_string(f)
 		_expect(not src.contains("Ranking up") and not src.contains("ranking up"), "firsthour (i): \"Ascend\", never \"Ranking up\" (%s)" % f)
+	# REVIEW (firsthour5): the loot list opened as a sliver in the top corner (its host, the end panel, has no size);
+	# "Build on the base" opened the Base tab on pod 1 (LEVEL UP), not on the empty pod
+	_expect(bsrc.contains("UIKit.sheet(_end_sheet_host(), {\"title\": \"Loot\"") and bsrc.contains("Energy.try_play(_end_sheet_host(), elite, stage + 1)") and not bsrc.contains("UIKit.sheet(_end_panel,"), "firsthour review: a sheet over the end card opens on a screen-sized host")
+	var agsrc := FileAccess.get_file_as_string("res://app_guard.gd")
+	_expect(agsrc.contains("get_node_or_null(\"SheetHost\")"), "firsthour review: the phone's Back closes a sheet over the end card (the card stays)")
+	var sl := {"stage_unlocked": 7, "coins": 5000, "last_lost": 7, "unlocks_kept": [], "unlocks_v": 2}
+	_expect(Goals.free_slot(sl) == 1 and int(Goals.next(sl).get("base_slot", -1)) == 1 and bsrc.contains("\"slot\": Goals.free_slot(d)"), "firsthour review: the free-slot goal and the loss card name the empty pod (%d)" % Goals.free_slot(sl))
+	_expect(FileAccess.get_file_as_string("res://base_tab.gd").contains("tr.has_meta(\"base_slot\")") and hsrc.contains("set_meta(\"base_slot\""), "firsthour review: the Base tab opens on that empty pod (its gold CHOOSE A BUILDING)")
 	DevTools.on = dev0
 	print("firsthour: checked (%d failures in all so far)" % fails)
 

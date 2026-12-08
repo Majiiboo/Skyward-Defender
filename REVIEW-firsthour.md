@@ -212,3 +212,95 @@ want.
    - You said "a little over the cap". Should a level up top up only to 60 + 30 at most? Or give 15 instead of 30?
 2. **Should the daily twists keep stages 11 to 13 for saves that already had them?**
 3. **The Loadout rail before stage 13:** keep it (it holds the Hero Chips), or hide it and move the chips elsewhere?
+
+## Review (7 Dec, a second check before the merge)
+
+I merged main and this branch, then checked every settled point again. I replayed the first hour with the earlier
+check's own driver and did my own device pass. I found three real problems and fixed them. Everything else held.
+
+### What I replayed
+- **The first hour, with the very driver of FIRST-HOUR-2026-12-07.md.** It runs a new save from the title to stage
+  15 and closes every pop-up the way the phone's Back does. Pictures and log: `captures_review/firsthour5/run/`
+  (laptop only).
+- **Its result:** exactly one moment on every Home visit from stage 2 to 15, in ladder order: Daily gift, AUTO, Fuel,
+  The Base, Patrol, Today's Mission, Elements, Drone, Sparks, Recruit Beacon, Element Trials, Daily twists, Forge,
+  Expedition.
+- The map guide came only on later quiet visits (stages 7 and 12), and Back closed it each time.
+
+### The six HIGH findings of FIRST-HOUR-2026-12-07.md
+1. **The map guide stuck on screen and followed him to Heroes: gone.**
+   - Back closes it, and a tab change closes it.
+   - It counts as seen only on GOT IT.
+   - At stage 7 the Heroes page showed no guide at all.
+2. **Four marks on the first Home: gone.** The first Home shows the stage, "Win your first fight", PODS and PLAY. It
+   has no dot, no element chip and no Next line.
+3. **About 11 things to tap, with the same reward flagged twice: mostly gone.**
+   - Home at stage 13 shows Pods, Patrol and Gifts on the right, plus the Recruit beacon and the Map dot.
+   - Three tab dots are lit, each for a different thing.
+   - No NEW chip lasts past one visit.
+4. **Pop-ups back to back, out of order: gone.** There is one a visit, never chained, earliest stage first.
+5. **Six new things with no hello: gone.**
+   - The gift, Fuel, Patrol, Today's Mission and Recruit each had their one-sentence hello in the replay.
+   - The Lab, the Season Pass and Spin/Deals come at stages 16 to 18, past the replay. The smoke checks their hellos.
+6. **New things opening in clusters: gone on Home.**
+   - Each stage brings one new Home thing.
+   - Stage 10 still brings Sparks, planet 2, a third base slot and x1.5 speed together, but only Sparks speaks.
+
+### Fixed in this review
+1. **The loot list did not show.**
+   - A tap on the win card's pod opened the list as a dark sliver in the top-left corner. The sheet sat on a layer
+     with no size.
+   - Now it opens on a screen-sized layer on top of the card.
+   - The "not enough Fuel" sheet behind the end card's "Next stage" and "Retry" had the same fault. It uses the new
+     layer too (`battle.gd` _end_sheet_host).
+2. **The phone's Back did nothing on the loot list.**
+   - In a fight, Back ignores the end card on purpose, so it ignored a sheet on top of the card too.
+   - Now Back closes a sheet over the end card, and the card itself stays (`app_guard.gd`).
+3. **"Build on the base" opened the Base tab on pod 1.**
+   - Its gold button there was LEVEL UP for the Shield Generator, not a building for the empty pod.
+   - Now the loss card's button opens the Base tab on the empty pod, and so does the goal line "A base slot is free".
+     That pod's gold button is CHOOSE A BUILDING (`goals.gd` free_slot, `base_tab.gd`).
+4. **A wrong comment.** A comment said the fight teaches the Core Pulse's first use. It does not: no caption was
+   added. The comment now says so.
+
+Smoke has four new checks for these fixes. **SMOKE OK. MODES OK, 78 of 78.**
+
+### Checked and fine
+- **The rules.**
+  - Every new piece uses the shared kit: the house sheet, panel, title and reward tiles. There are no new looks.
+  - None of Luna's pictures were redrawn: the pod is her chest picture, the bolt is the counter's own icon.
+  - Each screen has one gold action. On the loss card, "Build on the base" turns Retry dark, as "Level up" did.
+  - Nothing new idles. The "+30" and the counter's bump play once, as feedback.
+  - Nothing is shown by colour alone: the pod has its count, the Fuel gain its number.
+- **Old saves.**
+  - I loaded the old run's saves from stages 5, 7 and 12 on this build.
+  - Each kept everything it had open, including the Spin, Deals, the Season Pass, the Lab and the beacon, which the
+    new ladder opens later.
+  - None got a hello, and each save was marked as on the new table.
+- **Back paths.** I pressed the phone's Back on an unlock moment, the map guide, the Heroes guide, the Fuel sheet, the
+  loot list and the loss card. Each closed with one press, and the loss card stayed.
+- **Device pass at 480x800, 960 and 1100,** with my own save folder. Pictures: `captures_review/firsthour5/device/`.
+  - Captured: the first Home, Home at 13 with its moment, the Fuel fly-in and its sheet, Heroes with its guide, the
+    loss card, the Base tab it opens, and the win card with its loot list.
+  - Nothing sits under the bottom bar.
+  - The loot pod is 50 units tall, and the list's tiles are 92x108.
+  - On the Base tab, the "Your base" hint card sits just above the empty pod's card. It covers the lower half of pod
+    1, and its gold button stays clear.
+
+### Still open (for Rudy, or later)
+- **Fuel is far too generous** (question 1 above).
+  - The replay read 85/60 at stage 5, 135 at stage 7 and 215 at stage 15.
+  - A level up gives +30 about every stage and a half, and a stage costs 5. That is not "a little over the cap".
+- **A hint card that is never tapped comes back on every visit** for its 9 seconds. That is what "seen on GOT IT"
+  means. If it nags on a phone, a limit of three showings is a small change.
+- **Very old saves.**
+  - A save not opened on any build since 2 Dec has no "unlocks_kept", so the new ladder judges it.
+  - It would lose the Spin, Deals, Season and Lab until their new stages.
+  - Every save played since 2 Dec is safe. I left this alone.
+- **The new career quests pay at once on an old save.** A save past those goals gets up to 60 Fuel and 350 coins from
+  them, once.
+- **The right rail grows again later.** It has three buttons at stage 13 and five after stage 17 (Pods, Patrol,
+  Season, Lab, Gifts). Finding 3 suggested a limit of three. That was not settled, so it is not done.
+- **The smoke log shows six "Lambda capture was freed" errors** in the homeinfo block. That block is not part of this
+  work, and smoke still passes. I did not trace them.
+- **Not checked:** a real phone, sound, and stages 16 to 18 in a replay (their moments are covered by smoke only).

@@ -56,7 +56,7 @@ const UNLOCKS := {
 		"text": "Loot piles up while you are away: come back and collect it."},
 	"daily":     {"stage": 7,  "name": "Today's Mission", "go": ["NavModes", "", 0], "pic": "ic_gift", "where": "modes",
 		"text": "One new fight a day for crystals; win days in a row for more."},
-	"pulse":     {"stage": 7,  "quiet": true, "name": "Core Pulse", "go": [], "pic": "st_def", "where": "fight",   # (a fight lesson: battle.gd teaches its first use)
+	"pulse":     {"stage": 7,  "quiet": true, "name": "Core Pulse", "go": [], "pic": "st_def", "where": "fight",   # (quiet: it rides on the core tap stage 1 already taught; NO in-fight caption exists yet: the fight takes no new text)
 		"text": "Your core tap now also shields the base and stuns enemies near it."},
 	# ELEMENTS: Show me opens the hero page, where the commander points at his element badge (Hints.tour "hero_element")
 	"elements":  {"stage": 8,  "name": "Elements",  "go": ["NavGear", "gear_page", 0], "pic": "el_fire", "where": "heroes",

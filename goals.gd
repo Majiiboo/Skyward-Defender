@@ -30,7 +30,7 @@ static func next(save: Dictionary, keep_spot: bool = false) -> Dictionary:
 		return {"text": "Win your first fight", "go": [], "stage": 1}
 	if int(save.get("last_lost", 0)) > 0:   # he just lost a Campaign stage: what helps most, first
 		if free_slot_build(save):
-			return {"text": "A base slot is free: build on it", "go": ["NavGear", "gear_page", 1], "fix": true}
+			return {"text": "A base slot is free: build on it", "go": ["NavGear", "gear_page", 1], "base_slot": free_slot(save), "fix": true}
 		if lv < cap and Heroes.can_level(save, h, id):
 			return {"text": "Level up %s" % hname, "go": ["NavGear", "gear_page", 0], "fix": true}
 	if su <= 3:
@@ -77,7 +77,7 @@ static func next(save: Dictionary, keep_spot: bool = false) -> Dictionary:
 			return {"text": "%s needs shards: hero quests" % hname, "go": ["NavQuests", "quests_tab", 1]}
 	# a free slot on the base and the coins for a building (the Base page opens after stage 5)
 	if free_slot_build(save):
-		return {"text": "A base slot is free: build on it", "go": ["NavGear", "gear_page", 1]}
+		return {"text": "A base slot is free: build on it", "go": ["NavGear", "gear_page", 1], "base_slot": free_slot(save)}
 	# THE FIRST BOSS GIVES THE SECOND HERO (Heroes.boss_gift): the three stages before it say so
 	if su >= Heroes.GIFT_STAGE - 2 and su <= Heroes.GIFT_STAGE and Heroes.gift_locked(save, Heroes.GIFT_HERO):
 		return {"text": "Beat the %s: a new hero joins you" % String(StageData.AREAS[0].boss), "go": [], "stage": Heroes.GIFT_STAGE}
@@ -103,6 +103,29 @@ static func next(save: Dictionary, keep_spot: bool = false) -> Dictionary:
 		return {"text": "%s: %s" % [hname, Heroes.why_not_evolve(h, id, save)], "go": ["NavGear", "gear_page", 0]}
 	return endless_goal(save)
 
+# an open base slot stands empty and he has the coins for a building he can put there (the Base opens after stage 5).
+# The goal line names it, and after a loss so do the loss card's gold button (battle.gd _loss_fix) and the line first.
+# Both open the Base tab ON that empty pod (root meta "base_slot", base_tab.gd refresh): its gold CHOOSE A BUILDING.
+static func free_slot_build(save: Dictionary) -> bool:
+	if free_slot(save) < 0:
+		return false
+	var bs := Base.read(save)
+	for bid in Base.ORDER:
+		if not Base.owned(bs, bid) and Base.can_build(save, bid):
+			return int(save.get("coins", 0)) >= Base.build_cost(bid)
+	return false
+
+# the first open base slot with nothing on it (-1 = none, or the Base is not open yet)
+static func free_slot(save: Dictionary) -> int:
+	if not Unlocks.open(save, "turrets"):
+		return -1
+	var su := int(save.get("stage_unlocked", 1))
+	var bs := Base.read(save)
+	for i in Base.SLOTS:
+		if Base.slot_open(i, su) and String(bs.slots[i]) == "":
+			return i
+	return -1
+
 # THE LINE NEVER ENDS ON A MODE THAT CANNOT GROW (LONGEVITY-MAP.md item 5, target 3; REVIEW-fz-modes.md). It used to
 # end on beating your best in Horde, a mode built from his own stage that stopped growing. Now, once the stages and
 # the hero's steps are done, it names what keeps growing: an Expedition under way or ready (the endless engine after
@@ -111,24 +134,6 @@ static func next(save: Dictionary, keep_spot: bool = false) -> Dictionary:
 # HEAT (LONGEVITY-MAP.md item 6) joined in the integration of the freeze branches (REVIEW-fz-integrated.md): after
 # an Expedition under way, one day in HEAT_GOAL_EVERY the line names the next Heat step still open (heat_goal), so
 # the Expedition, Boss Rush and Horde lines keep their days too.
-# an open base slot stands empty and he has the coins for a building he can put there (the Base opens after stage 5).
-# The goal line names it, and after a loss so do the loss card's gold button (battle.gd _loss_fix) and the line first.
-static func free_slot_build(save: Dictionary) -> bool:
-	if not Unlocks.open(save, "turrets"):
-		return false
-	var su := int(save.get("stage_unlocked", 1))
-	var bs := Base.read(save)
-	var free_slot := false
-	for i in Base.SLOTS:
-		if Base.slot_open(i, su) and String(bs.slots[i]) == "":
-			free_slot = true
-	if not free_slot:
-		return false
-	for bid in Base.ORDER:
-		if not Base.owned(bs, bid) and Base.can_build(save, bid):
-			return int(save.get("coins", 0)) >= Base.build_cost(bid)
-	return false
-
 const HEAT_GOAL_EVERY := 3
 static func endless_goal(save: Dictionary) -> Dictionary:
 	if not Runs.active(save).is_empty():

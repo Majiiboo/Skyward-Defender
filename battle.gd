@@ -6101,11 +6101,27 @@ func _loot_pod(r: Dictionary, n: int) -> Control:
 			_loot_sheet(r, pod_tex))
 	return tile
 
+# THE END CARD'S SHEET HOST (review of the first-hour fixes): _end_panel is a Control of no size under the fight's
+# Node2D, so a sheet opened on it (UIKit.sheet: full-rect anchors) had no room and sat as a sliver in the top corner. A
+# sheet over the end card (the loot list, "not enough Fuel") opens on this screen-sized layer on top of the card; the
+# phone's Back closes it (AppGuard._back_in_fight)
+func _end_sheet_host() -> Control:
+	var h := _end_panel.get_node_or_null("SheetHost") as Control
+	if h == null or h.is_queued_for_deletion():
+		h = Control.new()
+		h.name = "SheetHost"
+		h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_end_panel.add_child(h)
+	_end_panel.move_child(h, -1)
+	h.position = Vector2(0, -_safe_top)
+	h.size = get_viewport_rect().size
+	return h
+
 func _loot_sheet(r: Dictionary, pod_tex: Texture2D) -> void:
 	if not _end_panel.visible:
 		return
 	Sfx.play("tap")
-	var sh := UIKit.sheet(_end_panel, {"title": "Loot", "pic": pod_tex, "pic_px": 64, "close": "OK"})
+	var sh := UIKit.sheet(_end_sheet_host(), {"title": "Loot", "pic": pod_tex, "pic_px": 64, "close": "OK"})
 	(sh.layer as Control).name = "LootSheet"
 	var flow := HFlowContainer.new()
 	flow.alignment = FlowContainer.ALIGNMENT_CENTER
@@ -7832,7 +7848,7 @@ func _show_end(won: bool) -> void:
 		nxt.pressed.connect(func():
 			if stage != from_stage or not _end_panel.visible:
 				return
-			if not Energy.try_play(_end_panel, elite, stage + 1):   # a stage costs power tokens (stages 1-5 free)
+			if not Energy.try_play(_end_sheet_host(), elite, stage + 1):   # a stage costs power tokens (stages 1-5 free)
 				return
 			_write_save({"selected_stage": stage + 1, ("stage_elite" if elite else "stage_std"): stage + 1})   # (and that ladder's own pick on Home)
 			stage += 1
@@ -7915,10 +7931,13 @@ func _show_end(won: bool) -> void:
 		up.custom_minimum_size = Vector2(0, 46)
 		var fix_hero := String(loss_fix.hero)
 		var fix_page := int(loss_fix.get("page", 0))   # (1 = the Base tab: an empty slot to build on)
+		var fix_slot := int(loss_fix.get("slot", -1))   # (that empty pod, picked on arrival: base_tab.gd)
 		up.pressed.connect(func():
 			if not _end_panel.visible:
 				return
 			get_tree().root.set_meta("gear_page", fix_page)
+			if fix_slot >= 0:
+				get_tree().root.set_meta("base_slot", fix_slot)
 			get_tree().root.set_meta("gear_hero", fix_hero)
 			UIKit.to_tab(self, "NavGear"))
 		v.add_child(up)
@@ -7935,7 +7954,7 @@ func _show_end(won: bool) -> void:
 	again.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	again.custom_minimum_size = Vector2(0, 44)
 	again.pressed.connect(func():
-		if Energy.try_play(_end_panel, elite, stage):
+		if Energy.try_play(_end_sheet_host(), elite, stage):
 			_start_stage()
 			_undim(1.0, 0.3))
 	brow.add_child(again)
@@ -12086,7 +12105,7 @@ func _loss_fix() -> Dictionary:
 	# AN EMPTY BASE SLOT FIRST (FIRST-HOUR FIXES (d): the first-hour run lost nine fights from stage 6 with the free slot
 	# never built and the coins for it in hand): the gold button opens the Base tab
 	if Goals.free_slot_build(d):
-		return {"hero": hid, "page": 1, "tip": "Build on the free base slot, then try again.", "button": "Build on the base"}
+		return {"hero": hid, "page": 1, "slot": Goals.free_slot(d), "tip": "Build on the free base slot, then try again.", "button": "Build on the base"}
 	if lv < cap and Heroes.can_level(d, h, hid):
 		return {"hero": hid, "tip": "Level up %s, then try again." % nm, "button": "Level up %s" % nm}
 	if lv >= cap and Heroes.tier(h, hid) < Gates.MAX_STAR and Heroes.why_not_evolve(h, hid, d) == "":

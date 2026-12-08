@@ -101,6 +101,15 @@ func refresh(arrive: bool = false) -> void:
 	if TabKit.mark_seen(data, "base", [], _open_ids(data)):   # the first visit: what is open now is not "new"
 		host._write_data(data)
 	host._paint_wallet()
+	# AN EMPTY SLOT ASKED FOR (review of the first-hour fixes): the loss card's "Build on the base" and the goal line "A
+	# base slot is free" open the Loadout on that empty pod, so its card's gold CHOOSE A BUILDING is the page's action
+	var tr: Window = host.get_tree().root if host != null and host.is_inside_tree() else null
+	if tr != null and tr.has_meta("base_slot"):
+		var want := int(tr.get_meta("base_slot"))
+		tr.remove_meta("base_slot")
+		if want >= 0 and want < Base.SLOTS and _open(want):
+			slot = want
+			sub = 0
 	if sub < 0 or sub >= NAMES.size():   # (a sub-tab that is gone: the old Core tab was 3)
 		sub = 0
 	var fresh: bool = arrive or _shown != sub
