@@ -193,7 +193,7 @@ change.
 moves a menu button one unit).
 
 **Still open (not mine to change here):**
-- DESIGN-BIBLE.md section 6 and DESIGN-DECISIONS section 1 still say "touch targets of at least 44". The built
+- DESIGN-BIBLE.md section 9 ("Device rules") and DESIGN-DECISIONS section 1 still say "touch targets of at least 44". The built
   standard is now 50 units (~48 dp on the S25 Ultra). A doc update for whoever keeps those files.
 - Home's 13 (hub.gd) and `UIStates.icon_button` (ui_states.gd) as listed above.
 - No real-phone finger test; sheets, drawers and the fight screen were not audited.
