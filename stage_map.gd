@@ -28,11 +28,11 @@ extends Control
 # no stars or chests; PLAY starts the stage on Elite.
 
 const SIDE := 16.0            # the page margin (the same on every page)
-const CYAN := Color(0.31, 0.88, 1.0)
-const GOLD := Color(1.0, 0.78, 0.27)
+const CYAN := Color(0.31, 0.88, 1.0)   # the WORLD light of the planet arc (the done nodes): kept (tokens 8 Dec: "if it glows inside the world it is the world's light"); the page chrome uses UIKit.CYAN
+const GOLD := UIKit.GOLD   # (tokens: action gold)
 const ELITE := Color(0.73, 0.6, 1.0)
-const MUTED := Color(0.62, 0.70, 0.84)
-const GREEN := Color(0.45, 0.95, 0.68)
+const MUTED := UIKit.SOFT   # (tokens: secondary text)
+const GREEN := UIKit.T_UPGRADE
 const BOSS_COL := Color(1.0, 0.42, 0.34)
 const MINI_COL := Color(1.0, 0.64, 0.34)
 const NIGHT := Color(0.025, 0.04, 0.09)
@@ -942,7 +942,7 @@ func _draw_title(a: int) -> void:
 		var lw := _font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
 		var x0 := w * 0.5 - (lw + 18.0) * 0.5
 		UIStates.lock(_cv, Vector2(x0 + 6.0, y - 5.0), 13.0, Color(1, 1, 1, 0.75))
-		_cv.draw_string(_font, Vector2(x0 + 18.0, y), line, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.86, 0.9, 0.97))
+		_cv.draw_string(_font, Vector2(x0 + 18.0, y), line, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, UIKit.TEXT)
 	else:
 		var kick := "PLANET %d" % (a + 1) + ("  ·  ELITE" if elite else "")
 		_cv.draw_string(_font, Vector2(92.0, y), kick, HORIZONTAL_ALIGNMENT_CENTER, tw, 12, col)
@@ -1269,7 +1269,7 @@ func _open_card(s: int) -> void:
 	var chips := HBoxContainer.new()
 	chips.alignment = BoxContainer.ALIGNMENT_CENTER
 	chips.add_theme_constant_override("separation", 8)
-	chips.add_child(UIKit.chip("%d waves" % StageData.wave_count(s), CYAN))
+	chips.add_child(UIKit.chip("%d waves" % StageData.wave_count(s), UIKit.CYAN))
 	if kind == "boss":
 		chips.add_child(UIKit.chip("Boss", BOSS_COL))
 	elif kind == "mini":
@@ -1312,7 +1312,7 @@ func _open_card(s: int) -> void:
 			rw.add_theme_constant_override("separation", 8)
 			rw.add_child(UIKit.label("First clear", 12, UIKit.SOFT))
 			var xp := PanelContainer.new()
-			xp.add_theme_stylebox_override("panel", UIKit.pill(Color(CYAN, 0.16), 11, Vector2(9, 3)))
+			xp.add_theme_stylebox_override("panel", UIKit.pill(Color(UIKit.CYAN, 0.16), 11, Vector2(9, 3)))
 			xp.add_child(UIKit.iconed(UIKit.ic("q_xp", "st_xp"), "+%d XP" % Turrets.first_clear_bonus(s), 12, UIKit.TEXT, 15.0))
 			rw.add_child(xp)
 			var op := _opens(s)
@@ -1413,7 +1413,7 @@ func _open_note(a: int, i: int) -> void:
 		who = "res://ui/commander_helmet_calm.png"
 	if ResourceLoader.exists(who):
 		var frame := PanelContainer.new()
-		frame.add_theme_stylebox_override("panel", UIKit.box(UIKit.CARD_HI, Color(CYAN, 0.5), 16, 1))
+		frame.add_theme_stylebox_override("panel", UIKit.box(UIKit.CARD_HI, Color(UIKit.CYAN, 0.5), 16, 1))
 		frame.custom_minimum_size = Vector2(84, 84)
 		frame.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 		var tr := TextureRect.new()
@@ -1425,9 +1425,9 @@ func _open_note(a: int, i: int) -> void:
 	var tv := VBoxContainer.new()
 	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tv.add_theme_constant_override("separation", 4)
-	tv.add_child(UIKit.label("Commander  ·  %s" % String(StageData.AREAS[a].name), 11, CYAN))
+	tv.add_child(UIKit.label("Commander  ·  %s" % String(StageData.AREAS[a].name), 11, UIKit.CYAN))
 	tv.add_child(UIKit.title(String(note.title), 19, UIKit.TEXT))
-	var body := UIKit.label(String(note.text), 13, Color(0.87, 0.9, 0.97))
+	var body := UIKit.label(String(note.text), 13, UIKit.TEXT)
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tv.add_child(body)
 	row.add_child(tv)
@@ -1487,7 +1487,7 @@ func _open_planet(a: int) -> void:
 	head.add_child(UIKit.title(String(StageData.AREAS[a].name).to_upper(), 24, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER))
 	head.add_child(UIKit.label(_tag(a), 13, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 	v.add_child(head)
-	var brief := UIKit.label(String(StageData.AREAS[a].brief), 13, Color(0.87, 0.9, 0.97), HORIZONTAL_ALIGNMENT_CENTER)
+	var brief := UIKit.label(String(StageData.AREAS[a].brief), 13, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 	brief.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(brief)
 	# who lives here: the four kinds, then the two bosses, each face with its name (dark shapes when not reached)
@@ -1569,8 +1569,8 @@ func _build_replay() -> void:
 	b.offset_top = -52.0 - 28.0   # (clear of the gesture strip)
 	b.offset_bottom = -28.0
 	for st in ["normal", "hover", "focus", "disabled"]:
-		b.add_theme_stylebox_override(st, UIKit.box(Color(UIKit.CARD, 0.92), Color(CYAN, 0.55), 26, 1))
-	b.add_theme_stylebox_override("pressed", UIKit.box(UIKit.CARD_HI, Color(CYAN, 0.8), 26, 1))
+		b.add_theme_stylebox_override(st, UIKit.box(Color(UIKit.CARD, 0.92), Color(UIKit.CYAN, 0.55), 26, 1))
+	b.add_theme_stylebox_override("pressed", UIKit.box(UIKit.CARD_HI, Color(UIKit.CYAN, 0.8), 26, 1))
 	b.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
 	var face := TextureRect.new()
 	face.texture = _tex.get("cmd_calm")
@@ -1602,7 +1602,7 @@ func _build_replay() -> void:
 	mark.draw.connect(func():
 		var c := mark.size * 0.5
 		mark.draw_circle(c, 10.0, Color(NIGHT, 0.98))
-		mark.draw_circle(c, 8.5, CYAN)
+		mark.draw_circle(c, 8.5, UIKit.CYAN)
 		mark.draw_arc(c, 4.6, -PI * 0.15, PI * 1.45, 18, NIGHT, 1.8, true)
 		var tip := c + Vector2(cos(-PI * 0.15), sin(-PI * 0.15)) * 4.6
 		mark.draw_colored_polygon(PackedVector2Array([tip + Vector2(-2.6, -2.8), tip + Vector2(2.8, -0.6), tip + Vector2(-0.4, 2.6)]), NIGHT))

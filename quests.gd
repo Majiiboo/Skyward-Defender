@@ -15,8 +15,8 @@ extends Control
 # swapped in place, the reward flies to the wallet and the number counts up.
 
 const NAVY := Color(0.086, 0.137, 0.227)
-const TRACK := Color(0.1, 0.153, 0.25)
-const GREEN := Color(0.44, 0.94, 0.72)
+const TRACK := UIKit.T_TRACK
+const GREEN := UIKit.T_UPGRADE
 
 var tab := 0
 var d := {}
@@ -232,7 +232,7 @@ static func nice(v: float) -> String:   # 12500 -> "12,500"
 class Bar extends Control:
 	var frac := 0.0: set = _set_frac
 	var col := UIKit.CYAN
-	var back := Color(0.1, 0.153, 0.25)
+	var back := UIKit.T_TRACK
 	func _set_frac(v: float) -> void:
 		frac = v
 		queue_redraw()
@@ -291,9 +291,9 @@ func _card_box(state: String) -> StyleBoxFlat:
 		"ready":
 			sb = UIKit.box(Color(0.07, 0.1, 0.165, 0.97), Color(UIKit.GOLD, 0.9), 22, 2)
 		"done":
-			sb = UIKit.box(Color(UIKit.CARD, 0.5), Color(1, 1, 1, 0.03), 22)
+			sb = UIKit.box(Color(UIKit.CARD, 0.5), Color(UIKit.T_BORDER, 0.5), 22)
 		_:
-			sb = UIKit.box(Color(UIKit.CARD, 0.94), Color(1, 1, 1, 0.06), 22)
+			sb = UIKit.box(Color(UIKit.CARD, 0.94), UIKit.T_BORDER, 22)
 	sb.set_content_margin_all(12)
 	return sb
 
@@ -814,7 +814,7 @@ func _slim_row(t: Dictionary, done: bool = true) -> Control:
 func _done_group(tasks: Array, word: String = "Done", col: Color = GREEN, make: Callable = Callable()) -> Control:
 	var p := PanelContainer.new()
 	p.name = word + "Group"
-	var sb := UIKit.box(Color(UIKit.CARD, 0.5), Color(1, 1, 1, 0.04), 18)
+	var sb := UIKit.box(Color(UIKit.CARD, 0.5), Color(UIKit.T_BORDER, 0.5), 18)
 	sb.set_content_margin_all(0)
 	p.add_theme_stylebox_override("panel", sb)
 	var v := VBoxContainer.new()
@@ -872,7 +872,7 @@ class Ring extends Control:
 			var a0 := -PI * 0.5 + TAU * float(i) / float(n) + gap * 0.5
 			var a1 := -PI * 0.5 + TAU * float(i + 1) / float(n) - gap * 0.5
 			var st := String(states[i]) if i < states.size() else "go"
-			var col: Color = UIKit.CYAN if st == "done" else (UIKit.GOLD if st == "ready" else Color(0.1, 0.153, 0.25))
+			var col: Color = UIKit.CYAN if st == "done" else (UIKit.GOLD if st == "ready" else UIKit.T_TRACK)
 			draw_arc(c, r, a0, a1, 14, col, 7.0, true)
 
 # seconds to the next day's tasks (the day turns at midnight UTC, like Progress.today)
@@ -1110,7 +1110,7 @@ class WeekTrack extends Control:
 		var b := x1()
 		var y := cy()
 		var hh := RAIL_H * 0.5
-		draw_style_box(UIKit.pill(Color(0.1, 0.153, 0.25), int(hh), Vector2.ZERO), Rect2(a, y - hh, b - a, RAIL_H))
+		draw_style_box(UIKit.pill(UIKit.T_TRACK, int(hh), Vector2.ZERO), Rect2(a, y - hh, b - a, RAIL_H))
 		var f := clampf(frac, 0.0, 1.0)
 		if f > 0.0:
 			var w := maxf((b - a) * f, RAIL_H)
@@ -1138,7 +1138,7 @@ class Tick extends Control:
 		var c := size * 0.5
 		var r := minf(size.x, size.y) * 0.5
 		draw_circle(c, r, Color(0.03, 0.05, 0.1, 0.9))
-		draw_circle(c, r - 1.5, Color(0.44, 0.94, 0.72))
+		draw_circle(c, r - 1.5, UIKit.T_UPGRADE)
 		var k := r / 7.0
 		draw_polyline(PackedVector2Array([c + Vector2(-3.4, 0.2) * k, c + Vector2(-0.9, 2.8) * k, c + Vector2(3.6, -2.6) * k]), Color(0.05, 0.09, 0.16), 2.2, true)
 
@@ -1762,7 +1762,7 @@ func _hq_ticks(lad: Array, at: int) -> Control:
 		var c := Panel.new()
 		c.custom_minimum_size = Vector2(16, 16)
 		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var fill := Color(0.1, 0.153, 0.25)
+		var fill := UIKit.T_TRACK
 		var edge := Color(1, 1, 1, 0.05)
 		match st:
 			"done":
@@ -2142,7 +2142,7 @@ class RewardTrack extends Control:
 		var x0 := 6.0
 		var w := size.x - 28.0
 		var f := clampf(float(have) / float(maxi(total, 1)), 0.0, 1.0)
-		draw_style_box(UIKit.pill(Color(0.1, 0.153, 0.25), 4, Vector2.ZERO), Rect2(x0, y - 4.0, w, 8.0))
+		draw_style_box(UIKit.pill(UIKit.T_TRACK, 4, Vector2.ZERO), Rect2(x0, y - 4.0, w, 8.0))
 		if f > 0.0:
 			draw_style_box(UIKit.pill(UIKit.CYAN, 4, Vector2.ZERO), Rect2(x0, y - 4.0, maxf(w * f, 8.0), 8.0))
 		var font := UIKit.title_font()
@@ -2155,7 +2155,7 @@ class RewardTrack extends Control:
 				draw_polyline(PackedVector2Array([c + Vector2(-3, 0), c + Vector2(-1, 2.5), c + Vector2(3, -2.5)]), Color(0.035, 0.06, 0.12), 1.8, true)
 			var txt := "+%d" % int(Codex.CRYSTALS[i])
 			var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
-			draw_string(font, Vector2(c.x - tw * 0.5, y + 24.0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, UIKit.GOLD if (i >= claimed and i < reached) else Color(0.56, 0.635, 0.74, 0.55 if i < claimed else 1.0))
+			draw_string(font, Vector2(c.x - tw * 0.5, y + 24.0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, UIKit.GOLD if (i >= claimed and i < reached) else Color(UIKit.SOFT, 0.55 if i < claimed else 1.0))
 
 func _collection_sum() -> Control:
 	var cnt := Codex.count(d, _book_cat)

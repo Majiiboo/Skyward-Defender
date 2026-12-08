@@ -730,7 +730,7 @@ static func token(reward: Dictionary, px: float = 56.0, o: Dictionary = {}) -> B
 		tk.draw.connect(func() -> void:
 			var cc := tk.size * 0.5
 			var r := minf(tk.size.x, tk.size.y) * 0.2
-			tk.draw_circle(cc, r, Color(0.44, 0.94, 0.72))
+			tk.draw_circle(cc, r, UIKit.T_UPGRADE)
 			tk.draw_polyline(PackedVector2Array([cc + Vector2(-r * 0.45, 0), cc + Vector2(-r * 0.1, r * 0.38), cc + Vector2(r * 0.5, -r * 0.38)]), Color(0.04, 0.1, 0.08), maxf(r * 0.22, 2.0), true))
 		b.add_child(tk)
 	b.pressed.connect(func() -> void: token_sheet(b, reward))

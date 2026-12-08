@@ -5,21 +5,43 @@ extends RefCounted
 # Frost), a thin light-cyan edge and a faint sheen, gold for the main action, teal for
 # secondary actions, purple for premium, rarity colours on tiles.
 
-const CYAN := Color(0.31, 0.88, 1.0)
-const PURPLE := Color(0.71, 0.55, 1.0)
-const GOLD := Color(1.0, 0.784, 0.27)
-const MUTED := Color(0.62, 0.70, 0.84)
-const INK := Color(0.04, 0.063, 0.172)
+# ---- THE ONE TOKEN SET (DESIGN-DECISIONS.md row A8-1, approved by Rudy 8 Dec; values from DESIGN-BIBLE.md
+# section 3). Every interface colour comes from these nine. "If it is drawn on the interface it is palette; if it
+# glows inside the world it is the world's light": fight and world colours, element colours, rarity colours and
+# Luna's art are NOT tokens. A shade that a surface needs (a raised button, a track, a disabled fill) is MIXED from
+# these nine below, never a new colour.
+const T_BG := Color(0.0353, 0.0588, 0.098)       # #090F19 background: the ground behind everything
+const T_PANEL := Color(0.0824, 0.1373, 0.2)      # #152333 panel: cards, panels, sheets
+const T_BORDER := Color(0.1882, 0.2588, 0.3255)  # #304253 the ONE 1 px structural border
+const T_TEXT := Color(0.9059, 0.9294, 0.9569)    # #E7EDF4 primary text: names, numbers, labels
+const T_TEXT2 := Color(0.6078, 0.6824, 0.7529)   # #9BAEC0 secondary text: quiet text, icons that are not a state
+const T_GOLD := Color(0.8941, 0.7412, 0.3961)    # #E4BD65 primary action gold: the one main button, milestones, prices
+const T_SELECT := Color(0.4745, 0.7333, 0.851)   # #79BBD9 selection blue: selected, focus
+const T_UPGRADE := Color(0.4392, 0.7882, 0.6078) # #70C99B upgrade green: gains
+const T_WARN := Color(0.8392, 0.4588, 0.4588)    # #D67575 warning red: errors, unmet, "something waits"
+# mixes of the tokens (no new colours)
+const T_RAISED := T_PANEL * 0.55 + T_BORDER * 0.45     # a raised button / socket on a panel (panel lifted toward the border)
+const T_TRACK := T_PANEL * 0.35 + T_BORDER * 0.65      # the empty part of a bar, a closed pill on a panel
+const T_INSET := T_BG * 0.5 + T_PANEL * 0.5            # a well sunk into a panel (a strip behind tabs, a value box)
+const T_OFF_TEXT := Color(0.6078, 0.6824, 0.7529, 0.62) # secondary text, faded: the words on a switched-off button
+const T_SEL_FILL := T_PANEL * 0.78 + T_SELECT * 0.22   # the SELECTED fill: a selected thing is never a border alone
+
+# the names the whole game already uses, now pointing at the tokens
+const CYAN := T_SELECT     # (was the hot cyan #4FE0FF: it retires from the interface; selection blue takes its jobs)
+const PURPLE := Color(0.71, 0.55, 1.0)   # premium / Epic: a rarity colour, not a token
+const GOLD := T_GOLD
+const MUTED := T_TEXT2
+const INK := T_BG          # dark marks drawn on gold (a tick, an arrow)
 
 # ---- the CLEAN look (Rudy, 2026-11-09, mock-up "Round 2 · Clean"): flat cards, no gloss, no dark
 # lip under buttons, pill tabs and chips, one gold button per screen, Oxanium for titles and
 # numbers, Inter for everything else. CLEAN false = the older glass + Luna kit look.
 const CLEAN := true
-const CARD := Color(0.055, 0.09, 0.157)       # the card colour (#0e1728)
-const CARD_HI := Color(0.094, 0.145, 0.239)   # a raised button on a card (#18253d)
-const TEXT := Color(0.933, 0.957, 1.0)
-const SOFT := Color(0.56, 0.635, 0.74)        # small grey text
-const GOLD_INK := Color(0.14, 0.094, 0.0)     # text on gold
+const CARD := T_PANEL      # the card colour
+const CARD_HI := T_RAISED  # a raised button on a card
+const TEXT := T_TEXT
+const SOFT := T_TEXT2      # small quiet text
+const GOLD_INK := T_BG     # DARK text on gold (row A8-1): the background token, 10.8:1 on the gold
 static var _title_font: Font = null
 
 # Oxanium 800: titles, big numbers, the main buttons
@@ -67,7 +89,7 @@ static func box(fill: Color, line: Color, radius: float = 12.0, width: int = 1) 
 static func glass(radius: float = 12.0) -> StyleBoxFlat:
 	if CLEAN:
 		# a flat card: no sheen, no bright edge, a soft shadow under it
-		var c := box(Color(CARD, 0.94), Color(1, 1, 1, 0.05), maxf(radius, 16.0))
+		var c := box(Color(CARD, 0.94), T_BORDER, maxf(radius, 16.0))   # (tokens: the ONE 1 px structural border)
 		c.shadow_color = Color(0, 0, 0, 0.25)
 		c.shadow_size = 6
 		c.shadow_offset = Vector2(0, 3)
@@ -107,7 +129,7 @@ static func label(text: String, size_px: int = 14, col: Color = Color.WHITE, ali
 
 # FLAVOUR + NUMBERS (Rudy 2026-12-02): under a short flavour line, a small quiet list of what you
 # actually get ("+20% damage", "Cooldown 70 s"). Small, dim, one line each, never a paragraph.
-const STAT_DIM := Color(0.6, 0.68, 0.8, 0.85)
+const STAT_DIM := T_TEXT2   # (tokens: secondary text at full strength, so it passes 4.5:1)
 static func stat_list(lines: Array, align: int = HORIZONTAL_ALIGNMENT_CENTER, size_px: int = 12, col: Color = STAT_DIM) -> VBoxContainer:
 	var v := VBoxContainer.new()
 	v.name = "StatList"
@@ -191,12 +213,12 @@ static func _style_btn(b: Button, normal: StyleBoxFlat, _pressed: StyleBoxFlat, 
 	b.add_theme_stylebox_override("normal", normal)
 	b.add_theme_stylebox_override("hover", normal)
 	b.add_theme_stylebox_override("pressed", normal)   # (phase 2: no pressed swap; the press is the springs. _pressed is kept for the callers)
-	b.add_theme_stylebox_override("disabled", box(Color(0.1, 0.1, 0.14, 0.6), Color(1, 1, 1, 0.08), 10))
+	b.add_theme_stylebox_override("disabled", box(Color(T_PANEL, 0.6), Color(T_BORDER, 0.6), 10))
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	b.add_theme_color_override("font_color", text_col)
 	b.add_theme_color_override("font_hover_color", text_col)
 	b.add_theme_color_override("font_pressed_color", text_col)
-	b.add_theme_color_override("font_disabled_color", Color(0.5, 0.55, 0.65))
+	b.add_theme_color_override("font_disabled_color", T_OFF_TEXT)
 	press_fx(b)
 
 # Labels laid over a kit button (a title with a cost row under it) are written in the
@@ -212,7 +234,7 @@ static func _ink(n: Node, off: bool) -> void:
 				var col := l.get_theme_color("font_color")
 				if col.get_luminance() < 0.35:
 					l.set_meta("ink0", col)
-					l.add_theme_color_override("font_color", Color(0.62, 0.66, 0.76, col.a))
+					l.add_theme_color_override("font_color", Color(T_TEXT2, col.a))
 			elif l.has_meta("ink0"):
 				l.add_theme_color_override("font_color", l.get_meta("ink0"))
 				l.remove_meta("ink0")
@@ -786,8 +808,8 @@ static func ghost_button(text: String, size_px: int = 13) -> Button:
 	b.custom_minimum_size = Vector2(0, 32)
 	if CLEAN:   # an outline only
 		b.custom_minimum_size = Vector2(0, 38)
-		var gn := box(Color(1, 1, 1, 0.0), Color(1, 1, 1, 0.24), 14)
-		_style_btn(b, gn, box(Color(1, 1, 1, 0.08), Color(1, 1, 1, 0.4), 14), TEXT)
+		var gn := box(Color(T_PANEL, 0.0), T_BORDER.lerp(T_TEXT2, 0.35), 14)   # (tokens: the outline is the border lifted toward the secondary text, so the third rank still reads on a panel)
+		_style_btn(b, gn, box(Color(T_TEXT, 0.08), T_TEXT2, 14), TEXT)
 		gn.shadow_size = 0
 		return b
 	if kit_ready("btn_glass"):
@@ -872,10 +894,10 @@ static func dot(b: Control, on: bool) -> void:
 	d.name = "Dot"
 	d.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var s := StyleBoxFlat.new()
-	s.bg_color = Color(1.0, 0.35, 0.42)
+	s.bg_color = T_WARN   # (tokens: the red dot is warning red)
 	s.set_corner_radius_all(5)
 	s.set_border_width_all(1)
-	s.border_color = Color(0.04, 0.06, 0.17)
+	s.border_color = T_BG
 	d.add_theme_stylebox_override("panel", s)
 	d.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	d.offset_left = -19.0   # a little in from the corner: on a rounded pill the corner itself is cut away (Rudy, dev265)
@@ -1313,7 +1335,7 @@ static func _kit_btn(b: Button, face: String, text_col: Color) -> void:
 	b.add_theme_color_override("font_color", text_col)
 	b.add_theme_color_override("font_hover_color", text_col)
 	b.add_theme_color_override("font_pressed_color", text_col)
-	b.add_theme_color_override("font_disabled_color", Color(0.5, 0.55, 0.65))
+	b.add_theme_color_override("font_disabled_color", T_OFF_TEXT)
 	press_fx(b)
 
 # the kit tile's button styles (Luna's panel_tile, tinted) and the tile's body
@@ -1351,7 +1373,7 @@ static func popup_panel() -> PanelContainer:
 	if CLEAN:
 		var s := glass(24.0)
 		s.bg_color = Color(CARD, 0.98)
-		s.border_color = Color(1, 1, 1, 0.08)
+		s.border_color = T_BORDER
 		s.shadow_color = Color(0, 0, 0, 0.45)
 		s.shadow_size = 18
 		s.content_margin_left = 16
@@ -1452,7 +1474,7 @@ static func equipped_badge(parent: Control, col: Color = CYAN, text: String = "E
 	b.offset_right = -4.0
 	b.offset_top = -22.0
 	b.offset_bottom = -4.0
-	var l := label(text, 10, Color(0.05, 0.08, 0.14), HORIZONTAL_ALIGNMENT_CENTER)
+	var l := label(text, 10, T_BG, HORIZONTAL_ALIGNMENT_CENTER)
 	l.set_anchors_preset(Control.PRESET_FULL_RECT)
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	b.add_child(l)
@@ -1729,7 +1751,7 @@ static func sheet_frame(host: Control, on_close: Callable = Callable(), accent: 
 	dim.set_meta("no_press", true)   # an overlay, not a button (no press, no tap sound)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	var ds := StyleBoxFlat.new()
-	ds.bg_color = Color(0.01, 0.024, 0.055, float(o.get("dim", 0.66)))
+	ds.bg_color = Color(T_BG * 0.4, float(o.get("dim", 0.66)))
 	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
 		dim.add_theme_stylebox_override(st, ds)
 	if not locked:   # (a locked drawer's dim only holds the page still: Back passes it to the page, as before)
@@ -1758,7 +1780,7 @@ static func sheet_frame(host: Control, on_close: Callable = Callable(), accent: 
 	slider.add_child(shade)
 	var panel := PanelContainer.new()
 	var pad: int = int(o.get("pad", SHEET_PAD))
-	var ss := box(CARD, Color(1, 1, 1, 0.07), SHEET_RADIUS)
+	var ss := box(CARD, T_BORDER, SHEET_RADIUS)
 	ss.corner_radius_bottom_left = 0
 	ss.corner_radius_bottom_right = 0
 	ss.shadow_size = 0   # (the soft shadow is Luna's picture above)
@@ -1867,7 +1889,7 @@ static func sheet_bar(value: float, top: float, text: String = "", col: Color = 
 	bar.value = clampf(value, 0.0, bar.max_value)
 	bar.show_percentage = false
 	bar.custom_minimum_size = Vector2(0, 8)
-	bar.add_theme_stylebox_override("background", pill(Color(0.1, 0.153, 0.25), 4, Vector2.ZERO))
+	bar.add_theme_stylebox_override("background", pill(T_TRACK, 4, Vector2.ZERO))
 	bar.add_theme_stylebox_override("fill", pill(col, 4, Vector2.ZERO))
 	v.add_child(bar)
 	glide_bar(bar)   # it fills to its value as the sheet opens (2026-12-02 motion pass)
@@ -1878,7 +1900,7 @@ static func sheet_bar(value: float, top: float, text: String = "", col: Color = 
 # a list row in a sheet: picture, name, value at the right
 static func sheet_row(icon: Texture2D, name: String, value: String = "", value_col: Color = TEXT) -> PanelContainer:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", pill(Color(0.075, 0.118, 0.2), 14, Vector2(12, 8)))
+	p.add_theme_stylebox_override("panel", pill(T_INSET, 14, Vector2(12, 8)))
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 10)
 	if icon != null:
@@ -1950,7 +1972,7 @@ static func sheet(host: Control, o: Dictionary) -> Dictionary:
 		var lv := VBoxContainer.new()
 		lv.add_theme_constant_override("separation", 6)
 		for ln in lines:
-			var l := label(String(ln), 14, Color(0.82, 0.87, 0.95), HORIZONTAL_ALIGNMENT_CENTER)
+			var l := label(String(ln), 14, T_TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			lv.add_child(l)
 		body.add_child(lv)
@@ -2020,7 +2042,7 @@ static func confirm(host: Control, title_text: String, text: String, yes_text: S
 		v.add_child(tr)
 	v.add_child(popup_title(title_text))
 	if text != "":
-		var l := label(text, 14, Color(0.82, 0.87, 0.95), HORIZONTAL_ALIGNMENT_CENTER)
+		var l := label(text, 14, T_TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		v.add_child(l)
 	var d := dialog(host, card, {"name": "KitConfirm", "on_close": func() -> void: answer[0] = true})
@@ -2062,7 +2084,7 @@ static func toast(host: Control, text: String, icon: Texture2D = null, col: Colo
 	wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	wrap.z_index = 40
 	var p := PanelContainer.new()
-	var st := pill(Color(0.035, 0.06, 0.11, 0.96), 20, Vector2(18, 11))
+	var st := pill(Color(T_PANEL, 0.96), 20, Vector2(18, 11))
 	st.border_color = Color(col, 0.35)
 	st.set_border_width_all(1)
 	st.shadow_color = Color(0, 0, 0, 0.45)
@@ -2138,7 +2160,7 @@ static func _toast_out(wrap: Control, dy: float) -> void:
 #                motion only on what is ready to tap (UIKit.breathe); all of it off under Perf.lite()
 # =====================================================================================
 const SIDE := 16
-const RED := Color(1.0, 0.5, 0.5)                 # "you cannot" (a price you cannot pay, a missing material)
+const RED := T_WARN                 # "you cannot" (a price you cannot pay, a missing material)
 const LOCKED_TINT := Color(0.32, 0.37, 0.48, 0.85)   # multiply a locked thing's picture by this: a dark shape, still readable
 
 # A FINGER-SIZED TAP AREA, THE SAME LOOK (size check 2026-12-03): a short button grows to `h` px tall and its
@@ -2189,7 +2211,7 @@ static func price(icon: Texture2D, n: int, can_pay: bool = true, size_px: int = 
 # the locked state: a padlock and the one condition ("Stage 12", "Hero Lv.20")
 static func locked_chip(condition: String) -> PanelContainer:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", pill(Color(0.03, 0.05, 0.09, 0.85), 11, Vector2(9, 3)))
+	p.add_theme_stylebox_override("panel", pill(Color(T_BG, 0.85), 11, Vector2(9, 3)))
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.add_child(iconed(ic("ui_padlock"), condition, 11, SOFT, 13.0))
 	return p
@@ -2319,7 +2341,7 @@ static func next_line(info: Dictionary) -> Control:
 			tr.modulate = Color(0.75, 0.82, 0.95, 0.85)
 		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		h.add_child(tr)
-	var nx := title(String(info.get("lead", "Next")), 12, Color(CYAN, 0.85))
+	var nx := title(String(info.get("lead", "Next")), 12, CYAN)
 	nx.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(nx)
 	var l := label("%s  ·  %s" % [String(info.get("name", "")), String(info.get("when", ""))], 12, SOFT)
@@ -2404,7 +2426,7 @@ const DIM_BLUR := true     # false = the dim tints the page without softening it
 const SURF_NONE := Color(0, 0, 0, 0)
 
 const _SURF_CARD := "shader_type canvas_item;
-uniform vec4 accent : source_color = vec4(0.6, 0.78, 1.0, 0.0);
+uniform vec4 accent : source_color = vec4($LIGHT, 0.0);
 uniform float px = 1.0;
 uniform float big = 0.0;
 void fragment() {
@@ -2416,7 +2438,7 @@ void fragment() {
 		vec3 c = COLOR.rgb;
 		float dark = 1.0 - smoothstep(0.3, 0.75, dot(c, vec3(0.3, 0.59, 0.11)));
 		float roomy = smoothstep(34.0, 72.0, sz.y);
-		vec3 light = mix(vec3(0.6, 0.78, 1.0), accent.rgb, accent.a);
+		vec3 light = mix($LIGHT, accent.rgb, accent.a);
 		float g = 1.0 - UV.y;
 		c += light * (0.045 + 0.05 * accent.a) * g * g * dark;
 		c *= 1.0 - (0.12 + 0.10 * roomy) * UV.y * UV.y * mix(0.2, 1.0, dark);
@@ -2436,19 +2458,19 @@ const _SURF_DIM_LITE := "shader_type canvas_item;
 void fragment() {
 	vec2 v = SCREEN_UV - vec2(0.5, 0.36);
 	float rim = clamp(dot(v, v) * 1.7, 0.0, 1.0);
-	COLOR = vec4(mix(vec3(0.03, 0.062, 0.135), vec3(0.006, 0.014, 0.036), rim), clamp(COLOR.a * (0.9 + 0.22 * rim), 0.0, 1.0));
+	COLOR = vec4(mix($DIM_MID, $DIM_RIM, rim), clamp(COLOR.a * (0.9 + 0.22 * rim), 0.0, 1.0));
 }"
 
 const _SURF_DEEP := "shader_type canvas_item;
-uniform vec4 accent : source_color = vec4(0.35, 0.55, 1.0, 0.0);
+uniform vec4 accent : source_color = vec4($DEEP_LIGHT, 0.0);
 uniform vec2 at = vec2(0.5, 0.34);
 uniform float drift = 0.0;
 uniform float px = 1.0;
 void fragment() {
 	vec2 sz = 1.0 / max(fwidth(UV), vec2(0.000001)) / px;
 	vec2 p = UV * sz;
-	vec3 light = mix(vec3(0.35, 0.55, 1.0), accent.rgb, accent.a);
-	vec3 c = mix(vec3(0.04, 0.072, 0.145), vec3(0.01, 0.018, 0.042), smoothstep(0.0, 1.0, UV.y));
+	vec3 light = mix($DEEP_LIGHT, accent.rgb, accent.a);
+	vec3 c = mix($DEEP_TOP, $DEEP_FOOT, smoothstep(0.0, 1.0, UV.y));
 	vec2 o = at + drift * vec2(sin(TIME * 0.21), cos(TIME * 0.17)) * 0.025;
 	vec2 q = (UV - o) * sz / (sz.x * 0.95);
 	float pool = max(0.0, 1.0 - dot(q, q));
@@ -2464,9 +2486,25 @@ static var _surf_mats := {}
 static func _surf_shader(code: String) -> Shader:
 	if not _surf_shaders.has(code):
 		var s := Shader.new()
-		s.code = code
+		s.code = surf_code(code)
 		_surf_shaders[code] = s
 	return _surf_shaders[code]
+
+# THE TOKENS IN THE SURFACES: the recipes' light and their deep gradients are mixed from the token set (rule 7 "no
+# plain surfaces" still holds: quiet depth from the tokens, never a new colour)
+const SURF_TOKENS := {
+	"$LIGHT": T_TEXT2,                       # the neutral light on a card / sheet (no accent)
+	"$DEEP_LIGHT": T_TEXT2,                  # the neutral pool of light on a page / moment
+	"$DEEP_TOP": T_PANEL * 0.45 + T_BG * 0.55,   # a page / moment: between panel and background at the top...
+	"$DEEP_FOOT": T_BG * 0.4,                # ...to a deeper background at the foot
+	"$DIM_MID": T_BG * 0.7 + T_PANEL * 0.3,  # the dim behind a pop-up: background lifted a little in the middle...
+	"$DIM_RIM": T_BG * 0.2,                  # ...and deeper at the rim
+}
+static func surf_code(code: String) -> String:
+	for k in SURF_TOKENS:
+		var c: Color = SURF_TOKENS[k]
+		code = code.replace(String(k), "vec3(%.4f, %.4f, %.4f)" % [c.r, c.g, c.b])
+	return code
 
 # the shared material of a recipe in an accent colour (accent.a = how much of the colour: 0 = the neutral light)
 static func surface_mat(kind: String = "card", accent: Color = SURF_NONE, at: Vector2 = Vector2(0.5, 0.34)) -> ShaderMaterial:
@@ -2522,7 +2560,7 @@ static func flat(what: Object) -> void:
 # the dim behind a pop-up: the page stays visible, pushed back. `strength` as the old flat dims (0.6-0.7).
 static func dim_rect(strength: float = 0.66) -> ColorRect:
 	var d := ColorRect.new()
-	d.color = Color(0.01, 0.024, 0.055, strength)
+	d.color = Color(T_BG * 0.4, strength)
 	d.set_anchors_preset(Control.PRESET_FULL_RECT)
 	surface(d, SURF_NONE, "dim")
 	return d
@@ -2530,7 +2568,7 @@ static func dim_rect(strength: float = 0.66) -> ColorRect:
 # the full-screen back of a reward or unlock moment, lit in `accent` at `at` (0..1 of the screen)
 static func moment_bg(accent: Color = SURF_NONE, at: Vector2 = Vector2(0.5, 0.34), alpha: float = 0.96) -> ColorRect:
 	var d := ColorRect.new()
-	d.color = Color(0.01, 0.02, 0.05, alpha)
+	d.color = Color(T_BG * 0.4, alpha)
 	d.set_anchors_preset(Control.PRESET_FULL_RECT)
 	d.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	surface(d, accent, "moment", at)
@@ -2539,7 +2577,7 @@ static func moment_bg(accent: Color = SURF_NONE, at: Vector2 = Vector2(0.5, 0.34
 # the body of a page that shows no wallpaper
 static func page_bg(accent: Color = SURF_NONE, at: Vector2 = Vector2(0.5, 0.0)) -> ColorRect:
 	var d := ColorRect.new()
-	d.color = Color(0.027, 0.047, 0.094)
+	d.color = T_BG
 	d.set_anchors_preset(Control.PRESET_FULL_RECT)
 	d.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	surface(d, accent, "page", at)
@@ -2550,6 +2588,8 @@ static func _surf_accent(f: StyleBoxFlat) -> Color:
 	if f.has_meta("accent"):
 		return f.get_meta("accent")
 	var b := f.border_color
+	if Color(b, 1.0).is_equal_approx(T_BORDER) or Color(b, 1.0).is_equal_approx(T_BORDER.lerp(T_TEXT2, 0.35)):
+		return SURF_NONE   # the structural border (tokens) is not an accent: the card keeps the neutral light
 	if f.border_width_top > 0 and b.a >= 0.25 and b.s >= 0.25:
 		return Color(b.r, b.g, b.b, clampf(b.a * 1.3, 0.45, 1.0))
 	return SURF_NONE
@@ -2638,5 +2678,5 @@ static func sheet_grip() -> Control:
 	var grip := Control.new()
 	grip.custom_minimum_size = Vector2(0, 10)
 	grip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	grip.draw.connect(func(): grip.draw_style_box(pill(Color(1, 1, 1, 0.22), 2, Vector2.ZERO), Rect2(grip.size.x * 0.5 - 22.0, 3.0, 44.0, 5.0)))
+	grip.draw.connect(func(): grip.draw_style_box(pill(T_TEXT2.lerp(T_BORDER, 0.4), 2, Vector2.ZERO), Rect2(grip.size.x * 0.5 - 22.0, 3.0, 44.0, 5.0)))
 	return grip

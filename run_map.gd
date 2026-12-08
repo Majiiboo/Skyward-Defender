@@ -409,7 +409,7 @@ func _pk_arrow(node_name: String, icon_name: String, step: int) -> Button:
 	b.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
 	b.add_theme_constant_override("icon_max_width", 20)
 	for st in ["normal", "hover", "disabled"]:
-		b.add_theme_stylebox_override(st, UIKit.box(Color(UIKit.CARD, 0.85), Color(1, 1, 1, 0.12), 23.0, 1))
+		b.add_theme_stylebox_override(st, UIKit.box(Color(UIKit.CARD, 0.85), UIKit.T_BORDER, 23.0, 1))
 	b.add_theme_stylebox_override("pressed", UIKit.box(Color(UIKit.CARD_HI, 0.95), Color(UIKit.GOLD, 0.4), 23.0, 1))
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	UIKit.press_fx(b)
@@ -533,7 +533,7 @@ func _pk_fill(v: VBoxContainer, n: int) -> void:
 		"beaten":
 			var bt := PanelContainer.new()
 			bt.name = "BeatenTag"
-			bt.add_theme_stylebox_override("panel", UIKit.box(Color(0.06, 0.2, 0.13, 0.85), Color(0.45, 0.95, 0.68, 0.5), 18.0, 1))
+			bt.add_theme_stylebox_override("panel", UIKit.box(Color(UIKit.T_PANEL.lerp(UIKit.T_UPGRADE, 0.15), 0.85), Color(UIKit.T_UPGRADE, 0.5), 18.0, 1))
 			bt.custom_minimum_size = Vector2(0, 52)
 			var bh := HBoxContainer.new()
 			bh.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -541,13 +541,13 @@ func _pk_fill(v: VBoxContainer, n: int) -> void:
 			bt.add_child(bh)
 			var tk := TextureRect.new()
 			tk.texture = _pk_tick()
-			tk.modulate = Color(0.45, 0.95, 0.68)
+			tk.modulate = UIKit.T_UPGRADE
 			tk.custom_minimum_size = Vector2(22, 22)
 			tk.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			tk.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			tk.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			bh.add_child(tk)
-			var bl := UIKit.title("Beaten", 18, Color(0.45, 0.95, 0.68))
+			var bl := UIKit.title("Beaten", 18, UIKit.T_UPGRADE)
 			bl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			bh.add_child(bl)
 			v.add_child(bt)
@@ -668,7 +668,7 @@ func _pk_draw() -> void:
 		for i in _pk_total:
 			var on := i + 1 == cur
 			var st := _pk_state(i + 1)
-			var col := UIKit.GOLD if on else (Color(0.45, 0.95, 0.68, 0.8) if st == "beaten" else Color(1, 1, 1, 0.25))
+			var col := UIKit.GOLD if on else (Color(UIKit.T_UPGRADE, 0.8) if st == "beaten" else Color(UIKit.T_TEXT2, 0.4))
 			if on:
 				v.draw_rect(Rect2(x0 + i * step - 7.0, y - 3.0, 14.0, 6.0), col)
 				v.draw_circle(Vector2(x0 + i * step - 7.0, y), 3.0, col)
@@ -902,7 +902,7 @@ func _build_run() -> void:
 	_lives.draw.connect(_draw_lives)
 	_lives.pressed.connect(func():
 		if not _busy:
-			_say_text(null, "Lives  %d / %d" % [Runs.lives_left(run), Runs.max_lives(run)], Color(1.0, 0.82, 0.36), "Lose a fight, lose a life" if Runs.LIFE_MEND > 0.0 else "A lost fight costs one and puts you back"))
+			_say_text(null, "Lives  %d / %d" % [Runs.lives_left(run), Runs.max_lives(run)], UIKit.GOLD, "Lose a fight, lose a life" if Runs.LIFE_MEND > 0.0 else "A lost fight costs one and puts you back"))
 	top.add_child(_lives)
 	if _boarded and _ld == null:   # THE RETREATS: a back arrow and a pip for each one left; a tap steps him back one hop
 		# (the landed map has no stepping stones to undo: the rover drives the path)
@@ -1005,7 +1005,7 @@ func _build_run() -> void:
 	quit.offset_bottom = -12.0
 	# the line that says what a platform is (a tap on one he cannot fly to)
 	_info = PanelContainer.new()
-	_info.add_theme_stylebox_override("panel", UIKit.box(Color(UIKit.CARD, 0.96), Color(1, 1, 1, 0.12), 18))
+	_info.add_theme_stylebox_override("panel", UIKit.box(Color(UIKit.CARD, 0.96), UIKit.T_BORDER, 18))
 	_info.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_info.visible = false
 	_info_box = HBoxContainer.new()
@@ -1214,7 +1214,7 @@ func _place_hero(arrive: bool) -> void:
 				if is_instance_valid(self):
 					var left := Runs.lives_left(run)
 					var back := "Patched up. Go again." if Runs.LIFE_MEND > 0.0 and Runs.LIFE_EASE < 1.0 else ("Patched up." if Runs.LIFE_MEND > 0.0 else "You are back where you were.")   # (a lost life gives a real second chance: Runs.LIFE_MEND / LIFE_EASE)
-					_say_text(null, "Life lost", Color(1.0, 0.82, 0.36), ("%d left. " % left if left != 1 else "Your last one. ") + back))
+					_say_text(null, "Life lost", UIKit.GOLD, ("%d left. " % left if left != 1 else "Your last one. ") + back))
 
 func _scroll_for(y: float) -> int:
 	return int(clampf(y - _scroll.size.y * 0.66, 0.0, maxf(_map_h() - _scroll.size.y, 0.0)))
@@ -1272,7 +1272,7 @@ func _prad(r: int) -> float:
 # ---- drawing
 func _draw_carry() -> void:
 	var w := _carry.size.x
-	_carry.draw_style_box(UIKit.box(Color(UIKit.CARD, 0.78), Color(1, 1, 1, 0.06), 16), Rect2(0, 0, w, _carry.size.y))
+	_carry.draw_style_box(UIKit.box(Color(UIKit.CARD, 0.78), UIKit.T_BORDER, 16), Rect2(0, 0, w, _carry.size.y))
 	var cols := [["hp", "st_hp", COL_HP], ["shield", "st_def", COL_SHIELD], ["hull", "ic_base", COL_HULL]]
 	var cw := (w - 20.0) / 3.0
 	for i in 3:
@@ -1601,7 +1601,7 @@ func _draw_lives() -> void:
 	var left := Runs.lives_left(run)
 	for n in Runs.max_lives(run):
 		var c := Vector2(10.0 + n * 17.0, 16.0)
-		var col := Color(1.0, 0.82, 0.36) if n < left else Color(1, 1, 1, 0.28)
+		var col := UIKit.GOLD if n < left else Color(UIKit.T_TEXT2, 0.45)
 		var wing := PackedVector2Array([c + Vector2(-7.0, -3.5), c + Vector2(0.0, 1.5), c + Vector2(7.0, -3.5), c + Vector2(4.0, 2.0), c + Vector2(0.0, 5.5), c + Vector2(-4.0, 2.0)])
 		if n < left:
 			_lives.draw_colored_polygon(wing, col)
@@ -1716,11 +1716,11 @@ func _tap_stone(r: int, k: int) -> void:
 	elif r == step and Runs.retreat_to(run) == k:
 		_retreat()
 	elif r == step and Runs.on_stone(run) == k:
-		_say_text(null, "Stepping stone", Color(0.8, 0.9, 1.0), "You are here")
+		_say_text(null, "Stepping stone", UIKit.TEXT, "You are here")
 	elif r == step and Runs.on_stone(run) < 0 and Runs.is_dead_end(run, r, k) and Runs.retreats_left(run) <= 0:
 		_say_text(null, "Dead end", Color(1.0, 0.72, 0.3), "No retreats left")
 	else:
-		_say_text(null, "Stepping stone", Color(0.8, 0.9, 1.0), "Behind you" if r < step else ("Debris blocks the way" if r == step else "An empty platform on the way"))
+		_say_text(null, "Stepping stone", UIKit.TEXT, "Behind you" if r < step else ("Debris blocks the way" if r == step else "An empty platform on the way"))
 
 func _draw_lane(a: Vector2, b: Vector2, ra: float, rb: float, state: String) -> void:
 	var dist := a.distance_to(b)
@@ -2740,7 +2740,7 @@ func _build_over() -> void:
 	var head_sp := Control.new()
 	head_sp.custom_minimum_size = Vector2(0, 2)
 	v.add_child(head_sp)
-	v.add_child(UIKit.title("EXPEDITION BEATEN" if won else "ATTEMPT OVER", 26, UIKit.GOLD if won else Color(1.0, 0.5, 0.55), HORIZONTAL_ALIGNMENT_CENTER))
+	v.add_child(UIKit.title("EXPEDITION BEATEN" if won else "ATTEMPT OVER", 26, UIKit.GOLD if won else UIKit.T_WARN, HORIZONTAL_ALIGNMENT_CENTER))
 	var nm := UIKit.label(Runs.exp_title(n), 15, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
 	v.add_child(nm)
 	if not won:

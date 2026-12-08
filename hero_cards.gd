@@ -461,7 +461,7 @@ static func _recipe_row(f: String, note: String) -> Button:
 # a level list: a number in a small circle, then what that pick gives; the top level in gold
 static func _level_rows(lines: Array, col: Color) -> PanelContainer:
 	var p := PanelContainer.new()
-	var sb := UIKit.box(Color(UIKit.CARD_HI, 0.5), Color(1, 1, 1, 0.05), 14.0, 1)
+	var sb := UIKit.box(Color(UIKit.CARD_HI, 0.5), UIKit.T_BORDER, 14.0, 1)
 	sb.content_margin_left = 12
 	sb.content_margin_right = 12
 	sb.content_margin_top = 10
@@ -514,7 +514,7 @@ static func detail(host: Control, id: String, ctx: Dictionary) -> Dictionary:
 		if subl != null:
 			subl.add_theme_color_override("font_color", LOCK_COL)
 	# FLAVOUR + NUMBERS (Rudy 2026-12-02): one short line of what it is, the numbers under it, small
-	var dl := UIKit.label(Cards.flavour(id), 14, Color(0.82, 0.87, 0.95), HORIZONTAL_ALIGNMENT_CENTER)
+	var dl := UIKit.label(Cards.flavour(id), 14, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 	dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(dl)
 	# a piece of a recipe takes you to that card in the book (phone notes 2026-12-04 item 2: _go, jump_to)

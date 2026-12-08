@@ -772,7 +772,7 @@ func _gift_day(view: Dictionary, k: int, h: float, gold: bool = false, on_tap: C
 	UIKit.fit(tag)
 	v.add_child(tag)
 	if done:
-		v.add_child(UIKit.title("✓", 18, Color(0.44, 0.94, 0.72), HORIZONTAL_ALIGNMENT_CENTER))
+		v.add_child(UIKit.title("✓", 18, UIKit.T_UPGRADE, HORIZONTAL_ALIGNMENT_CENTER))
 		b.modulate.a = 0.55
 	elif myst:
 		v.add_child(_mystery_pic(k, h * 0.62))
@@ -1382,7 +1382,7 @@ func _state_pill(text: String, kind: String = "plain", icon: Texture2D = null, c
 
 # a crystal price (red when he cannot pay), with its real-money price small after it while crystals are sold (fair.gd)
 func _price_pill(price: int, ok: bool) -> PanelContainer:
-	var p := _state_pill(full_num(price), "plain", UIKit.ic("ic_crystal", "ui_crystal"), UIKit.TEXT if ok else Color(1.0, 0.55, 0.55))
+	var p := _state_pill(full_num(price), "plain", UIKit.ic("ic_crystal", "ui_crystal"), UIKit.TEXT if ok else UIKit.T_WARN)
 	var mh := Fair.hint(price, 10)
 	if mh != null and p.get_child_count() > 0 and p.get_child(0) is HBoxContainer:
 		mh.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -1635,7 +1635,7 @@ func _code_popup() -> void:
 		var used: Array = d.get("codes_used", [])
 		if not CODES.has(code):
 			msg.text = "Not a valid code"
-			msg.add_theme_color_override("font_color", Color(1.0, 0.45, 0.45))
+			msg.add_theme_color_override("font_color", UIKit.T_WARN)
 		elif used.has(code):
 			msg.text = "Already used"
 			msg.add_theme_color_override("font_color", Color(1.0, 0.75, 0.4))
@@ -2050,7 +2050,7 @@ func _deal_tile(deal: Dictionary) -> Button:
 	elif String(dl.cur) == "crystals":   # (a crystal price with its real-money price: _price_pill, fair.gd)
 		dstate = _price_pill(int(dl.cost), can)
 	else:
-		dstate = _state_pill(full_num(int(dl.cost)), "plain", UIKit.ic("ic_coin", "ui_coin"), UIKit.TEXT if can else Color(1.0, 0.55, 0.55))
+		dstate = _state_pill(full_num(int(dl.cost)), "plain", UIKit.ic("ic_coin", "ui_coin"), UIKit.TEXT if can else UIKit.T_WARN)
 	# the name without its number when it is one thing ("8 Plasma Cells" -> "Plasma Cells", the 8 in the corner)
 	var give: Dictionary = dl.give
 	var nm := String(dl.name)
@@ -2231,7 +2231,7 @@ func _chest_card(tier: String, mats: Dictionary) -> Button:
 		bar.show_percentage = false
 		bar.custom_minimum_size = Vector2(0, 6)
 		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		bar.add_theme_stylebox_override("background", UIKit.pill(Color(0.1, 0.153, 0.25), 3, Vector2.ZERO))
+		bar.add_theme_stylebox_override("background", UIKit.pill(UIKit.T_TRACK, 3, Vector2.ZERO))
 		bar.add_theme_stylebox_override("fill", UIKit.pill(UIKit.GOLD, 3, Vector2.ZERO))
 		v.add_child(bar)
 		v.add_child(UIKit.label("%d / %d to %s" % [into, int(c.pity), String(c.pity_text)], 12, UIKit.SOFT))   # the counter as a goal (REVIEW-pods.md)
@@ -2279,7 +2279,7 @@ func _chest_card(tier: String, mats: Dictionary) -> Button:
 		act.add_theme_font_override("font", UIKit.title_font())
 		if not DevTools.on and int(d.get("crystals", 0)) < int(c.crystals):   # cannot pay: the number in red
 			for cn in ["font_color", "font_hover_color", "font_pressed_color"]:
-				act.add_theme_color_override(cn, Color(1.0, 0.55, 0.55))
+				act.add_theme_color_override(cn, UIKit.T_WARN)
 	act.custom_minimum_size = Vector2(0, 42)
 	var open_how := how
 	act.pressed.connect(func():
@@ -2363,7 +2363,7 @@ func _fill_event() -> void:
 		var item: Dictionary = it
 		var left: int = int(item.limit) - Events.shop_bought(d, String(item.id))
 		var can: bool = Events.shop_why_not(d, String(item.id)) == ""
-		var state := _state_pill("Sold out", "plain", null, UIKit.SOFT) if left <= 0 else _state_pill(str(int(item.cost)), "plain", tok, UIKit.TEXT if can else Color(1.0, 0.55, 0.55))
+		var state := _state_pill("Sold out", "plain", null, UIKit.SOFT) if left <= 0 else _state_pill(str(int(item.cost)), "plain", tok, UIKit.TEXT if can else UIKit.T_WARN)
 		var give: Dictionary = item.give
 		var nm := String(item.name)
 		var count := ""

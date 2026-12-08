@@ -32,7 +32,7 @@ static func show(host: Control, o: Dictionary) -> Control:
 			var a := TAU * i / 14.0
 			var w := 0.085 if i % 2 == 0 else 0.05
 			rays.draw_colored_polygon(PackedVector2Array([Vector2.ZERO, Vector2(cos(a - w), sin(a - w)) * 420.0, Vector2(cos(a + w), sin(a + w)) * 420.0]), Color(col, 0.13 if i % 2 == 0 else 0.07))
-		rays.draw_circle(Vector2.ZERO, 92.0, Color(0.055, 0.09, 0.157))
+		rays.draw_circle(Vector2.ZERO, 92.0, UIKit.CARD)
 		rays.draw_circle(Vector2.ZERO, 92.0, Color(col, 0.14))
 		rays.draw_arc(Vector2.ZERO, 92.0, 0.0, TAU, 64, Color(col, 0.8), 2.0, true))
 	layer.add_child(rays)
@@ -79,7 +79,7 @@ static func show(host: Control, o: Dictionary) -> Control:
 	chip_row.add_child(chip)
 	var title := UIKit.title(String(o.get("title", "")).to_upper(), 34, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var text := UIKit.label(String(o.get("text", "")), 14, Color(0.8, 0.85, 0.93), HORIZONTAL_ALIGNMENT_CENTER)
+	var text := UIKit.label(String(o.get("text", "")), 14, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(0, 8)

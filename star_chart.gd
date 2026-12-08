@@ -19,7 +19,7 @@ extends Control
 #   starchart_glint.webp     -> talents/glint.png      (else a streak of light drawn in code)
 # The new star pictures are white light on black: they are drawn on the additive layer and tinted.
 
-const SHORT := Color(1.0, 0.5, 0.5)   # a price you cannot pay reads red, everywhere
+const SHORT := UIKit.T_WARN   # a price you cannot pay reads red, everywhere
 const TAB_NAMES := {"rifle": "Rifle", "dome": "Dome", "watcher": "Watcher", "hive": "Hive Mother"}
 
 var d := {}
@@ -684,7 +684,7 @@ class ChartView extends Control:
 		_theme_p.add_child(_theme_l)
 		nh.add_child(_theme_p)
 		_title_box.add_child(nh)
-		_lore_l = UIKit.label("", 11, Color(0.82, 0.87, 0.96, 0.82))
+		_lore_l = UIKit.label("", 11, UIKit.SOFT)
 		_lore_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_lore_l.custom_minimum_size = Vector2(178, 0)
 		_lore_l.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN

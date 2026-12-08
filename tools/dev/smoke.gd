@@ -237,6 +237,9 @@ func _initialize() -> void:
 	# ---- PLANETS: the Campaign as planets (SETTLED-2026-12-07.md "CAMPAIGN AS PLANETS", REVIEW-planets.md) ----
 	await _check_planets()
 	# ---- end PLANETS ----
+	# ---- TOKENS: the ONE token set (DESIGN-DECISIONS.md row A8-1; REVIEW-tokens.md) ----
+	_check_tokens()
+	# ---- end TOKENS ----
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -14045,7 +14048,7 @@ func _check_kit() -> void:
 	pc.free()
 	var pc2 := TabKit.pick_card({"tex": null, "name": "B", "badge": "2"})
 	var pb := pc2.get_node_or_null("PodBadge") as PanelContainer
-	_expect(pb != null and (pb.get_theme_stylebox("panel") as StyleBoxFlat).bg_color.r > 0.9, "kit: a building on a pod wears a warm pod number (in use)")
+	_expect(pb != null and (pb.get_theme_stylebox("panel") as StyleBoxFlat).bg_color.is_equal_approx(UIKit.GOLD), "kit: a building on a pod wears a warm pod number (in use)")   # (tokens: the gold is #E4BD65 now)
 	pc2.free()
 	var cs := TabKit.card_style(Color(0.2, 0.9, 0.4), true)
 	_expect(cs.border_color.b > cs.border_color.r, "kit: a picked card in a picker is SELECTED in cool light, not its own colour")
@@ -14068,9 +14071,9 @@ func _check_kit() -> void:
 	var lb: Variant = lr.get_node("LevelBar")
 	_expect(lb is UIStates.LevelBar and (lb as UIStates.LevelBar).ticks() == [5, 10, 15, 20], "kit: the level bar has its milestone ticks")
 	lr.free()
-	# 4 glass: one thin cyan edge
+	# 4 glass: one thin edge (tokens, 8 Dec: the structural border #304253, no longer the hot cyan)
 	var g := UIStates.glass()
-	_expect(g.border_color.b > 0.9 and g.border_color.a < 0.5 and g.border_width_left == 1, "kit: the glass has ONE thin cyan edge")
+	_expect(g.border_color.is_equal_approx(UIKit.T_BORDER) and g.border_width_left == 1, "kit: the glass has ONE thin edge (the structural border)")
 	# 6 the element medallion slot: today's icons until Luna's medallions are in
 	for el in UIKit.ELEMENT_ICON:
 		var want: Texture2D = UIKit.ic(String(UIKit.ELEMENT_ICON[el]))
@@ -14523,3 +14526,79 @@ func _check_planets() -> void:
 	DevTools.on = was_dev
 	print("planets: checked (%d failures in all so far)" % fails)
 # ==== END PLANETS ====
+
+# ==== TOKENS (DESIGN-DECISIONS.md row A8-1, approved 8 Dec: the ONE token set; REVIEW-tokens.md) ====
+# The nine colours live in UIKit (T_*); the old names point at them; the kit's surfaces are mixed from them; text passes
+# WCAG AA (4.5:1) on the panel and the background; dark text on gold; SELECTED is a fill, never the border alone.
+static func _tok_ch(v: float) -> float:
+	return v / 12.92 if v <= 0.04045 else pow((v + 0.055) / 1.055, 2.4)
+
+static func _tok_lum(c: Color) -> float:
+	return 0.2126 * _tok_ch(c.r) + 0.7152 * _tok_ch(c.g) + 0.0722 * _tok_ch(c.b)
+
+static func tok_contrast(a: Color, b: Color) -> float:
+	var la := _tok_lum(a)
+	var lb := _tok_lum(b)
+	return (maxf(la, lb) + 0.05) / (minf(la, lb) + 0.05)
+
+func _check_tokens() -> void:
+	var hexes := {"T_BG": "090f19", "T_PANEL": "152333", "T_BORDER": "304253", "T_TEXT": "e7edf4", "T_TEXT2": "9baec0",
+		"T_GOLD": "e4bd65", "T_SELECT": "79bbd9", "T_UPGRADE": "70c99b", "T_WARN": "d67575"}
+	var kit: GDScript = load("res://ui_kit.gd")
+	var consts: Dictionary = kit.get_script_constant_map()
+	for k in hexes:
+		var c: Color = consts.get(k, Color(1, 0, 1))
+		_expect(c.to_html(false) == String(hexes[k]), "tokens: UIKit.%s is #%s (got #%s)" % [k, hexes[k], c.to_html(false)])
+	# the names the game already used now point at the tokens
+	_expect(UIKit.CYAN == UIKit.T_SELECT and UIKit.GOLD == UIKit.T_GOLD and UIKit.TEXT == UIKit.T_TEXT and UIKit.SOFT == UIKit.T_TEXT2
+		and UIKit.MUTED == UIKit.T_TEXT2 and UIKit.CARD == UIKit.T_PANEL and UIKit.RED == UIKit.T_WARN and UIKit.GOLD_INK == UIKit.T_BG,
+		"tokens: UIKit's old colour names point at the token set")
+	_expect(UIStates.SEL == UIKit.T_SELECT and UIStates.USE == UIKit.T_GOLD and UIStates.GOOD == UIKit.T_UPGRADE and UIStates.EDGE == UIKit.T_BORDER,
+		"tokens: the state language (SELECTED, IN USE, gains, the glass edge) draws from the tokens")
+	# contrast (WCAG AA for body text: 4.5:1)
+	var pairs := [["primary text on panel", UIKit.T_TEXT, UIKit.T_PANEL], ["primary text on background", UIKit.T_TEXT, UIKit.T_BG],
+		["secondary text on panel", UIKit.T_TEXT2, UIKit.T_PANEL], ["secondary text on background", UIKit.T_TEXT2, UIKit.T_BG],
+		["secondary text on a raised button", UIKit.T_TEXT2, UIKit.T_RAISED], ["primary text on a raised button", UIKit.T_TEXT, UIKit.T_RAISED],
+		["dark text on gold", UIKit.GOLD_INK, UIKit.T_GOLD], ["gold on panel", UIKit.T_GOLD, UIKit.T_PANEL],
+		["selection blue on panel", UIKit.T_SELECT, UIKit.T_PANEL], ["upgrade green on panel", UIKit.T_UPGRADE, UIKit.T_PANEL],
+		["warning red on panel", UIKit.T_WARN, UIKit.T_PANEL], ["primary text on the SELECTED fill", UIKit.T_TEXT, UIKit.T_SEL_FILL]]
+	var line := PackedStringArray()
+	for p in pairs:
+		var r := tok_contrast(p[1], p[2])
+		line.append("%s %.2f" % [p[0], r])
+		_expect(r >= 4.5, "tokens: %s passes 4.5:1 (%.2f)" % [p[0], r])
+	print("tokens: contrast  " + "  |  ".join(line))
+	# the gold button: gold fill, DARK text
+	var gb := UIKit.gold_button("GO")
+	var gn := gb.get_theme_stylebox("normal") as StyleBoxFlat
+	_expect(gn != null and gn.bg_color == UIKit.T_GOLD and gb.get_theme_color("font_color") == UIKit.T_BG, "tokens: the gold button is #E4BD65 with dark (#090F19) text")
+	gb.free()
+	# cards and glass: the ONE 1 px structural border, which the surface recipe does not read as an accent
+	var gl := UIKit.glass()
+	_expect(gl.border_color == UIKit.T_BORDER and gl.border_width_top == 1, "tokens: a card wears the ONE 1 px structural border")
+	_expect(UIKit._surf_accent(gl) == UIKit.SURF_NONE, "tokens: the structural border does not tint the card's light (no accent)")
+	# the surfaces (rule 7 "no plain surfaces") are mixed from the tokens: no placeholder left, no old navy constant
+	for code in [UIKit._SURF_CARD, UIKit._SURF_DIM_LITE, UIKit._SURF_DEEP]:
+		var sc := UIKit.surf_code(String(code))
+		_expect(not sc.contains("$") and not sc.contains("0.6, 0.78, 1.0") and not sc.contains("0.04, 0.072, 0.145"), "tokens: a surface recipe takes its light and depth from the tokens")
+	var pg := UIKit.page_bg()
+	_expect(pg.color == UIKit.T_BG, "tokens: a page with no wallpaper stands on the background token")
+	pg.free()
+	# SELECTED is a fill + a lift, never the border alone; IN USE stays warm and different
+	var base := UIStates.glass()
+	var sel := UIStates.frame_style(base, UIStates.SELECTED)
+	_expect(not sel.bg_color.is_equal_approx(base.bg_color) and sel.expand_margin_top > 0.0, "tokens: SELECTED changes the fill and lifts the card (not the border alone)")
+	var use := UIStates.frame_style(base, UIStates.IN_USE)
+	_expect(not use.border_color.is_equal_approx(sel.border_color), "tokens: SELECTED (blue) never looks like IN USE (gold)")
+	# the open tab: the SELECTED fill + its bright name, not only an edge
+	_expect(FileAccess.get_file_as_string("res://tab_strip.gd").contains("UIKit.box(UIKit.T_SEL_FILL"), "tokens: the open tab wears the SELECTED fill")
+	_expect(not UIKit.T_SEL_FILL.is_equal_approx(UIKit.T_PANEL), "tokens: the SELECTED fill differs from a panel")
+	# a picked chip socket: the filled halo under the ring (gear.gd)
+	_expect(FileAccess.get_file_as_string("res://gear.gd").count("UIStates.draw_selected_halo(") >= 2, "tokens: a picked socket shows the SELECTED halo, not the ring alone")
+	# the hot cyan #4FE0FF is retired from the kit and the swept menus (world light keeps it: the Campaign's planet arc,
+	# the Expedition board, the Research branch colours; Home's own colours are hub.gd's, left for the Home pass)
+	for f in ["ui_kit.gd", "ui_states.gd", "tab_strip.gd", "tab_kit.gd", "store.gd", "quests.gd", "mode_page.gd", "nav_icon.gd", "forge.gd", "drone_tab.gd", "base_tab.gd"]:
+		var src := FileAccess.get_file_as_string("res://" + f)
+		_expect(not src.contains("Color(0.31, 0.88, 1.0"), "tokens: no hot cyan literal left in %s" % f)
+	print("tokens: checked (%d failures in all so far)" % fails)
+# ==== END TOKENS ====

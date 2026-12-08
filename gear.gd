@@ -573,7 +573,7 @@ func _build() -> void:
 		hv.add_child(_hero_chips)
 		hv.add_child(_next_l)
 		hv.add_child(_needs_row)
-	_hero_line = UIKit.label("", 12, Color(0.85, 0.92, 1.0), HORIZONTAL_ALIGNMENT_CENTER)
+	_hero_line = UIKit.label("", 12, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 	_hero_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hv.add_child(_hero_line)
 	if UIKit.CLEAN:
@@ -688,7 +688,7 @@ func _build() -> void:
 	up_row.add_theme_constant_override("separation", 10)
 	var dp := UIKit.panel(10)
 	dp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_detail = UIKit.label("", 12, Color(0.85, 0.92, 1.0))
+	_detail = UIKit.label("", 12, UIKit.TEXT)
 	_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	dp.add_child(_detail)
 	up_row.add_child(dp)
@@ -708,7 +708,7 @@ func _build() -> void:
 	_bag_grid.visible = false
 	# set bonuses you have, last
 	var bp := UIKit.panel(10)
-	_bonus = UIKit.label("", 12, Color(0.85, 0.92, 1.0))
+	_bonus = UIKit.label("", 12, UIKit.TEXT)
 	_bonus.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	bp.add_child(_bonus)
 	col.add_child(bp)
@@ -885,7 +885,7 @@ func _repaint_upgrade(wlayer: Control) -> void:
 		var labels: Array = (cp as Control).find_children("*", "Label", true, false)
 		if not labels.is_empty():
 			var short := coins < _wpn_price(_lvl(gear.equipped["Weapon"])) and not DevTools.on
-			(labels[0] as Label).add_theme_color_override("font_color", Color(1.0, 0.42, 0.42) if short else UIKit.TEXT)
+			(labels[0] as Label).add_theme_color_override("font_color", UIKit.T_WARN if short else UIKit.TEXT)
 
 func _on_upgrade_pressed() -> void:
 	var id: String = gear.equipped[selected_slot]
@@ -1060,7 +1060,7 @@ const STAT_ICON := {"Damage per hit": "st_atk", "Shots per second": "st_rate", "
 func _stat_rows(box: VBoxContainer, rows: Array) -> void:
 	for r in rows:
 		var h := HBoxContainer.new()
-		var l: Control = UIKit.iconed(UIKit.ic(String(STAT_ICON.get(r[0], ""))), r[0], 13, Color(0.82, 0.9, 1.0)) if STAT_ICON.has(r[0]) else UIKit.label(r[0], 13, Color(0.82, 0.9, 1.0))
+		var l: Control = UIKit.iconed(UIKit.ic(String(STAT_ICON.get(r[0], ""))), r[0], 13, UIKit.TEXT) if STAT_ICON.has(r[0]) else UIKit.label(r[0], 13, UIKit.TEXT)
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		h.add_child(l)
 		h.add_theme_constant_override("separation", 10)
@@ -2523,7 +2523,7 @@ func _all_heroes_btn() -> Button:
 		b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
 	b.draw.connect(func():
 		var r := Rect2(4.0, 2.0, b.size.x - 8.0, 34.0)
-		var sb := UIKit.box(Color(0.045, 0.075, 0.14, 0.94), Color(1, 1, 1, 0.12), 12, 1)
+		var sb := UIKit.box(Color(UIKit.T_PANEL, 0.94), UIKit.T_BORDER, 12, 1)
 		UIKit.flat(sb)
 		b.draw_style_box(sb, r)
 		b.draw_line(Vector2(r.position.x + 10.0, r.position.y + 1.5), Vector2(r.end.x - 10.0, r.position.y + 1.5), Color(1, 1, 1, 0.16), 1.0, true)
@@ -2724,7 +2724,7 @@ func _draw_framed_face(b: Button, id: String) -> void:
 		UIStates.draw_selected(b, tile, 8.0)
 	if duty:
 		UIStates.draw_in_use(b, tile, 7.0)
-	b.draw_rect(win, Color(0.086, 0.141, 0.239))
+	b.draw_rect(win, UIKit.CARD_HI)
 	if face != null:   # a hero you do not own: his face dark (SETTLED-2026-12-07.md), his frame keeps its rarity colour
 		_square_face(b, face, win, 1.0, Color.WHITE if own else Heroes.tint(id) * Color(0.26, 0.29, 0.36))
 	var ft: Texture2D = Heroes.frame_tex(Heroes.rarity_key(id))
@@ -2756,7 +2756,7 @@ func _draw_framed_face(b: Button, id: String) -> void:
 		var py: float = (tile.end.y - 8.0) if small else (win.end.y - 17.0)
 		var pr := Rect2(cx - tw * 0.5 - 5.0, py, tw + 10.0, 15.0 if small else 16.0)
 		var ps := UIKit.pill(Color(0.02, 0.035, 0.07, 0.92), 8, Vector2.ZERO)
-		ps.border_color = Color(1, 1, 1, 0.14)
+		ps.border_color = UIKit.T_BORDER
 		ps.set_border_width_all(1)
 		b.draw_style_box(ps, pr)
 		b.draw_string(tf, Vector2(pr.position.x + 5.0, pr.position.y + (11.5 if small else 12.5)), lt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UIKit.TEXT)
@@ -3140,7 +3140,7 @@ func _shard_bar(id: String) -> void:
 	bar.custom_minimum_size = Vector2(0, 8)
 	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	bar.add_theme_stylebox_override("background", UIKit.pill(Color(0.1, 0.153, 0.25), 4, Vector2.ZERO))
+	bar.add_theme_stylebox_override("background", UIKit.pill(UIKit.T_TRACK, 4, Vector2.ZERO))
 	bar.add_theme_stylebox_override("fill", UIKit.pill(UIKit.GOLD, 4, Vector2.ZERO))
 	_hero_bar.add_child(bar)
 	_hero_bar.add_child(UIKit.title("%d / %d" % [Heroes.shards(hero, id), Heroes.unlock_shards(id)], 14, UIKit.GOLD if Heroes.can_afford(_read(), id) else UIKit.TEXT))
@@ -3662,7 +3662,7 @@ func _filter_chip(text: String, icon: Texture2D, on: bool, col: Color, cb: Calla
 		b.add_theme_constant_override("icon_max_width", 16)
 	b.add_theme_font_size_override("font_size", 12)
 	var sb := UIKit.pill(Color(col, 0.2) if on else Color(UIKit.CARD_HI, 0.85), 16, Vector2(8, 4))
-	sb.border_color = Color(col, 0.85) if on else Color(1, 1, 1, 0.08)
+	sb.border_color = Color(col, 0.85) if on else UIKit.T_BORDER
 	sb.set_border_width_all(1)
 	if on and icon == null:   # a filter that is on carries a tick, not only its colour (THE BIG OUTSIDE REVIEW: never a
 		# state by colour alone; column review 7 Dec: Owned and Locked told "on" by their tint only)
@@ -4105,7 +4105,7 @@ class WeaponTrack extends Control:
 	const ROW_H := 94.0          # the nodes and their labels
 	const GHOST_H := 30.0        # the final form's ghost over the end of the track, when painted
 	const LABEL_DY := 37.0       # the labels' baseline under the nodes' centre line
-	const GOLD := Color(1.0, 0.78, 0.27)
+	const GOLD := UIKit.GOLD   # (tokens: action gold)
 	var col := Color(0.6, 0.9, 1.0)
 	var nodes: Array = []        # [{at, big, state "done" / "live" / "next" / "locked", sub}], then the Specialty {at 0}
 	var lv := 1
@@ -4868,7 +4868,7 @@ func _talents_screen() -> void:
 	var dv := VBoxContainer.new()
 	dv.add_theme_constant_override("separation", 4)
 	var dname := UIKit.label("", 14, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
-	var dtext := UIKit.label("", 12, Color(0.85, 0.92, 1.0), HORIZONTAL_ALIGNMENT_CENTER)
+	var dtext := UIKit.label("", 12, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 	dtext.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	dtext.custom_minimum_size = Vector2(0, 48)
 	dv.add_child(dname)
@@ -5295,10 +5295,10 @@ func _refresh_ws_craft() -> void:
 		for k in rec.needs:
 			var hv := int(have.get(k, 0))
 			var nd := int(rec.needs[k])
-			nrow.add_child(UIKit.iconed(_part_tex(String(k)), "%d / %d" % [hv, nd], 11, Color(0.55, 1.0, 0.6) if hv >= nd else Color(1.0, 0.5, 0.55), 18.0))
+			nrow.add_child(UIKit.iconed(_part_tex(String(k)), "%d / %d" % [hv, nd], 11, UIKit.T_UPGRADE if hv >= nd else UIKit.T_WARN, 18.0))
 		var cc := int(rec.get("coins", 0))
 		if cc > 0:
-			nrow.add_child(UIKit.iconed(UIKit.ic("ic_coin"), UIKit.num(cc), 11, Color.WHITE if coins >= cc else Color(1.0, 0.5, 0.55), 18.0))
+			nrow.add_child(UIKit.iconed(UIKit.ic("ic_coin"), UIKit.num(cc), 11, Color.WHITE if coins >= cc else UIKit.T_WARN, 18.0))
 		v.add_child(nrow)
 		# the essence recipe: pick the element
 		if rec.get("pick", false):
@@ -5353,8 +5353,8 @@ var _lv_ui := {}            # the nodes of the sheet while it is open
 var _lvl_layer: Control
 var _lvl_token := 0       # a new number every press: an old hold loop stops
 var _lvl_did := false     # this press levelled him (so releasing on a fresh ASCEND button does nothing)
-const GOOD := Color(0.44, 0.94, 0.72)
-const SHORT := Color(1.0, 0.55, 0.55)
+const GOOD := UIKit.T_UPGRADE
+const SHORT := UIKit.T_WARN
 
 func _on_level_btn() -> void:
 	if UIKit.CLEAN:
@@ -5479,7 +5479,7 @@ func _level_sheet() -> void:
 	bar.custom_minimum_size = Vector2(0, 8)
 	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	bar.add_theme_stylebox_override("background", UIKit.pill(Color(0.1, 0.153, 0.25), 4, Vector2.ZERO))
+	bar.add_theme_stylebox_override("background", UIKit.pill(UIKit.T_TRACK, 4, Vector2.ZERO))
 	bar.add_theme_stylebox_override("fill", UIKit.pill(UIKit.CYAN, 4, Vector2.ZERO))
 	lrow.add_child(bar)
 	var cap_l := UIKit.title("", 15, UIKit.SOFT)
@@ -6305,7 +6305,7 @@ func _ability_sheet(slide: bool = true) -> void:
 		var got: bool = i < have
 		var next: bool = i == have
 		var row := PanelContainer.new()
-		row.add_theme_stylebox_override("panel", UIKit.box(Color(UIKit.CARD_HI, 0.6 if (got or next) else 0.3), Color(col, 0.8) if next else Color(1, 1, 1, 0.05), 18, 1))
+		row.add_theme_stylebox_override("panel", UIKit.box(Color(UIKit.CARD_HI, 0.6 if (got or next) else 0.3), Color(col, 0.8) if next else UIKit.T_BORDER, 18, 1))
 		var m := MarginContainer.new()
 		for side in ["left", "right"]:
 			m.add_theme_constant_override("margin_" + side, 12)
@@ -6477,7 +6477,7 @@ class ChipTile extends Button:
 	var col := Color(1, 1, 1)
 	var tex: Texture2D
 	var note := ""          # a few characters under the shape (a price, "Lv.20", "IN USE")
-	var note_col := Color(0.6, 0.68, 0.8)
+	var note_col := UIKit.SOFT
 	var note_tex: Texture2D   # a tiny picture before the note: a coin (for sale) or a padlock (not yet)
 	var tint := false       # Luna s white chip symbols: coloured by the chip s rarity
 	var burst := -1.0      # 0 -> 1: a ring flying out, when a chip has just snapped in
@@ -6543,6 +6543,8 @@ class ChipTile extends Button:
 			c.y += 4.0
 			r -= 4.0
 		var pts := _pts(c, r)
+		if picked:   # SELECTED: a filled halo of the selection light behind the socket, then the ring (never the ring alone)
+			UIStates.draw_selected_halo(self, pts, c, 1.2)
 		if burst >= 0.0:
 			burst += get_process_delta_time() / 0.4
 			if burst < 1.0:
@@ -6605,6 +6607,8 @@ class ChipTile extends Button:
 			tint = Color(0.55, 0.6, 0.7, 0.45)
 		else:   # not owned yet: her metal darker, still in its rarity
 			tint = Color(col.lerp(Color(0.5, 0.55, 0.65), 0.35) * 0.8, 1.0)
+		if picked:   # SELECTED: a filled halo of the selection light behind the shield, then the ring (never the ring alone)
+			UIStates.draw_selected_halo(self, outline, c, 1.14)
 		draw_texture_rect(fr, rect, false, tint)
 		if picked:
 			var out := PackedVector2Array()
@@ -7168,7 +7172,7 @@ func _dbg_chips(slot: String = "2") -> void:   # CAP_CALL="_dbg_chips|3": the ro
 func _cost_pill(icon: Texture2D, need: int, have: int) -> Control:
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel", UIKit.pill(Color(UIKit.CARD_HI, 0.7), 12, Vector2(9, 4)))
-	p.add_child(UIKit.iconed(icon, UIKit.num(need), 13, Color(1.0, 0.42, 0.42) if have < need and not DevTools.on else UIKit.TEXT, 16.0))
+	p.add_child(UIKit.iconed(icon, UIKit.num(need), 13, UIKit.T_WARN if have < need and not DevTools.on else UIKit.TEXT, 16.0))
 	return p
 
 func _dbg_winfo() -> void:
@@ -7571,7 +7575,7 @@ func _try_window(wlayer: Control, hid: String, item: String, chips: Array, at_lv
 	mid.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(mid)
 	var card := PanelContainer.new()
-	var cs := UIKit.box(UIKit.CARD, Color(1, 1, 1, 0.1), 22)
+	var cs := UIKit.box(UIKit.CARD, UIKit.T_BORDER, 22)
 	cs.content_margin_left = 10
 	cs.content_margin_right = 10
 	cs.content_margin_top = 10

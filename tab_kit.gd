@@ -12,7 +12,7 @@ extends RefCounted
 #   fly         a picture travels from one place to another (a building to its pod)
 #   seen / mark_seen   what the player has opened once (the NEW chip), kept in the save
 
-const GOOD := Color(0.44, 0.94, 0.72)
+const GOOD := UIKit.T_UPGRADE
 const ARROW := "→"
 
 static func pic(tex: Texture2D, px: float, dim: bool = false) -> TextureRect:
@@ -177,7 +177,7 @@ static func live_chip(icon: Texture2D, text: String, live: bool = true) -> Panel
 # one line of a comparison: [icon] what ......... now -> then (dir: 1 better, -1 worse, 0 the same)
 static func cmp_row(icon: Texture2D, what: String, now: String, then: String, dir: int) -> PanelContainer:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", UIKit.pill(Color(0.075, 0.118, 0.2), 14, Vector2(12, 7)))
+	p.add_theme_stylebox_override("panel", UIKit.pill(UIKit.T_INSET, 14, Vector2(12, 7)))
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 8)
 	if icon != null:
@@ -229,7 +229,7 @@ static func level_bar(lv: int, cap: int, from: int = -1) -> HBoxContainer:
 	bar.custom_minimum_size = Vector2(0, 6)
 	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	bar.add_theme_stylebox_override("background", UIKit.pill(Color(0.1, 0.153, 0.25), 3, Vector2.ZERO))
+	bar.add_theme_stylebox_override("background", UIKit.pill(UIKit.T_TRACK, 3, Vector2.ZERO))
 	bar.add_theme_stylebox_override("fill", UIKit.pill(UIKit.CYAN, 3, Vector2.ZERO))
 	if from >= 0 and from != lv and not Perf.lite():
 		bar.value = mini(lv, cap)
@@ -244,7 +244,7 @@ static func level_bar(lv: int, cap: int, from: int = -1) -> HBoxContainer:
 # line; gold when it is live now, grey with a padlock word when it is not
 static func mile_row(tex: Texture2D, head: String, text: String, live: bool, lock: String = "", chip: Control = null) -> PanelContainer:
 	var p := PanelContainer.new()
-	var sb := UIKit.pill(Color(UIKit.GOLD, 0.09) if live else Color(0.075, 0.118, 0.2), 14, Vector2(12, 8))
+	var sb := UIKit.pill(Color(UIKit.GOLD, 0.09) if live else UIKit.T_INSET, 14, Vector2(12, 8))
 	p.add_theme_stylebox_override("panel", sb)
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 10)

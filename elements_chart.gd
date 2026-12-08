@@ -12,7 +12,7 @@ extends RefCounted
 # Home's menu; the foot of this sheet and the hero page's element sheet open it.
 # ElementsChart.show(host, stage). No rule lives here: everything is read from Heroes (FAMILIES, element_mult).
 
-const GREEN := Color(0.44, 0.94, 0.72)
+const GREEN := UIKit.T_UPGRADE
 
 static func _icon(el: String, px: float) -> TextureRect:
 	var t := TextureRect.new()

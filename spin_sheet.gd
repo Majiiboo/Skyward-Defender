@@ -153,7 +153,7 @@ static func show(host: Control, on_done: Callable = Callable()) -> void:
 	info.add_theme_font_override("font", UIKit.title_font())
 	info.add_theme_font_size_override("font_size", 15)
 	info.add_theme_color_override("font_color", UIKit.SOFT)
-	var ib := UIKit.box(UIKit.CARD_HI, Color(1, 1, 1, 0.14), 17, 1)
+	var ib := UIKit.box(UIKit.CARD_HI, UIKit.T_BORDER, 17, 1)
 	ib.set_content_margin_all(0)
 	for st in ["normal", "hover", "pressed", "focus"]:
 		info.add_theme_stylebox_override(st, ib)
