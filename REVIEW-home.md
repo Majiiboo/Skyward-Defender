@@ -86,7 +86,8 @@ Pictures (not in git): `captures_review/home/`, 480 x 800, 960 and 1100. `f1_*` 
   the far battle's kill fades with no ring or sparks; Reduce motion stops idle loops, the drone and the Home battle,
   and an old save has it off; the Strip shows, opens the Enemies sheet, and Portraits is the default; Settings shows
   both new rows. Two old checks were updated: "Gifts hides when nothing waits" is now "Gifts stays, with no dot".
-- Long check (modes_check.gd): see the end of this file.
+- Long check: MODES OK, 78 of 78 (modes_check.gd, after the last change). Device pass: 480 x 800, 960 and 1100 read;
+  nothing under the bottom bar, no cut text, no overlap (the Map chip ends about 20 px left of the Pods button).
 
 ## NOT checked / left for later
 - **No real phone.** Touch sizes are game units, not measured in Android dp on a device (row 4 asks for that).
