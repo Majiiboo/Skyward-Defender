@@ -245,9 +245,9 @@ Not a dashboard of chores. (APPROVED, Session 01)
 9. Every dev481 Home item in 1.8 is reachable or has a DESIGN-DECISIONS.md row that moved it.
 10. The fresh-eyes test (FRESH-EYES-TEST.md): the new player starts a fight without help.
 
-### 1.12 Home V4 written specification (ChatGPT, 8 Dec) — IN REVIEW, waiting for Rudy's approval
-ChatGPT wrote this in place of another high-fidelity mockup; Claude builds it from Luna's existing art only after
-Rudy approves it. The written rules win over the exact drawing coordinates.
+### 1.12 Home V4 written specification (ChatGPT, 8 Dec) — APPROVED by Rudy 8 Dec (DESIGN-DECISIONS row 10)
+ChatGPT wrote this in place of another high-fidelity mockup; Claude builds it from Luna's existing art (Rudy
+approved it 8 Dec). The written rules win over the exact drawing coordinates.
 
 | Region | Specification |
 |---|---|

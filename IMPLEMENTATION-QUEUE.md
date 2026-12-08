@@ -47,8 +47,8 @@ It does not repeat the designs; each line links to where the detail lives. Updat
 
 1. Run the READY quick wins of step 1B (the dev481 faults) and step 5.
 2. When Rudy sends the fresh-eyes notes (1.01), turn them into a list for the reviewer (with Luna).
-3. Wait for the Home mockup (2.06). Do not start the Home rebuild until its page spec is approved.
-4. Prepare the token switch (2.01) so that one table in ui_kit.gd / ui_states.gd holds every interface colour. The values wait for Rudy.
+3. Home V4 (2.06): the written spec is APPROVED (Rudy, 8 Dec; PAGE-SPECS.md 1.12, DESIGN-DECISIONS row 10). Build it after the foundation branches below are merged (they touch hub.gd too).
+4. IN PROGRESS 8 Dec (builder + reviewer each): the token switch (2.01, APPROVED A8 row 1), Home FIGHT / three fixed shortcuts / calm Home battle / Reduce motion / enemy A/B switch (A8 rows 3, 5, 6, 9), the Fuel level-up cap at capacity +30 and the touch-target audit (A8 row 4).
 
 ---
 
@@ -95,7 +95,7 @@ It does not repeat the designs; each line links to where the detail lives. Updat
 | 2.03 | **Calm pass, part 1 (signals):** a dot never survives its own visit; counts read "4 left today", not "4/4"; at most one NEW chip per screen. Before/after pictures. | Signals compete with "what next". | PROPOSED (team 7 Dec, OC A3; DESIGN-DECISIONS.md section 2). Already APPROVED and built: NEW chips expire after one visit, dots for arrivals (FH fix (a)). | WAITING (Rudy's OK; sprint phase 1) | M | OC A3; S7 third review |
 | 2.04 | **Calm pass, part 2 (look):** every rebuilt page under 2.01 + 2.02, with before/after pictures. | Same. | PROPOSED (team 7 Dec, OC A3) | WAITING (2.01) | L | same |
 | 2.05 | The Research tree and the Ranks climb move onto the shared state language (ui_states.gd). | They are the last two progress tracks not on it. | PROPOSED (team, OC A4; PAGE-SPECS.md sections 6 and 13) | WAITING (Rudy's OK; Base session for Research). Note: Research is in sprint phase 2 ("Base and Research"). Move only the state marks, not the layout. | M | OC A4; RK "Not done" |
-| 2.06 | **Home rebuild, design session 01.** The approved layout (zones 01-06), its four states, the proposals and the enemy-strip experiment: PAGE-SPECS.md section 1 (verdicts: DESIGN-DECISIONS.md section 3). | "Arriving at your own command station overlooking an alien world", not a dashboard of chores. | Layout APPROVED (Rudy, H01). The three shortcuts, the token set and the enemy strip are PROPOSED. | WAITING (the high-fidelity mockup, then its PAGE-SPECS entry) | L | H01; S7 "HOME LAW" |
+| 2.06 | **Home rebuild, design session 01.** The approved layout (zones 01-06), its four states, the proposals and the enemy-strip experiment: PAGE-SPECS.md section 1 (verdicts: DESIGN-DECISIONS.md section 3). | "Arriving at your own command station overlooking an alien world", not a dashboard of chores. | APPROVED: layout (H01), the Home V4 written spec (PAGE-SPECS.md 1.12, DESIGN-DECISIONS row 10, 8 Dec), shortcuts, tokens and the enemy-strip A/B (A8 rows 1, 5, 9). | READY (after the 8 Dec foundation branches merge) | L | H01; S7 "HOME LAW" |
 | 2.07 | Folded into 2.06 (do not build separately): the right rail capped at three (today it grows to five after stage 17); Home's "Next" line skips explainers; the bare ‹ › arrows; Scrap-world planets nearly black at the top of Home; Home's pods sheet with five buttons. | These are all Home problems. | APPROVED (rail max 3: S7 game-wide answers + H01). The rest PROPOSED. | WAITING (2.06) | - | OC B22, E13, E15, C34; FH 16 |
 | 2.08 | Typography, spacing, components, navigation and interaction standards, written into ui_kit.gd. | One standard before more page work. | PROPOSED (sprint phase 1 output) | WAITING (sprint phase 1) | L | ChatGPT sprint; DESIGN-BAR.md; MOTION-STANDARD.md |
 | 2.09 | **Combat readability audit** against the approved priority order: (1) enemy danger and attack warnings; (2) the hero; (3) base health and threats; (4) enemies and friendly shots; (5) rewards and damage numbers; (6) decoration. Friendly effects never hide a warning. Captures first; changes after the Combat session. | Combat must read at a glance. | APPROVED (S7 game-wide review) | READY (audit). Changes WAITING (Combat session). | M | S7 game-wide review |
@@ -164,7 +164,7 @@ It does not repeat the designs; each line links to where the detail lives. Updat
 |---|---|---|---|---|---|
 | 5.20 | Six element medallions: icons/el_medal_<element>.png, then `--headless --import`. | Rule APPROVED (GWR: elements by colour + shape); the medallion art PROPOSED (team, S7 big outside review; OC A8) | BLOCKED (art, queue no. 4) | S | RK "Slot for Luna" |
 | 5.21 | Ten rank insignia (today one gold chevron stands in). | PROPOSED (team, S7 "Modes" 4 and 9; OC A9) | BLOCKED (art, queue no. 2) | S | OC A9 |
-| 5.22 | Rook's portrait (today the default profile picture crops his head). | PROPOSED (team, S7 Home; OC A10) | BLOCKED (art, queue no. 3) | S | OC A10 |
+| 5.22 | Rook's portrait (today the default profile picture crops his head). | APPROVED (A8 row 8) | BUILT 8 Dec (heroes/rook/portrait.png, tools/cut_portrait.gd) | S | OC A10 |
 | 5.23 | Three visual tiers per building (Base.pic(id, lv) falls back to today's picture; each building ships on its own). | PROPOSED (team, S7 Base tab; OC A6) | BLOCKED (art, queue no. 6) | S each | S7 Base tab |
 | 5.24 | The hero platform (1-2 pieces). | PROPOSED (team, S7 Heroes page) | BLOCKED (art, queue no. 7) | S | OC D7 |
 | 5.25 | Weapon final forms (the gold end node); weapon looks travel with hero looks. | PROPOSED (team, S7 Weapon page; OC A7, A11) | BLOCKED (art, queue no. 8) | M | S7 Weapon page |

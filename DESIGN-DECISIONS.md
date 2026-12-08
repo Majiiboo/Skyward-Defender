@@ -47,6 +47,7 @@ approval list (its reply to Claude in the design chat, 8 Dec), **approved by Rud
 | 7 | Home reuses existing artwork; a new piece is commissioned only if the implemented layout shows the need. | Luna's library first. | APPROVED 8 Dec (A8) |
 | 8 | Luna's queue order: Rook's portrait, then the six element medallions, then the ten rank insignia (then Solstice after Rudy's OK, building identities and tiers, the rest). | Rook is every new player's first face; the medallions touch many screens. | APPROVED 8 Dec (A8) |
 | 9 | A/B test the compact enemy strip against today's enemy portraits on Rudy's phone; no final choice before the test. | The enemies already fly in the Home battle behind. | APPROVED 8 Dec (A8) |
+| 10 | Home V4: ChatGPT's written Home specification (PAGE-SPECS.md 1.12: margins 16, spacing 12, top bar about 76, the world takes the spare height, mission card answering four questions, Patrol and Supply Pod as equal side-by-side cards with their art, FIGHT 64 high, the existing 120 bottom bar; tall/short/new-player/boss/event behaviour) is the Home layout Claude builds from Luna's existing art. No existing function is removed. | A written spec instead of another mockup: rules win over drawing coordinates. | APPROVED 8 Dec (Rudy, "Approve Home V4") |
 
 Still PROPOSED from the same reply (team agrees, not in Rudy's list): tracking decision / build / verification as
 three separate columns; the notification rule (NEW clears when viewed, an arrival dot when acknowledged, a READY mark
