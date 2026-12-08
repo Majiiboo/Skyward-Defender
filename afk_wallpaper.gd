@@ -29,6 +29,14 @@ const FAR_SHADE := Color(0.86, 0.89, 0.98)   # a touch dimmed and cool: far away
 const PELLET_SCALE := 1.3            # a pellet a little fuller than in the fight, so it reads at this size (the rest as in the fight)
 var _far: FarFight = null
 var _far_fx: FarFight = null         # his shots, as light (added over the fight, like the fight's own light layer)
+# CALMER THAN A FIGHT (DESIGN-DECISIONS.md A8 row 3 + the Home session, 8 Dec; REVIEW-home.md): the world may move, it
+# never shouts. No damage numbers and no screen shake (it never had them), and now NO HIT FLASHES and NO BURSTS: a hit
+# throws no sparks, a bug that is finished (or reaches the shield) fades out where it is (FADE_OUT_S, a little smaller)
+# instead of a ring and seven sparks; a heavy weapon's kick is the normal one. Still under Battery saver and Reduce
+# motion (Motion.ambient: a still placement, _place). false = the old bursts.
+const CALM := true
+const FADE_OUT_S := 0.35
+var _fading: Array[Dictionary] = []   # finished bugs fading out: {e: the bug, life}
 
 class FarFight extends Node2D:
 	var wall
@@ -149,6 +157,7 @@ func _park() -> void:
 	_clear_shots()
 	_sparks.clear()
 	_rings.clear()
+	_fading.clear()
 	queue_redraw()
 	if _far != null:
 		_far.queue_redraw()
@@ -408,7 +417,7 @@ func _shoot(dt: float) -> void:
 		_flash = 0.07
 		_fire_t = 0.0
 		if _rig_view:
-			_rig_view.fire(float(f[3]))
+			_rig_view.fire(minf(float(f[3]), 1.0) if CALM else float(f[3]))   # (calm Home: a heavy shot kicks like a normal one)
 
 func _step_world(dt: float) -> void:
 	for e in _enemies:
@@ -426,7 +435,7 @@ func _step_world(dt: float) -> void:
 			if b.pos.distance_to(e.pos) < e.r + 3.0:
 				e.hp -= float(b.dmg)
 				hit = true
-				if _shot_shape != "stream" or int(b.sn) % 3 == 0:   # a stream splashes on every third bolt, as in the fight
+				if not CALM and (_shot_shape != "stream" or int(b.sn) % 3 == 0):   # a stream splashes on every third bolt, as in the fight (calm Home: no splash)
 					for k in 3:
 						_sparks.append({"pos": b.pos, "vel": Vector2(randf_range(-90, 90), randf_range(-90, 90)), "life": 0.28, "col": b.col})
 				break
@@ -442,12 +451,25 @@ func _step_world(dt: float) -> void:
 	while i >= 0:
 		var e: Dictionary = _enemies[i]
 		if float(e.hp) <= 0.0:
-			_burst(e.pos, e.r, Color(1.0, 0.8, 0.4))
+			if CALM:
+				_fading.append({"e": e, "life": FADE_OUT_S})
+			else:
+				_burst(e.pos, e.r, Color(1.0, 0.8, 0.4))
 			_enemies.remove_at(i)
 		elif e.pos.y >= Backdrop.limb_y(size, _horizon_y(), e.pos.x) - 6.0:
-			_burst(e.pos, e.r * 1.6, CYAN)
+			if CALM:
+				_fading.append({"e": e, "life": FADE_OUT_S})
+			else:
+				_burst(e.pos, e.r * 1.6, CYAN)
 			_hit_t = 0.0
 			_enemies.remove_at(i)
+		i -= 1
+	i = _fading.size() - 1
+	while i >= 0:
+		var fd: Dictionary = _fading[i]
+		fd.life = float(fd.life) - dt
+		if float(fd.life) <= 0.0:
+			_fading.remove_at(i)
 		i -= 1
 	i = _sparks.size() - 1
 	while i >= 0:
@@ -645,10 +667,17 @@ func _draw_boss(c: CanvasItem) -> void:
 func _draw_enemies(c: CanvasItem) -> void:
 	for e in _enemies:
 		var a := clampf((e.pos.y - (fly_top - FADE_FROM)) / 60.0, 0.0, 1.0)   # fades in as it enters (under the stage block)
-		if EnemyRig.is_machine(String(e.kind)):   # the Scrap Belt machines (dev198)
-			EnemyRig.draw_machine(c, String(e.kind), e.pos, float(e.size), _t, float(e.ph), sin(_t * 1.3 + e.ph) * 0.12, a)
-		else:
-			EnemyRig.draw_bug(c, String(e.kind), e.pos, float(e.size), _t, float(e.ph), sin(_t * 1.3 + e.ph) * 0.12, 0.0, 1.0, a)
+		_draw_one(c, e, a, 1.0)
+	for fd in _fading:   # (calm Home) a finished bug fades out where it was, a little smaller, no burst
+		var k: float = clampf(float(fd.life) / FADE_OUT_S, 0.0, 1.0)
+		var fe: Dictionary = fd.e
+		_draw_one(c, fe, k * clampf((fe.pos.y - (fly_top - FADE_FROM)) / 60.0, 0.0, 1.0), lerpf(0.8, 1.0, k))
+
+func _draw_one(c: CanvasItem, e: Dictionary, a: float, grow: float) -> void:
+	if EnemyRig.is_machine(String(e.kind)):   # the Scrap Belt machines (dev198)
+		EnemyRig.draw_machine(c, String(e.kind), e.pos, float(e.size) * grow, _t, float(e.ph), sin(_t * 1.3 + e.ph) * 0.12, a)
+	else:
+		EnemyRig.draw_bug(c, String(e.kind), e.pos, float(e.size) * grow, _t, float(e.ph), sin(_t * 1.3 + e.ph) * 0.12, 0.0, 1.0, a)
 
 func _muzzle(pose: String) -> Vector2:
 	if _rig_view:

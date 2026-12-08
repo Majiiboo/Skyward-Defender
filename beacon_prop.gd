@@ -1,7 +1,8 @@
 class_name BeaconProp
 extends Control
 # THE BEACON ON HOME (5 Dec 2026, Rudy and Luna): Luna's Recruit Beacon (icons/beacon_recruit.png) stands as a small prop
-# on the side opposite the pods, alive: its dome breathes slowly, a soft glow ring lies on the ground under it, and the
+# on the side opposite the pods (8 Dec, A8 row 3: at rest it stands still; it breathes only while beacons wait or the
+# luck counter hums, _signals), alive: its dome breathes slowly, a soft glow ring lies on the ground under it, and the
 # dome glows MORE as the luck counter fills (Beacons.luck_left): at 90+ of 100 opens it visibly hums (a faster pulse
 # and rings of light rising off the dome). While any beacon is held it glows brighter and pulses (ready_glow, 7 Dec).
 # A count badge shows the beacons held. Code only tints, glows and moves her
@@ -33,8 +34,16 @@ func _ready() -> void:
 	if mo == null:
 		return
 	mo.ambient(self, func(dt: float):
+		if not _signals():
+			return   # (at rest it stands still and is not drawn again: set_state redraws it on a change)
 		_t += dt
 		queue_redraw(), func(): queue_redraw())
+
+# THE INTERFACE STAYS STILL (DESIGN-DECISIONS.md A8 row 3, 8 Dec; review of the Home key): with nothing to say the
+# beacon no longer breathes (as the pod beside FIGHT). It moves only to SAY something: beacons waiting (ready_glow) or
+# the luck counter humming (hum). Its light at rest is the still middle of the old breath.
+func _signals() -> bool:
+	return ready_glow() > 0.0 or hum() > 0.0
 
 func set_state(save: Dictionary) -> void:
 	held = BeaconPage.held_all(save)
@@ -70,7 +79,7 @@ func _draw() -> void:
 	var hm := hum()
 	var rd := ready_glow()
 	var mo := UIKit.mo()
-	var still := mo == null or not mo.ambient_allowed()
+	var still := mo == null or not mo.ambient_allowed() or not _signals()
 	var speed := lerpf(lerpf(1.2, 2.2, rd), 3.4, hm)   # a slow breath, quicker while beacons wait, quicker still as it hums
 	var br := 0.5 if still else sin(_t * speed) * 0.5 + 0.5
 	# the glow ring on the ground under it

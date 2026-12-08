@@ -185,6 +185,23 @@ func _fill_general() -> void:
 			_fill()),
 		_row("Show hints again", reset),
 	]))
+	# COMFORT (DESIGN-DECISIONS.md A8 rows 3-4, REVIEW-home.md): REDUCE MOTION, independent of Battery saver (both off at
+	# first). On: page slides become cuts and fades, nothing bobs or pulses by itself, Home's far battle stands still
+	# (Motion.user_reduced, the same path as Android's "Remove animations"). Taps still answer.
+	# ENEMY PREVIEW (A8 row 9): a TEMPORARY test switch for Rudy's phone, the stage's enemies on Home as today's
+	# portraits or as the compact strip (save "enemy_preview": "portraits" / "strip"; hub.gd _paint_intel)
+	_page.add_child(_card([
+		_switch("Reduce motion", "Less movement in menus; Home's battle stands still.", bool(d.get("reduce_motion", false)), func(v: bool):
+			_save("reduce_motion", v)
+			var mo := UIKit.mo()
+			if mo != null:
+				mo.set_user_reduced(v)
+			_fill()),
+		_choice("Enemy preview", "A test: how Home shows the stage's enemies.", [["Strip", "strip"], ["Portraits", "portraits"]],
+			String(d.get("enemy_preview", "portraits")), func(v):
+				_save("enemy_preview", String(v))
+				_fill()),
+	]))
 
 # ---- Fight: how a fight looks and runs (battle.gd reads these at the stage start)
 func _fill_fight() -> void:

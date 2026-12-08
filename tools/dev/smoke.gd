@@ -240,6 +240,9 @@ func _initialize() -> void:
 	# ---- TOKENS: the ONE token set (DESIGN-DECISIONS.md row A8-1; REVIEW-tokens.md) ----
 	_check_tokens()
 	# ---- end TOKENS ----
+	# ---- HOME A8 (key home; DESIGN-DECISIONS.md section 0 rows 3, 5, 6, 9 + the calm Home battle, Reduce motion; REVIEW-home.md) ----
+	await _check_home_a8()
+	# ---- end HOME A8 ----
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -6868,9 +6871,9 @@ func _check_home_sweep() -> void:
 	_expect(hub_s.gifts_go(fresh) == ["NavStore", "store_tab", 0], "Gifts opens the Store tab that holds the daily gift")
 	var offer := {"stage_unlocked": 3, "attend": {"day": 2, "last": today}, "stage_offer_dot": true}
 	var offer_go: Array = ["NavStore", "store_tab", 1, "offers_tab", 3] if StageOffers.on() else ["NavStore", "store_tab", 2]   # (otherwise Supplies, where the free spin is since LONGEVITY-MAP.md item 7)
-	_expect(hub_s.rail_claim("GiftsButton", offer) == StageOffers.on() and hub_s.gifts_go(offer) == offer_go, "Gifts opens Offers > Stage for a new stage offer (only while stage offers are on sale)")
+	_expect(hub_s.rail_claim("GiftsButton", offer) and hub_s.gifts_go(offer) == offer_go, "Gifts opens Offers > Stage for a new stage offer (only while stage offers are on sale); a fixed shortcut since 8 Dec (A8 row 5)")
 	var none := {"stage_unlocked": 3, "attend": {"day": 2, "last": today}}
-	_expect(not hub_s.rail_claim("GiftsButton", none), "Gifts hides when the Store holds nothing to claim")
+	_expect(hub_s.rail_claim("GiftsButton", none) and not bool(hub_s.home_marks(none).GiftsButton), "Gifts stays in its place with nothing to claim, with no dot (A8 row 5, 8 Dec: a fixed shortcut)")
 	var dd := {"stage_unlocked": 2}
 	var ms := Progress.daily(dd)
 	if not ms.is_empty():
@@ -14607,3 +14610,168 @@ func _check_tokens() -> void:
 		_expect(not src.contains("Color(0.31, 0.88, 1.0"), "tokens: no hot cyan literal left in %s" % f)
 	print("tokens: checked (%d failures in all so far)" % fails)
 # ==== END TOKENS ====
+# ==== HOME A8 (key home; DESIGN-DECISIONS.md section 0 "Approved 8 Dec (A8)" rows 3, 5, 6, 9 + the calm Home battle and
+# the Reduce motion setting; REVIEW-home.md) ====
+# FIGHT replaces PLAY; the Home shortcuts are exactly Recruit Beacon, Gifts and the Lab, each in a fixed slot from its
+# stage (nothing shifts); Season and Starter left Home (Store > Supplies > This month, Store > Crystals); every Home
+# button is at least 50 to the finger; FIGHT stands still at rest; the far battle throws no sparks or rings; Reduce motion
+# (its own save key, off on an old save) stops idle motion and the far battle; the enemy preview A/B switch.
+func _home_a8_save(st: int, extra: Dictionary = {}) -> Dictionary:
+	var now := int(Time.get_unix_time_from_system())
+	var s := {"stage_unlocked": st, "selected_stage": maxi(st - 1, 1), "coins": 500, "crystals": 0, "energy": 30, "energy_t": now,
+		"hints_on": false, "boss_gift": 2, "last_seen": now, "seen_build": BuildInfo.BUILD, "heroes": {"owned": ["rook", "sparks"]}}
+	s.merge(extra, true)
+	return s
+
+func _home_a8_build(save: Dictionary) -> Control:
+	Progress.write(save)
+	var h: Control = (load("res://hub.tscn") as PackedScene).instantiate()
+	get_root().add_child(h)
+	for i in 4:
+		await process_frame
+	return h
+
+func _check_home_a8() -> void:
+	var was_dev := DevTools.on
+	DevTools.on = false
+	var keep := Progress.read()
+	var HUB: GDScript = load("res://hub.gd")
+	var mo := UIKit.mo()
+	var ur0: bool = mo.user_reduced if mo != null else false
+	if mo != null:
+		mo.set_user_reduced(false)
+	# --- old saves: no new key needed, both new settings off / today's look
+	_expect(not bool(HUB.enemy_strip({})) and String(HUB.MAIN_WORD) == "FIGHT", "home a8: an old save shows today's enemy portraits; the main word is FIGHT")
+	if mo != null:
+		mo.apply_from({})
+		_expect(not mo.user_reduced, "home a8: an old save has Reduce motion off")
+	# --- the shortcuts by stage: [stage_unlocked, gifts shown, beacon, lab]
+	var slot_y := {}
+	for row in [[1, false, false, false], [3, true, false, false], [12, true, true, false], [17, true, true, true], [21, true, true, true]]:
+		var st: int = row[0]
+		var h: Control = await _home_a8_build(_home_a8_save(st))
+		var col := h.find_child("SideColumn", true, false) as Control
+		var names: Array = []
+		for c in col.get_children():
+			names.append(String(c.name))
+		_expect(names == ["ChestButton", "PatrolSlot", "GiftsSlot", "ResearchSlot"], "home a8 (row 5): the side column is Pods, then fixed slots Patrol, Gifts, Lab at stage %d (%s)" % [st, str(names)])
+		var g := h.find_child("GiftsButton", true, false) as Control
+		_expect(g != null and g.is_visible_in_tree() == bool(row[1]), "home a8 (row 5): Gifts %s at stage_unlocked %d" % ["shows" if row[1] else "hidden", st])
+		_expect((h.find_child("BeaconButton", true, false) != null) == bool(row[2]), "home a8 (row 5): Recruit Beacon %s at stage_unlocked %d" % ["stands" if row[2] else "not yet", st])
+		var lab := h.find_child("ResearchButton", true, false) as Control
+		_expect((lab != null and lab.is_visible_in_tree()) == bool(row[3]), "home a8 (row 5): the Lab %s at stage_unlocked %d" % ["shows" if row[3] else "not yet", st])
+		for nm in ["SeasonButton", "StarterButton", "DailyButton", "EventButton", "PromoButton", "RanksButton"]:
+			_expect(h.find_child(nm, true, false) == null, "home a8 (row 5): no %s on Home at stage %d (Season: Store > Supplies > This month)" % [nm, st])
+		# fixed places: a slot's place never depends on what is open in the slots above it
+		for sn in ["PatrolSlot", "GiftsSlot", "ResearchSlot"]:
+			var sl := col.get_node(sn) as Control
+			var y := sl.get_global_rect().position.y
+			if slot_y.has(sn):
+				_expect(absf(float(slot_y[sn]) - y) < 0.5, "home a8 (row 5): the %s keeps its place at stage %d (%.1f, was %.1f)" % [sn, st, y, float(slot_y[sn])])
+			slot_y[sn] = y
+		# FIGHT, not PLAY
+		var mw := h.find_child("MainWord", true, false) as Label
+		_expect(mw != null and mw.text == "FIGHT" and mw.is_visible_in_tree(), "home a8 (row 6): the gold button reads FIGHT at stage %d" % st)
+		_expect(not _texts_of(h.get_node("Safe")).contains("PLAY"), "home a8 (row 6): no PLAY word left on Home at stage %d" % st)
+		# touch targets: every visible Home button at least 50 x 50 (A8 row 4)
+		var small: Array = []
+		for b in h.get_node("Safe/Home").find_children("*", "BaseButton", true, false):
+			var bc := b as Control
+			if bc.is_visible_in_tree() and (bc.size.x < 49.5 or bc.size.y < 49.5):
+				small.append("%s %dx%d" % [bc.name, int(bc.size.x), int(bc.size.y)])
+		_expect(small.is_empty(), "home a8 (row 4): every Home button is at least 50 to the finger at stage %d (%s)" % [st, str(small)])
+		# FIGHT stands still at rest (row 3)
+		var fight := h.find_child("PlayButton", true, false)
+		_expect(fight is PlayReactor and not (fight as PlayReactor).is_processing(), "home a8 (row 3): FIGHT does not turn or breathe at rest (stage %d)" % st)
+		if st == 21:
+			(fight as PlayReactor).button_down.emit()
+			_expect((fight as PlayReactor).is_processing(), "home a8 (row 3): a press still answers (the squash)")
+			# the Store tab carries the Season signal now (its button left Home)
+			var src := String((HUB as Script).source_code)
+			_expect(src.contains("STORE.free_waiting(s) or Season.claimable(s)") and String((load("res://store.gd") as Script).source_code).contains("_season_banner()"),
+				"home a8 (row 5): Season rewards light the Store tab; the Season Pass banner is in Store > Supplies > This month")
+			# the calm far battle: a hit throws no sparks, a finished bug fades out (no ring, no sparks)
+			var wall = h.get_node("AFK")   # (untyped: afk_wallpaper.gd names the Motion autoload, unknown while this script compiles)
+			wall._enemies.append(wall._make_enemy(Vector2(200, wall.fly_top + 80.0), 0.0, false))
+			wall._enemies[wall._enemies.size() - 1]["hp"] = 0.0
+			wall._step_world(0.016)
+			_expect(wall._sparks.is_empty() and wall._rings.is_empty() and not wall._fading.is_empty(), "home a8 (calm battle): a finished bug fades out with no ring or sparks")
+			for k in 30:
+				wall._step_world(0.016)
+			_expect(wall._fading.is_empty(), "home a8 (calm battle): the fade is over in %.2f s" % float(wall.FADE_OUT_S))
+		h.queue_free()
+		await process_frame
+	# --- Reduce motion: the drone holds, the Home battle stands still
+	var drone := HomeProp.new()
+	drone.kind = "drone"
+	drone.home = true
+	drone.size = Vector2(42, 42)
+	get_root().add_child(drone)
+	await process_frame
+	if mo != null:
+		mo.set_user_reduced(true)
+		_expect(mo.reduced and not mo.ambient_allowed(), "home a8 (Reduce motion): the setting makes Motion reduced: no idle loop runs")
+		var t0 := drone.t
+		await process_frame
+		await process_frame
+		_expect(is_equal_approx(drone.t, t0), "home a8 (Reduce motion): the Patrol drone holds still")
+		var h2: Control = await _home_a8_build(_home_a8_save(12, {"reduce_motion": true}))
+		var w2 = h2.get_node("AFK")
+		var t1: float = w2._t
+		for k in 3:
+			await process_frame
+		_expect(is_equal_approx(w2._t, t1), "home a8 (Reduce motion): the Home battle stands still (a still picture, not a hole)")
+		h2.queue_free()
+		await process_frame
+		mo.set_user_reduced(false)
+		_expect(mo.reduced == (Native.animator_scale() <= 0.0), "home a8 (Reduce motion): off again, Motion follows only the phone's own setting")
+	drone.queue_free()
+	# --- (review) the Recruit Beacon breathes only to say something: beacons held or the luck hum (row 3)
+	var bcn := BeaconProp.new()
+	bcn.set_state({})
+	_expect(not bcn._signals(), "home a8 (row 3, review): the Recruit Beacon stands still with nothing held and no hum")
+	bcn.set_state({"materials": {"beacon": 1}})
+	_expect(bcn._signals(), "home a8 (row 3, review): a held beacon still makes it glow and pulse")
+	bcn.free()
+	# --- the enemy preview A/B (row 9): the strip, the same sheet on a tap
+	var h3: Control = await _home_a8_build(_home_a8_save(12, {"enemy_preview": "strip"}))
+	var ib := h3.find_child("IntelButton", true, false) as Control
+	var strip := h3.find_child("IntelStrip", true, false)
+	_expect(strip != null and h3.find_child("IntelRow", true, false) == null and ib != null and ib.size.y >= 49.5, "home a8 (row 9): Enemy preview Strip shows the slim strip, 50 to the finger")
+	_expect(strip != null and strip.find_children("StripFace", "TextureRect", true, false).size() >= 1, "home a8 (row 9): the strip holds the stage's enemies")
+	var seen_now: Array = Array(Progress.read().get("seen_enemies", []))
+	var unmet_n := 0
+	for e in StageIntel.short(int(h3.get("stage")), 6):
+		if not seen_now.has((e as Dictionary).id):
+			unmet_n += 1
+	var marks_n: int = strip.find_children("StripUnmet", "Label", true, false).size() if strip != null else -1
+	_expect(marks_n == unmet_n, "home a8 (row 9, review): each enemy not met yet wears a '?' in the strip too, not a tint alone (%d marks, %d not met)" % [marks_n, unmet_n])
+	if ib != null:
+		(ib as BaseButton).pressed.emit()
+	await process_frame
+	_expect(h3.find_child("IntelSheet", true, false) != null, "home a8 (row 9): a tap on the strip opens the Enemies sheet")
+	h3.queue_free()
+	await process_frame
+	var h4: Control = await _home_a8_build(_home_a8_save(12))
+	_expect(h4.find_child("IntelRow", true, false) != null and h4.find_child("IntelStrip", true, false) == null, "home a8 (row 9): Portraits (the default) is today's row")
+	h4.queue_free()
+	await process_frame
+	# --- Settings > General: the two new rows
+	Progress.write(_home_a8_save(12))
+	var sp: Control = (load("res://settings.tscn") as PackedScene).instantiate()
+	get_root().add_child(sp)
+	for i in 3:
+		await process_frame
+	var stx := _texts_of(sp)
+	for bt in sp.find_children("*", "Button", true, false):
+		stx += (bt as Button).text + " "
+	_expect(stx.contains("Reduce motion") and stx.contains("Enemy preview") and stx.contains("Strip") and stx.contains("Portraits"),
+		"home a8: Settings > General has Reduce motion and the Enemy preview test switch (%s)" % stx.substr(0, 200))
+	sp.queue_free()
+	await process_frame
+	if mo != null:
+		mo.set_user_reduced(ur0)
+	Progress.write(keep)
+	DevTools.on = was_dev
+	print("home a8: checked (%d failures in all so far)" % fails)
+# ==== END HOME A8 ====

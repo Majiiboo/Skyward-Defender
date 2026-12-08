@@ -81,7 +81,9 @@ const UNLOCKS := {
 		"text": "Fights in a row for a big prize; your cards and lives carry over."},
 	"research":  {"stage": 16, "name": "Research Lab", "go": [], "pic": "ic_lab", "where": "home",
 		"text": "Upgrades that finish while you are away."},
-	"season":    {"stage": 17, "name": "Season Pass", "go": [], "pic": "tab_trophies", "where": "home",
+	# (Season Pass: its Home button left on 8 Dec, DESIGN-DECISIONS.md A8 row 5: it lives in Store > Supplies > This month;
+	# its hello on Home still opens its page, hub.gd HELLO_GO)
+	"season":    {"stage": 17, "name": "Season Pass", "go": [], "pic": "tab_trophies", "where": "store",
 		"text": "Every fight moves you up a track of rewards."},
 	# the free Weekly and Monthly packs in the Store (store.gd free_locked): they come with the Season Pass, quietly
 	"packs":     {"stage": 17, "quiet": true, "name": "Free packs", "go": ["NavStore", "store_tab", 2], "pic": "pack_weekly", "where": "store",

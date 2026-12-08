@@ -81,6 +81,7 @@ static var _boxes := {}   # picture path -> the part of it that is not see-throu
 
 var _src := "nav3"                      # where this icon's pictures come from: "nav3", "nav4" (pieces), "nav4_whole"
 var _lite := false                      # battery saver (Perf.lite) when set up: calmer idle, no float
+var _still_idle := false                # reduced motion when set up (Motion.reduced): the open icon stands still between taps
 var _move_len := MOVE_S
 var _idle_len := IDLE_LEN
 var _drawn_seat := -1.0                 # the seat and the colour the last frame was drawn at
@@ -160,6 +161,8 @@ func setup(k: String) -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_src = source_of(k)
 	_lite = Perf.lite()
+	var mo := UIKit.mo()
+	_still_idle = mo != null and mo.reduced   # REDUCE MOTION (Settings, or Android "Remove animations"): no idle moves, no float
 	_mat = ShaderMaterial.new()
 	_mat.shader = SHADER
 	material = _mat
@@ -225,13 +228,13 @@ func _process(delta: float) -> void:
 		_move += delta
 		if _move > _move_len:
 			_move = -1.0
-	elif _open:
+	elif _open and not _still_idle:
 		_idle_wait += delta
 		if _idle >= 0.0:
 			_idle += delta
 			if _idle > _idle_len:
 				_idle = -1.0
-		elif _idle_wait > float(IDLE_S.get(kind, 4.0)) * (2.0 if _lite else 1.0):   # battery saver: half as often
+		elif not _still_idle and _idle_wait > float(IDLE_S.get(kind, 4.0)) * (2.0 if _lite else 1.0):   # battery saver: half as often (reduced motion: never)
 			_idle_wait = 0.0
 			_idle = 0.0
 	if seated:   # rising: follow the socket exactly; settling: ease down (a quick socket would drop it at once)
@@ -243,7 +246,7 @@ func _process(delta: float) -> void:
 				_seat_shown = seat
 	if _open or lit > 0.0 or _move >= 0.0 or (seated and _seat_shown > 0.0):
 		# battery saver with Luna's nav4 (no float, no orbiting moon): a still icon is not drawn again
-		var still := _lite and _src != "nav3" and _move < 0.0 and _idle < 0.0 and lit == _drawn_lit and _seat_shown == _drawn_seat
+		var still := (_lite or _still_idle) and _src != "nav3" and _move < 0.0 and _idle < 0.0 and lit == _drawn_lit and _seat_shown == _drawn_seat
 		if not still:
 			queue_redraw()
 	else:
@@ -340,7 +343,7 @@ func _draw() -> void:
 			dy += _k(m - 0.2, [[0.0, 0.0], [0.14, -0.12], [0.32, 0.0], [0.42, -0.03], [0.52, 0.0]])
 		elif kind == "modes":
 			dy += _k(m - 0.3, [[0.0, 0.0], [0.55, -0.07], [1.1, 0.0]])
-	elif _open:
+	elif _open and not _still_idle:
 		dy = -0.025 * (0.5 - 0.5 * cos(TAU * _time / 3.2))
 	var c := size * 0.5 + Vector2(0.0, dy * _side - lerpf(lift_closed, lift, up))   # an open icon sits higher, clear of its name under it (Rudy 2026-12-02: the letters ran over the icon)
 	_base = Transform2D(0.0, Vector2(s * sx, s * sy), 0.0, c) * Transform2D(0.0, -Vector2(_side, _side) * 0.5)
@@ -497,7 +500,7 @@ func _draw4(m: float, i: float, up: float) -> void:
 	if m >= 0.0:
 		s = _k(m, K4_POP)
 		dy = _k(m, K4_HOP)
-	elif _open and not _lite:   # a slow float while open (none on battery saver)
+	elif _open and not _lite and not _still_idle:   # a slow float while open (none on battery saver or reduced motion)
 		dy = -0.02 * (0.5 - 0.5 * cos(TAU * _time / 3.2))
 	var c := size * 0.5 + Vector2(0.0, dy * _side - lerpf(lift_closed, lift, up))
 	_base = Transform2D(0.0, Vector2(s, s), 0.0, c) * Transform2D(0.0, -Vector2(_side, _side) * 0.5)

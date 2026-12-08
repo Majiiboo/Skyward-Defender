@@ -1,6 +1,6 @@
 class_name PlayReactor
 extends Button
-# Home's round gold PLAY, the "Reactor" (Rudy's pick, 2026-11-10, option A on
+# Home's round gold FIGHT (it said PLAY until 8 Dec, A8 row 6), the "Reactor" (Rudy's pick, 2026-11-10, option A on
 # claude.ai/artifact/9ZyH2NVPEENFPc9XagXKct): a ring of gold segments turns slowly round a flat
 # two-tone gold disc (Luna's icon style: dark outline, lighter top half, dark triangle) that
 # breathes; a badge at its lower right shows what the stage costs (green bolt + power tokens, or
@@ -39,14 +39,26 @@ func _init() -> void:
 	_bolt = Icons.get_icon("ic_bolt")
 	button_down.connect(func():
 		Sfx.play("tap")
-		_press = 0.0)
+		_press = 0.0
+		set_process(true))
+
+func _ready() -> void:
+	set_process(not CALM_IDLE)   # (Godot turns _process on at ready: at rest the calm FIGHT is not stepped at all)
+	queue_redraw()
+
+# THE INTERFACE STAYS STILL (DESIGN-DECISIONS.md A8 row 3, 8 Dec: "no persistent pulsing on FIGHT just to attract
+# attention"): at rest the ring stands and the disc does not breathe; it moves only to ANSWER: the press squash, and the
+# launch spin with its shock ring. Nothing is drawn while it stands (the screen can rest). false = the old turning ring.
+const CALM_IDLE := true
 
 # the ring spins up and a shock ring goes out (the battle is starting)
 func launch() -> void:
 	_launch = 0.0
+	set_process(true)
 
 func _process(delta: float) -> void:
-	_time += delta
+	if not CALM_IDLE:
+		_time += delta
 	if _press >= 0.0:
 		_press += delta
 		if _press > 0.5:
@@ -56,6 +68,12 @@ func _process(delta: float) -> void:
 		if _launch > 0.9:
 			_launch = -1.0
 	queue_redraw()
+	if CALM_IDLE and _press < 0.0 and _launch < 0.0:
+		set_process(false)   # (back at rest: drawn once more above, then still)
+
+# true while the button moves by itself (it never does at rest since 8 Dec: only a press or a launch moves it)
+func idle_moving() -> bool:
+	return is_processing() and _press < 0.0 and _launch < 0.0
 
 func _draw() -> void:
 	var c := size * 0.5
