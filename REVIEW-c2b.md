@@ -227,3 +227,26 @@ six larger dots and a soft light on the additive layer.
 - Two bosses on screen at once (Boss Rush pairs): each has her own phase; the one-second hush would simply
   restart for the second.
 - Whether the frame numbers hold on a phone's GPU: the PC numbers are draw calls and script time only.
+
+## Review (9 Dec, the independent second look; full write-up in REVIEW-rv_c2b.md)
+
+Branch `review-c2b`. Every changed line was read; the key numbers were measured again with separate runs.
+
+- **The report holds.** Nothing a boss, an enemy, the drone or a building DOES was changed; no reward, price,
+  health, damage, attack, unlock or fight text crept in. The escort rule is the same rule under a name.
+- **Who wins (my runs, 12 fights a cell, the part switched off against the final code):** by hand 54 of 84
+  before, 55 after; AUTO 48 before, 40 after. With the builder's 24 a cell on top: by hand 175 of 252 before,
+  172 after; AUTO 134 before, 133 after. No movement. AUTO on stage 20 is the one cell to watch (12 of 36
+  before, 6 of 36 after over both sets; maybe chance, and in the safe direction).
+- **Frame cost (my run, a quieter PC, same fight):** 503.1 -> 510.7 draw calls a frame (+1.5%), busiest frame
+  1,181 -> 1,190; the whole fight script 4.25 -> 4.35 ms a frame in the middle. The builder's "+9" stands, and
+  the script time he could not measure is now measured: about a tenth of a millisecond.
+- **Fixed:** on the x2 speed button the one-second hush lasted half a second (the music dipped for a whole
+  one). It now keeps its real second. Smoke check added.
+- **Tool:** `c2b_shots.gd` takes `C2B_HERO` and can skip the bosses.
+- **For Rudy and Luna (not code faults):** deaths made by Nyx come out as salmon-red rings, close to how danger
+  looks; the pod sparks are faint in a still picture; three boss postures (Smelter mouth, Wrecker arm, the
+  part-open plates / shields / ring) hold a piece part-way toward a pose that also announces an attack.
+- **Not checked:** a phone, sound, the motor, play by hand, a played fight through a phase at x2 with a tool on
+  the clock, Battery saver frame cost, the other heroes in the simulator.
+- **Checks on the final code:** smoke "SMOKE OK  (0 failures)"; the long check "MODES OK: 78 of 78 cases passed" (own save folder skybound_sim_rv_c2b_modes).
