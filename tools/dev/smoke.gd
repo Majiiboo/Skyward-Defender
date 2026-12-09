@@ -17706,6 +17706,48 @@ func _check_c1base() -> void:
 		"c1base wounds: the first cracks under half, the heavy ones under a quarter")
 	_expect(TAU / float(Backdrop.BREATH_CRIT) >= 2.0 and TAU / float(Backdrop.BREATH_REST) >= 4.0, "c1base wounds: the critical light swells slowly (%.1f s; never a flicker), the base breathes slowly at rest (%.1f s)" % [TAU / float(Backdrop.BREATH_CRIT), TAU / float(Backdrop.BREATH_REST)])
 	_expect(bsrc.contains("base_art(\"dome_crack_1\")") and bsrc.contains("base_art(\"dome_crack_2\")") and bsrc.contains("base_art(\"smoke_wisp\")"), "c1base wounds: the slots for Luna's two crack overlays and her smoke wisp are there (base/dome_crack_1.png, dome_crack_2.png, smoke_wisp.png)")
+	# c1art (REVIEW-c1art.md): Luna's cracks and wisp are IN, cut by tools/cut_base_wounds.gd: on the core's canvas, on
+	# the dome's glass only (never outside the core's outline, never on the rim), the critical one the heavier
+	var a_core := Image.load_from_file(ProjectSettings.globalize_path("res://base/core.png"))
+	a_core.convert(Image.FORMAT_RGBA8)
+	var a_sum := [0.0, 0.0]
+	for ai in 2:
+		var a_path := "res://base/dome_crack_%d.png" % (ai + 1)
+		_expect(ResourceLoader.exists(a_path) and Backdrop.base_art("dome_crack_%d" % (ai + 1)) != null, "c1art: %s is in the game" % a_path)
+		if not FileAccess.file_exists(ProjectSettings.globalize_path(a_path)):
+			continue
+		var a_im := Image.load_from_file(ProjectSettings.globalize_path(a_path))
+		a_im.convert(Image.FORMAT_RGBA8)
+		_expect(a_im.get_size() == a_core.get_size() and a_core.get_size() == Vector2i(400, 263), "c1art: %s is on the canvas of base/core.png (%s, the core %s)" % [a_path, str(a_im.get_size()), str(a_core.get_size())])
+		if a_im.get_size() != a_core.get_size():
+			continue
+		var a_spill := 0
+		var a_rim := 0
+		for ay in a_im.get_height():
+			for ax in a_im.get_width():
+				var aa: float = a_im.get_pixel(ax, ay).a
+				a_sum[ai] += aa
+				if aa > 0.1 and a_core.get_pixel(ax, ay).a < 0.5:
+					a_spill += 1
+				if aa > 0.1 and ay > 150 and Vector2((ax + 0.5 - 200.0) / 180.0, (ay + 0.5 - 150.0) / 76.0).length() > 1.0:
+					a_rim += 1
+		_expect(a_spill == 0 and a_rim == 0, "c1art: %s lies on the dome's glass only (%d px outside the core's outline, %d px on the rim)" % [a_path, a_spill, a_rim])
+		_expect(float(a_sum[ai]) > 2500.0, "c1art: %s is not empty (%.0f px of cracks)" % [a_path, float(a_sum[ai])])
+	_expect(float(a_sum[1]) > float(a_sum[0]) * 1.2, "c1art: the critical cracks are the heavier picture (%.0f against %.0f)" % [float(a_sum[1]), float(a_sum[0])])
+	_expect(ResourceLoader.exists("res://base/smoke_wisp.png") and Backdrop.base_art("smoke_wisp") != null, "c1art: base/smoke_wisp.png is in the game")
+	if FileAccess.file_exists(ProjectSettings.globalize_path("res://base/smoke_wisp.png")):
+		var a_w := Image.load_from_file(ProjectSettings.globalize_path("res://base/smoke_wisp.png"))
+		a_w.convert(Image.FORMAT_RGBA8)
+		var a_fx := 0.0
+		var a_fw := 0.0
+		for ay in range(a_w.get_height() - 8, a_w.get_height()):
+			for ax in a_w.get_width():
+				a_fx += (ax + 0.5) * a_w.get_pixel(ax, ay).a
+				a_fw += a_w.get_pixel(ax, ay).a
+		_expect(a_w.get_height() >= 128 and a_w.get_height() > a_w.get_width() * 1.5 and a_fw > 0.2 and absf(a_fx / maxf(a_fw, 0.001) - a_w.get_width() * 0.5) < a_w.get_width() * 0.06 and a_w.get_pixel(1, 1).a < 0.02,
+			"c1art: the wisp stands upright with its foot at the bottom middle (%s, foot at %.1f of %d)" % [str(a_w.get_size()), a_fx / maxf(a_fw, 0.001), a_w.get_width()])
+	_expect(float(Backdrop.CRACK_FALL_DIM) >= 0.3 and float(Backdrop.CRACK_FALL_DIM) < 1.0 and bsrc.contains("Color(fk, fk, fk, a2)"), "c1art: her cracks go dark with the dome in the fall (a tint, never gone)")
+	_expect(not ResourceLoader.exists("res://fx/hostile_core.png"), "c1art: Luna's ring was tried as the hostile shot and NOT shipped (its rim is under half a pixel at shot size): the stand-in stays until her repaint")
 	_expect(src.contains("\tBackdrop.wound = _c1b_wound()") and src.contains("\tBackdrop.wound = {}") and Backdrop.wound.is_empty(), "c1base wounds: the fight hands its wounds to the base and takes them back (the Base tab stays whole)")
 	# ---- (b) a base hit answers at the bottom
 	var bn = B.new()
