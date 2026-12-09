@@ -18305,6 +18305,12 @@ func _check_follow3() -> void:
 		"follow3 3: the critical band is paler and hotter than the warning token, on a dark keyline")
 	Backdrop._hull_again = []
 	_expect(not Backdrop.hull_over_wash(fb), "follow3 3: no critical arc this frame, nothing is drawn again")
+	# (review) the note is for ONE canvas and ONE frame: another canvas (Home's calm battle, a preview) or a stale note draws nothing
+	Backdrop._hull_again = [Engine.get_frames_drawn(), 0, Vector2.ZERO, 10.0, 10.0, 0.1, 1.0]
+	var other_ok: bool = not Backdrop.hull_over_wash(fb)
+	Backdrop._hull_again = [Engine.get_frames_drawn() - 1, fb.get_instance_id(), Vector2.ZERO, 10.0, 10.0, 0.1, 1.0]
+	_expect(other_ok and not Backdrop.hull_over_wash(fb), "follow3 3 (review): the arc is drawn again only on the canvas that drew it, in the same frame")
+	Backdrop._hull_again = []
 	fb.free()
 	# 4. the fall's one brightest moment is softer; its length and its steps are untouched
 	_expect(float(B.C1B_FALL_FLASH) < 0.42 and float(B.C1B_FALL_FLASH) >= 0.2 and float(B.C1B_FALL_RING) < 1.0 and float(B.C1B_FALL_RING) >= 0.7 and is_equal_approx(float(B.C1B_FALL_T), 1.25)

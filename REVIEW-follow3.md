@@ -170,3 +170,83 @@ call it acceptable; a pose with the wings a little more closed (the earlier ask 
   folder while it played. Run again alone in a fresh folder: 78 of 78.
 - **LOSE MODES OK: 11 cases, 0 failures** (tools/dev/base_fall_modes.gd: the fall still takes 1.27 s in every mode).
 - HPROBE OK at 800, 960 and 1100 (all 18 heroes on the stage).
+
+## Review (9 Dec, second pair of eyes; branch review-follow3)
+
+I did not take the builder's word. I read every changed line, ran both cutters again, and took my own before and
+after pictures (`captures_review/rv_follow3/`, with the scripts that make them): the rust planet (stage 12), the
+white ice planet (stage 35), the magma planet (stage 25), a whole Fortress base, Reduce motion, battery saver, and
+the Heroes page at 480 x 800, 960 and 1100.
+
+**Verdict: all seven fixes do what was asked and read in the pictures. I changed no game code; I added one smoke
+check.**
+
+### What I looked at, fix by fix
+
+| Fix | My pictures | Does it read? |
+|---|---|---|
+| 1 heavy cracks | stages 12 and 35, Fortress on 35 and 25, before / after at three times the size | Yes. Before: bright cyan, like electricity. After: pale grey-green glass; the branching points still catch light. |
+| 2 lane fill | 12 and 35 (before / after), 25, 35 with Reduce motion | Yes. The inside is clearly darker; the two edge lines, the arrowheads at the top and Luna's small arrows inside are as clear as before. |
+| 3 critical hull arc | 20%, 15%, 6% hull on 12 and 35; Fortress; Reduce motion; battery saver; a base hit | Yes. Pale pieces on a black keyline, the clearest thing in the red area on every planet, also on white ice. They are pale pink-white, no longer red (note 2 below). |
+| 4 fall burst | 12 and 35, before / after, frame by frame | Yes: a little softer, still the moment the dome breaks. Reduce motion: no flash at all, as before. |
+| 5 red light under the cracks | all of the above | Yes. The cracks lie on top of the red light and keep their own colour. |
+| 6 platform lights | the six lights at one and at five stars, at 800, 960 and 1100; battery saver; the light as it was before any fit | Yes. Six different colours again: deep blue-cyan, green, pale grey-blue, purple, crimson, amber. |
+| 7 pose cap | all 18 heroes measured at 800, 960 and 1100 | Yes. HPROBE OK three times, nobody over 300. Solstice's head is the smallest but still in the family. |
+
+### My numbers (they agree with the builder's, within the noise of a live fight)
+
+| | Before | After |
+|---|---|---|
+| Lane inside, stage 12 (announced / half way / about to come) | 0.32 / 0.35 / 0.40 | 0.20 / 0.23 / 0.31 |
+| Lane inside, stage 35 (white planet) | 0.32 / 0.40 / 0.44 | 0.23 / 0.29 / 0.30 |
+| Fall, brightest frame, stage 12: average / near-white share | 0.57 / 24% | 0.49 / 13% |
+| Fall, brightest frame, stage 35 (white planet) | 0.66 / 35% | 0.59 / 24% |
+| Platform lights, loudest / faintest, lightness and colour together | 1.40 x with no fit at all | 1.01 to 1.02 x at one and five stars, at all three screen heights |
+| Platform lights, lightness alone | 1.53 x with no fit | 1.09 to 1.10 x |
+| Platform lights on battery saver (rings only) | | 1.11 x together, 1.17 x lightness |
+| Solstice at 960 and 1100 | 320 x 290 | 300 x 272 |
+| Berg at 960 and 1100 | 304 x 290 | 300 x 286 |
+
+The other sixteen heroes measure exactly what REVIEW-marks2.md recorded (Ember, Cinder, Arc and Inkwell were already
+at 300). At 800 the widest pose is Solstice at 268.
+
+### The hard rules
+
+- battle.gd: four small changes, all between the start of the c1warn block and the END C1BASE line. 13 lines added,
+  2 changed, nothing outside the two blocks.
+- No price, reward, unlock, difficulty, damage or timing changed. The fall is still 1.25 s. No text added to the fight.
+- No art redrawn: both cutters only multiply the brightness of Luna's own pixels. Run again, they give back exactly
+  the committed pictures, and the fine web (dome_crack_1.png) is untouched.
+- tools/dev/smoke.gd has no function defined twice.
+
+### What I added
+
+One smoke check: the "hull pieces drawn again over the red light" note only works on the same canvas in the same
+frame, so Home's calm battle or a preview can never draw a stray arc.
+
+### For Rudy and the advisers (not wrong, but yours to judge)
+
+1. **Dark is crimson, not violet.** The brief said "back to its violet". Dark's colour in the game is a red (the same
+   as its chip and its shots). Before any fit that red was so faint on the blue stage that it looked wine-violet; at
+   equal loudness it is clearly crimson. The builder kept the game's colour, which I think is right for this fix. A
+   violet Dark means changing the element's colour everywhere: a decision, not a fit.
+2. **The critical hull pieces are pale pink-white on black**, not red. They read at a glance, which was the ask, but
+   they look a little like a striped bar. One number softens it (`HULL_HOT_K` in backdrop.gd, 0.6 now).
+3. **Ice is the least colourful light** (pale grey-blue). Equal by measurement; by eye a little quieter than Laser
+   next to it. That is the intended trade (lightness, not hue, separates them).
+4. On the Fortress base the cracks run over the armour plates (already on your list as item 13). Unchanged here.
+5. Solstice's platform light is Electric green under a violet hero. Not part of this fix, but it shows in the pictures.
+
+### Not checked by me either
+
+- A phone. Sound. A fight played by hand.
+- Skins' poses against the 300 cap (basic poses only).
+- The cracks on the Lifeline, Prospector, War Machine and Starfall cores (I captured Fortress and the plain core).
+- With Reduce motion or battery saver on, the core's eye stays blue under a quarter hull while the red light shows
+  round the dome. It was like that before this work; I left it.
+
+### Checks on the final code (mine)
+
+- **SMOKE OK (0 failures)**, with the added check.
+- **MODES OK: 78 of 78 cases passed** (run alone, in its own save folder, on the final code).
+- HPROBE OK at 800, 960 and 1100.
