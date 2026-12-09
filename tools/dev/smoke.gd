@@ -201,6 +201,9 @@ func _initialize() -> void:
 	# ---- BASE TAB 7 DEC: the deck the star, three looks a building, the four-row pod card (REVIEW-base.md) ----
 	await _check_base_tab_7dec()
 	# ---- end BASE TAB 7 DEC ----
+	# ---- PGCARD: the one progression card on Base, Drone, Research and Forge (REVIEW-pgcard.md) ----
+	await _check_pgcard()
+	# ---- end PGCARD ----
 	# ---- FIGHT TOP: announcements take turns, the planet at the top of the Campaign sky (REVIEW-fight-top.md) ----
 	_check_fight_top()
 	# ---- end FIGHT TOP ----
@@ -8106,8 +8109,8 @@ func _check_drone_tab() -> void:
 	_expect(DroneData.role("striker", "missile") == "Artillery" and DroneData.role("warden", "repair") == "Guardian" and DroneData.role("scout", "magnet") == "Salvager", "drone tab: role names from body + weapon")
 	_expect(tx.has("ARTILLERY"), "drone tab: the stage names its role")
 	# 2. the strip's Next line and the hero page's LEVEL UP (price inside the gold button)
-	var nx := dt.find_child("Next", true, false) as Label
-	_expect(nx != null and nx.text.begins_with("Next: Lv.5"), "drone tab: Next names the Lv.5 milestone (%s)" % (nx.text if nx != null else "none"))
+	var nx := dt.find_child("MilestoneLine", true, false) as Label   # (pgcard: the gold milestone line of the shared card; it was the strip's "Next:")
+	_expect(nx != null and nx.text.begins_with("Milestone Lv.5"), "drone tab: the milestone line names the Lv.5 milestone (%s)" % (nx.text if nx != null else "none"))
 	var up := dt.find_child("LevelUp", true, false) as Button
 	_expect(up != null and up.get_node_or_null("LevelCost") != null, "drone tab: LEVEL UP is the hero page's button, its price inside")
 	# 3. the drawer: a pick previews live, the save keeps its weapon; closing drops the preview
@@ -8182,7 +8185,7 @@ func _check_drone_tab() -> void:
 	gp.set("drone", DroneData.read(d))
 	dt.refresh(true)
 	_expect(dt.find_child("Ascend", true, false) != null and int(DroneData.read(Progress.read()).level) == 6, "drone tab: an old Lv.6 drone opens on ASCEND, its level kept")
-	var nx2 := dt.find_child("Next", true, false) as Label
+	var nx2 := dt.find_child("MilestoneLine", true, false) as Label
 	_expect(nx2 != null and not nx2.text.contains("cap Lv.4"), "drone tab: an old save over its cap is not told 'cap Lv.4' under Lv.6 (%s)" % (nx2.text if nx2 != null else "none"))
 	gp.queue_free()
 	Progress.write(keep)
@@ -12595,9 +12598,9 @@ func _check_base_tab_7dec() -> void:
 	var card := _bt7_card(bt)
 	var rows: Node = card.get_child(0) if card != null and card.get_child_count() > 0 else null
 	var t := _pn5b_texts(card) if card != null else ""
-	_expect(rows != null and rows.get_child_count() == 4, "base 7 dec: the pod card has four rows (%d)" % (rows.get_child_count() if rows != null else -1))
+	_expect(rows != null and rows.get_child_count() == 5, "base 7 dec: the pod card has five rows at Lv.4 (pgcard: head, big line, the parts chips, the milestone, LEVEL UP) (%d)" % (rows.get_child_count() if rows != null else -1))
 	_expect(card != null and card.find_child("Change", true, false) is Button and card.find_child("Details", true, false) is Button, "base 7 dec: Change and Details are two small icon buttons in the card's head")
-	_expect(t.contains("Shield Generator") and t.contains("Next: Lv.5") and t.contains("1 level to go") and t.contains(String(Base.PERK_SHORT["shield_gen"])), "base 7 dec: a Lv.4 building's Next strip names its Lv.5 perk and '1 level to go' (%s)" % t.replace("\n", " | "))
+	_expect(t.contains("Shield Generator") and t.contains("Milestone Lv.5") and t.contains("1 level to go") and t.contains(String(Base.PERK_SHORT["shield_gen"])), "base 7 dec: a Lv.4 building's Next strip names its Lv.5 perk and '1 level to go' (%s)" % t.replace("\n", " | "))
 	_expect(not t.contains("Fortress set") and not t.contains("Pulse +") and not t.contains(Base.line("shield_gen")), "base 7 dec: the set chips, the pulse chip and the line of what it does moved to Details")
 	var big: Node = card.find_child("BigLine", true, false) if card != null else null
 	var nl: Label = big.find_child("Next", true, false) as Label if big != null else null
@@ -12610,7 +12613,7 @@ func _check_base_tab_7dec() -> void:
 	gp.call("_dbg_base", "pod", "1")   # Lv.9: the evolution next, by name
 	await process_frame
 	t = _pn5b_texts(_bt7_card(bt))
-	_expect(t.contains("Next: Lv.10 " + Base.evo_name("plating")) and t.contains("1 level to go"), "base 7 dec: a Lv.9 building's Next strip names its evolution (%s)" % t.replace("\n", " | "))
+	_expect(t.contains("Milestone Lv.10: " + Base.evo_name("plating")) and t.contains("1 level to go"), "base 7 dec: a Lv.9 building's Next strip names its evolution (%s)" % t.replace("\n", " | "))
 	gp.call("_dbg_base", "pod", "2")   # Lv.10: the final form, no LEVEL UP
 	await process_frame
 	card = _bt7_card(bt)
@@ -14125,7 +14128,7 @@ func _check_kit() -> void:
 		_expect(FileAccess.get_file_as_string("res://" + f).contains("UIStates."), "kit: %s is on the shared kit" % f)
 	_expect(not gsrc.contains("class MilestoneBar") and gsrc.contains("UIStates.node(self, p, r, st, col"), "kit: the hero bar and the weapon track draw their states through the kit")
 	var dsrc := FileAccess.get_file_as_string("res://drone_tab.gd")
-	_expect(dsrc.contains("UIStates.stat_tile(") and dsrc.contains("UIStates.node(c, p"), "kit: the drone card's tiles and track come from the kit")
+	_expect((dsrc.contains("UIStates.stat_tile(") or (dsrc.contains("TabKit.prog_card(") and FileAccess.get_file_as_string("res://tab_kit.gd").contains("UIStates.tile_row("))) and dsrc.contains("UIStates.node(c, p"), "kit: the drone card's tiles and track come from the kit (since pgcard: through the shared progression card)")
 	print("kit: checked (%d failures in all so far)" % fails)
 # ==== END KIT ====
 
@@ -16831,3 +16834,211 @@ func _check_navbar() -> void:
 	DevTools.on = was_dev
 	print("navbar: checked (%d failures in all so far)" % fails)
 # ==== END NAVBAR ====
+# ==== PGCARD: THE ONE PROGRESSION CARD on Base, Drone, Research and Forge (9 Dec, REVIEW-pgcard.md) ====
+# The shared card (tab_kit.gd): a material chip with owned / needed that opens "Where to find it", "this level gives"
+# apart from "next milestone", ONE action, the short completion effect. Then each page on it: the Base pod card and
+# its picker's three states, the Drone card and its EQUIP, the Research bench's requirement row and the node states,
+# the Forge saying exactly what is missing. No number, price or rule is checked here: none changed.
+func _pgcard_labels(n: Node) -> Array:
+	var out: Array = []
+	if n == null:
+		return out
+	for l in n.find_children("*", "Label", true, false):
+		out.append(String((l as Label).text))
+	return out
+
+func _check_pgcard() -> void:
+	var keep := Progress.read()
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	# --- 1. the kit: the chip, the rows, the delta
+	var chip := TabKit.need_chip("alloy", 3, 10)
+	var ct := _pgcard_labels(chip)
+	_expect(ct.has("3/10") and not bool(chip.get_meta("need_ok")) and String(chip.get_meta("need_id")) == "alloy" and chip.get_script() == TouchPad and chip.mouse_filter == Control.MOUSE_FILTER_STOP,
+		"pgcard: a material chip shows owned/needed (%s), knows it is short, takes a tap and has the 50 px finger area" % str(ct))
+	var chip2 := TabKit.need_chip("coins", 500, 7570)
+	_expect(_pgcard_labels(chip2).has(UIKit.num(7570)) and not bool(chip2.get_meta("need_ok")) and bool(TabKit.need_chip("cell", 3, 2).get_meta("need_ok")), "pgcard: a coins chip shows the price; enough = ok")
+	chip.free()
+	chip2.free()
+	var act := Button.new()
+	act.name = "TheAction"
+	var card := TabKit.prog_card({"tiles": [[null, "1", "A"], [null, "2", "B"], [null, "3", "C"], [null, "4", "D"]], "gives": "Lv.2 gives +1", "needs": TabKit.need_chips({"parts": {"alloy": 5}}, {"alloy": 10}),
+		"milestone": "Milestone Lv.5: a perk", "action": act})
+	var body: Node = card.get_meta("body")
+	var order: Array = []
+	for c in body.get_children():
+		order.append(String(c.name))
+	_expect(order == ["Tiles", "Gives", "MilestoneLine", "TheAction"], "pgcard: the card's rows in the one order: strength, gives, milestone, action (%s)" % str(order))
+	_expect(body.get_node("Tiles").get_child_count() == 3, "pgcard: at most three stat tiles")
+	var gl := body.get_node("Gives").get_node_or_null("GivesLine") as Label
+	var ml := body.get_node("MilestoneLine") as Label
+	_expect(gl != null and gl.get_theme_color("font_color") == UIKit.T_UPGRADE and ml.get_theme_color("font_color") == UIKit.GOLD and body.get_node("Gives").find_child("Need_alloy", true, false) != null,
+		"pgcard: 'this level gives' is green with its chip beside it, 'next milestone' is gold, two separate lines")
+	card.free()
+	var vl := Label.new()
+	_expect(TabKit.upgrade_value(vl, "Shield +53%", "Shield +67%") == "+14%" and vl.text == "Shield +67%", "pgcard: a value that grew ends on its new text and its delta is +14%% (%s)" % vl.text)
+	_expect(TabKit.upgrade_value(vl, "4.9", "5.2") == "+0.3" and TabKit.upgrade_value(vl, "Lv.2", "Twin shot") == "" and vl.text == "Twin shot", "pgcard: a decimal delta (+0.3); texts that are not one number just show the new one")
+	vl.free()
+	var ksrc := FileAccess.get_file_as_string("res://tab_kit.gd")
+	var fx := ksrc.substr(ksrc.find("static func upgrade_fx("), 1900)
+	_expect(fx.contains("Perf.lite()") and fx.contains("mo.to(l, \"position\"") and fx.contains("mo.to(l, \"modulate:a\", 0.0") and fx.contains("queue_free()") and not fx.contains("create_tween") and not fx.contains("UIStates.idle("),
+		"pgcard: the completion effect is nothing under Battery saver, runs on the Motion autoload, frees its label and has no loop")
+	# --- 2. BASE: the pod card on the shared rows; the parts are chips, the coins stay in the button
+	var s := {"hints_on": false, "stage_unlocked": 30, "selected_stage": 25, "coins": 999999, "crystals": 0, "pilot_xp": 0,
+		"parts": {"alloy": 15, "cell": 1, "core": 0},
+		"hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 3}, "tiers": {"rook": 1}},
+		"base": {"slots": ["shield_gen", "plating", "repair_bay", ""], "levels": {"shield_gen": 6, "plating": 2, "repair_bay": 10}}}
+	Progress.write(s)
+	BaseTab.sub = 0
+	var gp: Control = load("res://gear.tscn").instantiate()
+	root.add_child(gp)
+	await process_frame
+	await process_frame
+	gp.call("_dbg_base", "pod", "0")
+	await process_frame
+	var bt: Node = gp.get("_base_tab")
+	var bc := _bt7_card(bt)
+	var need: Dictionary = Base.level_parts(6)
+	var a_chip: Node = bc.find_child("Need_alloy", true, false) if bc != null else null
+	_expect(a_chip != null and _pgcard_labels(a_chip).has("15/%d" % int(need.get("alloy", 0))) and not bool(a_chip.get_meta("need_ok")) and bc.find_child("NeedsWord", true, false) != null,
+		"pgcard base: a Lv.6 building's parts are chips with owned/needed (%s)" % str(_pgcard_labels(a_chip)))
+	var up_b: Button = null
+	for n in bc.find_children("*", "Button", true, false):
+		if (n as Button).get_node_or_null("LevelCost") != null:
+			up_b = n as Button
+	var up_t := _pgcard_labels(up_b)
+	_expect(up_b != null and up_b.disabled and up_t.has(UIKit.num(Base.level_cost(6))) and not up_t.has(str(int(need.get("alloy", 0)))), "pgcard base: LEVEL UP keeps its coins inside, the parts are not said twice (%s)" % str(up_t))
+	_expect(_pn5b_texts(bc).contains("Milestone Lv.10: " + Base.evo_name("shield_gen")), "pgcard base: the milestone strip names the next milestone in the card's words")
+	gp.call("_dbg_base", "pod", "1")   # Lv.2: a level that asks for no parts has no chip row (four rows)
+	await process_frame
+	bc = _bt7_card(bt)
+	_expect(bc.find_child("Needs", true, false) == null and bc.get_child(0).get_child_count() == 4, "pgcard base: a level without parts has no chip row")
+	# the same card after a level-up: the cost was taken once, the level is +1 (the effect changes nothing)
+	var coins0 := int(Progress.read().get("coins", 0))
+	bt.call("_level_up", "plating")
+	await process_frame
+	_expect(Base.level(Base.read(Progress.read()), "plating") == 3 and coins0 - int(Progress.read().get("coins", 0)) == Base.level_cost(2), "pgcard base: a level-up still costs its price once and gives one level")
+	# the picker: on a pod / available / not built, each with its own sign; a not-built card opens Details, places nothing
+	bt.call("_picker", 3)
+	await process_frame
+	var sh: Node = bt.get("_sheet")
+	var un: Button = sh.find_child("Unbuilt_armory", true, false) as Button if is_instance_valid(sh) else null
+	_expect(un != null and _pgcard_labels(un).has("Build first") and is_instance_valid(sh) and sh.find_child("PodBadge", true, false) != null,
+		"pgcard base: the picker shows a not-built building dark with 'Build first', a fielded one with its pod pill")
+	var hidden_ok := true
+	for bid in Base.ORDER:
+		if not Base.owned(Base.read(Progress.read()), String(bid)) and not Base.can_build(Progress.read(), String(bid)) and is_instance_valid(sh) and sh.find_child("Unbuilt_" + String(bid), true, false) != null:
+			hidden_ok = false
+	_expect(hidden_ok, "pgcard base: a building whose stage has not come stays hidden in the picker")
+	if un != null:
+		un.pressed.emit()
+		await process_frame
+		var sh2: Node = bt.get("_sheet")
+		_expect(String(Base.read(Progress.read()).slots[3]) == "" and is_instance_valid(sh2) and _pn5b_texts(sh2).contains(Base.line("armory")), "pgcard base: a tap on a not-built card opens its Details and places nothing")
+		if is_instance_valid(sh2):
+			sh2.queue_free()
+	await process_frame
+	gp.queue_free()
+	await process_frame
+	# --- 3. DRONE: the card on the shared rows; a part is inspected without equipping; EQUIP is its own action
+	Progress.write({"hints_on": false, "stage_unlocked": 30, "selected_stage": 25, "coins": 50000, "crystals": 0, "pilot_xp": Turrets.xp_for_level(20),
+		"parts": {"rotor": 0},
+		"hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 3}, "tiers": {"rook": 1}},
+		"base": {"slots": ["shield_gen", "", "", ""], "levels": {"shield_gen": 1}},
+		"drone": {"body": "striker", "pod": "missile", "level": 5, "stars": {"striker": 3}}})
+	var gp2: Control = load("res://gear.tscn").instantiate()
+	root.add_child(gp2)
+	await process_frame
+	await process_frame
+	gp2.call("_refresh_drone")
+	await process_frame
+	var dt = gp2.get("_drone_tab")   # (untyped: smoke.gd is compiled before the autoloads the tab uses)
+	if dt != null:
+		var dcard: Node = dt.find_child("Card", true, false)
+		var rows_n: Array = []
+		for c in (dcard.get_meta("body") as Node).get_children():
+			rows_n.append(String(c.name))
+		_expect(rows_n == ["Strip", "Tiles", "Gives", "MilestoneLine", "LevelUp"], "pgcard drone: the card's rows in the one order (%s)" % str(rows_n))
+		var dg := dcard.find_child("GivesLine", true, false) as Label
+		var dm := dcard.find_child("MilestoneLine", true, false) as Label
+		_expect(dg != null and dg.text.begins_with("Lv.6 gives ATK ") and dm != null and dm.text.begins_with("Milestone Lv.10") and dcard.find_child("Strip", true, false).find_child("Next", true, false) == null,
+			"pgcard drone: 'Lv.6 gives ATK ...' and the Lv.10 milestone are two lines; the strip's old Next line is gone (%s | %s)" % [dg.text if dg != null else "none", dm.text if dm != null else "none"])
+		var rc: Node = dcard.find_child("Need_rotor", true, false)
+		_expect(rc != null and _pgcard_labels(rc).has("0/%d" % int(Materials.drone_need(5).get("rotor", 0))), "pgcard drone: a Lv.5 level's Rotor is a chip with owned/needed")
+		dt._open_drawer(1)
+		var sf := dt.find_child("SocketFor", true, false) as Label
+		_expect(sf != null and sf.text == String(dt.SOCKET_FOR[1]), "pgcard drone: the drawer says what its socket is for")
+		dt._preview("pod", "beam")
+		var use := dt.find_child("Use", true, false) as Button
+		_expect(String(DroneData.read(Progress.read()).pod) == "missile" and use != null and use.text == "EQUIP", "pgcard drone: a tap on a part only inspects it; the save keeps its weapon until EQUIP (%s)" % (use.text if use != null else "none"))
+		dt._close_drawer(false)
+		_expect(float(dt.STAGE_MIN_SHORT) >= 180.0 and float(dt.STAGE_MIN_SHORT) < float(dt.STAGE_MIN), "pgcard drone: on a short phone the stage gives way, never under 180")
+	else:
+		_fail("pgcard drone: no drone tab")
+	gp2.queue_free()
+	await process_frame
+	# --- 4. RESEARCH: the requirement row is on the strip, the same height in every state; the node states
+	Progress.write({"hints_on": false, "coins": 100, "stage_unlocked": 30, "parts": {"alloy": 0}, "research_tree": {"done": ["R", "D1"], "lv": {"X1": 1}}})
+	var rp: Control = load("res://research_page.tscn").instantiate()
+	root.add_child(rp)
+	for i in 4:
+		await process_frame
+	var strip_h: Array = []
+	var seen := {}
+	for nid in ["X1", "D3", "D1"]:   # open (part-way), locked, done
+		rp.call("_dbg_at", nid, "1.0", "0")
+		for i in 6:
+			await process_frame
+		var bench: PanelContainer = rp.get("_bench")
+		strip_h.append(roundi(bench.get_combined_minimum_size().y - float(rp.call("_more_h"))))
+		var req: Node = rp.get("_b_req")
+		seen[nid] = {"t": _pgcard_labels(req), "coins": req.find_child("Need_coins", true, false) != null, "takes": req.find_child("Takes", true, false) != null, "lock": req.find_child("NeedsFirst", true, false) != null,
+			"line": String((rp.get("_b_line") as Label).text)}
+	_expect(strip_h[0] == strip_h[1] and strip_h[1] == strip_h[2], "pgcard research: the bench's strip is the same height for an open, a locked and a done node (%s)" % str(strip_h))
+	_expect(bool(seen["X1"].coins) and bool(seen["X1"].takes) and String(seen["X1"].line).begins_with("Lv.2 of %d gives " % Research.node_levels("X1")), "pgcard research: an open node shows what its next level gives, its price as chips and its wait (%s)" % str(seen["X1"]))
+	_expect(bool(seen["D3"].lock) and not bool(seen["D3"].coins) and str(seen["D3"].t).contains("Needs "), "pgcard research: a locked node shows the padlock and what it needs first (%s)" % str(seen["D3"].t))
+	_expect(str(seen["D1"].t).to_lower().contains("researched"), "pgcard research: a done node says so, quietly (%s)" % str(seen["D1"].t))
+	rp.queue_free()
+	await process_frame
+	var rsrc := FileAccess.get_file_as_string("res://research_page.gd")
+	_expect(rsrc.contains("Color(UIStates.SEL, 0.95)") and not rsrc.contains("_canvas.draw_circle(p, r * 1.35, Color(DONE_GREEN, 0.12))") and rsrc.contains("0.95 if can_pay else 0.55") and rsrc.contains("if st == \"done\":\n\t\t_done_badge("),
+		"pgcard research: selected = the selection blue, done has no glow but keeps its badge, what can start now has the strong outline")
+	# --- 5. FORGE: it says exactly what is missing, and the missing thing opens Where to find it
+	Progress.write({"hints": ["forge_merge", "forge_craft", "elements", "hero_element"], "hints_on": false, "stage_unlocked": 30, "selected_stage": 25, "coins": 50000, "parts": {"alloy": 5, "cell": 0, "core": 1},
+		"hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 3}, "tiers": {"rook": 1}},
+		"base": {"slots": ["shield_gen", "", "", ""], "levels": {"shield_gen": 1}}})
+	var fg: Control = load("res://forge.tscn").instantiate()
+	root.add_child(fg)
+	await process_frame
+	await process_frame
+	fg.call("_dbg_recipe", "coil", 1)
+	await process_frame
+	var miss: Array = fg.call("_missing_list", Materials.recipe("coil"), 1)
+	_expect(miss.size() == 1 and String(miss[0][0]) == "lens" and int(miss[0][1]) == 3, "pgcard forge: a Prime Coil with no lenses is short of exactly 3 (%s)" % str(miss))
+	var title: Label = fg.get("_go_title")
+	var gob: Button = fg.get("_go_btn")
+	_expect(gob.disabled and title.text.ends_with(": 3 MORE") and not title.text.contains("NOT ENOUGH"), "pgcard forge: the dark button names what is missing (%s)" % title.text)
+	var mc: Node = fg.find_child("Missing_lens", true, false)
+	_expect(mc != null and _pgcard_labels(mc).has("3 more") and mc.get_script() == TouchPad, "pgcard forge: under the machine a chip says '3 more' with its picture, a finger tall")
+	fg.call("_where", "coil")   # the recipe's "i": the thing made is the head, its ingredients chips with owned / needed
+	await process_frame
+	var rs: Node = root.find_child("RecipeSheet", true, false)
+	var ing: Node = rs.find_child("Ingredients", true, false) if rs != null else null
+	_expect(ing != null and _pgcard_labels(ing.find_child("Need_lens", true, false)).has("0/3") and _pgcard_labels(ing.find_child("Need_core", true, false)).has("1/1") and ing.find_child("Need_coins", true, false) != null,
+		"pgcard forge: the recipe sheet lists every ingredient as a chip with owned/needed (%s)" % str(_pgcard_labels(ing)))
+	if rs != null:
+		rs.free()
+	fg.call("_dbg_recipe", "barrel", 1)   # 5 Alloy of 10: short by 5, the coins are there
+	await process_frame
+	var miss2: Array = fg.call("_missing_list", Materials.recipe("barrel"), 1)
+	_expect(miss2.size() == 1 and String(miss2[0][0]) == "alloy" and int(miss2[0][1]) == 5, "pgcard forge: a Scrap Barrel with 5 Alloy is short of exactly 5 (%s)" % str(miss2))
+	var before_f := Progress.read()
+	gob.pressed.emit()   # a dark button makes nothing
+	await process_frame
+	_expect(int(Parts.read(Progress.read()).get("alloy", 0)) == int(Parts.read(before_f).get("alloy", 0)) and int(Progress.read().get("coins", 0)) == int(before_f.get("coins", 0)), "pgcard forge: nothing is spent while something is missing")
+	fg.queue_free()
+	await process_frame
+	Progress.write(keep)
+	DevTools.on = dev0
+	print("pgcard: checked (%d failures in all so far)" % fails)
+# ==== END PGCARD ====
