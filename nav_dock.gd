@@ -38,10 +38,15 @@ const M_LIFT := 2.0            # the open icon sits this little higher (the crys
 const M_TILE := Vector2(68.0, 5.0)   # the selected seat: its width, its inset from the bar's top and bottom
 const M_MARK := Vector2(28.0, 3.0)   # the selection mark on the top edge: width, height
 
+static var _matte_on := -1   # read once (hub.gd asks every frame): -1 = not read yet, 0 = the crystal, 1 = matte
+
 static func matte() -> bool:
-	if OS.has_environment("NAV_MATTE"):
-		return OS.get_environment("NAV_MATTE") != "0"
-	return MATTE
+	if _matte_on < 0:
+		if OS.has_environment("NAV_MATTE"):
+			_matte_on = 0 if OS.get_environment("NAV_MATTE") == "0" else 1
+		else:
+			_matte_on = 1 if MATTE else 0
+	return _matte_on == 1
 
 # how far the open icon rides up (hub.gd hands it to NavIcon.lift)
 static func open_lift() -> float:

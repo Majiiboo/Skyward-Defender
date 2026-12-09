@@ -85,3 +85,43 @@ I looked at every after picture: nothing overlaps, no text is cut, nothing sits 
    touches every page's layout, so I left them alone.
 4. **The open name's colour.** It is plain white now. If you miss the gold BATTLE under the target on Home, it can
    come back for that one tab, but it then competes with the gold FIGHT button right above it.
+
+## Review (second pair of eyes, night of 8-9 Dec, key "rv_navbar")
+
+A separate check of the work above before it is merged. Verdict: **keep it. The bar is clearly calmer and matches the
+cards; nothing about the game changed.**
+
+What I checked myself:
+- **Your rule for the night.** I read every changed line (hub.gd bar code, nav_dock.gd, nav_icon.gd, the new
+  nav_matte.gdshader). Nothing touches a cost, a number, an unlock, a reward or a rule; every tab opens the page it
+  opened before, in the same order; no function was removed; nothing new is written to the save, so old saves load
+  as before. Nothing had to be taken back.
+- **My own pictures**, taken fresh, old look and new look: Home, Heroes, Store, Modes, Quests at 480 x 960, all five
+  again at 480 x 800, Home at 480 x 1100, and frames of the glide from Store to Quests. I looked at each one at full
+  size and at the bar alone at twice the size. The new bar lines up with FIGHT and the cards (16 units each side), no
+  name runs over an icon, no text is cut, nothing sits under the bar at 800, the red dots and the gold "can ascend"
+  badge on Heroes are where they were. Luna's icons are the same pictures at the same sizes (placed 2 units up when
+  open instead of 10; not redrawn).
+- **One gold action a screen**: the open tab's name is no longer gold, so on Home FIGHT is the only gold thing.
+- **Checks run by me**: SMOKE OK (0 failures, with the builder's "navbar" block); touch audit at 960 and at 800:
+  0 controls under 50 x 50 on 48 screens; MODES OK 78 of 78 (see the hand-over line).
+- **Reduce motion / Battery saver**: the glide goes through the Motion autoload (it is cut to nothing under Reduce
+  motion, and the mark is simply put on the tapped tab); the open icon's float is the old code, untouched. The new
+  shader has no clock in it, so a still bar costs nothing.
+- **The phone no-blur rule**: the new shader never reads the screen (the smoke test checks the file for it).
+
+One small fix of mine: the bar asked the computer "is the matte look on?" several times every frame (a system
+setting meant for captures). It now asks once and remembers. Nothing to see; a little less work each frame on a phone.
+
+Small things I saw and left (not worth a change at night):
+- The selection mark is drawn as a flat 3-unit strip on the inside of the top edge (the shader's code reads as if a
+  rounded pill straddles the edge; the half outside the panel is not drawn). It looks right and quiet as it is.
+- During the glide the old name fades out while the new one fades in, so for about 0.2 s two names are faintly
+  visible. That is the same cross-fade as before.
+
+NOT checked by me either: a real phone (gesture strip, rounded corners, the glide under a finger), Reduce motion and
+Battery saver in pictures (tests only), the old look re-captured from the `MATTE := false` constant itself (my
+"before" pictures used the capture switch NAV_MATTE=0, which takes the same path). Campaign has no bottom bar, so
+there is nothing to compare there.
+
+Final before / after sheets: `captures_review/navbar_final/` (old look left, new look right).
