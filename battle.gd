@@ -8555,9 +8555,12 @@ func _draw_enemy(e: Dictionary) -> void:
 		var tgt: Vector2 = e.target
 		var seg: Vector2 = tgt - e.pos
 		var n := int(seg.length() / 14.0)
+		var dash := PackedVector2Array()   # (c1warn: on the warning sheet; review: every dash in ONE stroke, _w_dash)
 		for k in n:
 			if k % 2 == 0:
-				_w_line(e.pos + seg * (float(k) / n), e.pos + seg * (float(k + 1) / n), Color(1.0, 0.3, 0.3, 0.55 * la), 1.2)   # (c1warn: on the warning sheet)
+				dash.append(e.pos + seg * (float(k) / n))
+				dash.append(e.pos + seg * (float(k + 1) / n))
+		_w_dash(dash, Color(1.0, 0.3, 0.3, 0.55 * la), 1.2)
 		var lr: float = lerpf(18.0, 10.0, la) if e.state == "aim" else 10.0   # (c1warn: the mark closes as the dive nears; it used to throb)
 		_w_ell(tgt, lr, lr * 0.4, Color(1.0, 0.3, 0.3, 0.7 * la), 1.2)
 	var size: float = float(def.size) * 1.35 * float(e.get("dscale", 1.0))   # (dscale: a bug riding a meteor, drawn small)
@@ -13834,10 +13837,13 @@ func _thorn_draw(e: Dictionary, size: float, a: float, bright: float) -> void:
 	var gl: float = float(sg.gap) - THORN_GAP * 0.5
 	var gr: float = float(sg.gap) + THORN_GAP * 0.5
 	var x: float = 6.0
+	var dots := PackedVector2Array()   # (c1warn review: the Thornwing's tells are warnings too: on the warning sheet, with the pen)
 	while x < FIELD_W - 6.0:
 		if x + 10.0 < gl or x > gr:
-			_w_line(Vector2(x, y), Vector2(minf(x + 10.0, FIELD_W), y), Color(venom, 0.2 + 0.55 * k), 2.0, true)
+			dots.append(Vector2(x, y))
+			dots.append(Vector2(minf(x + 10.0, FIELD_W), y))
 		x += 18.0
+	_w_dash(dots, Color(venom, 0.2 + 0.55 * k), 2.0)
 	for gx in [gl, gr]:
 		_w_line(Vector2(gx, y - 14.0 - 6.0 * k), Vector2(gx, y + 14.0 + 6.0 * k), Color(0.85, 1.0, 0.6, 0.35 + 0.6 * k), 2.5, true)
 
@@ -18854,7 +18860,7 @@ const INK_BUGS := {"bolt": true, "coal": true, "shardling": true, "static": true
 const INK_BUG_PX := 1.3
 var _warn: Node2D              # the warning sheet
 var _eb_light: Node2D          # the enemy's painted light
-var _wq: Array = []            # this frame's warning strokes: [0, a, b, col, w] a line, [1, c, r, a0, a1, n, col, w] an arc, [2, pts, col, w] a polyline
+var _wq: Array = []            # this frame's warning strokes: [0, a, b, col, w] a line, [1, c, r, a0, a1, n, col, w] an arc, [2, pts, col, w] a polyline, [3, pts, col, w] dashes (pairs of points)
 var _c1_mat: ShaderMaterial    # the friendly light's material (the hero's clearing)
 var _core_tex: Texture2D
 var _dn_live := 0              # damage numbers on screen now
@@ -18915,6 +18921,11 @@ func _w_arc(c: Vector2, r: float, a0: float, a1: float, n: int, col: Color, w: f
 func _w_poly(pts: PackedVector2Array, col: Color, w: float = 1.0, _aa: bool = false) -> void:
 	_wq.append([2, pts, col, w])
 
+# a dashed line: pairs of points, every dash in one stroke (review: a Nimbus line was thirty lines, drawn twice)
+func _w_dash(pts: PackedVector2Array, col: Color, w: float = 1.0) -> void:
+	if pts.size() >= 2:
+		_wq.append([3, pts, col, w])
+
 func _w_ell(c: Vector2, rx: float, ry: float, col: Color, w: float = 1.0) -> void:
 	var pts := PackedVector2Array()
 	for i in 21:
@@ -18938,6 +18949,9 @@ func _c1_draw_warn() -> void:
 			2:
 				var pc: Color = it[2]
 				_warn.draw_polyline(it[1], Color(WARN_INK, minf(WARN_INK_A, pc.a * 1.2 + 0.05)), float(it[3]) + WARN_INK_W)
+			3:
+				var dc: Color = it[2]
+				_warn.draw_multiline(it[1], Color(WARN_INK, minf(WARN_INK_A, dc.a * 1.2 + 0.05)), float(it[3]) + WARN_INK_W)
 	for it in _wq:
 		match int(it[0]):
 			0:
@@ -18946,6 +18960,8 @@ func _c1_draw_warn() -> void:
 				_warn.draw_arc(it[1], it[2], it[3], it[4], it[5], it[6], it[7], true)
 			2:
 				_warn.draw_polyline(it[1], it[2], it[3], true)
+			3:
+				_warn.draw_multiline(it[1], it[2], it[3])
 
 # ---- hostile shots: the dark core
 func _c1_core_tex() -> Texture2D:
@@ -19043,9 +19059,12 @@ func _c1_nimbus_warn() -> void:
 		var y: float = e.pos.y + float(e.r) * 0.6
 		var y1: float = BASE_Y - DOME_RY - 8.0
 		var flick: float = 0.5 + 0.5 * sin(time_alive * (26.0 + 30.0 * k))
+		var dash := PackedVector2Array()
 		while y < y1:   # a dashed line that fills in as the strike nears
-			_w_line(Vector2(x, y), Vector2(x, minf(y + 6.0 + 10.0 * k, y1)), Color(1.0, 0.92, 0.35, (0.3 + 0.6 * k) * (0.6 + 0.4 * flick)), 1.5 + 1.5 * k)
+			dash.append(Vector2(x, y))
+			dash.append(Vector2(x, minf(y + 6.0 + 10.0 * k, y1)))
 			y += 18.0
+		_w_dash(dash, Color(1.0, 0.92, 0.35, (0.3 + 0.6 * k) * (0.6 + 0.4 * flick)), 1.5 + 1.5 * k)   # (review: one stroke a Nimbus, not thirty lines)
 		_w_arc(Vector2(e.pos), float(e.r) * (1.5 - 0.3 * k), 0.0, TAU, 24, Color(1.0, 0.95, 0.5, 0.35 + 0.5 * k * flick), 1.5)
 
 # the ghost of a slash where it is going: the bow's hollow edge (Luna's faint bow of light stays under it, on the enemy light sheet)
