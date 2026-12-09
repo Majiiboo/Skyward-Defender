@@ -252,6 +252,9 @@ func _initialize() -> void:
 	# ---- HOMEFIX: the approved Home refinements H1-H8 (DESIGN-DECISIONS.md 0.1; REVIEW-homefix.md) ----
 	await _check_homefix()
 	# ---- end HOMEFIX ----
+	# ---- HOMEFIX-RVA: the full review of the Home refinements (REVIEW-homefix.md "Review (full review)") ----
+	await _check_homefix_rva()
+	# ---- end HOMEFIX-RVA ----
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -15304,3 +15307,124 @@ func _check_homefix() -> void:
 	DevTools.on = was_dev
 	print("homefix: checked (%d failures in all so far)" % fails)
 # ==== END HOMEFIX ====
+
+# ==== HOMEFIX-RVA: the full review of the Home refinements H1-H8 (REVIEW-homefix.md "Review (full review)") ====
+func _check_homefix_rva() -> void:
+	var was_dev := DevTools.on
+	DevTools.on = false
+	var keep := Progress.read()
+	var HUB: GDScript = load("res://hub.gd")
+	var now := int(Time.get_unix_time_from_system())
+	# --- H2: "Boss" only where a planet's boss stands; a sky whose only big one is a family's mini-boss says Mini-boss
+	# (the Smelter of stage 25 also flies on 22, 24, 26 and 28: those said "Boss")
+	var minis: Array = []
+	for pair in StageData.FAMILY_BOSS:
+		minis.append(String(pair[0]))
+	var wrong: Array = []
+	var between := 0
+	for st in range(1, StageData.MAX_STAGE + 1):
+		var big_mini := false
+		var big_boss := false
+		for e in StageIntel.enemies(st):
+			if bool(e.boss):
+				big_boss = big_boss or not minis.has(String(e.id))
+				big_mini = big_mini or minis.has(String(e.id))
+		var tg: Array = StageIntel.tags(st)
+		var first := String(tg[0].name) if not tg.is_empty() and String(tg[0].id) == "boss" else ""
+		var kind := StageData.boss_kind(st)
+		var want := ""
+		if kind == "boss" or big_boss:
+			want = "Boss"
+		elif kind == "mini" or big_mini:
+			want = "Mini-boss"
+		if kind == "" and want != "":
+			between += 1
+		if first != want:
+			wrong.append("%d: %s, wanted %s" % [st, first, want])
+	_expect(wrong.is_empty() and minis.size() == 6, "homefix-rva H2: every stage names its big one truly: Boss for a planet's boss, Mini-boss for a family's mini-boss, also between the two (%d such stages; wrong: %s)" % [between, str(wrong)])
+	var d0: Dictionary = await _v4_hub(_v4_save(27, 26), 960)
+	var t26 := _texts_of((d0.hub as Node).find_child("TwistRow", true, false))
+	var smelter_26 := false
+	for e in StageIntel.enemies(26):
+		smelter_26 = smelter_26 or String(e.id) == String(StageData.FAMILY_BOSS[2][0])
+	_expect(not smelter_26 or (t26.contains("Mini-boss") and not t26.replace("Mini-boss", "").contains("Boss")), "homefix-rva H2: stage 26 (the Smelter again) says Mini-boss on Home, like stage 25 (%s)" % t26)
+	await _v4_free(d0)
+	# --- H1: the hello says "Your free pod is ready" only when one is (the Store's pods are open from the first minute)
+	var won := _v4_save(2, 2, {"coins": 0, "crystals": 0, "pilot_xp": 0})
+	_expect(String(HUB.call("hello_text", won, "pods")) == String(Unlocks.UNLOCKS.pods.text) and String(Unlocks.UNLOCKS.pods.text).contains("free pod is ready"), "homefix-rva H1: with the free pod waiting the hello says it is ready")
+	var taken := won.duplicate(true)
+	taken["store_free"] = {"chest_u": now}
+	var best_t: Array = HUB.call("pod_main", taken, Materials.read(taken))
+	var later := String(HUB.call("hello_text", taken, "pods"))
+	_expect(best_t.is_empty() and later == String(HUB.get("POD_HELLO_LATER")) and not later.contains("ready"), "homefix-rva H1: the free pod already opened in the Store: the hello does not say it is ready (%s)" % later)
+	_expect(String(HUB.call("hello_text", taken, "patrol")) == String(Unlocks.UNLOCKS.patrol.text), "homefix-rva H1: every other hello keeps its own line")
+	# --- H1: a dev481-shaped save just past its first win (the card was there already): the card stays, no hello on Home
+	var old2 := _v4_save(2, 2, {"coins": 0, "crystals": 0, "pilot_xp": 0, "seen_new": ["ability"]})
+	old2.erase(Unlocks.H1_KEY)
+	var d1: Dictionary = await _v4_hub(old2, 960)
+	var hub1: Control = d1.hub
+	await create_timer(1.1).timeout
+	var s1 := Progress.read()
+	_expect(hub1.find_child("ChestButton", true, false) != null and not bool(hub1.get("_moment_visit")) and s1.has(Unlocks.H1_KEY) and Array(s1.get("seen_new", [])).has("pods") and get_nodes_in_group("sheet_cover").is_empty(),
+		"homefix-rva H1: a dev481 save at stage 2 keeps its Supply Pod card and gets no hello (seen: %s)" % str(s1.get("seen_new", [])))
+	await _v4_free(d1)
+	# ... and the same save shape still AT stage 1 (it had the card under dev481): the card waits for the first win, the free pod is not lost
+	var old1 := _v4_save(1, 1, {"coins": 0, "crystals": 0, "pilot_xp": 0, "seen_new": ["ability"]})
+	Unlocks.settle(old1)
+	var best1: Array = HUB.call("pod_main", old1, Materials.read(old1))
+	old1["stage_unlocked"] = 2
+	_expect(not best1.is_empty() and String(best1[1]) == "free" and Unlocks.fresh(old1) == ["pods"], "homefix-rva H1: a dev481 save still at stage 1 gets the card (and its one hello) with its first win; its free pod waits (%s)" % str(Unlocks.fresh(old1)))
+	# --- H3: FIGHT under a finger: pressed (the deeper gold is what it draws), in the same place, and it does not go on stepping
+	var d2: Dictionary = await _v4_hub(_v4_save(27, 25), 960)
+	var hub2: Control = d2.hub
+	var fb := hub2.find_child("PlayButton", true, false) as PlayReactor
+	await create_timer(1.2).timeout   # (Home's own fade-in cover takes the first touches)
+	var r0 := fb.get_global_rect()
+	var ev := InputEventMouseButton.new()
+	ev.button_index = MOUSE_BUTTON_LEFT
+	ev.pressed = true
+	ev.position = r0.get_center()
+	ev.global_position = ev.position
+	(d2.vp as SubViewport).push_input(ev)
+	await process_frame
+	var held := fb.is_pressed()
+	await create_timer(0.8).timeout   # (its squash answer lasts 0.3 s)
+	var r1 := fb.get_global_rect()   # (held, it keeps its small squash: a few units at most, about its own centre)
+	_expect(held and fb.is_pressed() and r1.get_center().distance_to(r0.get_center()) < 1.0 and absf(r1.size.x - r0.size.x) < 6.0 and absf(r1.size.y - r0.size.y) < 2.0 and not fb.disabled,
+		"homefix-rva H3: FIGHT held down is pressed and stays in its place (held %s, %s -> %s)" % [str(held), str(r0), str(r1)])
+	_expect(not fb.is_processing(), "homefix-rva H3: the press answer ends: FIGHT held down is not stepped for ever")
+	await _v4_free(d2)   # (freed while held: no fight starts)
+	# --- every Home entry is still there and live on a full save: the top bar, the three shortcuts, the mission card's, the two cards, FIGHT
+	var d3: Dictionary = await _v4_hub(_v4_save(46, 45, {"materials": {"beacon": 4, "key_u": 2}}), 960)
+	var hub3: Control = d3.hub
+	var gone: Array = []
+	for nm in ["ProfileButton", "EnergyButton", "CoinButton", "CrystalButton", "MenuButton", "BeaconButton", "ResearchButton", "GiftsButton", "MapChip", "PrevButton", "NextButton", "IntelButton", "GoalButton", "PatrolButton", "ChestButton", "PlayButton"]:
+		var bb := hub3.find_child(nm, true, false) as BaseButton
+		if bb == null or not bb.is_visible_in_tree() or bb.disabled or bb.pressed.get_connections().is_empty():
+			gone.append(nm)
+	_expect(gone.is_empty() and hub3.get("_std_btn") != null and hub3.get("_elite_btn") != null, "homefix-rva: every Home entry is still a live button on a full save (missing: %s)" % str(gone))
+	# ... ONE gold action: no other Home button is filled with the gold token
+	var golds: Array = []
+	for b in hub3.get_node("Safe/Home").find_children("*", "BaseButton", true, false):
+		var bc := b as BaseButton
+		if not bc.is_visible_in_tree() or bc is PlayReactor:
+			continue
+		var sb := bc.get_theme_stylebox("normal") as StyleBoxFlat
+		if sb != null and sb.bg_color.a > 0.5 and Color(sb.bg_color, 1.0).is_equal_approx(UIKit.T_GOLD):
+			golds.append(String(bc.name))
+	_expect(golds.is_empty(), "homefix-rva: FIGHT is Home's one gold action (also gold: %s)" % str(golds))
+	await _v4_free(d3)
+	# --- H7: the Patrol card's longest lines stay inside the card at 800 (two lines at most, nothing cut)
+	for pat: Dictionary in [{"stage": 25, "since": now, "stored_s": 0.0, "store": {}, "day": Patrol.today(), "day_s": 100.0, "day_w": Patrol.DAY_WORTH_S}, {"stage": 25, "since": now, "stored_s": 3600.0, "store": {"coins": 125400.0}}]:
+		var d4: Dictionary = await _v4_hub(_v4_save(27, 23, {"patrol": pat}), 800)
+		var card := (d4.hub as Node).find_child("PatrolButton", true, false) as Control
+		var pl := card.find_child("OpsStatus", true, false) as Label
+		var cr := card.get_global_rect()
+		var lr := pl.get_global_rect()
+		_expect(pl.get_line_count() <= 2 and pl.get_visible_line_count() == pl.get_line_count() and lr.end.x <= cr.end.x + 0.5 and lr.end.y <= cr.end.y + 0.5 and lr.position.y >= cr.position.y - 0.5,
+			"homefix-rva H7: '%s' stays inside the Patrol card at 480x800 (%d line(s))" % [pl.text, pl.get_line_count()])
+		await _v4_free(d4)
+	Progress.write(keep)
+	DevTools.on = was_dev
+	print("homefix-rva: checked (%d failures in all so far)" % fails)
+# ==== END HOMEFIX-RVA ====

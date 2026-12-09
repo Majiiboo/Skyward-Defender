@@ -122,6 +122,13 @@ static func _kind(def: Dictionary) -> Array:
 		kinds.append("swarm")
 	return kinds
 
+# a family's mini-boss creature (the first of its StageData.FAMILY_BOSS pair), as against the planet's boss
+static func _is_mini(id: String) -> bool:
+	for pair in StageData.FAMILY_BOSS:
+		if String(pair[0]) == id:
+			return true
+	return false
+
 # up to three tags, the boss first, then the kinds furthest over their threshold
 static func tags(stage: int) -> Array:
 	var shares := {}
@@ -148,7 +155,16 @@ static func tags(stage: int) -> Array:
 	if has_boss:
 		# H2 (DESIGN-DECISIONS.md 0.1, Luna): a zone's mini-boss is not the planet's boss, and the words say so
 		# (StageData.boss_kind: "mini" ends zone A, "boss" ends the planet). Same id, so the answers stay the same.
+		# (full review, 8 Dec) From the third planet on, the planet's MINI-BOSS creature also turns up on its stages 2, 4,
+		# 6 and 8 (the Smelter on 22, 24, 26, 28): those said "Boss" beside stage 25's "Mini-boss" for the same Smelter.
+		# So: "Boss" only where a planet's boss stands (stage 10 of a planet, or her creature in the sky); a sky whose
+		# only big one is a family's mini-boss (StageData.FAMILY_BOSS) says "Mini-boss".
 		var mini_b := StageData.boss_kind(stage) == "mini"
+		if not mini_b and StageData.boss_kind(stage) == "":
+			mini_b = true
+			for e in all:
+				if e.boss and not _is_mini(String(e.id)):
+					mini_b = false
 		out.append({"id": "boss", "name": MINI_NAME if mini_b else String(TAGS.boss.name), "text": MINI_TEXT if mini_b else String(TAGS.boss.text)})
 	for f in found:
 		if out.size() >= MAX_TAGS:

@@ -3296,9 +3296,19 @@ func _announce_new(for_tab: String = "") -> void:
 		actions.append(["Show me", Callable(self, String(HELLO_GO[id]))])
 	if UIKit.CLEAN:   # the full-screen unlock moment (moment.gd): the picture, the name, one line, one gold button
 		var act: Callable = actions[0][1] if not actions.is_empty() else Callable()
-		Moment.show(self, {"title": String(u.name), "text": String(u.text), "tex": Unlocks.pic(id), "go": act, "say": true})
+		Moment.show(self, {"title": String(u.name), "text": hello_text(s, id), "tex": Unlocks.pic(id), "go": act, "say": true})
 		return
-	_side_popup("NEW: %s" % String(u.name).to_upper(), String(u.text), actions)
+	_side_popup("NEW: %s" % String(u.name).to_upper(), hello_text(s, id), actions)
+
+# an unlock moment's one line. The Supply Pod's (H1) says "Your free pod is ready" only when one IS: the Store's pods are
+# open from the first minute, so the free pod can be gone already when the card arrives (full review, 8 Dec).
+const POD_HELLO_LATER := "Pods hold gear. A free one comes every day."
+static func hello_text(s: Dictionary, id: String) -> String:
+	if id == "pods":
+		var best := pod_main(s, Materials.read(s))
+		if best.is_empty() or String(best[1]) != "free":
+			return POD_HELLO_LATER
+	return String(Unlocks.UNLOCKS[id].text)
 
 # where an unlock moment's Show me goes when its entry has no tab to open ("go" empty)
 const HELLO_GO := {"pods": "_chest_popup", "patrol": "_patrol_open", "research": "_lab_open", "season": "_season_open", "beacon": "_beacon_open", "fuel": "_fuel_sheet"}
