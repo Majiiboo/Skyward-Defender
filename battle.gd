@@ -11437,7 +11437,7 @@ func _draw_strikes() -> void:
 	var col: Color = _hazard().get("col", Color.WHITE)
 	for s in _strikes:
 		var k: float = 1.0 - float(s.t) / (STRIKE_WARN * _warn_mult)
-		Backdrop.dot(self, s.pos, STRIKE_R, Color(col, 0.07 + 0.12 * k))
+		Backdrop.dot(self, s.pos, STRIKE_R, Color(col.darkened(0.55), 0.1 + 0.2 * k))   # (c1warn review: a dark floor on the ground, as the Spotter circle has; it was a faint filled glow in the hazard s colour)
 		_w_arc(s.pos, STRIKE_R, 0.0, TAU, 48, Color(col, 0.5 + 0.5 * k), 2.0, true)
 		_w_arc(s.pos, STRIKE_R * (2.2 - 1.2 * k), 0.0, TAU, 48, Color(col, 0.25 + 0.5 * k), 2.0, true)
 		for i in 4:
@@ -18945,7 +18945,14 @@ func _c1_draw_warn() -> void:
 				_warn.draw_line(it[1], it[2], Color(WARN_INK, minf(WARN_INK_A, lc.a * 1.2 + 0.05)), float(it[4]) + WARN_INK_W)
 			1:
 				var ac: Color = it[6]
-				_warn.draw_arc(it[1], it[2], it[3], it[4], it[5], Color(WARN_INK, minf(WARN_INK_A, ac.a * 1.2 + 0.05)), float(it[7]) + WARN_INK_W)
+				var ink := Color(WARN_INK, minf(WARN_INK_A, ac.a * 1.2 + 0.05))
+				if float(it[3]) == 0.0 and float(it[4]) == TAU:
+					# a whole ring's dark edge: short straight lines (the renderer batches lines into one draw; every arc is a
+					# draw of its own. Review, measured on a 45-bug field: the edges were half of this pass's frame cost)
+					var rr: float = it[2]
+					_warn.draw_multiline(Transform2D(0.0, Vector2(rr, rr), 0.0, it[1]) * _c1_ring_pts(), ink, float(it[7]) + WARN_INK_W)
+				else:
+					_warn.draw_arc(it[1], it[2], it[3], it[4], it[5], ink, float(it[7]) + WARN_INK_W)
 			2:
 				var pc: Color = it[2]
 				_warn.draw_polyline(it[1], Color(WARN_INK, minf(WARN_INK_A, pc.a * 1.2 + 0.05)), float(it[3]) + WARN_INK_W)
@@ -18962,6 +18969,15 @@ func _c1_draw_warn() -> void:
 				_warn.draw_polyline(it[1], it[2], it[3], true)
 			3:
 				_warn.draw_multiline(it[1], it[2], it[3])
+
+# a unit ring as pairs of points (for draw_multiline), built once
+var _ring_pts := PackedVector2Array()
+func _c1_ring_pts() -> PackedVector2Array:
+	if _ring_pts.is_empty():
+		for i in 36:
+			_ring_pts.append(Vector2.from_angle(TAU * float(i) / 36.0))
+			_ring_pts.append(Vector2.from_angle(TAU * float(i + 1) / 36.0))
+	return _ring_pts
 
 # ---- hostile shots: the dark core
 func _c1_core_tex() -> Texture2D:

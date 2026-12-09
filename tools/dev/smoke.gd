@@ -16190,7 +16190,7 @@ func _check_c1warn() -> void:
 	bn._w_poly(PackedVector2Array([Vector2.ZERO, Vector2(4, 4)]), Color.RED, 1.0, true)
 	bn._w_ell(Vector2.ZERO, 10.0, 4.0, Color.RED, 1.2)
 	_expect((bn._wq as Array).size() == 4 and int(bn._wq[0][0]) == 0 and int(bn._wq[1][0]) == 1 and int(bn._wq[3][0]) == 2, "c1warn: the pen notes lines, arcs and polylines for the warning sheet")
-	var dw := bsrc.substr(bsrc.find("func _c1_draw_warn() -> void:"), 1500)
+	var dw := bsrc.substr(bsrc.find("func _c1_draw_warn() -> void:"), 2600)
 	_expect(dw.find("WARN_INK") > 0 and dw.find("WARN_INK") < dw.find("_warn.draw_line(it[1], it[2], it[3], it[4], true)") and not dw.contains("draw_circle") and not dw.contains("draw_colored_polygon"), "c1warn: every warning stroke gets its dark edge first; the sheet draws nothing filled")
 	_expect(float(bn.WARN_INK.get_luminance()) < 0.05 and float(bn.WARN_INK_W) >= 2.0, "c1warn: the edge is dark and wider than its stroke")
 	# 3. hostile shots: a dark core in a bright rim, a tail below it (the stand-in until fx/hostile_core.png)
@@ -16245,6 +16245,31 @@ func _check_c1warn() -> void:
 	_expect((bn.SKY_BAND as Dictionary).has("magma") and float(bn.SKY_BAND.magma) > 0.1 and float(bn.SKY_BAND.magma) <= 0.4 and not (bn.SKY_BAND as Dictionary).has("hive_a"), "c1warn: only the warm sky gets the darker middle, and gently")
 	# 8. only danger closes inward: the friendly marks that used to shrink are still, or fade in; a shooter's aim mark is on the pen
 	_expect(bsrc.contains("_sp_pic(\"mark\", o.pos, 96.0, time_alive * 1.5") and not bsrc.contains("150.0 - 70.0 * k") and FileAccess.get_file_as_string("res://pilot_rig_view.gd").contains("var d := maxf(2.0, h / 24.0)") and bsrc.contains("var lr: float = lerpf(18.0, 10.0, la)") and bsrc.contains("_w_arc(at, r, 0.0, TAU, 20, c, 1.5, true)"), "c1warn: the orbital mark and the Aegis band no longer close inward; the dive mark does")
+	# 9. the review (REVIEW-c1warn.md "Review"): the Thornwing's tells on the pen; dashes in one stroke; ring edges as
+	# batched lines; the crescent's dark line on Luna's bow, not 25 px ahead of it; the hazard circle's floor dark
+	var th_at := bsrc.find("func _thorn_draw(e: Dictionary, size: float, a: float, bright: float) -> void:")
+	var th_body := bsrc.substr(th_at, bsrc.find("\nfunc ", th_at + 10) - th_at)
+	_expect(th_at > 0 and not th_body.contains("\tdraw_line(") and th_body.contains("_w_line(tip + d * 14.0") and th_body.contains("_w_dash(dots,"), "c1warn review: the Thornwing's fan lines and the wall to come are drawn with the pen")
+	(bn._wq as Array).clear()
+	bn._w_dash(PackedVector2Array([Vector2.ZERO, Vector2(0, 6), Vector2(0, 18), Vector2(0, 24)]), Color.RED, 1.5)
+	bn._w_dash(PackedVector2Array(), Color.RED, 1.5)
+	_expect((bn._wq as Array).size() == 1 and int(bn._wq[0][0]) == 3 and (bn._wq[0][1] as PackedVector2Array).size() == 4, "c1warn review: a dashed warning is ONE stroke (an empty one is none)")
+	var dw2 := bsrc.substr(bsrc.find("func _c1_draw_warn() -> void:"), 2600)
+	_expect(dw2.count("_warn.draw_multiline(it[1]") == 2 and dw2.contains("* _c1_ring_pts(), ink,") and bsrc.contains("_w_dash(dash, Color(1.0, 0.92, 0.35") and bsrc.contains("_w_dash(dash, Color(1.0, 0.3, 0.3, 0.55 * la), 1.2)"), "c1warn review: dashes and whole rings' dark edges are drawn as lines the renderer batches")
+	var rp: PackedVector2Array = bn._c1_ring_pts()
+	_expect(rp.size() == 72 and absf(rp[0].length() - 1.0) < 0.001 and rp[1].is_equal_approx(rp[2]) and rp[71].is_equal_approx(rp[0]), "c1warn review: the unit ring is closed, 36 lines")
+	var had_cres: bool = (bn._bfx as Dictionary).has("crescent")
+	(bn._bfx as Dictionary).erase("crescent")
+	var bow0: Array = bn._c1_cres_bow(Vector2(100, 100), Vector2.DOWN)
+	bn._bfx["crescent"] = null
+	var bow1: Array = bn._c1_cres_bow(Vector2(100, 100), Vector2.DOWN)
+	if not had_cres:
+		(bn._bfx as Dictionary).erase("crescent")
+	var apex0: float = Vector2(bow0[0]).y + float(bow0[1]) - 100.0
+	var apex1: float = Vector2(bow1[0]).y + float(bow1[1]) - 100.0
+	var tips1: float = 2.0 * float(bow1[1]) * sin(float(bow1[2]))
+	_expect(apex0 > 30.0 and apex1 >= 0.0 and apex1 <= 8.0 and tips1 > float(bn.CRES_W) * 0.9 and tips1 <= float(bn.CRES_W) + 0.5, "c1warn review: on Luna's bow the dark line's middle is at the shot (%.1f px ahead), not out with the code bow's (%.1f); its ends %.0f apart" % [apex1, apex0, tips1])
+	_expect(bsrc.contains("Backdrop.dot(self, s.pos, STRIKE_R, Color(col.darkened(0.55), 0.1 + 0.2 * k))") and not bsrc.contains("STRIKE_R, Color(col, 0.07 + 0.12 * k)"), "c1warn review: a hazard circle's floor is dark, not a filled glow in the hazard's colour")
 	bn.free()
 	print("c1warn: checked (%d failures)" % (fails - f0))
 # ==== END c1warn ====
