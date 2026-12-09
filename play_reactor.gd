@@ -9,12 +9,16 @@ extends Button
 # THE INTERFACE STAYS STILL (A8 row 3: "never pulsing on FIGHT just to attract attention"): at rest nothing moves and
 # nothing is drawn again. It moves only to ANSWER: a short squash on a press, and on launch() a band of light crosses
 # it once while the fight loads.
+# H3 (DESIGN-DECISIONS.md 0.1, approved 8 Dec): ONE flat matte gold (T_GOLD edge to edge: the lighter upper half is gone),
+# no corner ornaments (the kit's small gold corners left it), dark text, and a subtle PRESSED state (the same gold a
+# little deeper while the finger is down, with the small squash). Still never pulsing.
 
 const H := 64.0
 const RADIUS := 12.0
 const COST_PX := 18
 const WORD_PX := 26
 const LAUNCH_S := 0.6
+const PRESS_DEEPEN := 0.10   # pressed: the gold this far toward the background token (subtle; no new colour)
 
 var cost_fn: Callable      # -> int, the stage's Fuel cost (0 = free)
 var _press := -1.0         # seconds into the press squash
@@ -25,7 +29,7 @@ var _cost_row: HBoxContainer
 var _cost_icon: TextureRect
 var _cost_l: Label
 var _box: StyleBoxFlat
-var _hi: StyleBoxFlat
+var _down: StyleBoxFlat
 
 func _init() -> void:
 	name = "PlayButton"
@@ -39,9 +43,10 @@ func _init() -> void:
 	_box.shadow_color = Color(0, 0, 0, 0.35)
 	_box.shadow_size = 8
 	_box.shadow_offset = Vector2(0, 3)
-	_hi = UIKit.box(UIKit.T_GOLD.lerp(UIKit.T_TEXT, 0.18), Color(0, 0, 0, 0), RADIUS, 0)   # (the upper half, a touch lighter: flat, no gradient)
-	_hi.corner_radius_bottom_left = 0
-	_hi.corner_radius_bottom_right = 0
+	_down = _box.duplicate() as StyleBoxFlat   # PRESSED: the same matte gold, a little deeper, its shadow pulled in
+	_down.bg_color = UIKit.T_GOLD.lerp(UIKit.T_BG, PRESS_DEEPEN)
+	_down.shadow_size = 4
+	_down.shadow_offset = Vector2(0, 1)
 	# THE WORD (a real label, so checks and screen readers find it): FIGHT, dark ink on the gold (A8 row 1)
 	_word = UIKit.title("FIGHT", WORD_PX, UIKit.GOLD_INK, HORIZONTAL_ALIGNMENT_CENTER)   # (hub.gd sets its MAIN_WORD: set_word)
 	_word.name = "MainWord"
@@ -81,7 +86,6 @@ func _init() -> void:
 func _ready() -> void:
 	set_process(false)   # (Godot turns _process on at ready: at rest FIGHT is not stepped at all)
 	refresh()
-	UIStates.gold_corners(self)   # the page's main action wears the kit's small gold corners
 
 # the word and the price follow the stage (hub.gd _update_stage_label calls this on every change)
 func refresh() -> void:
@@ -126,8 +130,7 @@ func _squash() -> float:
 
 func _draw() -> void:
 	var r := Rect2(Vector2.ZERO, size)
-	draw_style_box(_box, r)
-	draw_style_box(_hi, Rect2(r.position, Vector2(r.size.x, r.size.y * 0.5)))
+	draw_style_box(_down if is_pressed() and not disabled else _box, r)   # (a Button redraws itself when its pressed state changes)
 	# launch: one band of light crosses from left to right and is gone
 	if _launch >= 0.0:
 		var u := clampf(_launch / LAUNCH_S, 0.0, 1.0)

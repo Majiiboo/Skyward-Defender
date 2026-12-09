@@ -249,6 +249,9 @@ func _initialize() -> void:
 	# ---- HOME V4: the Home layout of PAGE-SPECS.md 1.12 (DESIGN-DECISIONS.md row 10; REVIEW-homev4.md) ----
 	await _check_home_v4()
 	# ---- end HOME V4 ----
+	# ---- HOMEFIX: the approved Home refinements H1-H8 (DESIGN-DECISIONS.md 0.1; REVIEW-homefix.md) ----
+	await _check_homefix()
+	# ---- end HOMEFIX ----
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -2408,11 +2411,11 @@ func _check_unlocks() -> void:
 	_expect(Unlocks.fresh(s).is_empty(), "fresh save: nothing to announce")
 	s["stage_unlocked"] = 6
 	_expect(Unlocks.open(s, "turrets") and not Unlocks.open(s, "patrol") and Unlocks.open({"stage_unlocked": 7}, "patrol"), "stage 5 cleared: turrets open; patrol after stage 6 (the first-hour ladder 2026-12-07)")
-	_expect(Unlocks.fresh(s) == ["gifts", "auto", "fuel", "turrets"], "stage 5 cleared: the gift, AUTO, Fuel and the Base to announce, in ladder order (one a Home visit); the quiet ones (repeat quests) get no moment (%s)" % str(Unlocks.fresh(s)))
+	_expect(Unlocks.fresh(s) == ["pods", "gifts", "auto", "fuel", "turrets"], "stage 5 cleared: the Supply Pod (after the first win, homefix H1), the gift, AUTO, Fuel and the Base to announce, in ladder order (one a Home visit); the quiet ones (repeat quests) get no moment (%s)" % str(Unlocks.fresh(s)))
 	_expect(Unlocks.open({"stage_unlocked": 8}, "daily") and not Unlocks.open(s, "daily") and Unlocks.open(s, "repeat") and not Unlocks.open({"stage_unlocked": 2, "parts": {"alloy": 9}}, "workshop"), "quiet systems still open on their stage; three Alloy no longer open the Workshop")
 	Unlocks.mark_seen(s, "turrets")
 	Unlocks.mark_seen(s, "repeat")
-	for nid in ["ability", "auto", "daily", "run", "gifts", "fuel"]:
+	for nid in ["ability", "auto", "daily", "run", "gifts", "fuel", "pods"]:
 		Unlocks.mark_seen(s, nid)
 	_expect(Unlocks.fresh(s).is_empty(), "announced once")
 	s["stage_unlocked"] = 7
@@ -14670,7 +14673,8 @@ func _check_home_a8() -> void:
 		var onames: Array = []
 		for c in ops.get_children():
 			onames.append(String(c.name))
-		_expect(onames == ["PatrolSlot", "PodSlot"] and h.find_child("ChestButton", true, false) != null, "home a8 / V4: the operations are a Patrol half and a Supply Pod half at stage %d (%s)" % [st, str(onames)])
+		# (homefix H1: the Supply Pod card stands in its half only after the first win; the half itself is always there)
+		_expect(onames == ["PatrolSlot", "PodSlot"] and (h.find_child("ChestButton", true, false) != null) == (st > 1), "home a8 / V4: the operations are a Patrol half and a Supply Pod half (its card after the first win) at stage %d (%s)" % [st, str(onames)])
 		var g := h.find_child("GiftsButton", true, false) as Control
 		_expect(g != null and g.is_visible_in_tree() == bool(row[1]), "home a8 (row 5): Gifts %s at stage_unlocked %d" % ["shows" if row[1] else "hidden", st])
 		_expect((h.find_child("BeaconButton", true, false) != null) == bool(row[2]), "home a8 (row 5): Recruit Beacon %s at stage_unlocked %d" % ["stands" if row[2] else "not yet", st])
@@ -14961,7 +14965,8 @@ func _check_home_v4() -> void:
 				var sbn := (b as Button).get_theme_stylebox("normal") as StyleBoxFlat
 				if (b as Control).is_visible_in_tree() and sbn != null and sbn.bg_color.a > 0.5 and sbn.bg_color.to_html(false) == UIKit.T_GOLD.to_html(false):
 					golds += 1
-			_expect(golds == 0 and fb.get_node_or_null("GoldCorners") != null, "home v4: FIGHT is the one gold action (no other gold button on Home: %d)" % golds)
+			# (homefix H3: FIGHT lost its corner ornaments: one flat matte gold)
+			_expect(golds == 0 and fb.get_node_or_null("GoldCorners") == null, "home v4: FIGHT is the one gold action (no other gold button on Home: %d)" % golds)
 			fb.launch()
 			_expect(fb.is_processing(), "home v4: FIGHT answers its launch")
 			await create_timer(0.8).timeout
@@ -15068,3 +15073,234 @@ func _check_home_v4() -> void:
 	DevTools.on = was_dev
 	print("home v4: checked (%d failures in all so far)" % fails)
 # ==== END HOME V4 ====
+# ==== HOMEFIX: the approved Home refinements H1-H8 (DESIGN-DECISIONS.md 0.1, Rudy "Approve all", 8 Dec; REVIEW-homefix.md) ====
+func _check_homefix() -> void:
+	var was_dev := DevTools.on
+	DevTools.on = false
+	var keep := Progress.read()
+	var HUB: GDScript = load("res://hub.gd")
+	var now := int(Time.get_unix_time_from_system())
+	# --- H1: the Supply Pod card waits for the first win; the free pod itself is kept
+	var fresh_s := _v4_save(1, 1, {"coins": 0, "crystals": 0, "pilot_xp": 0})
+	var d1: Dictionary = await _v4_hub(fresh_s, 960)
+	var hub1: Control = d1.hub
+	var ops1 := hub1.find_child("OpsRow", true, false) as Control
+	var w_fresh := _v4_rect(hub1, "WorldZone").size.y
+	_expect(hub1.find_child("ChestButton", true, false) == null and ops1 != null and not ops1.is_visible_in_tree(), "homefix H1: a fresh stage-1 Home has no Supply Pod card (and no empty operations row)")
+	var onames: Array = []
+	for c in ops1.get_children():
+		onames.append(String(c.name))
+	_expect(onames == ["PatrolSlot", "PodSlot"], "homefix H1: the two fixed halves are still there, empty (%s)" % str(onames))
+	var s1 := Progress.read()
+	var best1: Array = HUB.call("pod_main", s1, Materials.read(s1))
+	_expect(not best1.is_empty() and String(best1[1]) == "free", "homefix H1: the free pod is kept and waiting at stage 1 (%s)" % str(best1))
+	_expect(not Unlocks.open(s1, "pods") and not Unlocks.fresh(s1).has("pods") and s1.has(Unlocks.H1_KEY), "homefix H1: 'pods' is closed before the first win and not announced")
+	var fight1 := _v4_rect(hub1, "PlayButton")
+	await _v4_free(d1)
+	# ... after the first win: the card stands in its half, the pod still free, and the ONE moment of the visit is its hello
+	var won := s1.duplicate(true)
+	won["stage_unlocked"] = 2
+	won["selected_stage"] = 2
+	_expect(Unlocks.open(won, "pods") and Unlocks.fresh(won) == ["pods"], "homefix H1: after the first win the Supply Pod is the one new thing (%s)" % str(Unlocks.fresh(won)))
+	var d2: Dictionary = await _v4_hub(won, 960)
+	var hub2: Control = d2.hub
+	var pod2 := hub2.find_child("ChestButton", true, false) as Control
+	_expect(pod2 != null and pod2.is_visible_in_tree() and String(pod2.get_parent().name) == "PodSlot" and _texts_of(pod2).contains("Free pod ready"),
+		"homefix H1: after the first win the Supply Pod card shows in its half and says Free pod ready (%s)" % (_texts_of(pod2) if pod2 != null else "none"))
+	_expect(_v4_rect(hub2, "PlayButton") == fight1 and _v4_rect(hub2, "WorldZone").size.y < w_fresh - 60.0, "homefix H1: FIGHT does not move when the card arrives; the world gives the room (%d -> %d)" % [int(w_fresh), int(_v4_rect(hub2, "WorldZone").size.y)])
+	await create_timer(1.1).timeout
+	var s2 := Progress.read()
+	_expect(bool(hub2.get("_moment_visit")) and Array(s2.get("seen_new", [])).has("pods") and get_nodes_in_group("sheet_cover").size() >= 1,
+		"homefix H1: its first appearance is this visit's one unlock moment (seen: %s)" % str(s2.get("seen_new", [])))
+	_expect(String((HUB.get("HELLO_GO") as Dictionary).get("pods", "")) == "_chest_popup" and Unlocks.pic("pods") != null and Array(Unlocks.NOT_NEXT).has("pods"),
+		"homefix H1: the hello's Show me opens the pods sheet; it has Luna's pod picture; the Next line does not name it")
+	await _v4_free(d2)
+	for n in get_nodes_in_group("sheet_cover"):
+		n.queue_free()
+	await process_frame
+	# ... an OLD save past stage 1 sees no change: the card is there and nothing greets it
+	var old := _v4_save(27, 25, {"seen_new": ["ability", "gifts", "auto", "fuel", "turrets", "patrol"], "unlocks_kept": ["gifts", "auto", "fuel", "turrets", "patrol"]})
+	Unlocks.settle(old)
+	_expect(Unlocks.open(old, "pods") and not Unlocks.fresh(old).has("pods") and Array(old.get("unlocks_kept", [])).has("pods"), "homefix H1: an old save past stage 1 is not greeted by the Supply Pod (it had the card already)")
+	var bare := {"stage_unlocked": 12}
+	Unlocks.settle(bare)
+	_expect(not Unlocks.fresh(bare).has("pods"), "homefix H1: a very old save (no unlock list at all) is not greeted either")
+	# --- H2: threat chips: at most three, a mini-boss by name
+	var d3: Dictionary = await _v4_hub(_v4_save(27, 25), 960)
+	var hub3: Control = d3.hub
+	var tw3 := hub3.find_child("TwistRow", true, false) as Control
+	var t25 := _texts_of(tw3)
+	_expect(StageData.boss_kind(25) == "mini" and t25.contains("Mini-boss") and not t25.replace("Mini-boss", "").contains("Boss"), "homefix H2: a mini-boss stage says Mini-boss (stage 25: %s)" % t25)
+	var still := true
+	for c in tw3.get_children():
+		still = still and not c.is_processing() and (c as Control).mouse_filter == Control.MOUSE_FILTER_IGNORE
+	_expect(still and tw3.get_child_count() > 0, "homefix H2: the chips are still (nothing steps them) and take no touch")
+	# ... the Patrol card of a mid-game Home: the words of H7, never "Stage N"
+	var pt3 := hub3.find_child("PatrolButton", true, false) as Control
+	var ps3 := (pt3.find_child("OpsStatus", true, false) as Label).text
+	_expect(ps3 == String(HUB.call("patrol_line", Progress.read())) and not ps3.begins_with("Stage") and (ps3 == "Gathering" or ps3.ends_with("waiting")), "homefix H7: the Patrol card says what is happening (%s)" % ps3)
+	# ... the whole Patrol and Pod cards are the button
+	for nm in ["PatrolButton", "ChestButton"]:
+		var cb := hub3.find_child(nm, true, false) as Button
+		var slot := cb.get_parent() as Control
+		var pass_all := true
+		for k in cb.find_children("*", "Control", true, false):
+			pass_all = pass_all and (k as Control).mouse_filter == Control.MOUSE_FILTER_IGNORE
+		var cr := cb.get_global_rect()
+		var sr := slot.get_global_rect()
+		_expect(cr.position.distance_to(sr.position) < 0.5 and cr.size.distance_to(sr.size) < 0.5 and pass_all and cb.size.x >= 200.0 and cb.size.y >= 80.0 and not cb.disabled,
+			"homefix H7: the whole %s card is tappable (%s, nothing on it takes the touch)" % [nm, str(cb.size)])
+	# ... H4: the three shortcut words have no plaque (a soft shadow instead), still in their fixed slots
+	var tags: Array = []
+	for nm in ["BeaconButton", "GiftsButton"]:
+		var sb := hub3.find_child(nm, true, false) as Control
+		tags.append(sb.get_node_or_null("FootTag") if sb != null else null)
+	var labb := hub3.find_child("LabBadge", true, false) as ResearchBadge
+	tags.append(labb._tag_box if labb != null else null)
+	var plain := true
+	var words := ""
+	for t in tags:
+		var pc := t as PanelContainer
+		if pc == null or not pc.is_visible_in_tree():
+			plain = false
+			continue
+		var wl := pc.get_child(0) as Label
+		words += wl.text + " "
+		plain = plain and pc.get_theme_stylebox("panel") is StyleBoxEmpty and wl.has_theme_color_override("font_shadow_color") == bool(HUB.get("SHORTCUT_SHADOW")) \
+			and wl.get_theme_color("font_color").is_equal_approx(UIKit.GOLD if wl.text == "READY" else UIKit.T_TEXT) and pc.get_global_rect().end.x <= 480.0
+	_expect(plain and words == "RECRUIT GIFTS LAB " and not bool(HUB.get("SHORTCUT_PLAQUE")), "homefix H4: Recruit, Lab and Gifts carry their word with no dark plaque (%s)" % words)
+	var sc3 := hub3.find_child("Shortcuts", true, false) as Control
+	var mc3 := _v4_rect(hub3, "MissionCard")
+	var low := 0.0
+	for t in tags:
+		if t != null:
+			low = maxf(low, (t as Control).get_global_rect().end.y)
+	_expect(sc3 != null and sc3.get_child_count() == 3 and low < mc3.position.y - 100.0, "homefix H4: the row keeps its three fixed slots; the words stay in the world, clear of the mission card (%d / %d)" % [int(low), int(mc3.position.y)])
+	# ... H6: only the hero grows in the wallpaper
+	var aw = hub3.get_node("AFK")
+	var AW: GDScript = load("res://afk_wallpaper.gd")
+	var rv = aw.get("_rig_view")
+	var want_h := float(AW.get("PILOT_H")) * 1.18 * float(Heroes.ROSTER["rook"].build.scale)
+	_expect(is_equal_approx(float(AW.get("HERO_HOME_K")), 1.18) and rv != null and absf(float(rv.height) - want_h) < 0.01 and is_equal_approx(float(AW.get("FAR_SCALE")), 0.5) and is_equal_approx(float(AW.get("PELLET_SCALE")), 1.3),
+		"homefix H6: the Home hero is 18%% bigger (%.1f), the fight's scale and the shots unchanged" % (float(rv.height) if rv != null else 0.0))
+	# ... H3: FIGHT: one flat matte gold, no corner ornaments, dark text, a pressed state, still
+	var fb := hub3.find_child("PlayButton", true, false) as PlayReactor
+	var box := fb.get("_box") as StyleBoxFlat
+	var down := fb.get("_down") as StyleBoxFlat
+	var word := fb.find_child("MainWord", true, false) as Label
+	_expect(fb.get_node_or_null("GoldCorners") == null and fb.get("_hi") == null and box != null and box.bg_color.is_equal_approx(UIKit.T_GOLD) and box.border_width_top == 0,
+		"homefix H3: FIGHT is one flat matte gold (T_GOLD edge to edge) with no corner ornaments")
+	_expect(word != null and word.text == "FIGHT" and word.get_theme_color("font_color").is_equal_approx(UIKit.GOLD_INK), "homefix H3: dark text on the gold")
+	var dv := down.bg_color if down != null else Color.BLACK
+	_expect(down != null and not dv.is_equal_approx(UIKit.T_GOLD) and absf(dv.r - UIKit.T_GOLD.r) < 0.12 and absf(dv.g - UIKit.T_GOLD.g) < 0.12 and dv.get_luminance() < UIKit.T_GOLD.get_luminance(),
+		"homefix H3: a subtle pressed state (the same gold a little deeper: %s)" % dv.to_html(false))
+	_expect(not fb.is_processing() and not fb.idle_moving(), "homefix H3: FIGHT never pulses (not stepped at rest)")
+	await _v4_free(d3)
+	# ... the planet's boss says Boss; and no stage shows more than three threat chips, mini / boss named by StageData
+	var d4: Dictionary = await _v4_hub(_v4_save(27, 20), 960)
+	var t20 := _texts_of((d4.hub as Node).find_child("TwistRow", true, false))
+	_expect(StageData.boss_kind(20) == "boss" and t20.contains("Boss") and not t20.contains("Mini-boss"), "homefix H2: a planet's boss stage says Boss (stage 20: %s)" % t20)
+	await _v4_free(d4)
+	# ... beside today's twists the threat chips stay at two, so the chips keep to one line (three only on a day without)
+	for st4: int in [23, 26]:
+		var d4b: Dictionary = await _v4_hub(_v4_save(27, st4), 960)
+		var tw4 := (d4b.hub as Node).find_child("TwistRow", true, false) as Control
+		var tws4: Array = Promotion.stage_twist(st4)
+		var known := 0
+		for m4 in tws4:
+			known += 1 if Promotion.MODS.has(m4) else 0
+		var want_n := mini(StageIntel.tags(st4).size(), int(HUB.get("THREAT_WITH_TWISTS")) if not tws4.is_empty() else int(HUB.get("THREAT_MAX"))) + known + (1 if not tws4.is_empty() else 0)
+		_expect(tw4.get_child_count() == want_n and int(HUB.get("THREAT_WITH_TWISTS")) == 2, "homefix H2: stage %d shows %d chips (threats capped at two beside %d twists)" % [st4, tw4.get_child_count(), tws4.size()])
+		await _v4_free(d4b)
+	var names_ok := true
+	var most := 0
+	for st in range(1, StageData.MAX_STAGE + 1):
+		var tg: Array = StageIntel.tags(st)
+		most = maxi(most, mini(tg.size(), int(HUB.get("THREAT_MAX"))))
+		var first := String(tg[0].name) if not tg.is_empty() and String(tg[0].id) == "boss" else ""
+		var kind := StageData.boss_kind(st)
+		names_ok = names_ok and first == ("Mini-boss" if kind == "mini" else ("Boss" if kind == "boss" else first)) and (kind == "" or first != "")
+	_expect(names_ok and int(HUB.get("THREAT_MAX")) == 3 and most <= 3, "homefix H2: every stage 1-%d names its mini-boss or boss by StageData.boss_kind; three threat chips at most (most: %d)" % [StageData.MAX_STAGE, most])
+	# --- H5: Portraits is the default enemy preview; the Settings switch stays
+	var set_src := FileAccess.get_file_as_string("res://settings.gd")
+	_expect(not bool(HUB.call("enemy_strip", {})) and bool(HUB.call("enemy_strip", {"enemy_preview": "strip"})) and set_src.contains("\"Enemy preview\"") and set_src.contains("d.get(\"enemy_preview\", \"portraits\")"),
+		"homefix H5: Portraits by default, the Strip / Portraits switch still in Settings")
+	# --- H7: Strong here in words for an advantaged hero (Sparks, Scrap, on planet 2), none for Rook there
+	for pair in [["sparks", true], ["rook", false]]:
+		var d5: Dictionary = await _v4_hub(_v4_save(27, 15, {"hero": {"selected": String(pair[0]), "owned": ["rook", "sparks"]}}), 960)
+		var sw := (d5.hub as Node).find_child("StrongWord", true, false) as Label
+		var elb := (d5.hub as Node).find_child("ElementsButton", true, false) as Control
+		var fr := (d5.hub as Node).find_child("FaceRow", true, false) as Control
+		_expect(sw != null and sw.is_visible_in_tree() == bool(pair[1]) and sw.text == "Strong here" and elb.is_visible_in_tree() and elb.get_global_rect().end.x <= fr.get_global_rect().end.x + 0.5,
+			"homefix H7: 'Strong here' %s beside the element sigil with %s on stage 15" % ["shows in words" if pair[1] else "does not show", String(pair[0])])
+		if bool(pair[1]):
+			_expect(sw.get_global_rect().position.x > (sw.get_parent().get_child(0) as Control).get_global_rect().position.x and elb.size.y >= 49.5, "homefix H7: the words stand to the right of the sigil, in a 50-high touch area")
+		await _v4_free(d5)
+	# --- H7: the Patrol line, from patrol.gd's state
+	var p_new := {"stage_unlocked": 27, "patrol": {"stage": 25, "since": now, "stored_s": 0.0, "store": {}}}
+	_expect(String(HUB.call("patrol_line", p_new)) == "Gathering", "homefix H7: Patrol just collected says Gathering (%s)" % String(HUB.call("patrol_line", p_new)))
+	var p_some := {"stage_unlocked": 27, "patrol": {"stage": 25, "since": now, "stored_s": 3600.0, "store": {"coins": 374.6, "alloy": 1.2}}}
+	_expect(String(HUB.call("patrol_line", p_some)) == "374 coins waiting", "homefix H7: Patrol with coins says how many wait (%s)" % String(HUB.call("patrol_line", p_some)))
+	var p_big := {"stage_unlocked": 27, "patrol": {"stage": 25, "since": now, "stored_s": 3600.0, "store": {"coins": 48250.0}}}
+	_expect(String(HUB.call("patrol_line", p_big)) == "%s coins waiting" % UIKit.num(48250), "homefix H7: a big haul uses the game's short number (%s)" % String(HUB.call("patrol_line", p_big)))
+	var p_full := {"stage_unlocked": 27, "patrol": {"stage": 25, "since": now, "stored_s": Patrol.CAP_S, "store": {"coins": 9000.0}}}
+	_expect(String(HUB.call("patrol_line", p_full)) == "Storage full", "homefix H7: a full Patrol store says Storage full (%s)" % String(HUB.call("patrol_line", p_full)))
+	var p_loot := {"stage_unlocked": 27, "patrol": {"stage": 25, "since": now, "stored_s": 600.0, "store": {"alloy": 2.0}}}
+	_expect(String(HUB.call("patrol_line", p_loot)) == "Loot waiting", "homefix H7: loot without coins says Loot waiting")
+	var p_rest := {"stage_unlocked": 27, "patrol": {"stage": 25, "since": now, "stored_s": 0.0, "store": {}, "day": Patrol.today(), "day_s": 100.0, "day_w": Patrol.DAY_WORTH_S}}
+	_expect(String(HUB.call("patrol_line", p_rest)) == "Resting till tomorrow", "homefix H7: the day's farming used up says the drone rests (%s)" % String(HUB.call("patrol_line", p_rest)))
+	# ... on the card, a full store (13 h away) and Elite's selected state
+	var d6: Dictionary = await _v4_hub(_v4_save(46, 45, {"materials": {"beacon": 4, "key_u": 2}, "patrol": {"stage": 45, "since": now - 46800, "stored_s": 0, "store": {}}}), 960)
+	var hub6: Control = d6.hub
+	var pl6 := ((hub6.find_child("PatrolButton", true, false) as Node).find_child("OpsStatus", true, false) as Label)
+	_expect(pl6.text == "Storage full" and pl6.get_global_rect().end.x <= (hub6.find_child("PatrolButton", true, false) as Control).get_global_rect().end.x, "homefix H7: 13 hours away, the Patrol card says Storage full (%s)" % pl6.text)
+	# --- H7: Standard / Elite: the selected half on the selection tokens (the kit's open-tab mark), never a white pill
+	for m in ["Normal", "Elite"]:
+		hub6.call("_set_mode", m)
+		for i in 30:
+			await process_frame
+		var on_b := hub6.get("_elite_btn" if m == "Elite" else "_std_btn") as Button
+		var off_b := hub6.get("_std_btn" if m == "Elite" else "_elite_btn") as Button
+		var on_s := on_b.get_theme_stylebox("normal") as StyleBoxFlat
+		var off_s := off_b.get_theme_stylebox("normal") as StyleBoxFlat
+		_expect(on_s != null and Color(on_s.bg_color, 1.0).is_equal_approx(UIKit.T_SEL_FILL) and on_s.bg_color.a > 0.99 and on_s.border_width_top == 1 and Color(on_s.border_color, 1.0).is_equal_approx(UIKit.T_SELECT)
+			and on_b.get_theme_color("font_color").is_equal_approx(UIKit.T_TEXT), "homefix H7: %s selected = the selection fill, its blue edge and the bright name" % on_b.text)
+		_expect(off_s != null and off_s.bg_color.a < 0.01 and off_s.border_width_top == 0 and off_b.get_theme_color("font_color").is_equal_approx(UIKit.T_TEXT2) and on_b.size.y >= 49.5 and off_b.size.y >= 49.5,
+			"homefix H7: the other half (%s) is quiet words on the well; both 50 to the finger" % off_b.text)
+	hub6.call("_set_mode", "Normal")
+	await _v4_free(d6)
+	# --- H7: big wallets keep inside their fixed slot (the game's short number from ten million on)
+	for amt: int in [999999, 888888, 9999999, 12500000, 999999999, 2000000000]:
+		var d7: Dictionary = await _v4_hub(_v4_save(27, 23, {"coins": amt, "crystals": amt}), 960)
+		var hub7: Control = d7.hub
+		var fits := true
+		var shown := ""
+		for nm in ["CoinButton", "CrystalButton"]:
+			var cur := hub7.find_child(nm, true, false) as Button
+			shown = cur.text
+			fits = fits and cur.get_combined_minimum_size().x <= float(HUB.get("V4_CUR_W")) + 0.5 and absf(cur.size.x - float(HUB.get("V4_CUR_W"))) < 0.5
+		var menu := _v4_rect(hub7, "MenuButton")
+		_expect(fits and menu.end.x <= 480.0 - 15.5 and _v4_rect(hub7, "CrystalButton").end.x <= menu.position.x + 0.5 and absf(_v4_rect(hub7, "MissionCard").end.x - 464.0) <= 1.0,
+			"homefix H7: %d coins and crystals stay inside their fixed slots (shown %s)" % [amt, shown])
+		_expect(shown == (hub7.call("_fmt", amt) if amt <= 999999 else UIKit.num(amt)), "homefix H7: ... written in full up to 999,999, short from one million (%s)" % shown)
+		await _v4_free(d7)
+	# --- the device rule again with the changes in: every Home button 50 x 50 at 800 / 960 / 1100, nothing under the bottom bar
+	for h: int in [800, 960, 1100]:
+		for sv in [_v4_save(2, 2), _v4_save(46, 25, {"materials": {"beacon": 4}, "hero": {"selected": "frost", "owned": ["rook", "sparks", "frost"]}})]:
+			var d8: Dictionary = await _v4_hub(sv, h)
+			var hub8: Control = d8.hub
+			var nav := (hub8.get_node("NavBar") as Control).get_global_rect()
+			var bad: Array = []
+			for b in hub8.get_node("Safe/Home").find_children("*", "BaseButton", true, false):
+				var bc := b as Control
+				if not bc.is_visible_in_tree():
+					continue
+				var r := bc.get_global_rect()
+				if r.size.x < 49.5 or r.size.y < 49.5 or r.end.y > nav.position.y + 0.5 or r.end.x > 480.5 or r.position.x < -0.5:
+					bad.append("%s %s" % [bc.name, str(r)])
+			_expect(bad.is_empty() and _v4_rect(hub8, "WorldZone").size.y >= float(HUB.get("V4_WORLD_MIN")) - 0.5, "homefix: at 480x%d (stage_unlocked %d) every Home button is 50 x 50, on screen and above the bottom bar (%s)" % [h, int(sv.stage_unlocked), str(bad)])
+			await _v4_free(d8)
+	Progress.write(keep)
+	DevTools.on = was_dev
+	print("homefix: checked (%d failures in all so far)" % fails)
+# ==== END HOMEFIX ====
