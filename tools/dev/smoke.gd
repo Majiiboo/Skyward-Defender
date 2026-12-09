@@ -289,6 +289,9 @@ func _initialize() -> void:
 	# ---- FOLLOW3: the seven agreed fixes (REVIEW-follow3.md) ----
 	_check_follow3()
 	# ---- end C1BASE ----
+	# ---- C2A (COMBAT-PLAN Pass 2, part A: the pick flow; REVIEW-c2a.md) ----
+	_check_c2a()
+	# ---- end C2A ----
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -18338,3 +18341,176 @@ func _check_follow3() -> void:
 	# 7. POSE_MAX_W is a true cap
 	_expect(is_equal_approx(float(gp_cls.POSE_MAX_W), 300.0) and gsrc.contains("\t\tif max_w > 0.0 and cw > max_w:\n\t\t\tvar lim: float = max_w\n") and not gsrc.contains("maxf(max_w, cw * full_h / view.height)"),
 		"follow3 7: no pose is drawn wider than 300, also where that is a little under its full size")
+
+# ==== C2A ====
+# C2A (COMBAT-PLAN.md Pass 2, part A: the pick flow; REVIEW-c2a.md). The rule and the wiring here; a real fight is
+# played through a stop, the safe return, AUTO's own pick, a crash note and a lost stage by tools/dev/c2a_check.gd.
+func _check_c2a() -> void:
+	var B = load("res://battle.gd")
+	var src := FileAccess.get_file_as_string("res://battle.gd")
+	var on0: bool = B.C2A_ON
+	var bank0: bool = B.C2A_BANK
+	B.C2A_ON = true
+	B.C2A_BANK = true
+	# ---- the wiring: a level banks its pick, it never opens the stop itself
+	var gx := src.find("func _gain_xp(")
+	var gx_src := src.substr(gx, src.find("\nfunc ", gx + 5) - gx)
+	_expect(gx > 0 and gx_src.contains("_c2a_earn()") and not gx_src.contains("_open_cards()"), "c2a: a level up banks its pick (it does not stop the fight at once)")
+	_expect(src.contains("\t_c2a_tick(delta)") and src.contains("\tif _c2a_held(delta):") and src.contains("\t_c2a_frame(delta)") and src.count("\t_c2a_next()") >= 2,
+		"c2a: the fight asks the bank once a frame, holds for the safe return, counts AUTO's pick, and both ends of a pick go on to the next")
+	# ---- when the stop opens, and with how many picks
+	var bn = B.new()
+	bn.stage = 5
+	bn.waves = [[["scout", 3]], [["scout", 3]], [["scout", 3]], [["scout", 3]]]
+	bn.wave_index = 0
+	bn._c2a_reset()
+	bn.run_level = 2
+	bn.run_xp = bn._xp_need() * 0.9
+	_expect(bn._c2a_due() == 0, "c2a: nothing banked, no stop")
+	bn._c2a_bank = 1
+	bn._c2a_since = float(B.C2A_GAP) - 0.1
+	_expect(bn._c2a_due() == 0, "c2a: never a stop in the first %.0f s of a fight or of the last stop" % float(B.C2A_GAP))
+	bn._c2a_since = float(B.C2A_GAP) + 0.1
+	_expect(bn._c2a_due() == 2, "c2a: a pick banked and the next level half earned: a stop of two (the banked one and the next, ahead of its level)")
+	bn.run_xp = bn._xp_need() * 0.3
+	_expect(bn._c2a_due() == 0, "c2a: a pick banked, the next level not half earned: it waits")
+	bn._c2a_wait = float(B.C2A_WAIT) + 0.1
+	_expect(bn._c2a_due() == 1, "c2a: a lone pick waits %.0f s at most, then comes alone (nothing ahead)" % float(B.C2A_WAIT))
+	bn._c2a_wait = 0.0
+	bn._c2a_evo = true
+	_expect(bn._c2a_due() == 1, "c2a: an evolution that is ready never waits (its pick alone, when it came before)")
+	bn._c2a_evo = false
+	bn.wave_index = 3
+	bn.run_xp = bn._xp_need() * 0.9
+	_expect(bn._c2a_due() == 2, "c2a: on the last wave (no boss in it) what is banked comes now, with the next one if it is half earned")
+	bn.run_xp = bn._xp_need() * 0.1
+	bn._c2a_since = float(B.C2A_GAP_END) + 0.1
+	_expect(bn._c2a_due() == 1 and float(B.C2A_GAP_END) < float(B.C2A_GAP), "c2a: on the last wave nothing is held back: a lone pick comes at once (only %.0f s between stops there)" % float(B.C2A_GAP_END))
+	bn._c2a_since = float(B.C2A_GAP) + 0.1
+	bn.run_xp = bn._xp_need() * 0.9
+	bn.waves = [[["scout", 3]], [["scout", 3]], [["scout", 3]], [["hive_mother", 1]]]
+	_expect(bn._c2a_due() == 2, "c2a: a boss's last wave is a long one: the usual rule there")
+	bn.horde = true
+	bn.waves = [[["scout", 3]]]
+	bn.wave_index = 0
+	_expect(bn._c2a_due() == 2, "c2a: an endless mode has no last wave")
+	bn.horde = false
+	bn.waves = [[["scout", 3]], [["scout", 3]], [["scout", 3]], [["scout", 3]]]
+	bn._c2a_debt = 1
+	bn._c2a_earn()
+	_expect(int(bn._c2a_bank) == 1 and int(bn._c2a_debt) == 0, "c2a: the level whose pick was handed out ahead banks nothing (no card is given twice)")
+	bn._c2a_bank = 0
+	bn.stage = 12
+	bn.run_level = 2
+	bn.run_xp = bn._xp_need() * 0.9
+	bn._c2a_bank = 1
+	_expect(bn._c2a_due() == 0, "c2a: from stage 10 the first levels come fast: one pick waits for the second")
+	bn._c2a_bank = 2
+	_expect(bn._c2a_due() == 3, "c2a: from stage 10, two picks banked in the fast start: a stop of three")
+	bn._c2a_bank = 9
+	_expect(bn._c2a_due() == int(B.C2A_MOST) and int(B.C2A_MOST) == 4, "c2a: never more than four picks in one stop, however many wait")
+	bn.run_level = int(B.EARLY_PICKS) + 1
+	bn.run_xp = bn._xp_need() * 0.2
+	bn._c2a_bank = 1
+	_expect(bn._c2a_due() == 0, "c2a: after the fast start a stage-12 pick waits for the half level like any other")
+	bn.run_xp = bn._xp_need() * 0.6
+	_expect(bn._c2a_due() == 2, "c2a: and then comes as a stop of two")
+	var adv0: bool = B.C2A_ADV
+	B.C2A_ADV = false
+	_expect(bn._c2a_due() == 1, "c2a: (the simulator's dial SIM_C2A_ADV=0: nothing ahead of its level)")
+	B.C2A_ADV = adv0
+	var fs = B.new()
+	fs.stage = int(B.C2A_FROM) - 1
+	fs.waves = [[["scout", 3]], [["scout", 3]], [["scout", 3]]]
+	fs._c2a_reset()
+	fs._c2a_bank = 1
+	fs._c2a_since = float(B.C2A_GAP) + 0.1
+	_expect(int(B.C2A_FROM) == 4 and fs._c2a_due() == 1, "c2a: stages 1 to 3 give a card as soon as it is earned, nothing ahead (a new player meets his cards one at a time)")
+	fs._c2a_since = float(B.C2A_GAP) - 0.1
+	_expect(fs._c2a_due() == 0, "c2a: but never two stops close together there either")
+	fs.free()
+	# ---- the safe return and the breath
+	_expect(is_equal_approx(float(B.C2A_SAFE), 0.5), "c2a: the safe return is half a second (%.2f)" % float(B.C2A_SAFE))
+	_expect(float(B.C2A_BREATH) >= 0.6 and float(B.C2A_BREATH) <= 1.0, "c2a: the breath after a cleared wave is 0.6 to 1.0 s (%.2f)" % float(B.C2A_BREATH))
+	_expect(src.contains("(0.12 if forced else C2A_BREATH)"), "c2a: a wave the timer pushed in still comes straight in (no breath for a wave that was not cleared)")
+	var hd := src.find("func _c2a_held(")
+	var hd_src := src.substr(hd, src.find("\nfunc ", hd + 5) - hd)
+	_expect(hd > 0 and not hd_src.contains("game_speed") and not hd_src.contains("time_alive") and not hd_src.contains("inv_t"),
+		"c2a: the safe return is the world standing still in real time: no clock runs in it and it hands out no invulnerability")
+	_expect(Sfx.DEFS.has("wave_clear") and String(Sfx.DEFS["wave_clear"].role) == "ui" and src.contains("Sfx.play(\"wave_clear\")"), "c2a: a cleared wave has its own sound, through a sound role")
+	# ---- AUTO's own pick
+	_expect(is_equal_approx(float(B.C2A_AUTO_S), 3.0), "c2a: on AUTO a pick takes itself after 3 s")
+	var fr := src.find("func _c2a_frame(")
+	var fr_src := src.substr(fr, src.find("\nfunc ", fr + 5) - fr)
+	_expect(fr > 0 and fr_src.contains("not auto_on") and fr_src.contains("_pick_card(id)") and not fr_src.contains("_write_save") and not fr_src.contains("refreshes") and not fr_src.contains("Ads.show") and not fr_src.contains("_open_cards"),
+		"c2a: only with AUTO on, and it takes a card: it never touches the refresh, crystals or an ad")
+	var evo_id := String(Cards.FUSIONS.keys()[0])
+	_expect(B.c2a_choice(["rapid_pulse", evo_id, "far_reach"], {}) == evo_id, "c2a: AUTO takes the evolution when one is offered")
+	_expect(B.c2a_choice(["aegis", "heavy_bolts", "field_medic"], {"aegis": 3}) == "heavy_bolts", "c2a: AUTO builds firepower: a card that is not a defence card before a defence card, whatever he holds")
+	_expect(B.c2a_choice(["rapid_pulse", "heavy_bolts", "magnet"], {"heavy_bolts": 2, "magnet": 1}) == "heavy_bolts", "c2a: among equals, the card he holds at the higher level")
+	_expect(B.c2a_choice(["magnet", "rapid_pulse", Cards.hero_card("rook")], {"rapid_pulse": 3}, "rook", 20) == Cards.hero_card("rook"), "c2a: his hero's own card before a plain one")
+	var main_id := ""
+	var part_id := ""
+	for f in Cards.FUSIONS:   # a main card and its partner, of an evolution any hero can reach
+		var mn := String(Cards.FUSIONS[f].parts[0])
+		var pt := String(Cards.FUSIONS[f].parts[1])
+		if not String(f).begins_with("sig_") and Cards.CARDS.has(mn) and Cards.CARDS.has(pt) and not Cards.CARDS[mn].has("hero") and not Cards.CARDS[pt].has("hero") and not Cards.CARDS[pt].has("building") and Cards.unlock_level(String(f)) <= 60:
+			main_id = mn
+			part_id = pt
+			break
+	_expect(main_id != "" and B.c2a_choice(["heavy_bolts", part_id, "rapid_pulse"], {main_id: 1, "heavy_bolts": 4}, "rook", 60) == part_id, "c2a: AUTO takes the partner of a main card he holds (%s for %s): one level of it is all the evolution needs" % [part_id, main_id])
+	_expect(B.c2a_choice(["magnet", main_id, "aegis"], {main_id: 1, "magnet": 2}, "rook", 60) == main_id, "c2a: and drives a main card he has started toward its evolution")
+	_expect(B.c2a_choice(["aegis", "field_medic"], {"field_medic": 1}) == "field_medic" and B.c2a_choice(["rapid_pulse", "heavy_bolts", "far_reach"], {}) == "rapid_pulse" and B.c2a_choice([], {}) == "", "c2a: only defence on offer: the one he holds; all equal: the leftmost; nothing on offer: nothing taken")
+	# ---- Fuel back on a lost, uncleared Standard stage
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	_expect(int(Energy.LOSS_BACK) == 2 and int(Energy.STAGE_COST) == 5, "c2a: 2 of a stage's 5 Fuel")
+	var d := {"energy": 20, "energy_t": Time.get_unix_time_from_system(), "stage_unlocked": 12}
+	var fb = B.new()
+	fb.stage = 12
+	var patch := {}
+	fb._c2a_loss_fuel(false, 12, d, patch)
+	_expect(int(fb._c2a_fuel_back) == 2 and int(patch.get("energy", 0)) == 22 and int(patch.get("fuel_fly", 0)) == 2, "c2a: a lost uncleared Standard stage gives 2 Fuel back, noted for Home's counter (%s)" % str(patch))
+	patch = {"energy": 50, "energy_t": d.energy_t, "fuel_fly": 30}   # (a pilot level up in the same lost fight already topped it up)
+	fb._c2a_loss_fuel(false, 12, d, patch)
+	_expect(int(patch.energy) == 52 and int(patch.fuel_fly) == 32, "c2a: on top of a level up's Fuel in the same fight, not instead of it")
+	for cs in ["won", "cleared", "elite", "horde", "heat", "daily", "bounty", "rush", "run", "event", "promo", "free", "dev"]:
+		var fx = B.new()
+		fx.stage = 12
+		var was := 12
+		var won := false
+		match cs:
+			"won": won = true
+			"cleared": was = 13
+			"elite": fx.elite = true
+			"horde": fx.horde = true
+			"heat": fx.heat = 1
+			"daily": fx.daily = true
+			"bounty": fx.bounty = "no_refresh"
+			"rush": fx.boss_rush = true
+			"run": fx.run_mode = true
+			"event": fx.event_run = true
+			"promo": fx.promo = 0
+			"free": fx.stage = 3
+			"dev": DevTools.on = true
+		if cs == "free":
+			was = 3
+		var p2 := {}
+		fx._c2a_loss_fuel(won, was, d, p2)
+		DevTools.on = false
+		_expect(int(fx._c2a_fuel_back) == 0 and p2.is_empty(), "c2a: no Fuel back for: %s" % cs)
+		fx.free()
+	DevTools.on = dev0
+	var er := src.find("func _end_run(")
+	var er_src := src.substr(er, src.find("\nfunc ", er + 5) - er)
+	_expect(er_src.find("_c2a_loss_fuel(won, was, d, patch)") > 0 and er_src.find("_c2a_loss_fuel(won, was, d, patch)") < er_src.find("\t_write_save(patch)"),
+		"c2a: the Fuel back is written with the loss itself (before the base's fall is shown, so nothing changes during it)")
+	_expect(src.contains("if _c2a_fuel_back > 0:") and src.contains("v.add_child(_c2a_fuel_row())") and src.contains("ic.texture = Energy.bolt()"), "c2a: the loss card shows it with the Fuel bolt and its number")
+	# ---- a crash note keeps the picks still waiting
+	_expect(src.contains("\"bank\": _c2a_bank, \"debt\": _c2a_debt, \"abilities\"") and src.contains("_c2a_bank = clampi(int(rs.get(\"bank\", 0)), 0, 9)"), "c2a: a crash note keeps the picks earned and not yet offered; an old note has none")
+	_expect(src.contains("\trun_level = 1\n\t_c2a_reset()\n"), "c2a: a new stage starts with an empty bank")
+	bn.free()
+	fb.free()
+	B.C2A_ON = on0
+	B.C2A_BANK = bank0
+# ==== END C2A ====

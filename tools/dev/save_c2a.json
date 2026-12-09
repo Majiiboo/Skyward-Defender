@@ -1,0 +1,8 @@
+{"version": 8, "selected_stage": 12, "selected_elite": false, "stage_unlocked": 12, "coins": 1000, "crystals": 100,
+ "energy": 20, "energy_t": 4102444800, "auto_play": false, "auto_hinted": true, "hints_on": false,
+ "areas_briefed": [0, 1, 2, 3, 4, 5, 6, 7],
+ "seen_enemies": ["scout", "v_armoured", "v_shielded", "v_booster", "v_healer"],
+ "pilot_xp": 9000, "sound_on": false, "music_on": false,
+ "hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 12}, "def": {"rook": 1}, "tiers": {"rook": 2}, "shards": {}, "wing": "", "ability": {}},
+ "one_weapon": true,
+ "base": {"slots": ["shield_gen", "repair_bay", "armory", ""], "levels": {"shield_gen": 2, "repair_bay": 2, "armory": 2}}}

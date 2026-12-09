@@ -25,7 +25,9 @@ const PATROL_FILL := [5, 10]   # Patrol's instant fills, the first and the secon
 # 54 shards an hour for nothing). It now costs power like every other boss stage; a new player starts with
 # a full bar of 60, so his first run through 1-5 is not held up. Back to 5 = this one number.
 const FREE_STAGES := 4
-# FUEL IS EARNED BACK (Rudy 7 Dec, SETTLED-2026-12-07.md FIRST-HOUR FIXES (e1)-(e3); no refund on a loss, no Fuel in
+# FUEL IS EARNED BACK (Rudy 7 Dec, SETTLED-2026-12-07.md FIRST-HOUR FIXES (e1)-(e3); no Fuel in pods. A LOSS: since 8 Dec
+# (COMBAT-PLAN.md section 5.1) a lost Standard campaign stage not cleared before gives LOSS_BACK back, below; it was
+# "no refund on a loss",
 # pods). First guesses for the balance pass:
 const LEVEL_FUEL := 30          # (e1) every pilot level up (battle.gd _end_run, through level_gain): over MAX up to the cap below
 # THE LEVEL-UP CAP (APPROVED 8 Dec, SETTLED-2026-12-07.md game-wide review "Fuel"; IMPLEMENTATION-QUEUE 4.01): a level up
@@ -33,6 +35,7 @@ const LEVEL_FUEL := 30          # (e1) every pilot level up (battle.gd _end_run,
 # other source (quests, the Daily pack, the crystal refill) is not capped. Measured in REVIEW-fuelcap.md: the first-hour
 # replay read 215 at stage 15 before, 90 after. A first number for the balance pass.
 const LEVEL_OVER := 30
+const LOSS_BACK := 2            # of a stage's STAGE_COST, on a lost uncleared Standard stage (battle.gd _c2a_loss_fuel)
 const DAILY_PACK_FUEL := 10     # (e3) the free Daily pack in the Store (store.gd PACKS_FREE "daily")
 # (e2) the first-hour career quests pay Fuel too: Progress.CAREER ("fuel" in a reward, Progress.grant)
 const REFILL := 30              # tokens a crystal refill gives
