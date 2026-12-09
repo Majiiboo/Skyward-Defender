@@ -1138,7 +1138,8 @@ func _spend() -> void:
 			var id := String(b.slots[i])
 			if id != "" and Base.level(b, id) < Base.MAX_LEVEL:
 				opts.append({"c": Base.level_cost(Base.level(b, id)), "k": "blevel", "id": id})
-		if Talents.next(sv) <= Talents.SIZE and Turrets.pilot_level(int(sv.get("pilot_xp", 0))) >= Talents.door(Talents.next(sv)):
+		# (review, 9 Dec: the Star Chart only from its stage, Unlocks "talents"; the model used to buy its first star at about stage 7)
+		if Unlocks.open(sv, "talents") and Talents.next(sv) <= Talents.SIZE and Turrets.pilot_level(int(sv.get("pilot_xp", 0))) >= Talents.door(Talents.next(sv)):
 			opts.append({"c": int(Talents.cost(Talents.next(sv)).coins), "k": "talent"})
 		if Research.idle(sv):
 			var rr := Research.read(sv)
@@ -1154,10 +1155,10 @@ func _spend() -> void:
 			if not have_chips.has(cid) and int(sv.get("stage_unlocked", 1)) > int(Chips.RARITY[Chips.rarity_of(String(cid))].stage):
 				opts.append({"c": Chips.cost(String(cid)), "k": "chip", "id": String(cid)})
 		var dr := DroneData.read(sv)
-		var plv := Turrets.pilot_level(int(sv.get("pilot_xp", 0)))
-		if DroneData.unlocked(plv) and int(dr.level) < mini(DroneData.level_cap(dr), DroneData.MAX_LEVEL):
+		var drone_open := DroneData.open(sv)   # (review, 9 Dec: by STAGE as in the game, Unlocks "drone"; it was the old pilot-level gate, a stage early)
+		if drone_open and int(dr.level) < mini(DroneData.level_cap(dr), DroneData.MAX_LEVEL):
 			opts.append({"c": DroneData.upgrade_cost(int(dr.level)), "k": "drone"})
-		elif DroneData.unlocked(plv) and DroneData.star(dr) < Gates.MAX_STAR and Gates.door_open(sv, DroneData.star(dr) + 1) and Heroes.level(h, hid) < Heroes.level_cap(h, hid):
+		elif drone_open and DroneData.star(dr) < Gates.MAX_STAR and Gates.door_open(sv, DroneData.star(dr) + 1) and Heroes.level(h, hid) < Heroes.level_cap(h, hid):
 			opts.append({"c": int(DroneData.star_need(dr).coins), "k": "dstep"})   # (not while the hero waits at his cap: his step comes first)
 		# the Forge's shard recipe (2026-12-01): when his next step waits on shards, spare Alloy and Cells become shards
 		var srec: Dictionary = Materials.recipe(Materials.SHARDS)

@@ -38,7 +38,12 @@ godot_run() {   # godot_run <save folder tag> <log> <script> [ENV=val ...]: one 
 	sed "s/skybound_sim/skybound_sim_${TAG}_${tag}/" tools/sim_override.cfg > override.cfg
 	env "$@" "$GODOT" --headless --path . --script "$scr" > "$log" 2>&1 &
 	local pid=$!
-	sleep 6
+	# (review, 9 Dec) not a blind 6 seconds: on a busy PC a start can take longer. Godot prints its first line only
+	# after it has read override.cfg, so wait for the log to hold something (90 s at most), then a little more.
+	# (A run that still missed its override.cfg stops itself: both tools refuse a save folder that is not a test one.)
+	local w=0
+	while [ ! -s "$log" ] && kill -0 $pid 2>/dev/null && [ $w -lt 90 ]; do sleep 1; w=$((w + 1)); done
+	sleep 4
 	rm -f override.cfg
 	rmdir "$ROOT/.bl_lock"
 	wait $pid
@@ -87,7 +92,8 @@ for hero in $HEROES; do
 	for pilot in $PILOTS; do
 		log="$OUT/${hero}_${pilot}.log"
 		[ -f "$log" ] || continue
-		if grep -q "SCRIPT ERROR\|Parse Error" "$log"; then echo "!! errors in $log (first: $(grep -m1 'SCRIPT ERROR\|Parse Error' "$log"))"; fi
+		if grep -q "SCRIPT ERROR\|Parse Error\|user data dir is\|has no '.*' row for stage" "$log"; then echo "!! errors in $log (first: $(grep -m1 "SCRIPT ERROR\|Parse Error\|user data dir is\|has no '.*' row for stage" "$log"))"; fi
+		if ! grep -q "^BL " "$log"; then echo "!! no fights in $log: do not trust this table"; fi
 		{
 			echo ""
 			echo "### $hero, $( [ "$pilot" = human ] && echo "by hand" || echo "$pilot" )"

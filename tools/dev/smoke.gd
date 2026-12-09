@@ -17310,5 +17310,14 @@ func _check_c0base() -> void:
 				_expect(Base.BUILDINGS.has(String(id)), "c0base: %s stage %d: building '%s' is still in the game" % [who, st, String(id)])
 			for id in Array(Dictionary(row.get("research_tree", {})).get("done", [])):
 				_expect(ResearchTree.NODES.has(String(id)), "c0base: %s stage %d: Research node '%s' is still in the game" % [who, st, String(id)])
+	# (review, 9 Dec) the reader hands a fight only what the game has opened by that stage (the model bought a Star Chart
+	# star and a drone level before their stages), and the model now asks the game's own stage gates
+	var sim_src := FileAccess.get_file_as_string("res://tools/balance_sim.gd")
+	var eco_src := FileAccess.get_file_as_string("res://tools/dev/economy_check.gd")
+	_expect(sim_src.contains("if ungated or stage > Unlocks.stage_of(\"talents\"):") and sim_src.contains("if ungated or stage > Unlocks.stage_of(\"drone\"):") and sim_src.contains("if ungated or stage > Unlocks.stage_of(\"research\"):"),
+		"c0base review: SIM_KIT=auto leaves out the Star Chart, drone levels and Research before the stage that opens them")
+	_expect(eco_src.contains("if Unlocks.open(sv, \"talents\") and Talents.next(sv)") and eco_src.contains("var drone_open := DroneData.open(sv)") and not eco_src.contains("DroneData.unlocked("),
+		"c0base review: the economy model buys Star Chart stars and drone levels only once the game shows them")
+	_expect(Unlocks.stage_of("drone") == 9 and Unlocks.stage_of("talents") == 12 and Unlocks.stage_of("research") == Research.RESEARCH_FROM, "c0base review: the drone opens after stage 9, the Star Chart after 12 (COMBAT-BASELINE.md says so)")
 	print("c0base: the kit file checked (%d failures in all so far)" % fails)
 # ==== END C0BASE ====

@@ -192,7 +192,7 @@ func _initialize() -> void:
 		for i in range(clampi(a, 1, StageData.MAX_STAGE), clampi(z, 1, StageData.MAX_STAGE) + 1):
 			if not stages.has(i):
 				stages.append(i)
-	runs =int(OS.get_environment("SIM_RUNS")) if OS.get_environment("SIM_RUNS") != "" else 3
+	runs = int(OS.get_environment("SIM_RUNS")) if OS.get_environment("SIM_RUNS") != "" else 3
 	pilot = OS.get_environment("SIM_PILOT") if OS.get_environment("SIM_PILOT") != "" else "afk"
 	var lo := OS.get_environment("SIM_TURRETS")
 	loadout = Array(lo.split(",")) if lo != "" else ["sentry", "", "", ""]
@@ -776,15 +776,29 @@ func _auto_kit(d: Dictionary, stage: int) -> void:
 			# what the old kits left out (a real player holds them): the drone's level and step, the Research tree,
 			# the Star Chart and the weapon's mastery. SIM_EXTRAS=0 leaves them out (the bare kit, to compare).
 			if OS.get_environment("SIM_EXTRAS") != "0":
-				var rd: Dictionary = row.get("drone", {})
+				# (review, 9 Dec) ONLY WHAT THE GAME HAS OPENED BY THIS STAGE. The economy model that wrote the file let
+				# its player buy drone levels by pilot level (the old gate) and Star Chart stars with no gate at all, so
+				# the rows of stages 7-12 hold one star and a drone level no real player can have yet (Unlocks "drone" =
+				# stage 9 cleared, "talents" = stage 12 cleared, "research" = stage 16 cleared). Left out until then.
+				var rd: Dictionary = {}
+				var ungated := OS.get_environment("SIM_GATES") == "0"   # (SIM_GATES=0: the row as the model wrote it, to compare)
+				if ungated or stage > Unlocks.stage_of("drone"):
+					rd = row.get("drone", {})
+				var rt: Dictionary = {}
+				if ungated or stage > Unlocks.stage_of("research"):
+					rt = row.get("research_tree", {})
+				var chart_n := 0
+				var chart_tracks: Dictionary = {}
+				if ungated or stage > Unlocks.stage_of("talents"):
+					chart_n = int(row.get("talents", 0))
+					chart_tracks = row.get("talent_tracks", {})
 				d["drone"] = {"level": int(rd.get("level", 1)), "stars": {"scout": int(rd.get("star", 1))}}
-				var rt: Dictionary = row.get("research_tree", {})
 				d["research_tree"] = {"done": rt.get("done", []), "lv": rt.get("lv", {})}
-				d["talents"] = int(row.get("talents", 0))
-				d["talent_tracks"] = row.get("talent_tracks", {})
+				d["talents"] = chart_n
+				d["talent_tracks"] = chart_tracks
 				var rm: Dictionary = row.get("mastery", {})
 				d["mastery"] = {Arsenal.key(hid, cls): {"kills": int(rm.get("kills", 0)), "level": int(rm.get("level", 0))}}
-				today_txt = "drone Lv.%d, research %d nodes, chart %d stars, mastery %d; " % [int(rd.get("level", 1)), Array(rt.get("done", [])).size(), int(row.get("talents", 0)), int(rm.get("level", 0))]
+				today_txt = "drone Lv.%d, research %d nodes, chart %d stars, mastery %d; " % [int(rd.get("level", 1)), Array(rt.get("done", [])).size(), chart_n, int(rm.get("level", 0))]
 			today_txt += "today's economy, %s player, day %d, fight %d" % [_today_player(), int(row.get("day", 0)), int(row.get("fight", 0))]
 		plevel = Turrets.pilot_level(int(d["pilot_xp"]))
 	if OS.get_environment("SIM_WLV") != "":
