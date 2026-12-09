@@ -965,9 +965,11 @@ static func _draw_core_art(c: CanvasItem, width: float, base_y: float, t: float,
 #   - under half: Luna's cracks on the dome (base/dome_crack_1.png) and a wisp of smoke from the first dark pod
 #     (base/smoke_wisp.png); under a quarter: her heavy cracks (base/dome_crack_2.png), the light turns warning red
 #     and swells slowly (BREATH_CRIT: gentle, never a flicker; a steady red light under "Reduce motion").
-# Luna's three pictures are AWAITED: until they are in base/, thin light cracks and soft grey puffs stand in (code).
+# Luna's three pictures are IN (9 Dec, cut by tools/cut_base_wounds.gd; REVIEW-c1art.md); should one be missing, thin
+# light cracks and soft grey puffs stand in (code).
 #   dome_crack_1.png, dome_crack_2.png: on the plain core's canvas (the same crop and size as base/core.png), only the
-#     cracks painted, the rest see-through; _2 is the whole critical picture (it holds _1's cracks too).
+#     cracks, cut to the dome's glass, the rest see-through; _2 is the whole critical picture (her _2 is a picture of
+#     its own, not _1 plus more: the game cross-fades from the fine web to the heavy cracks).
 #   smoke_wisp.png: one wisp, upright, its foot at the bottom middle of the picture, see-through around it.
 static var wound := {}
 const BREATH_REST := 1.25        # radians a second: one breath in about five seconds
@@ -976,6 +978,7 @@ const CRIT_RED := Color(1.0, 0.24, 0.24)   # the critical LIGHT (a glow needs mo
 const POD_OUT_AT := [0.8, 0.4, 0.2, 0.6]   # by slot: the hull share under which that pod's light goes out (outer left, outer right, then the inner two)
 const POD_FALL_ORDER := [0, 3, 1, 2]       # the same order, for the fall (the ones still lit go out one after the other)
 const WISP_POD := 0
+const CRACK_FALL_DIM := 0.5      # Luna's cracks at the end of the fall: this share of their light
 const WIN_TOP := 0.921           # core_light.png: the window glows sit under this share of its height ...
 const WIN_X := [0.0, 0.28, 0.39, 0.5, 0.61, 0.72, 1.0]   # ... in these columns (the four in the middle are the windows)
 const WIN_POD := [0, 1, 2, 3]    # which pod each window goes out with (left to right, as the pods stand)
@@ -1022,11 +1025,12 @@ static func _draw_wounds(c: CanvasItem, cr: Rect2, kc: float, hull: float, fall:
 		return
 	var t1 := base_art("dome_crack_1")
 	var t2 := base_art("dome_crack_2")
-	if t1 != null and t2 != null:   # Luna's overlays: the damaged one, cross-faded into the critical one
+	if t1 != null and t2 != null:   # Luna's overlays (tools/cut_base_wounds.gd): the damaged one, cross-faded into the critical one
+		var fk: float = lerpf(1.0, CRACK_FALL_DIM, smoothstep(0.15, 0.7, fall))   # in the fall they go dark with the dome (a tint: her cracks are light, and the light is dying)
 		if a1 * (1.0 - a2) > 0.01:
-			c.draw_texture_rect(t1, cr, false, Color(1, 1, 1, a1 * (1.0 - a2)))
+			c.draw_texture_rect(t1, cr, false, Color(fk, fk, fk, a1 * (1.0 - a2)))
 		if a2 > 0.01:
-			c.draw_texture_rect(t2, cr, false, Color(1, 1, 1, a2))
+			c.draw_texture_rect(t2, cr, false, Color(fk, fk, fk, a2))
 		return
 	var lit := Color(1.0, 0.84, 0.7) if crit else Color(0.82, 0.92, 1.0)   # (critical: the red light inside shows through them)
 	for cd in CRACKS:
