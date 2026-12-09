@@ -201,7 +201,9 @@ func _fill_room() -> void:
 		# (marks2) the trophy in the spotlight stands on the SAME tier plinth as on its shelf (gold on gold): it stood
 		# on the tall dark spotlight plinth, so one trophy showed two different pedestals on one screen. The dark
 		# plinth stays for the empty spotlight ("Earn a trophy to light it").
-		stand.plinth = art(Trophies.plinth_of(s.def, int(s.tier)))
+		var tier_pl := art(Trophies.plinth_of(s.def, int(s.tier)))
+		if tier_pl != null:   # (review: a missing plinth picture keeps the dark spotlight plinth, never no plinth)
+			stand.plinth = tier_pl
 		stand.lit = true
 		stand.caption = String(s.def.name)
 		stand.sub = "Secret" if Trophies.is_secret(s.def) else String(Trophies.TIER_NAMES[int(s.tier) - 1])
