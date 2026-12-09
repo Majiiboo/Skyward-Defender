@@ -19,8 +19,11 @@ extends SceneTree
 #               "human"   = "skilled" with a 0.25 s reaction time and about one dodge in three missed
 #   SIM_TURRETS loadout, e.g. "sentry,,," (default: a new player's loadout)
 #   SIM_LEVEL   turret level (1)
-#   SIM_KIT     "auto" = the hero, weapon and base a sensible player has by that stage (_auto_kit, rewritten 2026-11-18)
-#   SIM_WEALTH  what he has earned, as a multiple of first-clear income (1.5; 1.0 = first clears only)
+#   SIM_KIT     "auto" = what a real player of TODAY's economy owns when he first tries that stage (2026-12-08: read
+#               from tools/kits_today.json, see "TODAY'S KIT" below and COMBAT-BASELINE.md; SIM_PLAYER, SIM_EXTRAS)
+#               "walk" = the old auto kit (_auto_kit's walk of 2026-11-18: first-clear coins x SIM_WEALTH; out of date)
+#               "expect" / "econ" = the older tuning kits (see _old_prices)
+#   SIM_WEALTH  (walk only) what he has earned, as a multiple of first-clear income (1.5; 1.0 = first clears only)
 #   SIM_BASE    the buildings he fields, in building order ("shield_gen,repair_bay,armory,medbay"; "none")
 #   SIM_THEMES=0  the base themes (Base.THEMES) give nothing
 #   SIM_HERO / SIM_WEAPON / SIM_WLV / SIM_STAR / SIM_CHIPS  another hero, weapon class, weapon level, step, chips
@@ -180,20 +183,23 @@ func _initialize() -> void:
 	var s := OS.get_environment("SIM_STAGES")
 	if s == "":
 		s = "1-10"
-	if s.contains("-"):
-		for i in range(int(s.get_slice("-", 0)), int(s.get_slice("-", 1)) + 1):
-			stages.append(i)
-	else:
-		for p in s.split(","):
-			stages.append(int(p))
-	runs = int(OS.get_environment("SIM_RUNS")) if OS.get_environment("SIM_RUNS") != "" else 3
+	# "1-10", "1,2,5" or both in one list: "1-12,20,30" (2026-12-08: a mixed list used to be read as ONE range ending
+	# at stage 122030..., which filled the memory; every piece is now read on its own and kept inside the campaign)
+	for piece in s.split(",", false):
+		var p := String(piece).strip_edges()
+		var a := int(p.get_slice("-", 0))
+		var z := int(p.get_slice("-", 1)) if p.contains("-") else a
+		for i in range(clampi(a, 1, StageData.MAX_STAGE), clampi(z, 1, StageData.MAX_STAGE) + 1):
+			if not stages.has(i):
+				stages.append(i)
+	runs =int(OS.get_environment("SIM_RUNS")) if OS.get_environment("SIM_RUNS") != "" else 3
 	pilot = OS.get_environment("SIM_PILOT") if OS.get_environment("SIM_PILOT") != "" else "afk"
 	var lo := OS.get_environment("SIM_TURRETS")
 	loadout = Array(lo.split(",")) if lo != "" else ["sentry", "", "", ""]
 	while loadout.size() < 4:
 		loadout.append("")
 	tlevel = int(OS.get_environment("SIM_LEVEL")) if OS.get_environment("SIM_LEVEL") != "" else 1
-	kit_auto = ["auto", "expect", "econ"].has(OS.get_environment("SIM_KIT"))
+	kit_auto = ["auto", "walk", "expect", "econ"].has(OS.get_environment("SIM_KIT"))
 	if not promos.is_empty():
 		stages = []
 		for pi in promos:
@@ -734,6 +740,53 @@ func _auto_kit(d: Dictionary, stage: int) -> void:
 				break
 	if absf(floorf(earned) - float(total.coins)) > 0.5:   # honest: not a coin more than _wealth_before says he earned
 		push_error("balance_sim: the kit walk was paid %d coins, the income table says %d" % [int(earned), int(total.coins)])
+	# SIM_KIT=auto (c0base, 2026-12-08): TODAY'S KIT replaces the walk's (see "TODAY'S KIT" further down)
+	var today_txt := ""
+	if OS.get_environment("SIM_KIT") == "auto":
+		var row := _today_row(stage)
+		if stage <= TODAY_FRESH_TO or row.is_empty():   # the first fights (Home is quiet, nothing to claim or buy yet): a brand-new save
+			hl = 1
+			wl = 1
+			if OS.get_environment("SIM_STAR") == "":
+				star = Heroes.arrive_star(hid)
+			base = _base_start(stage)
+			d["pilot_xp"] = int(total.xp) if row.is_empty() else int(row.get("pilot_xp", 0))
+			today_txt = "a brand-new save" if not row.is_empty() else "NO tools/kits_today.json row: a brand-new save"
+			if row.is_empty():
+				push_error("balance_sim: tools/kits_today.json has no '%s' row for stage %d (see COMBAT-BASELINE.md, 'Making the kit file again')" % [_today_player(), stage])
+		else:
+			if OS.get_environment("SIM_STAR") == "":
+				star = maxi(Heroes.arrive_star(hid), int(row.get("star", 1)))   # (a hero of a higher grade keeps his own step)
+			hl = clampi(int(row.get("hl", 1)), 1, Gates.level_cap("hero", star))
+			wl = clampi(int(row.get("wl", 1)), 1, mini(int(Arsenal.CAPS[clampi(star, 1, Arsenal.CAPS.size()) - 1]), GearData.MAX_LEVEL))
+			var sb := OS.get_environment("SIM_BASE")
+			if sb == "none":
+				base = {"slots": ["", "", "", ""], "levels": {}}
+			elif sb == "":   # (a SIM_BASE list keeps the walk's buildings: the what-if of another loadout)
+				base = {"slots": ["", "", "", ""], "levels": {}}
+				var rb: Dictionary = row.get("base", {})
+				var rslots: Array = rb.get("slots", [])
+				var rlevels: Dictionary = rb.get("levels", {})
+				for i in mini(rslots.size(), Base.SLOTS):
+					var bid := String(rslots[i])
+					if bid != "" and Base.BUILDINGS.has(bid) and Base.slot_open(i, stage) and stage > int(Base.BUILDINGS[bid].from):
+						base.slots[i] = bid
+						base.levels[bid] = clampi(int(rlevels.get(bid, 1)), 1, Base.MAX_LEVEL)
+			d["pilot_xp"] = int(row.get("pilot_xp", int(total.xp)))
+			# what the old kits left out (a real player holds them): the drone's level and step, the Research tree,
+			# the Star Chart and the weapon's mastery. SIM_EXTRAS=0 leaves them out (the bare kit, to compare).
+			if OS.get_environment("SIM_EXTRAS") != "0":
+				var rd: Dictionary = row.get("drone", {})
+				d["drone"] = {"level": int(rd.get("level", 1)), "stars": {"scout": int(rd.get("star", 1))}}
+				var rt: Dictionary = row.get("research_tree", {})
+				d["research_tree"] = {"done": rt.get("done", []), "lv": rt.get("lv", {})}
+				d["talents"] = int(row.get("talents", 0))
+				d["talent_tracks"] = row.get("talent_tracks", {})
+				var rm: Dictionary = row.get("mastery", {})
+				d["mastery"] = {Arsenal.key(hid, cls): {"kills": int(rm.get("kills", 0)), "level": int(rm.get("level", 0))}}
+				today_txt = "drone Lv.%d, research %d nodes, chart %d stars, mastery %d; " % [int(rd.get("level", 1)), Array(rt.get("done", [])).size(), int(row.get("talents", 0)), int(rm.get("level", 0))]
+			today_txt += "today's economy, %s player, day %d, fight %d" % [_today_player(), int(row.get("day", 0)), int(row.get("fight", 0))]
+		plevel = Turrets.pilot_level(int(d["pilot_xp"]))
 	if OS.get_environment("SIM_WLV") != "":
 		wl = int(OS.get_environment("SIM_WLV"))
 	if _old_prices and EARLY.has(stage) and OS.get_environment("SIM_STAR") == "":   # the new player's real kit is the floor early
@@ -810,10 +863,61 @@ func _auto_kit(d: Dictionary, stage: int) -> void:
 		d["chips"] = {"owned": own, "fit": {Arsenal.key(hid, cls): row}}
 		if row.has("special"):
 			d["special_test"] = true   # the Specialty chip without earning the mastery
+	# SIM_BLV="3,3,3,3" (2026-12-08): force the level of the buildings standing in slots 1-4 (a what-if on any kit)
+	if OS.get_environment("SIM_BLV") != "":
+		var blv := OS.get_environment("SIM_BLV").split(",")
+		for i in mini(blv.size(), Base.SLOTS):
+			if String(base.slots[i]) != "":
+				base.levels[String(base.slots[i])] = clampi(int(blv[i]), 1, Base.MAX_LEVEL)
 	var btxt := _base_write(d, base)
 	# the same opening as the old kit line ("hero Lv.n n-star DEF n, weapon Lv.n, ..."), the base in the turrets place
 	r_kit = "hero Lv.%d %d-star DEF 1, weapon Lv.%d, %s, pilot Lv.%d, %d coins spare%s" % [hl, star, wl, btxt, plevel, int(w.coins),
 		(" (%d saved for his next step)" % int(hero_pot)) if (hl >= Gates.level_cap("hero", star) and star < star_top and hero_pot >= 1.0) else ""] + _wkit
+	if today_txt != "":   # (the same opening; the walk's "coins spare" says nothing about this kit)
+		r_kit = "hero Lv.%d %d-star DEF 1, weapon Lv.%d, %s, pilot Lv.%d, %s" % [hl, star, wl, btxt, plevel, today_txt] + _wkit
+
+# ---------------------------------------------------------------------------------------------- TODAY'S KIT (c0base)
+# SIM_KIT=auto since 2026-12-08 (COMBAT-PLAN.md Pass 0, COMBAT-BASELINE.md): WHAT A REAL PLAYER OF TODAY'S ECONOMY OWNS
+# the first time he tries each stage. It is not worked out here any more: it is READ from tools/kits_today.json, which
+# tools/dev/economy_check.gd writes (ECON_KITLOG=1 ECON_KITFILE=res://tools/kits_today.json). That script plays a test
+# player through the whole game with the game's OWN rules (every price, reward, quest, pod, gift, Patrol, Fuel, door
+# and timer is called from the game's code, nothing copied), and notes his hero level and step, weapon level,
+# buildings, drone, Research tree, Star Chart, mastery and pilot XP at the moment each stage is first tried.
+#   SIM_PLAYER  regular (default) = one sitting a day until the Fuel runs out, an hour at most
+#               light             = 20 minutes a day (he meets stages 10-13 a day later, so a little stronger there)
+#               regular_rush / light_rush = the same players never held back by their kit: they try every next stage
+#                                   at once and are counted as winning it. The WEAKEST kit the economy can leave a
+#                                   player with (from about stage 25 on far below the others).
+#   SIM_EXTRAS=0  the kit without drone levels, research, Star Chart and mastery (the old kits never had them)
+# Stages 1 and 2 are a brand-new save: Home is quiet until stage 2 is cleared (hub.gd quiet_home), so nothing has been
+# claimed or bought (the economy script opens its free pod before the first fight; a real new player cannot).
+# Another hero (SIM_HERO) gets the same levels; a hero of a higher grade keeps his own step; the weapon is capped by
+# the step as in the game. MAKE THE FILE AGAIN after any change to prices, rewards, income or Fuel:
+# tools/dev/combat_baseline.sh kits
+# WHY THE WALK WENT (it is still there as SIM_KIT=walk): its income table was measured on 18 November, before the
+# income dial (StageData.COIN_PAY: a stage-30 fight pays a third, a stage-60 fight a fifth of it), and it knew only
+# stage coins x 1.5: no quests, pods, gifts, trophies, Patrol or shards. So it was about right through stage 13 by
+# luck (too rich in stage coins, blind to everything else) and too WEAK from stage 20 on: stage 40 hero 25 / weapon 12 /
+# buildings 4-4-3-3 against today's 30 / 13 / 6-6-6-6, stage 60 hero 30 3-star / 16 / 5-4-4-4 against 39 4-star / 18 / 8-8-8-8.
+# The other old kit (SIM_KIT=expect / econ) is wrong the other way EARLY: its EARLY table gives hero 20 / weapon 8 at
+# stage 12 (the 30 November prices and an early first Trial), where today's player has hero 10-13 / weapon 4-5.
+const TODAY_FILE := "res://tools/kits_today.json"
+const TODAY_FRESH_TO := 2
+static var _today := {}
+
+static func _today_player() -> String:
+	return OS.get_environment("SIM_PLAYER") if OS.get_environment("SIM_PLAYER") != "" else "regular"
+
+static func _today_row(stage: int) -> Dictionary:
+	if _today.is_empty() and FileAccess.file_exists(TODAY_FILE):
+		var all = JSON.parse_string(FileAccess.get_file_as_string(TODAY_FILE))
+		if all is Dictionary and all.get("players") is Dictionary:
+			_today = all["players"]
+	var rows = _today.get(_today_player(), {})
+	if not (rows is Dictionary):
+		return {}
+	var row = rows.get(str(clampi(stage, 1, StageData.MAX_STAGE)), {})
+	return row if row is Dictionary else {}
 
 func _next() -> void:
 	if b:
@@ -872,6 +976,8 @@ var _evo_seen := 0
 var _evo_taken := 0
 var _pk_lvl := 1
 var _pk_log: Array = []
+var _pk_t: Array = []     # the fight clock at each card stop (the BL line of _finish)
+var _evo_t := -1.0        # the fight clock at the first evolution taken
 
 func _step() -> bool:
 	steps += 1
@@ -915,7 +1021,11 @@ func _step() -> bool:
 	if b.run_level < _pk_lvl or b.time_alive < 1.0:   # a new run: start the pick log over
 		_pk_lvl = 1
 		_pk_log = []
+		_pk_t = []
+		_evo_t = -1.0
 	if b.run_level > _pk_lvl:   # when each card pick lands (for the card rework: when would an evolution arrive?)
+		for _i in b.run_level - _pk_lvl:   # (two levels in one step = two stops)
+			_pk_t.append(float(b.time_alive))
 		_pk_lvl = b.run_level
 		_pk_log.append("%d:%ds/w%d" % [b.run_level - 1, int(b.time_alive), b.wave_index + 1])
 	if b.pilot_hp < hp_before:
@@ -1094,6 +1204,8 @@ func _pick() -> void:
 		_evo_taken += 1
 	if Cards.is_evo(best):
 		_pk_log.append("EVOLVE %s at %ds/w%d" % [best, int(b.time_alive), b.wave_index + 1])
+		if _evo_t < 0.0:
+			_evo_t = float(b.time_alive)
 		_evo_from[best] = _dmg_all()   # (for the "damage:" line only) the damage dealt before it was taken
 	if _pick_mode == "dmg" and not Cards.is_evo(best) and top < 100.0:
 		var di := 99
@@ -1249,6 +1361,22 @@ func _finish() -> void:
 		str(r.first_heart_wave), str(r.first_base_wave), r.kills, r.lvl,
 		100.0 * r.pilot_dmg / maxf(r.pilot_dmg + r.turret_dmg, 0.001), ",".join(r.cards.slice(0, 6))])
 	print("    shield min %3.0f%%  hero health min %3.0f%%  runners caught %d, hits on the base %d, most on screen %d" % [float(r.get("min_shield", 100.0)), float(r.get("min_hp", 100.0)), b._runners_caught, r.base_hits, b.stat_peak])
+	# ONE LINE A FIGHT FOR THE COMBAT BASELINE (c0base, tools/dev/combat_baseline.sh reads only these): stage, run,
+	# how it ended (WIN / hull = the base fell / hp = the hero fell / timeout = the sim's own limit), seconds, wave
+	# reached / waves, card stops, seconds to the first stop, the longest and the shortest gap between two stops,
+	# stops in the first 30 s, seconds to the first evolution (-1 = none), most bugs on screen, lowest hull %, lowest hero health %
+	var gap_min := -1.0
+	var gap_max := -1.0
+	var early := 0
+	for i in _pk_t.size():
+		if float(_pk_t[i]) <= 30.0:
+			early += 1
+		if i > 0:
+			var g := float(_pk_t[i]) - float(_pk_t[i - 1])
+			gap_min = g if gap_min < 0.0 else minf(gap_min, g)
+			gap_max = maxf(gap_max, g)
+	print("BL %d %d %s %.0f %d %d %d %.0f %.1f %.1f %d %.0f %d %.0f %.0f" % [int(r.stage), int(cur[1]), why, float(r.t), int(r.wave), int(r.waves), _pk_t.size(),
+		float(_pk_t[0]) if not _pk_t.is_empty() else -1.0, gap_min, gap_max, early, _evo_t, int(b.stat_peak), float(r.min_hull), float(r.get("min_hp", 100.0))])
 	print("    untouched: the hero lost %.1f%% of his health in all (battle _hp_lost / pilot_hp_max)" % (100.0 * float(b._hp_lost) / maxf(b.pilot_hp_max, 1.0)))   # (the third star / mission step: LONGEVITY-MAP.md item 3)
 	print("    ways: %s" % str(b._ways_n))   # FAMILY WAYS: how often each family habit happened
 	r["ways"] = Dictionary(b._ways_n).duplicate()   # (ENEMY STYLES: their counters averaged in the summary)
