@@ -1,7 +1,7 @@
 # Skybound Defender — source package for Rudy
 
 This is the full Godot project for the game you have been playtesting.
-Build 1.0-dev483 (version/code=483 and version/name="1.0-dev483" in export_presets.cfg). The phone installs over an existing app only if the version code is HIGHER than the installed one and the APK is signed with the same key. Each push raises the build by the number of updates it carries (dev167 + 4 updates = dev171).
+Build 1.0-dev484 (version/code=484 and version/name="1.0-dev484" in export_presets.cfg). The phone installs over an existing app only if the version code is HIGHER than the installed one and the APK is signed with the same key. Each push raises the build by the number of updates it carries (dev167 + 4 updates = dev171).
 Package name: com.skybound.defender. Main scene: hub.tscn (the Home screen).
 
 ## What you need to open it
@@ -2188,6 +2188,33 @@ Other useful files:
 - menu_style.gd / menu_anim.gd — shared button look and press animation.
 - export_presets.cfg — the Android export settings. Do not change the
   version code to a lower number; the next build must be 54 or higher.
+
+## dev484: combat feels calmer and clearer, Luna's Thornwing, your stand-in audit (1 update since dev483)
+
+Built on 9 Dec. Every part was built, then checked by a second reviewer; the whole game passed the quick check and the
+long check (78 of 78) on the PC. Not yet tried on a phone, nobody has listened to it, and no fight was played by hand.
+
+- **Fewer card stops:** from stage 4 a level-up saves its card, and two or three are offered together in one stop,
+  never within 8 seconds of the last. A stage 10-12 fight has about 6 stops where it had about 12. You get the same
+  number of cards. Small gold pips on the LV chip show cards waiting.
+- **Calmer returns:** half a second of stillness after your last card, and a short breath after a cleared wave (with a
+  new "wave cleared" sound nobody has heard yet).
+- **AUTO picks a card:** on AUTO an open pick takes a card by itself after 3 seconds (a thin blue bar counts). It
+  waits while you touch or read a card. It never spends crystals or watches an ad.
+- **Fuel back:** lose a campaign stage you have not cleared yet and 2 of its 5 Fuel come back.
+- **Warnings and the base (combat Pass 1):** danger is marked the same way everywhere; the dome cracks and smokes as
+  it is hurt (Luna's cracks and smoke), and a critical base is clear at a glance.
+- **Fight feel:** bigger enemies die bigger, in the colour of who made the kill. Bosses show the two health marks
+  where they change (a glow, a one-second dimmed sky, a new posture, a notch on the bar). Base pods spark only when a
+  building really does something. Fewer buzzes and freezes: boss entrance, boss fall and your ability no longer buzz.
+- **Enemy shots:** Luna's paintings show again, each with a dark edge. The code ring is gone.
+- **The Thornwing:** Luna painted his spine, a green mist for his wall and a lit knot at each side of the gap. The
+  wall breathes out from him and the gap stays marked. Nothing about when or where it hurts changed.
+- **Menus:** the Quests tab "Trophies" is now "Milestones" (its crystals unchanged; the Trophy Wall keeps its name) and
+  the Career sub-tab is "Goals". Heroes page marks tidied (a NEW chip, three marks a bust at most, platform lights in
+  each element's colour).
+- **For you to judge on the phone:** the list is in MORNING-REPORT.md (numbers 13 to 21). Everything temporary that
+  still needs a painting is listed in STANDINS.md and queued in ART-QUEUE.md section 9.
 
 ## dev483: the Crew Shelf, a Trophy Wall, an evolution collection, a matte bottom bar (1 update since dev482)
 

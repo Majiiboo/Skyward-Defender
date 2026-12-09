@@ -12,14 +12,14 @@ extends RefCounted
 const TITLE := "What's New"
 
 const NOTES := [
-	["Heroes", "A new hero column: busts on a shelf, no squares."],
-	["Trophy Wall", "New: your trophies on shelves, behind your profile."],
-	["Evolutions", "The card book now collects every evolution you take."],
-	["Bottom bar", "Calmer and flat. FIGHT is the only gold on Home."],
-	["What's next", "Base, Drone, Research and Forge show it the same way."],
-	["Modes", "Painted banners on every mode page."],
-	["Ranks", "Ten new rank insignia."],
-	["Store", "Bigger Supply Pods."],
+	["Card picks", "Fewer stops: two or three cards together."],
+	["AUTO", "On AUTO, a card is picked for you after 3 seconds."],
+	["Fuel", "Lose a new stage and 2 Fuel come back."],
+	["Bosses", "Clear marks at half and a quarter health."],
+	["The base", "The dome cracks and smokes as it is hurt."],
+	["Thornwing", "Painted spines and a green wall with a lit gap."],
+	["Enemy shots", "Painted shots, no more rings."],
+	["Quests", "Trophies tab is now Milestones."],
 ]
 
 # a NEW player has never seen any build: he is not shown a list of changes (the first-hour review found

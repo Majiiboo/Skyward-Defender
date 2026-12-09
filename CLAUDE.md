@@ -5,6 +5,20 @@ detail, word for word) are in HISTORY.md: do not read it whole, Grep it for a na
 need how something was built. The long-term plan is in ROADMAP.md. Findings of measured
 reviews are in the REVIEW-*.md files.
 
+## LATEST OF ALL (2026-12-09, afternoon): dev484 PUSHED (APK on the Desktop; install when Rudy plugs in his phone)
+- In dev484 on top of dev483 (each built + second-reviewed, SMOKE OK, MODES OK 78/78; NOTHING played by hand or seen
+  on a phone): combat Pass 0, 1, 2a (pick bank: `# ==== C2A` block in battle.gd, Energy.LOSS_BACK; REVIEW-c2a.md,
+  REVIEW-rv_c2a.md) and 2b (deaths, boss phase marks, pod sparks, strict buzz list: `_c2b_*`, C2B_STRICT;
+  REVIEW-c2b.md); follow3 look fixes; shots2 (code ring only on unpainted enemy shots, `_eb_ink` dark edge;
+  REVIEW-shots2.md); thorn3 (Luna's spine, mist, gap cap: art_src/thornwing2, tools/cut_thornwing2.gd, fx/boss/
+  thorn_spine|thorn_mist|thorn_gap_cap.png; REVIEW-thorn3.md); Quests tab Milestones + Career sub-tab Goals.
+- Rudy's stand-in audit: STANDINS.md (75 items), queued in ART-QUEUE.md section 9. DESIGN-DECISIONS 0.9 = the
+  decisions Rudy delegated on 9 Dec (agreed by Claude, ChatGPT, Luna), incl. the paint order for Luna.
+- Open for Rudy (MORNING-REPORT.md numbers 13-21): Fuel-back coins (a refunded loss pays more per Fuel than a win),
+  Nyx's red ring-shaped kill bursts, boss buzz, stage 20 stops, Fortress cracks, small letters. Luna is painting a
+  clean vine strand for the Thornwing wall (not wired); a medal icon for the Milestones tab is asked for later.
+- NOT started: combat Pass 3 and 4 (boss defeat card with the twelve busts), the six trophy counters (0.9 row 9.d).
+
 ## LATEST OF ALL (2026-12-09, morning): dev483 PUSHED; read MORNING-REPORT.md (what landed overnight, 12 decisions for Rudy)
 - In dev483 (each built + second-reviewed in a worktree, SMOKE OK, MODES OK 78/78; nothing seen on a phone): the Crew
   Shelf hero column (gear.gd "THE CREW SHELF", DESIGN-DECISIONS R8; REVIEW-column2.md; portrait_feet.gd, COLUMN_NODES),
@@ -227,7 +241,7 @@ of each REVIEW file. Decided 2026-12-01: healing from a building, drone or card 
 
 ## Rules that matter
 - Build number: export_presets.cfg version/code and version/name ("1.0-devNN") must go UP
-  every package. Current: dev483 (code 483). Commit every finished item locally; push ONLY when Rudy
+  every package. Current: dev484 (code 484). Commit every finished item locally; push ONLY when Rudy
   asks, then `bash tools/dev/bump_build.sh N` (N = updates since the last push), one
   README-RUDY.md block in plain English, WhatsNew.NOTES (at most 8 lines).
 - Never commit `a.tmp` (`git add -A . ':!a.tmp'`). Never leave `override.cfg` behind.
