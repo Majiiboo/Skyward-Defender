@@ -88,6 +88,28 @@ small labelled button inside the mission card) until the Home spec is approved.
 
 ---
 
+## 0.9 Approved 9 Dec (delegated): Rudy, 9 Dec: "yes, have Luna paint the spine and the wall pieces. For the other decisions I would go by your recommendations, if everyone else is on board." Each row below was agreed by Claude, ChatGPT and Luna the same day. Rudy can overturn any of them.
+
+| # | Decision | Why | Status |
+|---|---|---|---|
+| 9.a | Luna paints the Thornwing venom spine, the wall's mist and the lit gap end-cap (art_src/thornwing2). | Rudy's direct yes | APPROVED (painted 9 Dec; wiring in build) |
+| 9.b | Enemy shots keep Luna's paintings with a dark edge; the code ring only on a shot with no painting. The hostile-ring repaint is dropped. | The ring covered her art (STANDINS S6/S19) | APPROVED, BUILT (shots2) |
+| 9.c | Home: the lone Supply Pod card takes the whole row (stages 2-6). Replaces 0.1's two fixed halves for that case. | Reads better alone | APPROVED, BUILT |
+| 9.d | The six trophies that cannot be earned yet get small hidden counters in the fight (no on-screen text). | So every shown trophy is real | APPROVED, to build after the combat passes |
+| 9.e | The old Quests tab called Trophies is renamed "Milestones". Its crystals stay exactly as they are; no merge with the Trophy Wall. | Two places had one name; no economy change | APPROVED, in build |
+| 9.f | The Starmetal trophy tier stays closed until a simulation shows it reachable. | No unreachable goals | APPROVED |
+| 9.g | Bottom bar: floating as now, size frozen. The BATTLE label is NOT gold when selected (neutral, like every other tab). | Gold is the one main action a screen (FIGHT); ChatGPT and Luna, Claude conceded | APPROVED, in build |
+| 9.h | Hero column: "Lv.12" house style; Spotlight stays two small gold sparkles; three whole heroes on a short phone is fine. | Consistency | APPROVED, BUILT |
+| 9.i | Luna repaints the six soft-square portraits (Patch, Tundra, Cinder, Tusk, Solstice, Berg) as cut-out busts, after Orbit and Blaze. | They read as squares in the column | APPROVED, queued with Luna |
+| 9.j | Luna's Elite painting waits for Elite content. The Store pods stay the size they are (Store frozen). | No home yet | LATER |
+| 9.k | Caldera's bust with the furnace heart in the chest: accepted. The title picture and logo of 2 Dec stay. | Fit the game | APPROVED |
+| 9.l | Trophy extras (titles, portrait rings, end-screen trophy row, Share): after launch. | Polish milestone | LATER |
+| 9.m | Dark's platform light stays crimson (Dark is red game-wide). Critical hull pieces stay pale on a dark keyline. No narrower Solstice pose; the 300 cap holds. | Consistency | APPROVED, BUILT |
+| 9.n | Stand-in queue order (ART-QUEUE section 9): Thornwing, then enemy shot impacts (9.4), then the six newest heroes' fight effects (9.7) and emblems (9.8), boss defeat card in combat Pass 4, then the rest. Luna paints in that order without a new yes per item; each picture is checked against its brief, and what does not match goes back to her. | Rudy's ask: nothing temporary forgotten | APPROVED |
+| 9.o | Every bigger pitch of the 8-9 Dec night (build identities, loadout presets, drone identity, simulator, Elite planets, evolution bursts, Charge Lines, Galactic looks...): after the polish milestone. | No new features now | LATER |
+
+Still Rudy's, on his phone: Fortress cracks over the armour plates (ChatGPT wants a Fortress pair, Luna and Claude say wait); the 8-unit letters on the NEW chip and Spotlight pill; whether the Spitter goo (stage 8) and the stage-58 lasers are loud enough without the ring.
+
 ## 1. Team and process
 | Decision | Why | Status | Date | Source |
 |---|---|---|---|---|
