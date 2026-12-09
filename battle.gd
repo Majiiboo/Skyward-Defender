@@ -20387,7 +20387,7 @@ func _c2b_draw_fx() -> void:
 
 # ---- 2. BOSS PHASES
 func _c2b_tick(delta: float) -> void:   # once a frame (beside _escort_tick): the hush runs out by itself, boss or no boss
-	_c2b_hush_t = maxf(_c2b_hush_t - delta, 0.0)
+	_c2b_hush_t = maxf(_c2b_hush_t - delta / maxf(game_speed, 1.0), 0.0)   # (review: in the player's own seconds: on the x2 button the sky dimmed for half a second while the music dipped for a whole one)
 
 # where escorts fly (the rule _escort_tick always had, by name)
 func _c2b_escorts_fly() -> bool:

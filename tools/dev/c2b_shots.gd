@@ -4,12 +4,13 @@ extends SceneTree
 #   every boss before a phase, in the hush, in phase 2 and (where escorts fly) phase 3; a row of deaths by the hero,
 #   the drone and the base; the drone with its ring and eye-light.
 #   C2B_OUT   the folder for the pictures (captures_review/c2b/normal)
-#   C2B_MODE  normal | still (Reduce motion) | lite (Battery saver)
+#   C2B_MODE  normal | still (Reduce motion) | lite (Battery saver)      C2B_HERO  the hero (rook); C2B_STAGES="," = no bosses, only the deaths, drone and pods
 #   C2B_STAGES  the boss stages to show ("5,10,15,20,25,30,35,40,45,50,55,60"); C2B_OFF=1 = the fight as c2a left it
 #   godot --path . --script res://tools/dev/c2b_shots.gd
 const SAVE := "user://skybound_save.json"
 var out := "captures_review/c2b/normal"
 var mode := "normal"
+var hero := "rook"   # (review) C2B_HERO: the pictures with another hero (his element lights the deaths and the drone ring)
 var jobs: Array = []
 var job := ""
 var b: Node = null
@@ -25,6 +26,8 @@ func _initialize() -> void:
 		return
 	if OS.get_environment("C2B_OUT") != "":
 		out = OS.get_environment("C2B_OUT")
+	if OS.get_environment("C2B_HERO") != "":
+		hero = OS.get_environment("C2B_HERO")
 	if OS.get_environment("C2B_MODE") != "":
 		mode = OS.get_environment("C2B_MODE")
 	var stages := OS.get_environment("C2B_STAGES") if OS.get_environment("C2B_STAGES") != "" else "5,10,15,20,25,30,35,40,45,50,55,60"
@@ -47,8 +50,8 @@ func _kit(su: int) -> Dictionary:
 		"energy": 30, "energy_t": Time.get_unix_time_from_system(), "auto_play": true, "auto_hinted": true, "hints_on": false, "areas_briefed": briefed, "seen_enemies": seen,
 		"pilot_xp": Turrets.xp_for_level(30), "sound_on": false, "music_on": false, "haptics": false,
 		"reduce_motion": mode == "still", "perf": "saver" if mode == "lite" else "balanced",
-		"hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 40}, "def": {"rook": 1}, "tiers": {"rook": 4}, "shards": {}, "wing": "", "ability": {}},
-		"arsenal": {"rook": {"equipped": String(Arsenal.first("rook")), "owned": [String(Arsenal.first("rook"))], "levels": {String(Arsenal.first("rook")): 16}}}, "one_weapon": true,
+		"hero": {"selected": hero, "owned": [hero], "levels": {hero: 40}, "def": {hero: 1}, "tiers": {hero: 4}, "shards": {}, "wing": "", "ability": {}},
+		"arsenal": {hero: {"equipped": String(Arsenal.first(hero)), "owned": [String(Arsenal.first(hero))], "levels": {String(Arsenal.first(hero)): 16}}}, "one_weapon": true,
 		"base": {"slots": ["shield_gen", "repair_bay", "reactor", "plating"], "levels": {"shield_gen": 6, "repair_bay": 6, "reactor": 6, "plating": 6}},
 		"drone": {"body": "striker", "pod": "beam", "level": 6}}
 

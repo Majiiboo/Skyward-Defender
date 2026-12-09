@@ -18771,6 +18771,14 @@ func _check_c2b() -> void:
 	for i in 40:
 		bn._c2b_tick(0.016)
 	_expect(bn._c2b_hush_t == 0.0, "c2b: the hush runs out by itself, boss or no boss")
+	# (review) on the speed button the hush keeps its real second: the world's clock runs x2, the hush does not
+	bn.game_speed = 2.0
+	bn._c2b_hush_t = float(B.C2B_HUSH)
+	for i in 30:
+		bn._c2b_tick(0.016 * 2.0)   # 30 frames = half a real second (the world's delta is already doubled)
+	_expect(bn._c2b_hush_t > 0.4 and bn._c2b_hush_t < 0.6, "c2b review: at x2 speed half the hush is left after half a real second (it was over): %.2f" % bn._c2b_hush_t)
+	bn.game_speed = 1.0
+	bn._c2b_hush_t = 0.0
 	var back := {"type": "queen", "pos": Vector2(240, 200), "r": 60.0, "hp": 40.0, "hp_max": 100.0}
 	bn._c2b_n.phase = 0
 	bn._c2b_boss_step(back, 0.016)
