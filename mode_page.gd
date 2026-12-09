@@ -139,14 +139,12 @@ func _build() -> void:
 	_foot.name = "Foot"
 	_foot.add_theme_constant_override("separation", 8)
 	page.add_child(_foot)
-	_body.add_child(_scene())
+	var banner := _has_scene()
+	_body.add_child(_scene())   # (a painted banner carries the name over its foot)
 	var head := VBoxContainer.new()
 	head.add_theme_constant_override("separation", 2)
-	if mode == "event":   # the week's name is the title; the over-line says what it is
-		head.add_child(UIKit.title("WEEKLY EVENT  ·  %s LEFT" % Events.left_text().to_upper(), 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
-	var nm := UIKit.title(String(Events.theme().name) if mode == "event" else String(NAMES[mode]), 30, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
-	nm.name = "ModeName"
-	head.add_child(nm)
+	if not banner:
+		head.add_child(_name_block(false))
 	var line := UIKit.label(String(Events.theme().text) if mode == "event" else String(LINES.get(mode, "")), 14, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
 	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	head.add_child(line)
@@ -164,9 +162,88 @@ func _build() -> void:
 	if _next_row != null:
 		_scroll.call_deferred("ensure_visible", _next_row, 60.0, false)
 
-# THE PAINTED HEADER: Luna's scene when it is in, else the tile picture large on a lit surface in the mode's colour
+# THE PAINTED HEADER (key lunaart, 9 Dec): Luna's scene as a wide BANNER BAND at the top of the page. The whole painting
+# shows (icons/mode_<id>_scene.png is 960 x 420: the band takes that shape at the page's width, so nothing of it is cut
+# on a phone), its top corners rounded, its foot fading softly into the page (BANNER_SHADER: alpha only, her colours are
+# not touched), and the mode's name stands over that faded foot (Oxanium, the kit's title; a soft shadow so it reads on
+# any painting). Until a scene is painted: the tile picture large on a lit surface in the mode's colour, the name under
+# it as before.
+const BANNER_ASPECT := 420.0 / 960.0   # tools/cut_modes.gd cuts every scene to this shape
+const BANNER_FADE := 0.46              # the share of the band's height, from its foot, that fades into the page
+const BANNER_SHADER := "shader_type canvas_item;
+uniform vec2 px = vec2(448.0, 196.0);
+uniform float radius = 22.0;
+uniform float fade = 0.46;
+void fragment() {
+	vec4 c = texture(TEXTURE, UV);
+	vec2 p = UV * px;
+	float a = 1.0;
+	if (p.y < radius) {
+		float dx = max(radius - p.x, p.x - (px.x - radius));
+		if (dx > 0.0) {
+			a = clamp(radius - length(vec2(dx, radius - p.y)) + 0.5, 0.0, 1.0);
+		}
+	}
+	float f = 1.0 - smoothstep(1.0 - fade, 1.0, UV.y);
+	COLOR = vec4(c.rgb, c.a * a * f * COLOR.a);
+}"
+static var _banner_shader: Shader = null
+
+func _has_scene() -> bool:
+	return ResourceLoader.exists("res://icons/mode_%s_scene.png" % mode)
+
+# the name block: the over-line (the Weekly Event's) and the mode's name. On a painted banner it stands over the
+# banner's faded foot; without one it is the first thing under the stand-in picture.
+func _name_block(on_banner: bool) -> VBoxContainer:
+	var head := VBoxContainer.new()
+	head.name = "NameBlock"
+	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	head.add_theme_constant_override("separation", 0 if on_banner else 2)
+	var labs: Array[Label] = []
+	if mode == "event":   # the week's name is the title; the over-line says what it is
+		labs.append(UIKit.title("WEEKLY EVENT  ·  %s LEFT" % Events.left_text().to_upper(), 12, UIKit.TEXT if on_banner else UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+	var nm := UIKit.title(String(Events.theme().name) if mode == "event" else String(NAMES[mode]), 30, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	nm.name = "ModeName"
+	labs.append(nm)
+	for l in labs:
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if on_banner:   # (words on a painting: a soft dark shadow, never a plate that would hide her picture)
+			l.add_theme_color_override("font_shadow_color", Color(UIKit.T_BG, 0.9))
+			l.add_theme_constant_override("shadow_offset_x", 0)
+			l.add_theme_constant_override("shadow_offset_y", 1)
+			l.add_theme_constant_override("shadow_outline_size", 6)
+		head.add_child(l)
+	return head
+
 func _scene() -> Control:
 	var col := tint(mode)
+	if _has_scene():
+		var band := Control.new()
+		band.name = "Scene"
+		band.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		band.custom_minimum_size = Vector2(0, roundf((480.0 - 2.0 * float(UIKit.SIDE)) * BANNER_ASPECT))
+		var pic_r := TextureRect.new()
+		pic_r.name = "ScenePic"
+		pic_r.texture = load("res://icons/mode_%s_scene.png" % mode)
+		pic_r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pic_r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED   # (a wider screen: the band keeps its height, the painting is cut at its top and foot a little)
+		pic_r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pic_r.set_anchors_preset(Control.PRESET_FULL_RECT)
+		if _banner_shader == null:
+			_banner_shader = Shader.new()
+			_banner_shader.code = BANNER_SHADER
+		var mat := ShaderMaterial.new()
+		mat.shader = _banner_shader
+		mat.set_shader_parameter("fade", BANNER_FADE)
+		pic_r.material = mat
+		pic_r.resized.connect(func() -> void: mat.set_shader_parameter("px", pic_r.size))
+		band.add_child(pic_r)
+		var nb := _name_block(true)
+		nb.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+		nb.grow_vertical = Control.GROW_DIRECTION_BEGIN
+		nb.offset_bottom = 2.0
+		band.add_child(nb)
+		return band
 	var p := PanelContainer.new()
 	p.name = "Scene"
 	p.custom_minimum_size = Vector2(0, 176)
@@ -174,16 +251,10 @@ func _scene() -> Control:
 	var sb := UIKit.box(Color(col.r * 0.12 + 0.03, col.g * 0.12 + 0.04, col.b * 0.14 + 0.07), Color(col, 0.35), 24, 1)
 	sb.set_content_margin_all(0)
 	p.add_theme_stylebox_override("panel", UIKit.accented(sb, col))
-	var sp := "res://icons/mode_%s_scene.png" % mode
 	var tr := TextureRect.new()
 	tr.name = "ScenePic"
 	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	if ResourceLoader.exists(sp):
-		tr.texture = load(sp)
-		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		p.add_child(tr)
-		return p
 	var glow := Control.new()   # a soft light of the mode's colour behind the stand-in picture
 	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	glow.draw.connect(func() -> void:

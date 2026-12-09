@@ -44,6 +44,7 @@ const GOALS := ["Clear the stage", "Base hull above half", ""]   # the three sta
 const BODY_FOR := {"hive": 7, "scrap": 5, "magma": 2, "crystal": 4, "plasma": 10, "sentinel": 12}
 const BODY_PX := 560.0        # the globe's width on planets/exp_<n>_body.png (tools/cut_exp_planets.gd BODY_PX)
 const CLOUD_A := 0.5          # her cloud ring over the globe: half seen (as the Expedition picker)
+const HEAT_BADGE_PX := 52.0   # the Heat sheet's two badges (key lunaart: showcase size)
 const SMALL_R := 38.0         # a neighbour planet in the top corner
 const NODE_R := 19.0          # a stage node
 const BOSS_R := 25.0          # the stage 5 and stage 10 nodes
@@ -1874,10 +1875,21 @@ func _heat_info(box: VBoxContainer, a: int) -> void:
 	# the planet's two badges, lit when earned
 	var br := HBoxContainer.new()
 	br.alignment = BoxContainer.ALIGNMENT_CENTER
-	br.add_theme_constant_override("separation", 18)
+	br.add_theme_constant_override("separation", 28)
 	for b in Heat.BADGES:
 		var got := bst >= int(b)
-		var bi := UIKit.iconed(UIKit.ic(Heat.badge_icon(int(b))), "Heat %d" % int(b), 12, UIKit.TEXT if got else UIKit.SOFT, 26.0)
+		# (key lunaart: Luna's two Heat badges at SHOWCASE size, the picture over its name; they stood 26 px beside it)
+		var bi := VBoxContainer.new()
+		bi.name = "HeatBadge%d" % int(b)
+		bi.add_theme_constant_override("separation", 2)
+		var bp := TextureRect.new()
+		bp.texture = UIKit.ic(Heat.badge_icon(int(b)))
+		bp.custom_minimum_size = Vector2(HEAT_BADGE_PX, HEAT_BADGE_PX)
+		bp.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		bp.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		bp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bi.add_child(bp)
+		bi.add_child(UIKit.label("Heat %d" % int(b), 12, UIKit.TEXT if got else UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 		bi.modulate.a = 1.0 if got else 0.4
 		br.add_child(bi)
 	box.add_child(br)
