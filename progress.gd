@@ -187,6 +187,7 @@ static func record_run_in(d: Dictionary, run: Dictionary) -> void:
 		if run.get("boss", "") != "":
 			add.call("bosses_any", 1)
 	d["stats"] = s
+	Trophies.note_run(d, run)   # the Trophy Wall's own counts (for show only: nothing is paid)
 
 # Count a menu action (upgrades, turret_upgrades, merges) for missions. Reads and writes
 # the save, so call it after the screen has saved its own changes.

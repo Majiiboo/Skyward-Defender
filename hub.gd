@@ -1509,9 +1509,8 @@ func _profile_popup() -> void:
 		rows.append([Promotion.insignia(Promotion.rank(sv) - 1), "Rank", "%d / %d" % [Promotion.rank(sv), Promotion.RANKS.size()]])   # (the name is the title: it was said three times, review)
 	_side_popup("%s  ·  Level %d" % [Promotion.rank_name(sv), level], "",
 		[["Change picture", _next_profile_pic],
-		["Trophies", func():
-			get_tree().root.set_meta("quests_tab", 2)
-			_on_nav_tap("NavQuests", NAV_PATHS["NavQuests"])]],
+		["Trophies", func():   # THE TROPHY WALL (trophy_wall.gd; the Quests tab keeps its medals)
+			_smooth_change_scene("res://trophy_wall.tscn")]],
 		{"pic": _hero_face(), "pic_px": 84, "pic_col": UIKit.CYAN,
 		"sub": Promotion.bonus_text(Promotion.rank(sv)) if Promotion.rank(sv) > 0 else "Rank 0 of %d" % Promotion.RANKS.size(),
 		"bar": [float(xp_in), float(xp_top), "%s / %s XP to level %d" % [UIKit.num(xp_in), UIKit.num(xp_top), level + 1]],

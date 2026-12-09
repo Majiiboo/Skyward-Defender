@@ -5740,6 +5740,7 @@ func _end_run(won: bool) -> void:
 		HeroQuests.add(d, _hero_id, {"kills": kills, "won": won, "ability": _abilities_used, "boss": _hq_boss,
 			"maxed": hq_max, "evolve": hq_evo, "held": hull >= hull_max * 0.5, "mine": _hq_n})
 		_write_save({"hero_q": d.get("hero_q", {})})
+	var tw_abil := _abilities_used   # (the Trophy Wall reads it with the run: TrophyWall.note_run)
 	_abilities_used = 0
 	# season XP for every fight (Season): more for a win, a little on top for the special modes
 	_season_xp = 0
@@ -5920,7 +5921,8 @@ func _end_run(won: bool) -> void:
 		ncards += int(card_levels[k])
 	_end_flush({"kills": kills, "kills_by_type": _kills_by, "won": won, "stage": stage,
 		"boss": StageData.boss_kind(stage) if won else "", "perfect": won and _stars_got == 3, "gems": _gems_got,
-		"cards": ncards, "seconds": time_alive, "coins": coins_earned, "mode": horde or elite or _is_trial()})
+		"cards": ncards, "seconds": time_alive, "coins": coins_earned, "mode": horde or elite or _is_trial(),
+		"tw": {"hero": _hero_id, "kit": _kit_on, "abil": tw_abil, "hp": pilot_hp / maxf(pilot_hp_max, 1.0), "hull": hull / maxf(hull_max, 1.0), "cards": card_levels.keys()}})   # (for the Trophy Wall only)
 	_show_end(won)
 
 # the end of the fight's one write: the save as on disk, every change _end_run made laid over it in order,

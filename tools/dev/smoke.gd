@@ -258,6 +258,9 @@ func _initialize() -> void:
 	# ---- HOMEFIX-RVA: the full review of the Home refinements (REVIEW-homefix.md "Review (full review)") ----
 	await _check_homefix_rva()
 	# ---- end HOMEFIX-RVA ----
+	# ---- TROPHY: the Trophy Wall (trophies.gd, trophy_wall.gd; TROPHY-WALL-PLAN.md, DESIGN-DECISIONS N1; REVIEW-trophy.md) ----
+	await _check_trophy()
+	# ---- end TROPHY ----
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -16155,3 +16158,164 @@ func _check_heroes1_review() -> void:
 		"heroes1 review: both kit saves of the page name the hero in view, and no path hands the page the duty hero's weapon view")
 	print("heroes1 review: checked (%d failures in all so far)" % fails)
 # ==== END HEROES1 ====
+
+# ==== TROPHY: THE TROPHY WALL (trophies.gd + trophy_wall.gd; TROPHY-WALL-PLAN.md; REVIEW-trophy.md) ====
+# For show only: nothing is paid. Earned = numbers the save already has; the rest is counted from now on (note_run).
+func _check_trophy() -> void:
+	var keep := Progress.read()
+	var now := Time.get_unix_time_from_system()
+	# 1 the art is cut and found: 30 trophies, 6 plinths, 6 frames, the plaque
+	var missing: Array = []
+	for t in Trophies.TROPHIES:
+		if not ResourceLoader.exists("res://trophies/trophy_%s.png" % String(t.id)):
+			missing.append(String(t.id))
+	for a in ["plinth_empty", "plinth_bronze", "plinth_silver", "plinth_gold", "plinth_star", "plinth_spotlight", "boss_plaque",
+			"frame_bronze", "frame_silver", "frame_gold", "frame_star", "frame_boss", "frame_secret"]:
+		if not ResourceLoader.exists("res://trophies/%s.png" % a):
+			missing.append(a)
+	_expect(Trophies.TROPHIES.size() == 30 and missing.is_empty(), "trophy: all 30 trophies and Luna's 13 other pictures are cut into trophies/ (missing %s)" % str(missing))
+	# 2 the table: five shelves, six secrets, the nine old trophies keep their ids and Bronze / Silver / Gold numbers
+	var ids := {}
+	for t in Trophies.TROPHIES:
+		ids[String(t.id)] = t
+	var same := true
+	for old in Progress.TROPHIES:
+		if String(old.id) == "t_explorer":
+			continue   # (Explorer became the six boss plaques)
+		same = same and ids.has(String(old.id)) and Array(ids[String(old.id)].tiers) == Array(old.tiers)
+	var secrets := 0
+	var waiting := 0
+	for t in Trophies.TROPHIES:
+		secrets += 1 if Trophies.is_secret(t) else 0
+		waiting += 1 if bool((t as Dictionary).get("wait", false)) else 0
+	_expect(same and secrets == 6 and Trophies.SHELVES.size() == 5 and Trophies.open_list().size() == 30 - waiting and waiting == 6,
+		"trophy: the old nine keep their ids and numbers; 6 secrets, 5 shelves; the 6 that need a fight tracker are not on the wall (%d waiting)" % waiting)
+	_expect(not Trophies.STAR_OPEN and Trophies.tiers_of(ids["t_hunter"]).size() == 3 and Trophies.tiers_of(ids["thread"]).size() == 1,
+		"trophy: Starmetal stays closed until a sim clears it (three tiers on show), a secret has one")
+	# 3 an OLD save answers from what it already has, is not changed in any pocket, and gets no dates it cannot know
+	var old_save := {"stage_unlocked": 34, "elite_unlocked": 7, "coins": 1234, "crystals": 77, "pilot_xp": 60000, "hints_on": false,
+		"stats": {"kills": 41250.0, "bosses": 6.0, "perfect": 12.0, "cards": 640.0, "gems": 5200.0, "seconds": 3600.0 * 11.4},
+		"horde": {"v": Horde.V, "best": 22}, "bossrush": {"v": BossRush.V, "n": 9}, "runs_won": {"e1": 2, "e2": 1, "e3": 1, "e99": 4},
+		"energy": 30, "energy_t": now, "last_seen": now, "seen_build": BuildInfo.BUILD}
+	var st := Trophies.states(old_save)
+	_expect(int(st["t_hunter"].tier) == 3 and int(st["t_slayer"].tier) == 2 and int(st["t_time"].tier) == 2 and int(st["horde"].tier) == 2
+		and int(st["bossrush"].tier) == 1 and int(st["pathfinder"].tier) == 2 and int(st["elite"].tier) == 1 and int(st["t_veteran"].tier) == Trophies.tier_for(ids["t_veteran"], Progress.stat(old_save, "pilot_level")),
+		"trophy: an old save's tiers come from its own numbers (hunter %d, slayer %d, horde %d, rush %d, pathfinder %d, elite %d)" % [int(st["t_hunter"].tier), int(st["t_slayer"].tier), int(st["horde"].tier), int(st["bossrush"].tier), int(st["pathfinder"].tier), int(st["elite"].tier)])
+	_expect(int(st["everyhero"].tier) == 0 and int(st["themes"].tier) == 0 and int(st["recipe"].tier) == 0 and int(st["thread"].tier) == 0,
+		"trophy: what no old save can answer starts at nothing (counted from now on)")
+	var bs := Trophies.bosses(old_save)
+	_expect(bs.size() == 6 and bool(bs[0].beaten) and bool(bs[2].beaten) and not bool(bs[3].beaten) and String(bs[0].id) == "hive_mother",
+		"trophy: six planet-boss plaques; a boss counts as beaten once the campaign is past her stage")
+	var before_c := int(old_save.coins)
+	var before_x := int(old_save.crystals)
+	_expect(Trophies.sync(old_save) and old_save.has(Trophies.KEY) and int(old_save.coins) == before_c and int(old_save.crystals) == before_x and not old_save.has("trophies_claimed"),
+		"trophy: the wall's first look writes only its own block (no coin, no crystal, no claim)")
+	var tw := Trophies.block(old_save)
+	_expect(Array(tw.dates["t_hunter"]) == [0, 0, 0] and Trophies.date_text(0) == "Earned" and int(tw.far) == 33,
+		"trophy: tiers an old save already had carry no made-up date (%s)" % str(tw.dates.get("t_hunter", [])))
+	_expect(not Trophies.sync(old_save), "trophy: a second look changes nothing")
+	var pc := Trophies.percent(old_save)
+	_expect(int(pc[1]) == 20 * 3 + 4 and int(pc[0]) > 0 and int(pc[0]) < int(pc[1]), "trophy: the wall's share counts every open tier and one a secret (%s)" % str(pc))
+	# 4 FROM NOW ON: one fight's record feeds the new counts; a fight without the wall's facts changes nothing
+	var s2 := old_save.duplicate(true)
+	Trophies.note_run(s2, {"won": true, "stage": 20, "boss": "boss"})
+	_expect(JSON.stringify(s2[Trophies.KEY]) == JSON.stringify(old_save[Trophies.KEY]), "trophy: a run without the wall's facts (the balance player) leaves the block alone")
+	var hh := Heroes.read(s2)
+	var duty := Heroes.selected(hh)
+	var resist := String(Heroes.family(40).get("resist", ""))
+	Trophies.note_run(s2, {"won": true, "stage": 40, "boss": "boss", "mode": false,
+		"tw": {"hero": duty, "kit": false, "abil": 0, "hp": 0.03, "hull": 0.06, "cards": ["storm_volley", "rapid_pulse"]}})
+	var b2 := Trophies.block(s2)
+	_expect(Array(b2.heroes) == [duty] and Array(b2.evos) == ["storm_volley"] and int(b2.far) == 40 and int(b2.under) == 0
+		and Dictionary(b2.sec).has("thread") and Dictionary(b2.sec).has("closecall") and Dictionary(b2.sec).has("barehands") and Dictionary(b2.sec).has("grain") == (Heroes.element_of(duty) == resist),
+		"trophy: a planet-boss win counts the hero, the evolution, the new furthest stage and the secrets it really met (%s)" % JSON.stringify(b2))
+	_expect(int(Trophies.block(s2).dates["thread"][0]) == Progress.today() and Trophies.date_text(Progress.today()) != "Earned", "trophy: a trophy earned from now on carries its day")
+	var s3 := s2.duplicate(true)
+	Trophies.note_run(s3, {"won": true, "stage": 50, "boss": "boss", "mode": true, "tw": {"hero": "nyx", "kit": false, "abil": 0, "hp": 0.5, "hull": 0.5, "cards": []}})
+	Trophies.note_run(s3, {"won": false, "stage": 45, "boss": "", "mode": false, "tw": {"hero": "nyx", "kit": false, "abil": 0, "hp": 0.0, "hull": 0.0, "cards": []}})
+	Trophies.note_run(s3, {"won": true, "stage": 50, "boss": "boss", "mode": false, "tw": {"hero": "nyx", "kit": true, "abil": 0, "hp": 0.5, "hull": 0.5, "cards": []}})
+	_expect(Array(Trophies.block(s3).heroes) == [duty] and int(Trophies.block(s3).far) == 40, "trophy: a Modes fight, a loss and a borrowed kit count for no hero trophy")
+	_expect(int(s3.coins) == before_c and int(s3.crystals) == before_x, "trophy: recording pays nothing")
+	var psrc := FileAccess.get_file_as_string("res://progress.gd")
+	var bsrc := FileAccess.get_file_as_string("res://battle.gd")
+	var tsrc := FileAccess.get_file_as_string("res://trophies.gd") + FileAccess.get_file_as_string("res://trophy_wall.gd")
+	_expect(psrc.contains("Trophies.note_run(d, run)") and bsrc.contains("\"tw\": {\"hero\": _hero_id"), "trophy: every fight's one record reaches the wall (Progress.record_run_in)")
+	_expect(not tsrc.contains("grant(") and not tsrc.contains("\"crystals\"") and not tsrc.contains("\"coins\"") and not tsrc.contains("claim_trophy"), "trophy: the wall's code grants and claims nothing")
+	_expect(Progress.TROPHY_REWARD == [{"crystals": 5}, {"crystals": 15}, {"crystals": 40}], "trophy: the Quests medals pay what they paid (the economy did not move)")
+	# 5 the page: reached from the profile sheet, one star, no gold action, every plinth a finger target
+	var hsrc := FileAccess.get_file_as_string("res://hub.gd")
+	_expect(hsrc.contains("_smooth_change_scene(\"res://trophy_wall.tscn\")") and hsrc.count("trophy_wall.tscn") == 1, "trophy: one way in, the profile sheet's Trophies button (no new Home button)")
+	old_save.erase(Trophies.KEY)
+	Progress.write(old_save)
+	var pg: Control = (load("res://trophy_wall.tscn") as PackedScene).instantiate()
+	root.add_child(pg)
+	for i in 3:
+		await process_frame
+	var after := Progress.read()
+	_expect(after.has(Trophies.KEY) and int(Dictionary(Trophies.block(after).seen).get("t_hunter", 0)) == 3 and int(after.coins) == before_c and int(after.crystals) == before_x,
+		"trophy: an old save's first visit takes its whole wall as seen in one go (no row of NEW chips), and pays nothing")
+	_expect(pg.find_child("BackButton", true, false) != null and pg.find_child("Room", true, false) != null and pg.find_child("Shelves", true, false) != null and _gold_buttons(pg).is_empty(),
+		"trophy page: Back, the room, the shelf chips, and no gold button (nothing to buy or claim)")
+	var stands := pg.find_children("Trophy_*", "Button", true, false)
+	var small := 0
+	for sd in stands:
+		small += 1 if (sd as Control).size.x < 50.0 or (sd as Control).size.y < 50.0 else 0
+	_expect(stands.size() == 6 and small == 0 and pg.find_child("Plaque5", true, false) != null and pg.find_child("NewChip", true, false) == null,
+		"trophy page: six plinths on the Battle shelf, each a finger target; six plaques; nothing NEW on a first visit (%d stands)" % stands.size())
+	var hunter := pg.find_child("Trophy_t_hunter", true, false)
+	var spot := pg.find_child("SpotStand", true, false)
+	_expect(hunter != null and bool(hunter.get("lit")) and int(hunter.get("tier")) == 3 and spot != null and bool(spot.get("lit")) and String(spot.get("caption")) == "Enemy Hunter",
+		"trophy page: an earned trophy is lit on its tier; the spotlight takes the highest when none is chosen")
+	pg.call("_pick_shelf", 4)
+	await process_frame
+	var sec := pg.find_children("Trophy_*", "Button", true, false)
+	var blank := 0
+	for sd in sec:
+		blank += 1 if bool(sd.get("hidden_secret")) and String(sd.get("caption")) == "Secret" and sd.get("tex") == null else 0
+	var left := pg.find_child("SecretsLeft", true, false) as Label
+	_expect(sec.size() == 4 and blank == 4 and left != null and left.text == "4 secrets left", "trophy page: an unfound secret is a blank plate (no name, no picture); the shelf says how many are left")
+	pg.call("_pick_shelf", 1)
+	await process_frame
+	var arch := pg.find_child("Trophy_architect", true, false)
+	_expect(arch != null and not bool(arch.get("lit")) and arch.get("tex") is ImageTexture and String(arch.get("caption")) == "Architect",
+		"trophy page: a trophy not earned yet is the dark outline of its own shape, with its name")
+	pg.call("_pick_shelf", 2)
+	await process_frame
+	var skill := pg.find_children("Trophy_*", "Button", true, false)
+	var wide := 0.0
+	for sd in skill:
+		wide = maxf(wide, (sd as Control).size.x)
+	var board_w := (pg.find_child("Shelf", true, false) as Control).size.x
+	_expect(skill.size() == 2 and wide <= board_w / 3.0 + 1.0 and pg.find_child("Later", true, false) != null, "trophy page: a short shelf keeps its plinths a third of the board wide and says more are to come (%d wide)" % int(wide))
+	pg.call("_trophy_sheet", "t_cards")
+	await process_frame
+	var sheet := pg.get("_sheet") as Control
+	_expect(sheet != null and sheet.find_child("SheetStand", true, false) != null and _gold_buttons(sheet).is_empty(), "trophy page: a tap opens the house sheet with the trophy on its plinth")
+	pg.call("_spot", "t_cards")
+	await process_frame
+	var spot2 := pg.find_child("SpotStand", true, false)
+	_expect(String(Trophies.block(Progress.read()).spot) == "t_cards" and spot2 != null and String(spot2.get("caption")) == "Card Shark", "trophy page: \"Put in the spotlight\" moves the chosen trophy under the beam and is kept")
+	# a tier reached later shows as NEW until it is tapped
+	var sv2 := Progress.read()
+	var st2: Dictionary = sv2.stats
+	st2["cards"] = 3200.0
+	sv2["stats"] = st2
+	Progress.write(sv2)
+	pg.queue_free()
+	await process_frame
+	var pg2: Control = (load("res://trophy_wall.tscn") as PackedScene).instantiate()
+	root.add_child(pg2)
+	for i in 3:
+		await process_frame
+	var cards := pg2.find_child("Trophy_t_cards", true, false)
+	_expect(cards != null and bool(cards.get("fresh")) and cards.find_child("NewChip", true, false) != null, "trophy page: a tier not looked at yet wears NEW (and glows)")
+	pg2.call("_trophy_sheet", "t_cards")
+	await process_frame
+	_expect(cards != null and not bool(cards.get("fresh")) and cards.find_child("NewChip", true, false) == null and int(Dictionary(Trophies.block(Progress.read()).seen).get("t_cards", 0)) == 3,
+		"trophy page: the tap takes NEW off, for good")
+	_expect(int(Trophies.block(Progress.read()).dates["t_cards"][2]) == Progress.today(), "trophy page: that tier carries today's date")
+	pg2.queue_free()
+	await process_frame
+	Progress.write(keep)
+	print("trophy: checked (%d failures in all so far)" % fails)
+# ==== END TROPHY ====
