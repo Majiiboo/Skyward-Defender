@@ -97,3 +97,33 @@ To take them again: `OUT=captures_review/sweep1/after bash tools/dev/sweep1_shot
 - The Patrol page at 800 tall: the second row of loot tiles is partly under the COLLECT button. It was so before
   this sweep (see the before picture).
 - The Trophy Wall still works out the "wall share" inside (trophies.gd `percent`); it is simply not shown any more.
+
+## Review (independent second pass, 9 Dec, branch review-sweep1)
+
+A second builder read every changed line and took his own pictures. Verdict: **the work does what was asked and
+nothing else; no fix was needed.**
+
+- **The owner's rule holds.** No price, cost, reward, unlock, fight number or button behaviour is touched. The changed
+  files are trophy_wall.gd, hero_cards.gd, nav_dock.gd, nav_matte.gdshader, patrol_page.gd, hub.gd (Home's operations
+  row only) and the smoke test. No Heroes page file, battle.gd or backdrop.gd. Nothing reads or writes the save
+  differently, so old saves are unaffected.
+- **Nothing was removed beyond the brief.** Gone: the wall percent and its bar, the secrets count (shelf and sheet),
+  the bar under a shelf trophy, the evolutions half of the book's bottom line on the Evolve tab. The progress bar
+  inside a tapped trophy's sheet is still there (picture wall_trophy_sheet).
+- **A6 confirmed:** the old "Trophies" button that goes to Quests is inside the old Home, which is never built
+  (the switch UIKit.CLEAN is fixed to true). Left alone.
+- **B3 confirmed against the rule in cards.gd:** an evolution is offered when its main card (the first of the two)
+  is at level 3 (or the card's top level if lower) and the partner was taken once. The tag shows exactly that number,
+  on the main card only.
+- **My own pictures:** all 22 screens at 480 x 800, 960 and 1100 (66 pictures) in `captures_review/rv_sweep1/after/`.
+  Looked at: no cut text, nothing new under the bottom bar, no overlap. The "Lv.3" tag sits on the corner of the main
+  card and does not cover its art. "Storage full" fits beside the Patrol bar at 480 wide. The lone Supply Pod card is
+  centred at all three heights and stage 7 shows two equal halves. The bar is the same size with each tab open.
+  (I opened about twenty of the 66 at full size, at least one of every screen; not every height of every screen.)
+- **Touch sizes:** nothing tappable was added or made smaller; the "Lv.3" tag cannot be tapped (taps go through to the row).
+- **Checks after the merge with main:** SMOKE OK (0 failures); MODES OK: 78 of 78.
+
+Still for Rudy to look at (unchanged from the builder's list): the soft purple light left on a discovered recipe row;
+the Patrol page at 800 tall, where the second row of loot is partly under COLLECT (it was so before this sweep);
+DESIGN-DECISIONS.md 0.1 ("fixed halves") wants one line saying a lone card now takes the row, once approved; the
+empty plaque holders want a look on a real phone (they may read almost black in daylight).
