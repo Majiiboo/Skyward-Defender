@@ -27,7 +27,14 @@ const SEAM_R := Vector2(180.0, 76.0)
 const FEATHER := 5.0
 # [name, alpha gain]: _1 is a web of very fine lines (3 px on 950): on the dome it is drawn at a seventh of that, so its
 # alpha is lifted or it would be a haze; _2's lines are heavy and bright already
-const CRACKS := [["dome_crack_1", 2.6], ["dome_crack_2", 1.5]]
+# (follow3, 9 Dec: ChatGPT and Luna on the captures) the HEAVY cracks were bright cyan on the red warning light: that read
+# as neon electricity, not as broken glass. So _2 is cut at about 70% of its light: a tint by her own brightness (a
+# curve, nothing drawn): her LINES at LINE of their light, her JUNCTIONS (her brightest pixels, from JUNC_FROM of full
+# brightness up) rising to JUNC, so the fracture still catches light where it branches. The fine web stays as it was.
+# [name, alpha gain, the light of a line, the light of a junction]
+const CRACKS := [["dome_crack_1", 2.6, 1.0, 1.0], ["dome_crack_2", 1.5, 0.6, 0.86]]
+const JUNC_FROM := 0.86
+const JUNC_FULL := 0.98
 const WISP_H := 192
 const WISP_GAIN := 1.7
 
@@ -52,7 +59,7 @@ func _open(path: String) -> Image:
 
 # brightness -> alpha (times gain), the picture kept PREMULTIPLIED (colour x alpha) so that scaling never mixes black
 # into a line's edge; _finish turns it back
-func _key_light(im: Image, floor_v: float, gain: float) -> void:
+func _key_light(im: Image, floor_v: float, gain: float, line: float = 1.0, junc: float = 1.0) -> void:
 	for y in im.get_height():
 		for x in im.get_width():
 			var c := im.get_pixel(x, y)
@@ -61,7 +68,8 @@ func _key_light(im: Image, floor_v: float, gain: float) -> void:
 			if m <= 0.0 or a <= 0.0:
 				im.set_pixel(x, y, Color(0, 0, 0, 0))
 			else:
-				im.set_pixel(x, y, Color(c.r / m * a, c.g / m * a, c.b / m * a, a))
+				var v: float = lerpf(line, junc, smoothstep(JUNC_FROM, JUNC_FULL, m))   # (follow3: how much of its light this pixel keeps; the alpha is untouched, so the crack is as solid as before, only less lit)
+				im.set_pixel(x, y, Color(c.r / m * a * v, c.g / m * a * v, c.b / m * a * v, a))
 
 func _finish(im: Image) -> Image:
 	for y in im.get_height():
@@ -100,7 +108,7 @@ func _cracks() -> void:
 		var im := _open(SRC + String(job[0]) + ".png")
 		if im == null:
 			continue
-		_key_light(im, 0.03, float(job[1]))
+		_key_light(im, 0.03, float(job[1]), float(job[2]), float(job[3]))
 		var part := im.get_region(FROM)
 		part.resize(ONTO_W, onto_h, Image.INTERPOLATE_LANCZOS)
 		var out := Image.create(cw, ch, false, Image.FORMAT_RGBAF)

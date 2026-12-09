@@ -18951,6 +18951,15 @@ func _c1_sheets() -> void:
 	_warn = Node2D.new()
 	_warn.draw.connect(_c1_draw_warn)
 	add_child(_warn)
+	_c1_lane_quiet()   # follow3: the runner lane, quieter inside
+
+# (follow3, 9 Dec: the lane was too luminous inside) Luna's lane with its flat light lowered and her arrows kept, cut
+# from her own picture by a brightness curve (tools/cut_lane_quiet.gd); the edges and arrowheads on the warning sheet
+# (_c1_lane_edge) are untouched. Without the quiet picture the lane is as it was.
+const LANE_QUIET := "res://fx/pack2/lane_quiet.png"
+func _c1_lane_quiet() -> void:
+	if _p2.has("lane") and ResourceLoader.exists(LANE_QUIET):
+		_p2["lane"] = load(LANE_QUIET)
 
 # the sheets are redrawn in this order (a sheet's drawing may leave notes for the next: the enemy shots note Luna's
 # light shots, drawn on _eb_light)
@@ -19273,6 +19282,8 @@ const C1B_NIBBLE_GAP := 1.6       # a steady nibble on the bare hull answers at 
 const C1B_FALL_T := 1.25          # THE BASE FALL: seconds from the hull's end to the BASE LOST card
 const C1B_FALL_SLOW := 0.18       # the world drifts on at this share of its speed meanwhile (nothing in it can act)
 const C1B_FALL_SHAKE := 7.0       # px (none under "Reduce motion"; times the Settings shake dial)
+const C1B_FALL_FLASH := 0.28      # the flash inside the dome as it gives way, at its peak (follow3: it was 0.42; the fall's one brightest moment, a little softer)
+const C1B_FALL_RING := 0.8        # ...and the light of the warm ring that goes out from the dome (follow3: it was at full light)
 const MSL_TELE := 0.45            # a launcher's wind-up before a homing missile: this long in REAL time (it was SPIT_WARN of game time: 0.23 s at x1.5)
 const WARN_FLOOR := 0.45          # no warning this pass touched may last less than this, at any stage or speed (smoke checks it)
 const REFRESH_CONFIRM_S := 3.0    # the paid refresh's confirm state turns back after this long
@@ -19401,7 +19412,7 @@ func _c1b_draw_hit() -> void:
 		draw_polyline(pts, Color(C1B_WARM.lerp(Color.WHITE, 0.45), 0.85 * k), 2.6, true)
 	if _c1b_fall >= 0.0 and _c1b_fall < 0.22 and not _c1b_still():   # the dome gives way: one warm-white flash inside it
 		var fk: float = 1.0 - _c1b_fall / 0.22
-		draw_colored_polygon(Backdrop._ell_pts(c, DOME_RX, DOME_RY, PI, TAU), Color(1.0, 0.9, 0.75, 0.42 * fk))
+		draw_colored_polygon(Backdrop._ell_pts(c, DOME_RX, DOME_RY, PI, TAU), Color(1.0, 0.9, 0.75, C1B_FALL_FLASH * fk))
 
 # ---- (c) what the base shows of its wounds (Backdrop.wound)
 func _c1b_wound() -> Dictionary:
@@ -19439,7 +19450,7 @@ func _c1b_fall_begin(won: bool) -> void:
 	_c1b_fall_pods = 0
 	if not _c1b_still():
 		_mx.shatter(Vector2(FIELD_W * 0.5, BASE_Y), DOME_RX, DOME_RY, Color(1.0, 0.8, 0.55))   # the shield-break shards, in the hull's warm light
-		_fx_add("nova", Vector2(FIELD_W * 0.5, BASE_Y - DOME_RY * 0.4), 240.0, 0.5, 0.0, 2.4, Color(1.0, 0.78, 0.5))   # one warm ring going OUT from the dome (the pulses' own picture)
+		_fx_add("nova", Vector2(FIELD_W * 0.5, BASE_Y - DOME_RY * 0.4), 240.0, 0.5, 0.0, 2.4, Color(1.0, 0.78, 0.5) * C1B_FALL_RING)   # one warm ring going OUT from the dome (the pulses' own picture)
 	if _haptics:
 		_buzz(60)
 

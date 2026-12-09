@@ -1837,7 +1837,7 @@ class PilotShowcase extends Control:
 	var view_h := 200.0        # his figure box (the Heroes page sets it bigger: SETTLED-2026-12-07.md, ~290 px tall)
 	var _pop := 0.0            # the level-up swell (pop): 1 -> 0
 	var full_h := 0.0          # (R2) the figure box at full size; 0 = no width limit
-	var max_w := 0.0           # (R2) a pose grown past full size is never wider than this
+	var max_w := 0.0           # (R2; follow3: a TRUE cap) a pose is never drawn wider than this
 	var pose_w := 0.0          # the pose as last drawn (smoke and the device pass read them)
 	var pose_h := 0.0
 	func _ready() -> void:
@@ -1963,8 +1963,10 @@ class PilotShowcase extends Control:
 		# (R2) THE WIDTH LIMIT: grown past his full size (a tall stage), a wide pose stops at max_w across (never
 		# narrower than it stands at full size: nobody shrinks, a wide hero only grows less)
 		pose_w = cw
-		if max_w > 0.0 and full_h > 0.0 and view.height > full_h + 0.5 and cw > max_w:
-			var lim: float = maxf(max_w, cw * full_h / view.height)
+		# (follow3, 9 Dec) max_w is a TRUE cap for every hero, also where that draws a pose a little under its full size:
+		# the "never narrower than at full size" floor kept Solstice at 320 and Berg at 304, 2 units from the viewed bust
+		if max_w > 0.0 and cw > max_w:
+			var lim: float = max_w
 			canvas_h *= lim / cw
 			cw = lim
 			pose_w = cw
@@ -3594,8 +3596,17 @@ func _paint_hero() -> void:
 const STAND_LIGHT := {
 	# (review: the first pair was fitted on six test heroes who arrive with one to four stars, so it was a fit at mixed
 	# star counts; both pairs are now fitted with the star count held, M2_GLOW=0 and M2_GLOW=1)
-	"ion": [0.702, 0.904, 0.797, 0.95], "scavenger": [0.78, 0.976, 0.712, 0.931], "frost": [0.64, 0.922, 0.728, 0.973],
-	"void": [0.25, 0.86, 0.295, 0.92], "nightmare": [0.481, 1.224, 0.49, 1.207], "solar": [0.921, 1.071, 0.87, 1.032],
+	# (follow3, 9 Dec; ChatGPT and Luna on the captures: "equal loudness, but each element's own HUE") The fit above
+	# bent the saturations to match, and the colours lost themselves: Dark went rose, Void lavender, Ice a twin of
+	# Laser. Now the COLOUR is chosen, not fitted, and only the STRENGTH is found by measurement (M2_MODE=glowfit1: all
+	# six add the same dE, lightness and colour together, to the bare stage, at one star and at five):
+	#   Dark, Void, Electric: the palette colour as it is (saturation -1 = the palette's own);
+	#   Laser: a deep saturated cyan (0.88; the palette's is 0.8); Ice: clearly PALER, an icy near-white blue (0.2; the
+	#   palette's is 0.4), so lightness, not hue, tells Ice from Laser; Fire: the clear amber the fit had found.
+	# Measured after: both together 1.01 x at one star and at five; lightness alone 1.09 x; colour alone about 2 x, which
+	# is the point (Ice is pale, Void and Dark are deep).
+	"ion": [0.88, 0.995, 0.88, 0.998], "scavenger": [-1.0, 0.981, -1.0, 0.944], "frost": [0.2, 0.784, 0.2, 0.8],
+	"void": [-1.0, 1.153, -1.0, 1.166], "nightmare": [-1.0, 1.572, -1.0, 1.629], "solar": [0.921, 1.098, 0.87, 1.038],
 }
 static func stand_light(el: String, stars_k: float = 0.0) -> Array:   # stars_k = HeroStand.glow: 0 at one star, 1 at five
 	var c: Color = Heroes.element_color(el)
@@ -3603,7 +3614,9 @@ static func stand_light(el: String, stars_k: float = 0.0) -> Array:   # stars_k 
 		return [c, 1.0]
 	var v: Array = STAND_LIGHT[el]
 	var g: float = clampf(stars_k, 0.0, 1.0)
-	return [Color.from_hsv(c.h, lerpf(float(v[0]), float(v[2]), g), 1.0), lerpf(float(v[1]), float(v[3]), g)]
+	var s0: float = float(v[0]) if float(v[0]) >= 0.0 else c.s   # (follow3: under 0 = the palette colour's own saturation)
+	var s1: float = float(v[2]) if float(v[2]) >= 0.0 else c.s
+	return [Color.from_hsv(c.h, lerpf(s0, s1, g), 1.0), lerpf(float(v[1]), float(v[3]), g)]
 
 # THE CLEAN PAGE (SETTLED-2026-12-07.md, HEROES PAGE). On the stage: his name, the element chip and his stars just
 # above him. The card: "Lv.N" and the bar with its milestone ticks, ATTACK / HEALTH / DEFENCE, one "Next:" line, one

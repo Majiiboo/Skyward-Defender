@@ -561,6 +561,12 @@ const HULL_HALF := 0.5
 const HULL_CRIT := 0.25
 const HULL_OK_COL := Color(1.0, 0.86, 0.55)
 const HULL_LOW_COL := Color(1.0, 0.55, 0.2)
+# (follow3) the CRITICAL band against the red warning light: a dark keyline under each piece, the piece itself paler and hotter
+const HULL_KEY := Color(0.03, 0.0, 0.02)
+const HULL_KEY_A := 0.92
+const HULL_KEY_W := 5.0          # px wider than the band (2.5 a side)
+const HULL_HOT := Color(1.0, 0.9, 0.84)
+const HULL_HOT_K := 0.6          # how far the critical band goes from the warning token toward HULL_HOT
 
 # 0 = whole, 1 = damaged (under half), 2 = critical (under a quarter)
 static func hull_state(hull: float) -> int:
@@ -615,13 +621,48 @@ static func draw_hull_arc(c: CanvasItem, centre: Vector2, rx: float, ry: float, 
 	# over its glow, not twice; on battery saver the glow and the lit spine are left out: the state is still told by
 	# the colour AND the broken band. Critical was 25 smoothed lines a frame, now 20, and 10 on battery saver.)
 	var lite: bool = Perf.lite()
+	if st == 2:   # (follow3) the fight draws the base AFTER this arc, and the critical red light behind the dome is wide enough to lie over it: the base draws the remaining pieces once more, over that light (hull_over_wash)
+		_hull_again = [Engine.get_frames_drawn(), c.get_instance_id(), centre, rx, ry, hull, a]
 	for seg: PackedVector2Array in _hull_segs(pts, centre, rx, ry, hull):
+		if st == 2:
+			# (follow3, 9 Dec: under a quarter the red band lay in its own red glow inside the red warning light, red on red
+			# on red, and what was LEFT of the hull could not be told at a glance.) The remaining hull now stands apart:
+			# the glow first, UNDER a dark keyline (it used to lie over the dark bed and wash it out), then the band in a
+			# paler, hot red with a near-white spine. The state's colour is still the warning token (hull_look); the short
+			# far-apart pieces still tell "critical" without colour.
+			if not lite:
+				c.draw_polyline(seg, Color(1.0, 0.2, 0.22, 0.3 * a), float(lk.w) + 9.0, true)
+			c.draw_polyline(seg, Color(HULL_KEY, HULL_KEY_A), float(lk.w) + HULL_KEY_W, true)
+			c.draw_polyline(seg, Color(col.lerp(HULL_HOT, HULL_HOT_K), a), float(lk.w), true)
+			if not lite:
+				c.draw_polyline(seg, Color(col.lerp(Color.WHITE, 0.85), a * 0.9), 1.6, true)
+			continue
 		c.draw_polyline(seg, Color(0.0, 0.01, 0.03, 0.55), float(lk.w) + 2.5, true)   # the dark bed
-		if st == 2 and not lite:   # critical: a red glow round each piece, so the thin broken band still carries
-			c.draw_polyline(seg, Color(1.0, 0.2, 0.22, 0.3 * a), float(lk.w) + 9.0, true)
 		c.draw_polyline(seg, Color(col, a), float(lk.w), true)
 		if not lite:
-			c.draw_polyline(seg, Color(col.lerp(Color.WHITE, 0.55 if st < 2 else 0.3), a * 0.75), 1.2, true)   # a lit spine, so the band is a band and not a smear
+			c.draw_polyline(seg, Color(col.lerp(Color.WHITE, 0.55), a * 0.75), 1.2, true)   # a lit spine, so the band is a band and not a smear
+
+# (follow3) THE REMAINING HULL OVER THE RED LIGHT. Called by the base right after it has laid the critical light behind
+# the dome: the pieces of the critical band this same canvas drew earlier this frame are drawn again on top of it
+# (keyline, band, spine: the look of draw_hull_arc), so what is left of the hull is never red under a red wash.
+static var _hull_again: Array = []
+static func hull_over_wash(c: CanvasItem) -> bool:
+	if _hull_again.size() < 7 or int(_hull_again[0]) != Engine.get_frames_drawn() or int(_hull_again[1]) != c.get_instance_id():
+		return false
+	var centre: Vector2 = _hull_again[2]
+	var rx: float = _hull_again[3]
+	var ry: float = _hull_again[4]
+	var hull: float = _hull_again[5]
+	var a: float = _hull_again[6]
+	var lk := hull_look(2)
+	var col: Color = lk.col
+	var lite: bool = Perf.lite()
+	for seg: PackedVector2Array in _hull_segs(_ell_pts(centre, rx, ry, PI, TAU, HULL_N), centre, rx, ry, hull):
+		c.draw_polyline(seg, Color(HULL_KEY, HULL_KEY_A), float(lk.w) + HULL_KEY_W, true)
+		c.draw_polyline(seg, Color(col.lerp(HULL_HOT, HULL_HOT_K), a), float(lk.w), true)
+		if not lite:
+			c.draw_polyline(seg, Color(col.lerp(Color.WHITE, 0.85), a * 0.9), 1.6, true)
+	return true
 
 static var _hull_seg_memo := {}
 static func _hull_segs(pts: PackedVector2Array, centre: Vector2, rx: float, ry: float, hull: float) -> Array:
@@ -851,6 +892,7 @@ static func _draw_core_art(c: CanvasItem, width: float, base_y: float, t: float,
 	if crit:
 		c_sw = (0.85 if w_still else 0.62 + 0.38 * (0.5 + 0.5 * sin(wt * BREATH_CRIT))) * (1.0 - smoothstep(0.0, 0.6, w_fall))
 		soft_glow(c, eye + Vector2(0.0, -14.0 * kc), 104.0 * kc, Color(CRIT_RED, 0.9 * c_sw))   # behind the dome: its whole outline stands in red light
+		hull_over_wash(c)   # (follow3) ...and what is left of the hull stays on top of that light
 	var th_id := theme_of_col(theme)
 	var dressed: Texture2D = base_art("core_" + th_id) if th_id != "" and CORE_THEME_RECT.has(th_id) else null
 	if dressed != null:   # a whole theme fielded: Luna's core dressed for it, on the plain core's canvas
@@ -888,10 +930,11 @@ static func _draw_core_art(c: CanvasItem, width: float, base_y: float, t: float,
 			soft_glow(c, eye, 40.0 * kc, Color(CRIT_RED, c_sw))
 			dot(c, eye, 8.5 * kc, Color(CRIT_RED.lerp(Color.WHITE, 0.25), c_sw))
 			dot(c, eye, 3.4 * kc, Color(1.0, 0.86, 0.82, c_sw))
-		_draw_wounds(c, cr, kc, w_hull, w_fall, crit)
 	if live and theme.a > 0.0:   # a whole theme (Base.THEMES): a glow and a ring of its colour over the eye
 		soft_glow(c, eye, 40.0 * kc, Color(theme, 0.75 + 0.25 * beat))
 		c.draw_arc(eye, 15.0 * kc, 0.0, TAU, 40, Color(theme.lerp(Color.WHITE, 0.2), 0.85), 2.5 * kc, true)
+	if hurt:   # (follow3) Luna's cracks LAST, over every light of the core: the red critical light sits behind and round the dome and under them, a whole theme's glow too; nothing tints them but the fall (_draw_wounds)
+		_draw_wounds(c, cr, kc, w_hull, w_fall, crit)
 	# the pods
 	for i in mini(pods.size(), POD_OFFS.size()):
 		var pd: Dictionary = pods[i]
