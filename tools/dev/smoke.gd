@@ -277,6 +277,9 @@ func _initialize() -> void:
 	# ---- SWEEP1: the small settled fixes of 9 Dec (REVIEW-sweep1.md) ----
 	await _check_sweep1()
 	# ---- end SWEEP1 ----
+	# ---- C0BASE: the test kit of the combat baseline (tools/kits_today.json, COMBAT-BASELINE.md) ----
+	_check_c0base()
+	# ---- end C0BASE ----
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -17264,3 +17267,48 @@ func _check_sweep1() -> void:
 	Progress.write(keep)
 	print("sweep1: checked (%d failures in all so far)" % fails)
 # ==== END SWEEP1 ====
+
+# ==== C0BASE (COMBAT-PLAN.md Pass 0): the kit the balance simulator plays with (SIM_KIT=auto) ====
+# tools/kits_today.json is written by tools/dev/economy_check.gd (ECON_KITFILE) and read by tools/balance_sim.gd. A
+# missing or half-written file would quietly turn every baseline fight into a brand-new save, so: it must be there,
+# hold all four test players for every stage, never go DOWN from one stage to the next, and only name things the game
+# still has (a building or Research node renamed since the file was made = make the file again:
+# bash tools/dev/combat_baseline.sh kits).
+func _check_c0base() -> void:
+	var path := "res://tools/kits_today.json"
+	_expect(FileAccess.file_exists(path), "c0base: tools/kits_today.json is there")
+	if not FileAccess.file_exists(path):
+		return
+	var all = JSON.parse_string(FileAccess.get_file_as_string(path))
+	_expect(all is Dictionary and all.get("players") is Dictionary, "c0base: tools/kits_today.json parses and has players")
+	if not (all is Dictionary and all.get("players") is Dictionary):
+		return
+	for who: String in ["regular", "light", "regular_rush", "light_rush"]:
+		var rows = all["players"].get(who, null)
+		_expect(rows is Dictionary, "c0base: the kit file has the '%s' player" % who)
+		if not (rows is Dictionary):
+			continue
+		var last_hl := 0
+		var last_wl := 0
+		var last_star := 0
+		for st in range(1, StageData.MAX_STAGE + 1):
+			var row = rows.get(str(st), null)
+			if not (row is Dictionary):
+				_fail("c0base: '%s' has no kit for stage %d" % [who, st])
+				continue
+			var hl := int(row.get("hl", 0))
+			var wl := int(row.get("wl", 0))
+			var star := int(row.get("star", 0))
+			_expect(hl >= 1 and star >= 1 and star <= Gates.MAX_STAR and hl <= Gates.level_cap("hero", star), "c0base: %s stage %d: hero Lv.%d fits his step %d" % [who, st, hl, star])
+			_expect(wl >= 1 and wl <= mini(int(Arsenal.CAPS[clampi(star, 1, Arsenal.CAPS.size()) - 1]), GearData.MAX_LEVEL), "c0base: %s stage %d: weapon Lv.%d fits the step's cap" % [who, st, wl])
+			_expect(hl >= last_hl and wl >= last_wl and star >= last_star, "c0base: %s stage %d: the kit never goes down (hero %d after %d, weapon %d after %d)" % [who, st, hl, last_hl, wl, last_wl])
+			last_hl = hl
+			last_wl = wl
+			last_star = star
+			var bd: Dictionary = row.get("base", {})
+			for id in Dictionary(bd.get("levels", {})):
+				_expect(Base.BUILDINGS.has(String(id)), "c0base: %s stage %d: building '%s' is still in the game" % [who, st, String(id)])
+			for id in Array(Dictionary(row.get("research_tree", {})).get("done", [])):
+				_expect(ResearchTree.NODES.has(String(id)), "c0base: %s stage %d: Research node '%s' is still in the game" % [who, st, String(id)])
+	print("c0base: the kit file checked (%d failures in all so far)" % fails)
+# ==== END C0BASE ====

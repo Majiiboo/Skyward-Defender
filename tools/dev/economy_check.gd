@@ -195,6 +195,12 @@ func _initialize() -> void:
 		quit(1)
 		return
 	rng.seed = 369
+	if OS.get_environment("ECON_KITFILE_TIDY") == "1" and FileAccess.file_exists(OS.get_environment("ECON_KITFILE")):   # only write the kit file out again, one line a stage (no test player is played)
+		var kf = JSON.parse_string(FileAccess.get_file_as_string(OS.get_environment("ECON_KITFILE")))
+		if kf is Dictionary:
+			_kit_write(OS.get_environment("ECON_KITFILE"), kf)
+		quit()
+		return
 	# the building round-2 dials (REVIEW-buildings-2.md), as balance_sim reads them: ECON_BLD_K=0 and
 	# ECON_LAB_W=1,1,1,1,1 give the straight lines back (they move the kit number this script judges by)
 	if OS.get_environment("ECON_BLD_K") != "":
@@ -861,6 +867,84 @@ func _base_avg() -> float:
 			t += Base.level(b, String(b.slots[i])) if String(b.slots[i]) != "" else 0.0
 	return t / maxf(n, 1.0)
 
+# c0base (2026-12-08, COMBAT-BASELINE.md). ECON_KITLOG=1 prints one KITAT line the first time each stage is tried:
+# what the test player owns right then (tools/balance_sim.gd's TODAY table, SIM_KIT=auto, is copied from these lines).
+# ECON_RUSH=1 = he is never held back by his kit number: he tries (and is counted as winning) every next stage the
+# moment time and Fuel allow, so his kit is the WEAKEST today's economy can leave a player with at each stage.
+var _rush := OS.get_environment("ECON_RUSH") == "1"
+var _kitlog := OS.get_environment("ECON_KITLOG") == "1"
+var _kit_seen := {}
+func _kit_log(stage: int, fights_so_far: int) -> void:
+	if not _kitlog or _kit_seen.has(stage):
+		return
+	_kit_seen[stage] = true
+	var hs := Heroes.read(sv)
+	var ar := Arsenal.read(sv)
+	var bb := Base.read(sv)
+	var lv: Array = []
+	for i in Base.SLOTS:
+		lv.append(("%s:%d" % [String(bb.slots[i]), Base.level(bb, String(bb.slots[i]))]) if String(bb.slots[i]) != "" else "-")
+	var dr := DroneData.read(sv)
+	var rs := Research.read(sv)
+	print("KITAT %d | day %d fight %d | hero %d star %d | weapon %d | base %s | drone %d dstar %d | research %d levels %d nodes | talents %d | chips %d | pilot %d | coins %d | kit %.2f bare %.2f | RAW %s" % [stage, day_n, fights_so_far,
+		Heroes.level(hs, _hid()), Heroes.tier(hs, _hid()), Arsenal.level(ar, _hid(), Arsenal.equipped(ar, _hid())), " ".join(lv), int(dr.level), DroneData.star(dr),
+		Research.levels_done_all(rs), (rs.done as Array).size(), Talents.count(sv), Array(Chips.read(sv).owned).size(), Turrets.pilot_level(int(sv.get("pilot_xp", 0))), int(sv.get("coins", 0)), _kit_full(), _bare_now(),
+		JSON.stringify({"drone": sv.get("drone", {}), "research_tree": sv.get("research_tree", {}), "talents": sv.get("talents", 0), "chips": sv.get("chips", {}), "mastery": sv.get("mastery", {})})])
+	var rt: Dictionary = sv.get("research_tree", {}) if sv.get("research_tree") is Dictionary else {}
+	var ms: Dictionary = Mastery.read(sv, _wkey())
+	var levels := {}
+	var slots: Array = []
+	for i in Base.SLOTS:
+		slots.append(String(bb.slots[i]))
+		if String(bb.slots[i]) != "":
+			levels[String(bb.slots[i])] = Base.level(bb, String(bb.slots[i]))
+	_kit_rows[str(stage)] = {"day": day_n, "fight": fights_so_far, "hl": Heroes.level(hs, _hid()), "star": Heroes.tier(hs, _hid()), "wl": Arsenal.level(ar, _hid(), Arsenal.equipped(ar, _hid())),
+		"base": {"slots": slots, "levels": levels}, "drone": {"level": int(dr.level), "star": DroneData.star(dr)},
+		"research_tree": {"done": rt.get("done", []), "lv": rt.get("lv", {})}, "talents": Talents.count(sv), "talent_tracks": sv.get("talent_tracks", {}),
+		"mastery": {"level": int(ms.get("level", 0)), "kills": int(ms.get("kills", 0))}, "pilot_xp": int(sv.get("pilot_xp", 0)), "kit": snappedf(_kit_full(), 0.01), "kit_bare": snappedf(_bare_now(), 0.01)}
+
+# ECON_KITFILE=res://tools/kits_today.json: the KITAT rows of every test player of this run are written into that file
+# under the player's id ("regular", "light"; with ECON_RUSH=1 "regular_rush" ...); players already in the file stay.
+var _kit_rows := {}
+func _kit_file(player: String) -> void:
+	var path := OS.get_environment("ECON_KITFILE")
+	if path == "" or _kit_rows.is_empty():
+		return
+	var all := {}
+	if FileAccess.file_exists(path):
+		var old = JSON.parse_string(FileAccess.get_file_as_string(path))
+		if old is Dictionary:
+			all = old
+	var players: Dictionary = all.get("players", {}) if all.get("players") is Dictionary else {}
+	players[player + ("_rush" if _rush else "")] = _kit_rows.duplicate(true)
+	all["players"] = players
+	all["build"] = BuildInfo.BUILD
+	all["made"] = Time.get_date_string_from_system()
+	all["by"] = "tools/dev/economy_check.gd ECON_KITLOG=1 ECON_KITFILE=... (see COMBAT-BASELINE.md)"
+	_kit_write(path, all)
+	print("KITFILE %s: player %s, %d stages" % [path, player + ("_rush" if _rush else ""), _kit_rows.size()])
+
+# the kit file as text: ONE LINE A STAGE (players and stages in order), so a change shows up as a few changed lines
+func _kit_write(path: String, all: Dictionary) -> void:
+	var players: Dictionary = all.get("players", {})
+	var names: Array = players.keys()
+	names.sort()
+	var out := "{\n\"build\": %s,\n\"by\": %s,\n\"made\": %s,\n\"players\": {\n" % [JSON.stringify(all.get("build", "")), JSON.stringify(all.get("by", "")), JSON.stringify(all.get("made", ""))]
+	for pi in names.size():
+		var rows: Dictionary = players[names[pi]]
+		var nums: Array = []
+		for k in rows:
+			nums.append(int(k))
+		nums.sort()
+		out += "\"%s\": {\n" % String(names[pi])
+		for si in nums.size():
+			out += "\"%d\": %s%s\n" % [int(nums[si]), JSON.stringify(rows[str(nums[si])]), "," if si < nums.size() - 1 else ""]
+		out += "}%s\n" % ("," if pi < names.size() - 1 else "")
+	out += "}\n}\n"
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string(out)
+	f.close()
+
 func _can_win(stage: int, k: float = 1.0) -> bool:
 	return _kit() >= _need(stage) * k and _base_avg() >= _lin(B_REQ, stage) - 0.01
 
@@ -1333,6 +1417,8 @@ func _simulate(pf: Dictionary) -> void:
 	_got_crystals = {}
 	_lost_e = 0.0
 	_lost_s = 0.0
+	_kit_seen = {}
+	_kit_rows = {}
 	_bare = bool(pf.get("bare", false))
 	_nocraft = bool(pf.get("nocraft", false))
 	_policy = String(pf.get("policy", "cheap"))
@@ -1391,7 +1477,7 @@ func _simulate(pf: Dictionary) -> void:
 				elif Events.open(sv) and events_left > 0 and n_in_session % 3 == 2 and _can_win(Events.stage(sv), 1.05):
 					kind = "event"
 					stage = Events.stage(sv)
-				elif next <= StageData.MAX_STAGE and _can_win(next):
+				elif next <= StageData.MAX_STAGE and (_rush or _can_win(next)):
 					kind = "stage"
 					stage = next
 				else:
@@ -1404,6 +1490,8 @@ func _simulate(pf: Dictionary) -> void:
 						dry_first = day_n
 						first_session_dry = day_n == 1 and si == 0
 					break
+				if kind == "stage" and stage == next:
+					_kit_log(stage, fights_total + fights)
 				var secs := 0.0
 				match kind:
 					"stage":
@@ -1518,3 +1606,4 @@ func _simulate(pf: Dictionary) -> void:
 	print("   shards in hand: %s" % _short(h2.shards))
 	for nline in notes:
 		print("   " + String(nline))
+	_kit_file(String(pf.id))
