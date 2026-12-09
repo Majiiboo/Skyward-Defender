@@ -28,7 +28,7 @@ number changed, and old saves open as before.
 Home, tap your **profile picture** (top left), then **Trophies**. That button used to jump to the Quests medals; it
 now opens the wall. There is no new Home button and no red dot. Back (and the phone's Back) return to Home.
 
-## What is on the wall today: 24 of the plan's 30
+## What is on the wall today: 23 of the plan's 30 (24 before the review, see "Review" at the end)
 
 **Earned from what your save already has (works on every old save, 16 trophies):**
 Enemy Hunter, Sky Shield, Boss Slayer, Flawless, Star Collector, Card Shark, Gem Hoarder, Veteran, Defender, Architect
@@ -37,12 +37,12 @@ play, never Store looks), Horde Climber, Boss Rusher, Pathfinder (different Expe
 The nine old trophies keep their ids and their Bronze, Silver and Gold numbers. The six boss plaques also come
 from the save (the campaign is past her stage).
 
-**Earned only from now on (8 trophies).** No old save can answer these, so the game starts counting with this build.
+**Earned only from now on (7 trophies; 8 before the review took Against the Grain off).** No old save can answer these, so the game starts counting with this build.
 One small block in the save ("tw") holds the counts:
 - **Every Hero** (different heroes you beat a planet boss with), **Underdog** (a new furthest stage won with a hero 5
   levels under your best), **Theme Master** (a win with a full base theme, each theme once), **Recipe Book** (different
   evolutions taken in a fight).
-- Four secrets: **By a Thread**, **Close Call**, **Bare Hands**, **Against the Grain**.
+- Three secrets: **By a Thread**, **Close Call**, **Bare Hands**. (**Against the Grain** was here; the review took it off the wall, see "Review".)
 - These count campaign fights only (not Elite, not Modes, not a borrowed kit), except Recipe Book, which counts any
   fight.
 
@@ -134,3 +134,63 @@ away, the picture trimmed and scaled; the "not earned" outline is her own shape 
    end screen, "Share my wall", the "Go" button.
 6. **Bare Hands and Against the Grain** are my reading of the plan against today's game. If either feels wrong
    after you play, they are one line each.
+
+## Review (the night of 9 Dec, a second pair of eyes before the merge; key rv_trophy)
+
+I did not write the wall; I checked it. Short version: **it is good, it pays nothing, and it is safe for old
+saves.** I fixed seven small things, one of which takes a trophy off the wall. Nothing about prices, rewards,
+unlocks or difficulty was touched by the builder or by me.
+
+**What I checked, and how**
+- **Nothing is paid.** I recorded the same fight twice, once with the wall's facts and once without: the two saves
+  differ by the wall's own block and nothing else (no coin, crystal, key or stat). The wall's code holds no grant and
+  no claim. The Quests medals still pay 5 / 15 / 40.
+- **Saves I built by hand:** a brand-new player (0%, no plaque, the spotlight says "Earn a trophy to light it"), a
+  dev481-shaped old save (its tiers come from its own numbers, with no dates made up), a mid-game save with new
+  tiers, and an end-game save with every number far past Gold (every plinth stops at Gold, all six plaques lit).
+  Also four saves with a broken wall block.
+- **Every cut picture, at true size,** on a grey and on a dark background: all 43 key cleanly. No leftover black,
+  no eaten edges, no bright fringe on the game's dark panels. Nothing needs a new cut. (The builder's two small
+  notes for Luna about pale marks on two plinths stand: they are in her renders.)
+- **The page at 480 x 800, 960 and 1100:** 36 pictures, every one read at true size. Calm, one star (the room), no
+  gold button, nothing cut off, no bottom bar on this page. My pictures: `captures_review/rv_trophy/`; the final
+  set for you: `captures_review/trophy_final/`.
+- **Back:** the phone's Back closes an open sheet first, then goes Home; the Back button goes Home.
+- **Touch:** plinths about 140 wide, plaques 108 x 60, chips 50 high to the finger. The audit lists one shelf chip
+  at 49.98: that is the chip it has just tapped, still settling from its own press (measured: 50.0 at rest).
+- **Reduce motion:** a new tier still wears NEW, but its glow stands still (in the quick check).
+- SMOKE OK with a new block "rv_trophy" after the builder's. The long modes check, in its own save folder: MODES OK, 78 of 78. One real campaign fight played alone left the wall's block in its save, so a real fight does reach it.
+
+**What I fixed**
+1. **Against the Grain is off the wall.** Its line says "beat a planet boss with the element she shrugs off", but
+   since 7 Dec no element is resisted in a fight, so the wall would have praised something that is not real. It is
+   not shown and not recorded. The Secrets shelf has three secrets for now, and the wall counts 63 tiers. (Your
+   call below.)
+2. **A damaged wall block could stop the page.** A number where a name belongs gave a script error. Now anything of
+   the wrong shape is read as empty.
+3. **No made-up dates.** An old save that played one fight before opening the wall got that day's date on Archivist
+   and Wardrobe tiers it had earned long before. They now say "Earned" like the rest.
+4. **"Beat 1 planet bosses"** and seven lines like it now read properly ("Beat a planet boss", "Win an Expedition",
+   "Take an evolution" ...).
+5. **"Destroy 30.0k enemies"** reads "Destroy 30k enemies".
+6. **The NEW chip** hung in empty wall far above its trophy on a tall phone; it now sits by the trophy's top corner.
+7. The dark outline of a trophy you have not earned is a little firmer: on the sheet it was almost invisible.
+
+**What I left alone, and you should know**
+- The builder's three small hooks outside the wall's files (hub.gd, progress.gd, battle.gd) are harmless: the fight
+  only writes five extra facts into its end record, and nothing in the fight reads them.
+- A new player's very first visit marks everything as seen, so trophies earned before that visit never wear NEW.
+- The Secrets shelf (three plinths) and the Skill shelf (two) look half empty until the waiting trophies arrive.
+- The boss face in a plaque's window is tiny (the builder's note 4 stands).
+- An older "Trophies" button in hub.gd's old Home code (line 571) still points at the Quests tab. The Home that runs
+  today uses the new profile sheet; I did not touch the old code.
+
+**Not checked by me either:** a real phone (touch feel, frame rate, how the dark outlines read in daylight), sound,
+a fight played by hand that earns a "from now on" trophy, and any threshold by sim.
+
+**For you to decide (not built)**
+- **Against the Grain:** drop it, or give it a new meaning that is true today (for example "beat a planet boss
+  with a hero who has no element bonus there"). Luna's picture is cut and waiting.
+- **Bare Hands** may fall by accident on the first boss for a player who never taps the ability. It is a secret, so
+  that may be fine; say if you want it to ask for stage 20 or later.
+- Everything in the builder's own "For you to decide" list above still stands.
