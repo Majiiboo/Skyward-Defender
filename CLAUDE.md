@@ -5,15 +5,17 @@ detail, word for word) are in HISTORY.md: do not read it whole, Grep it for a na
 need how something was built. The long-term plan is in ROADMAP.md. Findings of measured
 reviews are in the REVIEW-*.md files.
 
-## LATEST (2026-12-08, evening): A8 foundation items MERGED on main (not pushed, no APK yet); Home V4 being built
+## LATEST (2026-12-08, evening): A8 foundation items + Home V4 MERGED on main (not pushed, no APK yet)
 - Merged into main (each built + reviewed in a worktree, SMOKE OK on the merge; MODES check was running): review-tokens8
   (the nine tokens UIKit.T_*; REVIEW-tokens.md), review-home8 (FIGHT, fixed shortcuts Recruit/Lab/Gifts, Season to Store,
   calm Home battle, Reduce motion setting, Strip/Portraits A/B switch in Settings; REVIEW-home.md), review-fuelcap8
   (Fuel level-up cap capacity+30, tools/dev/touch_audit.gd, hit areas >= 50; REVIEW-fuelcap.md). Merge commit a21fb714.
-- Home V4 (PAGE-SPECS.md 1.12, APPROVED by Rudy 8 Dec, DESIGN-DECISIONS row 10): workflow "home-v4" (run
-  wf_45af6a25-ec8) builds it in a worktree, then a reviewer puts the result on branch review-homev4 with the capture set
-  for ChatGPT in captures_review/homev4_final/. Next: merge review-homev4, smoke + modes, send ChatGPT the captures and
-  the wallpaper mp4, bump the build, export an APK for Rudy's phone.
+- Home V4 (PAGE-SPECS.md 1.12, APPROVED 8 Dec, DESIGN-DECISIONS row 10): BUILT, reviewed (branch review-homev4) and
+  MERGED into main; SMOKE OK on the merge. REVIEW-homev4.md (sizes, moved items, open questions for Rudy: Supply Pod
+  card from stage 1?, threat chips?, wide FIGHT bar vs the round reactor?, shortcuts over the planet rim?). Final
+  captures + wallpaper mp4 in captures_review/homev4_final/, SENT to ChatGPT for review (its reply, and its reply on the
+  Heroes captures, are waiting in the "Design hero page" chat). Next: read both replies, bump the build, export an APK
+  for Rudy's phone (he tries the Strip/Portraits switch and Reduce motion), push when he asks.
 - Rook's portrait is in (tools/cut_portrait.gd). Luna is painting the six element medallions: el_medal_laser saved in
   art_src/medals/; the rest arrive one per message in her Muse chat; when all six are in, cut them to
   icons/el_medal_<laser|electric|ice|void|dark|fire>.png (UIKit.element_icon reads them; REVIEW-kit.md), then import.
