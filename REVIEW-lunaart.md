@@ -81,3 +81,38 @@ placed, scaled, dimmed and faded only. No new picture had to be cut.
   painting as a slim band over the planet. It changes the Campaign page's look, so it is yours to decide.
 - A truly large pod on the Store's pod cards (the pod as tall as the whole card) needs a different card layout; the
   3 Dec note "the Uncommon Pod touches its box" is why I kept a rim. Say so if you want the bigger layout drawn up.
+
+## Review (second pair of eyes, key rv_lunaart, 9 Dec, before the merge)
+
+Checked on branch `review-lunaart` (main + the builder's branch). I changed NO game code: everything the builder
+did stood up to the check, so this section only adds what I saw.
+
+- **Your rule for the night.** I read every changed line. Nothing touches a price, a cost, a reward, an unlock, a
+  number of the fight or what a button does, and nothing was removed. The changes are: how a mode page's picture is
+  shown, one more layer of Luna's paint over Home's planet, the pod's size inside its picture tile, and the size of the
+  two Heat badges on the Heat sheet. Nothing new is saved, so old saves are untouched.
+- **My own pictures**, before and after, at 480 x 800, 960 and 1100: `captures_review/lunaart_final/`
+  (`modes_before_top_after_bottom_960.png`, `modes_after_800.png`, `modes_after_1100.png`,
+  `store_and_heat_before_after_960.png`, `store_heat_home_after_800_1100.png`, `home_before_after_960.png`, and the
+  two `home_crown_*_x2.png` = Home's planet enlarged, before on the left).
+  - Mode pages: clearly better. The whole painting shows, the hard lower edge is gone, the name reads on all six
+    paintings, and each page is a little shorter. One gold button a page, Back in the same place.
+  - Store pods: a little bigger, still inside their tile, small to big still reads. Same card, same prices.
+  - Heat sheet: the two badges can now be seen for what they are. The sheet is about 20 taller; it still fits at 800.
+  - Home's clouds: SUBTLE. A soft dim veil over the planet; on the Magma planet it mutes the lava lines a little.
+    I kept it (it is calm, it never competes with the fight), but it is the one change here that is a matter of
+    taste: say the word and it goes, or gets fainter (one number, `HOME_CLOUD_A` in backdrop.gd).
+- **Asked for but already there / not there:** I agree with the builder. Card backs are painted in both openings;
+  the Campaign already cross-moves its planets with their cloud rings; there are two Heat badges, not five, and Heat
+  is a Campaign thing, so nothing was added to Horde or to the fight screen.
+- **Checks I ran myself:** quick check SMOKE OK (0 failures); long check MODES OK: 78 of 78; touch audit 0 small on
+  48 screens; nothing under the bottom bar at 800.
+- **Seen, not caused by this work, left alone:** on a short phone (800) the commander's first-time hint ("Weekly
+  event", "Daily Spin", "Boss Rush") lies over the lowest row of the page until you tap OK. It did the same before.
+- **NOT checked (same as the builder):** a real phone; the cloud turn watched for five minutes; Reduce motion and
+  Battery saver by eye (the code path is right: the clouds use the Home wallpaper's clock, which stops there);
+  a tablet-wide screen (there the banner keeps its height and the painting is cropped a little, by the code).
+- **One accident to know about, no harm done:** while capturing, a helper script of mine collided with another night
+  reviewer's script of the same name in a shared temp folder. One test run started without its separate save folder;
+  the capture tool's own guard refused to write (as it is built to). I compared your real save with its backup:
+  identical, last changed 3 Dec. The other reviewer's pictures from those ten minutes (01:02 to 01:06) may need redoing.
