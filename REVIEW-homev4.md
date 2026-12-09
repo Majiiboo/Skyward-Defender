@@ -189,3 +189,63 @@ the world gives up the strip's height plus 6; the card and FIGHT do not move (ch
 3. Elite no longer has purple in the interface (tokens). Happy with the purple world hue and the "ELITE" word only?
 4. FIGHT is now a wide bar (the spec's 64), the round "Reactor" disc is gone. Does it feel as inviting on the phone?
 5. The shortcuts sit over the lower rim of the planet. Fine, or would you rather have them lower, beside the horizon?
+
+## Review (8 Dec, a second builder checked it on its own; branch `review-homev4`)
+
+Merged main and `worktree-wf_45af6a25-ec8-1` (base a21fb714 confirmed). Everything below was measured or looked at
+again, not taken from the list above.
+
+**One real bug found and fixed.** Once Elite is open, the goal line stands beside Standard / Elite. A long goal (for
+example "Clear stage 50: Sentinel World + base slot 4", or "Solstice is strong on Crystal World: level him up")
+did not fit beside the switch, and the whole page grew wider than the screen: the top bar, the mission card and FIGHT
+were 521 wide on a 480 screen, so FIGHT's right end and the menu went off the edge. The goal row is now a row that
+wraps: a long goal drops under the switch, inside the card (the card grows by one line; at 480 x 800 the world is
+still 179, over its minimum of 140). A new HOME V4 smoke check covers it at 800 and 960. Also lowered the motion
+ratchet line for hub.gd (11 7 20 43, it had only gone down).
+
+**Measured (game units):** top bar 76 at every height; world 232 / 368 / 508 at 800 / 960 / 1100 (all 140 extra
+units of 1100 go to the world; the mission card stays 228); operations 80 (short) / 96; FIGHT 448 x 64 at x 16, at
+y 632 / 792 / 932, 14 above the bottom bar. Also tried 854, 1040 and 1200 high: same pattern, the world takes it.
+Every stage 1-60, Standard and Elite, with six different heroes on duty, at 800 and 960: the card never wider than
+448, no label cut, FIGHT never moved, the world never under 140.
+
+**Acceptance checks (PAGE-SPECS.md 1.11)**
+
+| # | Check | Result | How it was checked |
+|---|---|---|---|
+| 1 | Two-second test: a stranger points at FIGHT first | PASS (by picture only) | FIGHT is the one gold thing and the widest control on every capture; no stranger has tried it |
+| 2 | FIGHT in the same place in all four states and at 800 / 960 / 1100 | PASS | new player, mid game, boss, everything open: y 632 at 800 (probe), y 792 at 960 (smoke), with an event strip too; 932 at 1100. At 480 x 600 it stays above the bar while the middle scrolls |
+| 3 | At most three shortcuts; Patrol and Pod one design, no gold | PASS | Recruit, Lab, Gifts in fixed slots; the two cards are one builder function, equal size, dark, no gold corners |
+| 4 | Currencies in fixed positions, no box | PASS | slots 100 wide; Fuel's slot is kept before Fuel is in use. Only with 12 million coins or more does the number run 3 units past its slot |
+| 5 | The planet is the largest art; the wallpaper's enemies brighter | PASS (by eye) | the planet's crown at the top and its ground at the horizon frame the world on every capture; the bugs read brighter than both |
+| 6 | Wallpaper calm; still under Battery saver or Reduce motion | PASS | HOME A8 smoke checks still pass; `homev4_r25_960` is a complete still picture; the Patrol drone floats only when idle motion is allowed; FIGHT is never stepped at rest |
+| 7 | A fresh save at stage 1 shows only the first-fight goal and FIGHT | PARTIAL, as in dev481 | at stage 1 Home also shows the stage name, Map, Enemies and the Supply Pod card. dev481 showed exactly the same (button list identical, 15 controls). Rudy's question 1 above |
+| 8 | No dot before stage 2; one unlock moment per visit | PASS | no dot on the stage-1 captures; the first-hour smoke checks pass |
+| 9 | Every dev481 Home item (1.8) reachable | PASS | every visible Home button listed on dev481 (a21fb714) and on this build, with a full save (25 controls) and a stage-1 save (15): the same names on both, the same taps |
+| 10 | Fresh-eyes test (a new player starts a fight without help) | NOT DONE | needs a person (FRESH-EYES-TEST.md) |
+
+Also checked: touch audit 0 small on Home at 800, 960 and 1100 (rich save and the full save); Back closes the menu,
+and on bare Home it is left to the double-press exit (app_guard.gd), as before; dev481-shaped saves (save_rich,
+save_ascend, save_trial) and an empty save open the new Home; the NEW chips on the Patrol card and the Lab shortcut sit
+inside the screen and are not clipped; Elite selected reads by the filled capsule and the word ELITE, not by colour.
+**SMOKE OK (0 failures). MODES OK: 78 of 78.**
+
+**Seen, not changed (for Rudy or the next pass):**
+- At stage 1 the Supply Pod card stands alone in the right half (Patrol's fixed half is empty until stage 6). It keeps
+  the fixed places rule, but it looks lopsided on the very first Home. Ties in with question 1.
+- Stage 25 (a mini-boss) and stage 20 (the planet's boss) both show the same "Boss" chip: the card does not tell a
+  mini-boss from the planet's boss. The world shows each one's own art.
+- The Patrol line "374 coins waiting" fits on one line at 800 (smaller card, smaller picture) but wraps to two at
+  960. Nothing is cut.
+- At 480 x 600 (not a real phone) the middle scrolls with no cue that it does.
+- The bottom bar's tab names still use their own colours in hub.gd (the bar was left as agreed).
+
+**Final pictures for ChatGPT** (not in git): `captures_review/homev4_final/`
+- `homev4_s25_800/960/1100.png` mid game (stage 25, everything up to it open, the enemies met);
+  `homev4_f1_960/800.png` a fresh save; `homev4_s20_960.png` a boss stage; `homev4_full_960/800.png` everything open and
+  waiting (stage 45, Elite open, Patrol loot, a free pod, four beacons); `homev4_event_full_960/800.png` the same with
+  the stand-in event strip; `homev4_elite_full_960.png` in Elite; `homev4_r25_960.png` Reduce motion on;
+  `homev4_strip_960.png` (A) and `homev4_portraits_960.png` (B).
+- `before/homev4_before_<state>_<h>.png`: today's Home (a21fb714), same saves.
+- `homev4_wallpaper.mp4` (60 frames, 4 s at 960; frames in `rec/`), `homev4_wallpaper_frames.png`,
+  `homev4_contact_960.png`, `homev4_before_after_s25.png`, `homev4_before_after_states.png`.
