@@ -598,9 +598,18 @@ func draw_home_planet() -> void:
 	var f: float = smoothstep(0.0, 1.0, _world_fade)
 	if f < 1.0 and _world_prev != "" and Backdrop.planet_of(_world_prev) != Backdrop.planet_of(_world):
 		Backdrop.draw_home_planet(self, Backdrop.crown_home(_world_prev), size.x)   # (same disc: the new one over it is a true cross-fade)
+		_home_clouds(_world_prev, 1.0 - f)
 		Backdrop.draw_home_planet(self, Backdrop.crown_home(_world), size.x, f)
+		_home_clouds(_world, f)
 	else:
 		Backdrop.draw_home_planet(self, Backdrop.crown_home(_world), size.x)
+		_home_clouds(_world, 1.0)
+
+# her cloud ring over the disc (key lunaart; Backdrop.draw_home_clouds): it turns with this wallpaper's own clock (_t),
+# which only runs inside the ambient loop, so it stands still under Reduce motion and Battery saver
+func _home_clouds(world: String, alpha: float) -> void:
+	if Backdrop.crown_home(world) != null:
+		Backdrop.draw_home_clouds(self, world, size.x, _t, alpha)
 
 # The fight itself (bugs, bolts, hits, the pilot) onto canvas c: this node, or the FarFight layer.
 func draw_fight(c: CanvasItem, boss: bool = true) -> void:

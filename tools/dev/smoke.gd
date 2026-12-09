@@ -230,6 +230,7 @@ func _initialize() -> void:
 	# ---- end COLUMN ----
 	# ---- HEROES1: viewed vs equipped and the Heroes refinement pass (DESIGN-DECISIONS.md 0.1 R1-R7, REVIEW-heroes1.md) ----
 	await _check_heroes1()
+	await _check_lunaart()
 	# ---- end HEROES1 ----
 	# ---- FORGE 7 DEC: one page, READY NOW / REFINE / CRAFT, the short wide stage (REVIEW-forge.md) ----
 	await _check_forge_7dec()
@@ -17042,3 +17043,90 @@ func _check_pgcard() -> void:
 	DevTools.on = dev0
 	print("pgcard: checked (%d failures in all so far)" % fails)
 # ==== END PGCARD ====
+# ==== LUNAART (key lunaart, the night of 8-9 Dec: Luna's paintings wired where they stood too small; REVIEW-lunaart.md) ====
+# A mode's page opens with its painted scene as a banner band (whole picture, soft foot, the name over it); Home's
+# planet wears her cloud ring, turning once every five minutes and standing still where ambient motion is off; a Store
+# pod card shows its pod at showcase size; the Heat sheet's two badges at showcase size; every card that turns has a
+# painted back.
+func _check_lunaart() -> void:
+	var keep := Progress.read()
+	var root := get_root()
+	# 1. the banner on every mode's page
+	for id in ["mission", "trials", "horde", "ranks", "event", "bossrush"]:
+		if not ResourceLoader.exists("res://icons/mode_%s_scene.png" % id):
+			continue
+		root.set_meta("mode_page", String(id))
+		var pg: Control = (load("res://mode_page.tscn") as PackedScene).instantiate()
+		root.add_child(pg)
+		await process_frame
+		await process_frame
+		var sc := pg.find_child("Scene", true, false) as Control
+		var pic := sc.find_child("ScenePic", true, false) as TextureRect if sc != null else null
+		var nm := sc.find_child("ModeName", true, false) as Label if sc != null else null
+		_expect(sc != null and pic != null and pic.texture != null and pic.material is ShaderMaterial, "lunaart: mode page %s opens with its painted scene as the banner (soft foot)" % id)
+		_expect(nm != null and pg.find_children("ModeName", "Label", true, false).size() == 1 and nm.text != "", "lunaart: mode page %s: its name stands over the banner, once" % id)
+		if sc != null and pic != null and nm != null:
+			_expect(is_equal_approx(sc.custom_minimum_size.y, roundf(448.0 * 420.0 / 960.0)) and sc.size.y >= 190.0, "lunaart: mode page %s: the band has the painting's own shape (%.0f high)" % [id, sc.size.y])
+			var nr := nm.get_global_rect()
+			var sr := sc.get_global_rect()
+			_expect(nr.position.y >= sr.position.y + sr.size.y * 0.5 and nr.end.y <= sr.end.y + 4.0 and nr.position.x >= sr.position.x - 1.0 and nr.end.x <= sr.end.x + 1.0, "lunaart: mode page %s: the name sits on the banner's faded foot (%s in %s)" % [id, str(nr), str(sr)])
+			_expect(nm.get_theme_font_size("font_size") == 30 and nm.get_theme_font("font") == UIKit.title_font(), "lunaart: mode page %s: the name is the kit's title" % id)
+		_expect(_gold_buttons(pg).size() <= 1, "lunaart: mode page %s: still one gold action" % id)
+		pg.queue_free()
+		await process_frame
+	var msrc := FileAccess.get_file_as_string("res://mode_page.gd")
+	_expect(msrc.contains("c.a * a * f * COLOR.a") and not msrc.contains("create_tween"), "lunaart: the banner's fade is alpha only (her colours untouched) and adds no motion")
+	# 2. Home's planet wears its cloud ring
+	var tool_map: Dictionary = (load("res://tools/cut_planet_crowns.gd") as GDScript).get_script_constant_map().get("BODY_FOR", {})
+	_expect(JSON.stringify(Backdrop.HOME_BODY_FOR) == JSON.stringify(tool_map), "lunaart: Home's clouds are the clouds of the body its crown was cut from (BODY_FOR equal)")
+	for p in Backdrop.HOME_BODY_FOR:
+		_expect(Backdrop.home_clouds(String(p)) != null and Backdrop.crown_home(String(p)) != null, "lunaart: %s has its crown and its cloud ring" % String(p))
+		var a0: float = Backdrop.home_cloud_turn(String(p), 0.0)
+		var a1: float = Backdrop.home_cloud_turn(String(p), Backdrop.HOME_CLOUD_TURN_S * 0.5)
+		var a2: float = Backdrop.home_cloud_turn(String(p), Backdrop.HOME_CLOUD_TURN_S)
+		_expect(is_equal_approx(a1 - a0, PI) and is_equal_approx(a2, a0), "lunaart: %s's ring turns one way and comes round whole (no seam)" % String(p))
+	_expect(Backdrop.HOME_CLOUD_TURN_S >= 240.0 and Backdrop.HOME_CLOUD_TURN_S <= 360.0, "lunaart: one turn of the clouds takes four to six minutes")
+	_expect(Backdrop.home_clouds("no_such_world") == null, "lunaart: a world without a painted body draws no clouds")
+	_expect(Backdrop.HOME_CLOUD_DARK <= 0.55 and Backdrop.HOME_CLOUD_A <= 0.5, "lunaart: the clouds are dimmed like the disc (the Home fight stays the brightest thing)")
+	var wsrc := FileAccess.get_file_as_string("res://afk_wallpaper.gd")
+	_expect(wsrc.contains("Backdrop.draw_home_clouds(self, world, size.x, _t, alpha)") and wsrc.contains("_home_clouds(_world_prev, 1.0 - f)") and wsrc.contains("Motion.ambient(self, _run, _park"),
+		"lunaart: the clouds turn on the wallpaper's ambient clock (still under Reduce motion / Battery saver) and cross-fade with the planet")
+	# 3. a Store pod card shows its pod at showcase size
+	var STORE = load("res://store.gd")
+	var sizes := {}
+	for mode in ["tile", "show"]:
+		for tier in ["u", "e", "l"]:
+			var hp: Control = STORE.pod_pic(tier, 100.0, 0.0, Color(0.5, 0.8, 1.0)) if mode == "tile" else STORE.pod_pic(tier, 100.0, 0.0, Color(0.5, 0.8, 1.0), null, STORE.POD_SHOWCASE_PAD)
+			root.add_child(hp)
+			hp.size = Vector2(124, 126)
+			await process_frame
+			var tr: TextureRect = null
+			for c in hp.get_children():
+				if c is TextureRect:
+					tr = c
+			if tr != null:
+				sizes["%s_%s" % [mode, tier]] = tr.size.y
+				if mode == "show":
+					_expect(tr.position.x >= 3.0 and tr.position.y >= 3.0 and tr.position.x + tr.size.x <= 121.0 and tr.position.y + tr.size.y <= 123.0, "lunaart: the %s pod stays inside its tile with a rim (%s %s)" % [tier, str(tr.position), str(tr.size)])
+			else:
+				_fail("lunaart: pod_pic %s has no picture" % tier)
+			hp.queue_free()
+	for tier in ["u", "e", "l"]:
+		_expect(float(sizes.get("show_" + tier, 0.0)) > float(sizes.get("tile_" + tier, 999.0)) * 1.04, "lunaart: the %s pod stands bigger on its Store card (%.0f -> %.0f)" % [tier, float(sizes.get("tile_" + tier, 0.0)), float(sizes.get("show_" + tier, 0.0))])
+	_expect(float(sizes.get("show_u", 0.0)) < float(sizes.get("show_e", 0.0)) and float(sizes.get("show_e", 0.0)) < float(sizes.get("show_l", 0.0)), "lunaart: Uncommon < Epic < Legendary still reads small to big")
+	var ssrc := FileAccess.get_file_as_string("res://store.gd")
+	_expect(ssrc.contains("pod_pic(tier, 100.0, CHEST_ORDER.find(tier) * 0.5, _pod_col(tier), null, POD_SHOWCASE_PAD)") and ssrc.contains("b.custom_minimum_size = Vector2(0, 150)") and ssrc.contains("frame.custom_minimum_size = Vector2(124, 0)"),
+		"lunaart: the Store pod card keeps its size and its picture tile (only the pod in it grew)")
+	# 4. the Heat sheet's badges at showcase size; 5. every turning card has a painted back
+	var smsrc := FileAccess.get_file_as_string("res://stage_map.gd")
+	var SM: GDScript = load("res://stage_map.gd")
+	_expect(float(SM.get_script_constant_map().get("HEAT_BADGE_PX", 0.0)) >= 44.0 and smsrc.contains("bi.name = \"HeatBadge%d\" % int(b)") and smsrc.contains("UIKit.label(\"Heat %d\" % int(b), 12"),
+		"lunaart: the Heat sheet shows Luna's two badges large, each with its name (never the picture alone)")
+	for n in ["heat_badge_5", "heat_badge_10", "card_back_u", "card_back_e", "card_back_l", "beacon_card_back"]:
+		_expect(UIKit.ic(n) != null, "lunaart: icons/%s.png is in the game" % n)
+	var csrc := FileAccess.get_file_as_string("res://chest_reveal.gd")
+	_expect(csrc.contains("var own_back: Texture2D = UIKit.ic(\"card_back_%s\" % tier)") and FileAccess.get_file_as_string("res://beacon_page.gd").contains("_back = UIKit.ic(\"beacon_card_back\")"),
+		"lunaart: a pod's cards and a beacon's cards turn from Luna's painted backs")
+	Progress.write(keep)
+	print("lunaart: checked (%d failures in all so far)" % fails)
+# ==== END LUNAART ====
