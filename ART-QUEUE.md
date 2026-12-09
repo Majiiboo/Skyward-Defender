@@ -147,6 +147,34 @@ confirmed or emptied (Luna).
 
 ---
 
+## 9. STAND-INS: code drawn where a picture is meant (audit of 9 Dec, Rudy's ask)
+
+Full record with every item, where it is seen and the ask for Luna: [STANDINS.md](STANDINS.md) (S numbers below).
+All rows are **WAITING ON DECISION**: the order is Rudy's, after ChatGPT and Luna have weighed in. Nothing here is
+forgotten if it is not painted yet; a row leaves this section only when its picture is in a build.
+
+| # | What | Items | State today |
+|---|---|---|---|
+| 9.1 | **Thornwing venom spine** (its fan and its aimed shots) | S1 | CODE ONLY: three lines on a green disc. Slot to add: `fx/pack2/shot_spine.png` |
+| 9.2 | **Thornwing poison wall, overhaul** (mist tile, churn layer, vine strand, lit gap end-caps, bubbles, dissolve wisps; breathed out, gap marked while it moves) | S7, S2, S8 | Luna's 5 Dec pieces are in but read as a thin yellow ribbon; proposal in STANDINS.md notes |
+| 9.3 | **Hostile shot core** repaint (thick rim, short tail) AND the decision whether the ring may cover painted shots | S6, S19 | Code ring on every enemy shot since Combat Pass 1; Luna's first ring too thin (REVIEW-c1art.md); repaint ask written, held for Rudy's yes |
+| 9.4 | **Enemy shot impacts**: goo splat, mortar hit, poison bubbles | S3, S4 | CODE ONLY: a ring and dots |
+| 9.5 | **Rivet Gun homing missile** and its launch | S68 | Borrows the Scrap Dart enemy's body on a code disc |
+| 9.6 | **Enemy marks**: Geode ward lines, Spark Mote streak, Booster / Healer marks, pack leader crest and front plate, Gunner shields, Champion / Enraged rings on the board | S13-S18 | CODE ONLY |
+| 9.7 | **Six newest heroes, fight**: shots, hit effects, abilities, Specialty weapons (Cinder, Tusk, Prism, Arc, Solstice, Berg; hits also for Patch and Mirage); Blaze's flame fans; Tundra's ice shell; Mirage / Inkwell marks | S23-S27, S35, S36 | Code shapes of light, or old generic pictures |
+| 9.8 | **Six signature card emblems** `pic_sig_<id>` + Specialty node pictures | S37, S48, S49 | Borrowed weapon picture / code star. Already promised by Luna after the busts (not painted) |
+| 9.9 | **Boss defeat card** with Luna's twelve busts (`art_src/bosses`, painted, not wired) | S32 | No card, no cutter: Combat Pass 4 |
+| 9.10 | **Fight props**: Missile pod missile, Guard Wing drones, supply crate, theme rims / evolved-building rings, Starfall dressed core, HUD buttons (Cards, pause), end-screen stars | S28-S31, S33, S34, S39, S56 | Borrowed pictures or code shapes |
+| 9.11 | **Daily Spin wheel** | S47 | Whole wheel is code; only the prize icons are pictures |
+| 9.12 | **Expedition**: painted ground for Expeditions 4-12, rover + landing spot for 2 and 3, landing clouds, Slipstream launcher | S45, S46, S60, S61, S75 | Floating board / code haze / hero flies the road |
+| 9.13 | **Heroes page**: looks for the six newest heroes, red-star (Mythic) look, weapon in a look's colours, Veteran / Ceremonial fight pieces, full-bust portraits for twelve heroes | S52, S53, S69, S73, S74 (rail icons, final-form weapons, Galactic / Effects rungs are rows in section 5) | Fallbacks |
+| 9.14 | **Small icons**: Fuel (a flat vector bolt), Today's Mission twists, quest rows, Research tree nodes, Home map chip, title logo in two pieces | S59, S62, S63, S70-S72 | Borrowed or generic icons |
+
+Meant to stay code (not a queue item; listed in STANDINS.md so nobody mistakes them): warnings and target circles,
+weak-point ring, boss bar, hull and shield gauges, campaign stars, research node frames, the FIGHT button.
+
+---
+
 ## Updating this file
 
 - **Luna** moves the Art column (QUEUED -> IN PROGRESS -> DELIVERED) and may challenge any row.
