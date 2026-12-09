@@ -978,7 +978,9 @@ const CRIT_RED := Color(1.0, 0.24, 0.24)   # the critical LIGHT (a glow needs mo
 const POD_OUT_AT := [0.8, 0.4, 0.2, 0.6]   # by slot: the hull share under which that pod's light goes out (outer left, outer right, then the inner two)
 const POD_FALL_ORDER := [0, 3, 1, 2]       # the same order, for the fall (the ones still lit go out one after the other)
 const WISP_POD := 0
-const CRACK_FALL_DIM := 0.5      # Luna's cracks at the end of the fall: this share of their light
+const WISP_SOOT := Color(0.02, 0.03, 0.06, 1.0)   # the dark copy of Luna's wisp under the pale one (so it reads on bright ground)
+const WISP_SOOT_W := 1.5         # ... this much wider than the pale one
+const CRACK_FALL_DIM := 0.5     # Luna's cracks at the end of the fall: this share of their light
 const WIN_TOP := 0.921           # core_light.png: the window glows sit under this share of its height ...
 const WIN_X := [0.0, 0.28, 0.39, 0.5, 0.61, 0.72, 1.0]   # ... in these columns (the four in the middle are the windows)
 const WIN_POD := [0, 1, 2, 3]    # which pod each window goes out with (left to right, as the pods stand)
@@ -1052,6 +1054,9 @@ static func _draw_wisp(c: CanvasItem, foot: Vector2, ks: float, t: float, a: flo
 		var w: float = h * wtex.get_width() / float(maxi(wtex.get_height(), 1))
 		var sway: float = 0.0 if still else sin(t * 0.9) * 0.07
 		c.draw_set_transform(foot, sway, Vector2.ONE)
+		# her wisp is pale light: alone it vanishes on a bright planet (the ice of Halo Verge). Her own picture, tinted
+		# dark and a little wider, goes under it as its soot (review rv_c1art; the code puffs had a dark heart too)
+		c.draw_texture_rect(wtex, Rect2(-w * 0.5 * WISP_SOOT_W, -h, w * WISP_SOOT_W, h), false, Color(WISP_SOOT.r, WISP_SOOT.g, WISP_SOOT.b, WISP_SOOT.a * a))
 		c.draw_texture_rect(wtex, Rect2(-w * 0.5, -h, w, h), false, Color(1, 1, 1, 0.8 * a * (1.0 if still else 0.85 + 0.15 * sin(t * 1.7))))
 		c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		return

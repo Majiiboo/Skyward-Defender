@@ -17746,6 +17746,11 @@ func _check_c1base() -> void:
 				a_fw += a_w.get_pixel(ax, ay).a
 		_expect(a_w.get_height() >= 128 and a_w.get_height() > a_w.get_width() * 1.5 and a_fw > 0.2 and absf(a_fx / maxf(a_fw, 0.001) - a_w.get_width() * 0.5) < a_w.get_width() * 0.06 and a_w.get_pixel(1, 1).a < 0.02,
 			"c1art: the wisp stands upright with its foot at the bottom middle (%s, foot at %.1f of %d)" % [str(a_w.get_size()), a_fx / maxf(a_fw, 0.001), a_w.get_width()])
+	# review rv_c1art: her pale wisp vanished on bright ground (the ice planet): her own picture, tinted dark, lies under it
+	var a_soot_at := bsrc.find("WISP_SOOT.a * a))")
+	var a_pale_at := bsrc.find("Rect2(-w * 0.5, -h, w, h), false, Color(1, 1, 1, 0.8 * a")
+	_expect(a_soot_at > 0 and a_pale_at > a_soot_at and maxf(Backdrop.WISP_SOOT.r, maxf(Backdrop.WISP_SOOT.g, Backdrop.WISP_SOOT.b)) < 0.15 and float(Backdrop.WISP_SOOT_W) >= 1.2 and float(Backdrop.WISP_SOOT_W) <= 2.0,
+		"c1art review: Luna's wisp has its dark copy under it (so it reads on a bright planet), drawn before the pale one")
 	_expect(float(Backdrop.CRACK_FALL_DIM) >= 0.3 and float(Backdrop.CRACK_FALL_DIM) < 1.0 and bsrc.contains("Color(fk, fk, fk, a2)"), "c1art: her cracks go dark with the dome in the fall (a tint, never gone)")
 	_expect(not ResourceLoader.exists("res://fx/hostile_core.png"), "c1art: Luna's ring was tried as the hostile shot and NOT shipped (its rim is under half a pixel at shot size): the stand-in stays until her repaint")
 	_expect(src.contains("\tBackdrop.wound = _c1b_wound()") and src.contains("\tBackdrop.wound = {}") and Backdrop.wound.is_empty(), "c1base wounds: the fight hands its wounds to the base and takes them back (the Base tab stays whole)")

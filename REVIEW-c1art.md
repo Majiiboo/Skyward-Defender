@@ -138,3 +138,10 @@ check keeps running). SMOKE OK (0 failures).
   short lines, only under half a hull.
 - Goo, rivet and spine shots were compared only in the staged row, not in a real fight (stage 14 never had four shots
   in the air at once).
+
+## Review
+
+An independent reviewer went over this on 9 Dec (branch review-c1art): the cracks and the decision on the hostile
+shot stand; ONE fix was made: the wisp was invisible on the bright ice planet, so her own picture now also lies
+under it, tinted dark (backdrop.gd WISP_SOOT). So the line above "it is LESS visible than the code puffs" and the
+optional second-wisp ask for Luna no longer apply. Full notes and pictures: REVIEW-rv_c1art.md.
