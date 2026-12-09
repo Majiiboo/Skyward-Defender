@@ -92,13 +92,13 @@ small labelled button inside the mission card) until the Home spec is approved.
 
 | # | Decision | Why | Status |
 |---|---|---|---|
-| 9.a | Luna paints the Thornwing venom spine, the wall's mist and the lit gap end-cap (art_src/thornwing2). | Rudy's direct yes | APPROVED (painted 9 Dec; wiring in build) |
+| 9.a | Luna paints the Thornwing venom spine, the wall's mist and the lit gap end-cap (art_src/thornwing2). | Rudy's direct yes | APPROVED, BUILT (thorn3; a clean vine strand from Luna to follow) |
 | 9.b | Enemy shots keep Luna's paintings with a dark edge; the code ring only on a shot with no painting. The hostile-ring repaint is dropped. | The ring covered her art (STANDINS S6/S19) | APPROVED, BUILT (shots2) |
 | 9.c | Home: the lone Supply Pod card takes the whole row (stages 2-6). Replaces 0.1's two fixed halves for that case. | Reads better alone | APPROVED, BUILT |
 | 9.d | The six trophies that cannot be earned yet get small hidden counters in the fight (no on-screen text). | So every shown trophy is real | APPROVED, to build after the combat passes |
-| 9.e | The old Quests tab called Trophies is renamed "Milestones". Its crystals stay exactly as they are; no merge with the Trophy Wall. | Two places had one name; no economy change | APPROVED, in build |
+| 9.e | The old Quests tab called Trophies is renamed "Milestones"; the Career sub-tab that had that name becomes "Goals". Its crystals stay exactly as they are; no merge with the Trophy Wall. A medal icon for the tab from Luna later (the cup stays the Trophy Wall's). | Two places had one name; no economy change | APPROVED, BUILT |
 | 9.f | The Starmetal trophy tier stays closed until a simulation shows it reachable. | No unreachable goals | APPROVED |
-| 9.g | Bottom bar: floating as now, size frozen. The BATTLE label is NOT gold when selected (neutral, like every other tab). | Gold is the one main action a screen (FIGHT); ChatGPT and Luna, Claude conceded | APPROVED, in build |
+| 9.g | Bottom bar: floating as now, size frozen. The BATTLE label is NOT gold when selected (neutral, like every other tab). | Gold is the one main action a screen (FIGHT); ChatGPT and Luna, Claude conceded | APPROVED, BUILT |
 | 9.h | Hero column: "Lv.12" house style; Spotlight stays two small gold sparkles; three whole heroes on a short phone is fine. | Consistency | APPROVED, BUILT |
 | 9.i | Luna repaints the six soft-square portraits (Patch, Tundra, Cinder, Tusk, Solstice, Berg) as cut-out busts, after Orbit and Blaze. | They read as squares in the column | APPROVED, queued with Luna |
 | 9.j | Luna's Elite painting waits for Elite content. The Store pods stay the size they are (Store frozen). | No home yet | LATER |

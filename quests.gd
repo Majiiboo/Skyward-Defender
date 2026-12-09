@@ -1346,7 +1346,7 @@ func _career() -> void:
 		var names: Array = []
 		var dots: Array = []
 		for s in subs:
-			names.append(String({"heroes": "Heroes", "milestones": "Milestones", "repeat": "Endless"}[s]))
+			names.append(String({"heroes": "Heroes", "milestones": "Goals", "repeat": "Endless"}[s]))
 			dots.append(_sub_ready(String(s)) > 0)
 		var row := UIKit.sub_tabs(names, subs.find(_career_sub), func(i: int):
 			var was := subs.find(_career_sub)
