@@ -922,7 +922,7 @@ const CRIT_RED := Color(1.0, 0.24, 0.24)   # the critical LIGHT (a glow needs mo
 const POD_OUT_AT := [0.8, 0.4, 0.2, 0.6]   # by slot: the hull share under which that pod's light goes out (outer left, outer right, then the inner two)
 const POD_FALL_ORDER := [0, 3, 1, 2]       # the same order, for the fall (the ones still lit go out one after the other)
 const WISP_POD := 0
-const WIN_TOP := 0.895           # core_light.png: the window glows sit under this share of its height ...
+const WIN_TOP := 0.921           # core_light.png: the window glows sit under this share of its height ...
 const WIN_X := [0.0, 0.28, 0.39, 0.5, 0.61, 0.72, 1.0]   # ... in these columns (the four in the middle are the windows)
 const WIN_POD := [0, 1, 2, 3]    # which pod each window goes out with (left to right, as the pods stand)
 
