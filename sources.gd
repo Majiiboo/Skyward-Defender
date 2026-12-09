@@ -446,7 +446,7 @@ static func _build(id: String) -> Array:
 	if _any(week, id) > 0:
 		add.call("Quests > Daily > Week: the week's goals (after stage %d)" % (Progress.WEEKLY_FROM - 1), GO_WEEK)
 	if _any(Progress.TROPHY_REWARD, id) > 0:
-		add.call("Trophies and the Collection book (Quests)", GO_QUESTS)
+		add.call("Milestones and the Collection book (Quests)", GO_QUESTS)
 	if _in(Welcome.GIFT_DAY, id) > 0:
 		add.call("The welcome-back gift after a day away")
 	if id == Skins.SHARD:   # LOOK SHARDS (skins.gd): hero quests' top steps (HeroQuests.STEPS, read here)

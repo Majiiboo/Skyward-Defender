@@ -110,6 +110,10 @@ func _process(_d: float) -> bool:
 			_thorn()
 		"stress":
 			_stress()
+		"fan":
+			_fan()
+		"wallcost":
+			_wallcost()
 		_:
 			_fight()
 	return false
@@ -208,6 +212,11 @@ func _fight() -> void:
 		b.hull = b.hull_max
 		b._process(DT)
 		_sim += 1
+		if _env("S2_TRACE", "") != "" and (_sim % int(_env("S2_TRACE", "250")) == 0 or b.stage_cleared or b.game_over):   # thorn3: the fight's state, to compare two builds step for step
+			var ws := ""
+			for w in b._thorn_walls:
+				ws += "(%.2f %.2f %s)" % [float(w.y), float(w.gap), str(w.hit)]
+			print("picture: trace %s step %d rng %d hero %.3f,%.3f bugs %d shots %d walls %s thorn %s score %s" % [_env("S2_TAG", ""), _sim, b.rng.state, b.soldier_pos.x, b.soldier_pos.y, (b.enemies as Array).size(), (b.enemy_bullets as Array).size(), ws, str(b.stat_thorn), str(b.get("kills"))])
 		if b.stage_cleared or b.game_over:
 			return
 		var n := 0
@@ -253,4 +262,51 @@ func _thorn() -> void:
 			_shots = 3
 			_grab[_frame] = tag + "_near_hero"
 	if _wall_f > 0 and (_frame - _wall_f > 700 or ((b._thorn_walls as Array).is_empty() and _grab.is_empty())):
+		quit()
+
+# ---- thorn3 (REVIEW-thorn3.md): a fan of spines in the air, staged with the game's own hook (S2_MODE=fan)
+func _fan() -> void:
+	if _frame < 40:
+		b._process(DT)
+		return
+	if _frame == 40:
+		b.bullets.clear()
+		b._dbg_thorn("fan")
+		b.auto_on = false
+		b.soldier_pos = Vector2(200.0, float(b.BASE_Y) - 200.0)
+		_grab[_frame + 2] = "%s_fan_a" % _env("S2_TAG", "thorn")
+		_grab[_frame + 50] = "%s_fan_b" % _env("S2_TAG", "thorn")
+		_hold = -1
+	b.bullets.clear()
+	b._process(DT)
+
+# ---- thorn3: what ONE wall on screen costs to draw (S2_MODE=wallcost): an empty sky for 300 frames, then the same
+# sky with a breathed-out wall in mid-sky for 300 frames; prints the draw calls a frame of both
+var _wc_a := 0
+var _wc_b := 0
+var _wc_wall: Array = []
+func _wallcost() -> void:
+	if _frame < 40:
+		b._process(DT)
+		return
+	if _frame == 40:
+		b.bullets.clear()
+		b._dbg_thorn("walldrift")
+		b.auto_on = false
+		_wc_wall = (b._thorn_walls as Array).duplicate(true)
+		b._thorn_walls.clear()
+		b.bullets.clear()
+		b.enemy_bullets.clear()
+	if _frame == 400:
+		b._thorn_walls = _wc_wall.duplicate(true)
+	b.time_alive = float(b.time_alive) + DT   # (the fight itself stands still; only the wall's drift moves)
+	b.queue_redraw()
+	var calls: int = RenderingServer.viewport_get_render_info(root.get_viewport_rid(), RenderingServer.VIEWPORT_RENDER_INFO_TYPE_CANVAS, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME)
+	if _frame > 80 and _frame <= 380:
+		_wc_a += calls
+	if _frame > 440 and _frame <= 740:
+		_wc_b += calls
+	if _frame == 741:
+		print("picture: wallcost (%s): %.1f draw calls a frame with no wall, %.1f with one wall (+%.1f)" % [_env("S2_TAG", ""), float(_wc_a) / 300.0, float(_wc_b) / 300.0, float(_wc_b - _wc_a) / 300.0])
+		_save("%s_wallcost" % _env("S2_TAG", "thorn"))
 		quit()

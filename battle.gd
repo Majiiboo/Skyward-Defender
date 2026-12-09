@@ -13816,8 +13816,12 @@ var stat_thorn := {}              # what the test player measures: fans, walls, 
 func _thorn_reset() -> void:
 	_thorn_walls.clear()
 	stat_thorn = {"fans": 0, "walls": 0, "wall_hits": 0}
-	if _thorn_spine == null and ResourceLoader.exists(THORN_SPINE_PIC):   # Luna's spine, once it is painted (ART-QUEUE 9, STANDINS S1)
+	if _thorn_spine == null and ResourceLoader.exists(THORN_SPINE_PIC) and not THORN3_OFF.contains("spine"):   # Luna's spine (ART-QUEUE 9, STANDINS S1); missing = the code needle and its ring
 		_thorn_spine = load(THORN_SPINE_PIC)
+	if _thorn_mist == null and ResourceLoader.exists(THORN_MIST_PIC) and not THORN3_OFF.contains("mist"):     # thorn3: her mist and her gap cap (looks only; without them the wall of shots2)
+		_thorn_mist = load(THORN_MIST_PIC)
+	if _thorn_cap == null and ResourceLoader.exists(THORN_CAP_PIC) and not THORN3_OFF.contains("cap"):
+		_thorn_cap = load(THORN_CAP_PIC)
 
 # 0 -> 1 while it rears back, 1 -> 0 while it hangs open after the attack
 func _thorn_rear(e: Dictionary) -> float:
@@ -13990,10 +13994,36 @@ const THORN_FRONT := 44.0                           # the breath's front thins a
 const THORN_FRONT_N := 6                            # ... in this many slices of her picture
 const THORN_GLOW_WALL := 1.25                       # Luna's gathering glow at its tip while it rears, against its size: before a wall
 const THORN_GLOW_FAN := 1.1                         # ... and before a fan
-const THORN_SPINE_PIC := "res://fx/boss/thorn_spine.png"   # the slot for Luna's venom spine (pointing up; not painted yet: the code needle below)
-const THORN_SPINE_W := 14.0                         # its width on screen
-const THORN_SPINE_TIP := 0.12                       # its point sits this far down the picture
+const THORN_SPINE_PIC := "res://fx/boss/thorn_spine.png"   # Luna's venom spine (9 Dec, art_src/thornwing2, tools/cut_thornwing2.gd; pointing up, cropped to what is lit). Missing = the code needle below
+const THORN_SPINE_W := 16.0                         # its width on screen (about 67 long with its drips; the code needle was 34 and its ring 20 across)
+const THORN_SPINE_TIP := 0.1                        # the shot's own point (eb.pos, where it hits) sits this far down the picture: 6 px behind its tip, as on the code needle
 var _thorn_spine: Texture2D
+# thorn3 (9 Dec, REVIEW-thorn3.md), LOOKS ONLY, as everything in this drawing block: Luna's two new wall paintings
+# (art_src/thornwing2, tools/cut_thornwing2.gd). _thorn_tick and _thorn_threat read none of it.
+#  - THE MIST IS THE WALL'S BODY (fx/boss/thorn_mist.png, soft ends baked in): copies laid half a copy apart along
+#    each side, two layers (a larger, dimmer one upside down behind) drifting opposite ways at different speeds; her
+#    vine band lies on top, once. It thins to nothing at the gap's edge and, while it is breathed out, at the
+#    breath's two fronts (a smooth ramp, not slices). Reduce motion: nothing drifts. Battery saver: one layer.
+#  - THE GAP CAP (fx/boss/thorn_gap_cap.png: vines from the left, a knot, thorns to the right) stands in place of
+#    the black curled end piece at each side of the gap, mirrored on the right so its thorns point INTO the gap;
+#    its thorns' tips are on the gap's edge (gap middle -+ THORN_GAP / 2, the line the posts stand on). Untinted
+#    and whole, on its soft light: the brightest thing in the wall, for the wall's whole life.
+#  - A picture missing: the wall of shots2 (two bands, the curled end piece), piece by piece.
+const THORN_MIST_PIC := "res://fx/boss/thorn_mist.png"
+const THORN_CAP_PIC := "res://fx/boss/thorn_gap_cap.png"
+const THORN_MIST_W := 190.0                         # a copy of the mist on screen (her picture is 2 wide to 1 tall)
+const THORN_MIST_STEP := 0.5                        # copies lie this much of a copy apart
+const THORN_MIST_BACK := 1.3                        # the layer behind: this much larger
+const THORN_MIST_DRIFT := Vector2(8.0, -5.0)        # px a second along the wall: the front layer, the layer behind
+const THORN_MIST_A := Vector2(0.92, 0.5)            # how strong each is: the front layer, the layer behind
+const THORN_MIST_EDGE := 30.0                       # the mist thins to nothing over this many px before the gap's edge
+const THORN_CAP_W := 88.0                           # her gap cap's width on screen (its height from the picture: about 52)
+const THORN_CAP2_IN := 40.0                         # with her cap the vine band stops this far short of the gap, under the cap's knot
+const THORN_CAP_LIT := 1.15                         # her cap is drawn this much brighter than painted (the brightest thing in the wall)
+const THORN_BAND_DIM := 0.85                        # ... and the vine band this much dimmer when it lies over her mist
+static var THORN3_OFF: String = OS.get_environment("SIM_THORN3_OFF")   # a test dial: "spine", "mist", "cap" or several ("spine mist cap") = play as if that picture were missing (before / after pictures, the fallback)
+var _thorn_mist: Texture2D
+var _thorn_cap: Texture2D
 
 # how far to each side of its "ox" a wall's mist has spread, in px (the whole sky once it is breathed out)
 func _thorn_reach(w: Dictionary) -> float:
@@ -14057,21 +14087,96 @@ func _thorn_band(tex: Texture2D, y: float, h: float, x0: float, x1: float, off: 
 		x += step
 		n += 1
 
+# thorn3: how much of the mist shows at x: 0 at each ramp's first x, 1 from its second on (the least of them)
+func _thorn_ramp(ramps: Array, x: float) -> float:
+	var k := 1.0
+	for rp: Array in ramps:
+		k = minf(k, clampf((x - float(rp[0])) / (float(rp[1]) - float(rp[0])), 0.0, 1.0))
+	return k
+
+# thorn3: Luna's mist along one side of the wall, from x0 to x1: copies w wide, THORN_MIST_STEP of a copy apart, `off`
+# px along (flip = upside down). Where a ramp is under way a piece is cut there and thins smoothly (its two ends
+# given their own strength); those soft pieces are only noted in `soft` and drawn after every whole one, so the
+# whole ones go to the screen in one go and the soft ones in another
+func _thorn_mist_run(tex: Texture2D, y: float, w: float, h: float, flip: bool, x0: float, x1: float, off: float, mod: Color, ramps: Array, soft: Array) -> void:
+	if x1 <= x0:
+		return
+	var step: float = w * THORN_MIST_STEP
+	var n: int = floori((x0 - off - w) / step) + 1   # the first copy that reaches x0
+	var x: float = off + float(n) * step
+	var tw: float = tex.get_width()
+	var top: float = y - h * 0.5
+	while x < x1:
+		var s: float = maxf(x, x0)
+		var xb: float = minf(x + w, x1)
+		while s < xb - 0.01:
+			var e: float = xb
+			for rp: Array in ramps:
+				for cut: float in rp:
+					if cut > s + 0.01 and cut < e:
+						e = cut
+			var a0: float = _thorn_ramp(ramps, s)
+			var a1: float = _thorn_ramp(ramps, e)
+			if a0 >= 0.999 and a1 >= 0.999:
+				draw_texture_rect_region(tex, Rect2(s, top, e - s, -h if flip else h), Rect2((s - x) / w * tw, 0.0, (e - s) / w * tw, tex.get_height()), mod)
+			elif a0 > 0.004 or a1 > 0.004:
+				var u0: float = (s - x) / w
+				var u1: float = (e - x) / w
+				var v0: float = 1.0 if flip else 0.0
+				soft.append([PackedVector2Array([Vector2(s, top), Vector2(e, top), Vector2(e, top + h), Vector2(s, top + h)]),
+					PackedColorArray([Color(mod, mod.a * a0), Color(mod, mod.a * a1), Color(mod, mod.a * a1), Color(mod, mod.a * a0)]),
+					PackedVector2Array([Vector2(u0, v0), Vector2(u1, v0), Vector2(u1, 1.0 - v0), Vector2(u0, 1.0 - v0)])])
+			s = e
+		x += step
+
+# thorn3: the wall's body: her mist on both sides of the gap, the layer behind first (not on battery saver)
+func _thorn_draw_mist(y: float, gl: float, gr: float, a: float, xl: float, xr: float, t: float, swell: float) -> void:
+	var tex: Texture2D = _thorn_mist
+	var soft: Array = []
+	for li in 2:
+		var behind: bool = li == 0
+		if behind and Perf.lite():
+			continue
+		var w: float = THORN_MIST_W * (THORN_MIST_BACK if behind else 1.0)
+		var h: float = w * tex.get_height() / tex.get_width() * swell
+		var off: float = t * (THORN_MIST_DRIFT.y if behind else THORN_MIST_DRIFT.x) + (w * 0.31 if behind else 0.0)
+		var mod := Color(0.82, 0.95, 0.82, THORN_MIST_A.y * a) if behind else Color(1.0, 1.0, 1.0, THORN_MIST_A.x * a)
+		for side in 2:
+			var ramps: Array = [[gl, gl - THORN_MIST_EDGE]] if side == 0 else [[gr, gr + THORN_MIST_EDGE]]
+			if xl > -THORN_SIDE:   # the breath's two fronts, while it is breathed out
+				ramps.append([xl, xl + THORN_FRONT])
+			if xr < FIELD_W + THORN_SIDE:
+				ramps.append([xr, xr - THORN_FRONT])
+			if side == 0:
+				_thorn_mist_run(tex, y, w, h, behind, maxf(xl, -THORN_SIDE), minf(xr, gl), off, mod, ramps, soft)
+			else:
+				_thorn_mist_run(tex, y, w, h, behind, maxf(xl, gr), minf(xr, FIELD_W + THORN_SIDE), off, mod, ramps, soft)
+	for q: Array in soft:
+		draw_primitive(q[0], q[1], q[2], tex)
+
 func _thorn_draw_art_wall(y: float, gl: float, gr: float, a: float, xl: float, xr: float, u: float, still: bool) -> void:
 	var seg: Texture2D = _bfx["thorn_wall_seg"]
 	var tip: Texture2D = _bfx["thorn_wall_end"]
+	var cap: Texture2D = _thorn_cap   # thorn3: Luna's gap cap (null = her curled end piece, as before)
 	var hs: float = seg.get_height() * THORN_WALL_K
 	var we: float = tip.get_width() * THORN_WALL_K
 	var he: float = tip.get_height() * THORN_WALL_K
+	if cap != null:
+		we = THORN_CAP_W
+		he = we * cap.get_height() / cap.get_width()
 	var t: float = 0.0 if still else time_alive
 	var swell: float = lerpf(0.6, 1.0, u)   # it thickens as it is breathed out
-	var cl: float = gl - THORN_CAP_IN
-	var cr: float = gr + THORN_CAP_IN
-	if not Perf.lite():   # the copy behind: taller, dimmer, upside down, drifting the other way
+	var cin: float = THORN_CAP2_IN if cap != null else THORN_CAP_IN
+	var cl: float = gl - cin
+	var cr: float = gr + cin
+	if _thorn_mist != null:   # thorn3: her mist is the wall's body (two layers; one on battery saver)
+		_thorn_draw_mist(y, gl, gr, a, xl, xr, t, swell)
+	elif not Perf.lite():   # (no mist picture) the copy behind: taller, dimmer, upside down, drifting the other way
 		var back := Color(THORN_GREEN.r * 0.72, THORN_GREEN.g * 0.82, THORN_GREEN.b * 0.72, 0.62 * a)
 		_thorn_band(seg, y, -hs * THORN_BACK_H * swell, maxf(xl, -THORN_SIDE), minf(xr, cl), 131.0 - t * 6.0, back, 0.0, xl, xr)
 		_thorn_band(seg, y, -hs * THORN_BACK_H * swell, maxf(xl, cr), minf(xr, FIELD_W + THORN_SIDE), 131.0 - t * 6.0, back, 0.0, xl, xr)
-	var front := Color(THORN_GREEN.r, THORN_GREEN.g, THORN_GREEN.b, a)
+	var fk: float = THORN_BAND_DIM if _thorn_mist != null else 1.0   # thorn3: over her mist the vine band is a little dimmer, so the mist reads as the body and the cap as the brightest
+	var front := Color(THORN_GREEN.r * fk, THORN_GREEN.g * fk, THORN_GREEN.b * fk, a)
 	var bob: float = 0.0 if (still or Perf.lite()) else 2.0
 	_thorn_band(seg, y, hs * THORN_BAND_H * swell, maxf(xl, -THORN_SIDE), minf(xr, cl), t * 9.0, front, bob, xl, xr)
 	_thorn_band(seg, y, hs * THORN_BAND_H * swell, maxf(xl, cr), minf(xr, FIELD_W + THORN_SIDE), t * 9.0, front, bob, xl, xr)
@@ -14080,17 +14185,24 @@ func _thorn_draw_art_wall(y: float, gl: float, gr: float, a: float, xl: float, x
 		for fx: float in [xl, xr]:
 			if fx > 0.0 and fx < FIELD_W and (fx < cl or fx > cr):
 				draw_texture_rect(glow, Rect2(fx - hs * 0.8, y - hs * 0.8, hs * 1.6, hs * 1.6), false, Color(0.7, 1.0, 0.5, 0.55 * a * (1.0 - u)))
-	# the gap's two end pieces, the brightest part of the wall: a soft light behind, her tip in a lighter green
-	# (hers faces right: the left side's; mirrored for the right side). Each shows as the breath reaches it.
+	# the gap's two end pieces, the brightest part of the wall: a soft light behind, and Luna's gap cap as she
+	# painted it (thorn3; without it her curled tip in a lighter green). Hers point right: the left side's; mirrored
+	# for the right side, so the thorns point INTO the gap, their tips on the gap's edge. Each shows as the breath
+	# reaches it.
 	for side in 2:
 		var gx: float = gl if side == 0 else gr
 		var mid: float = gx - we * 0.3 if side == 0 else gx + we * 0.3
 		var ca: float = a * clampf(minf(mid - xl, xr - mid) / 30.0 + 0.5, 0.0, 1.0)
+		if cap != null and _thorn_mist != null:   # (review thorn3) her cap comes in WITH its own mist (the same ramp, read at the knot), never a moment before it
+			ca = a * clampf(minf(mid - xl, xr - mid) / THORN_FRONT, 0.0, 1.0)
 		if ca <= 0.01:
 			continue
 		draw_set_transform(Vector2(gx, y), 0.0, Vector2(1.0 if side == 0 else -1.0, 1.0))
 		draw_texture_rect(glow, Rect2(-we * 0.62, -he * 0.9, we * 0.8, he * 1.8), false, Color(0.72, 1.0, 0.5, 0.5 * ca))
-		draw_texture_rect(tip, Rect2(-we, -he * 0.5, we, he), false, Color(THORN_CAP_GREEN.r, THORN_CAP_GREEN.g, THORN_CAP_GREEN.b, ca))
+		if cap != null:
+			draw_texture_rect(cap, Rect2(-we, -he * 0.5, we, he), false, Color(THORN_CAP_LIT, THORN_CAP_LIT, THORN_CAP_LIT, ca))
+		else:
+			draw_texture_rect(tip, Rect2(-we, -he * 0.5, we, he), false, Color(THORN_CAP_GREEN.r, THORN_CAP_GREEN.g, THORN_CAP_GREEN.b, ca))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 func _thorn_draw_walls() -> void:
@@ -14124,7 +14236,7 @@ func _thorn_draw_walls() -> void:
 			draw_line(Vector2(maxf(seg.x, 0.0), y - THORN_WALL_H * 0.5), Vector2(minf(seg.y, FIELD_W), y - THORN_WALL_H * 0.5), Color(0.7, 1.0, 0.5, 0.35 * a), 1.2, true)
 			draw_line(Vector2(maxf(seg.x, 0.0), y + THORN_WALL_H * 0.5), Vector2(minf(seg.y, FIELD_W), y + THORN_WALL_H * 0.5), Color(0.7, 1.0, 0.5, 0.35 * a), 1.2, true)
 
-# a venom spine: Luna's picture once it is painted (THORN_SPINE_PIC); until then a gold needle with a green tip and a
+# a venom spine: Luna's picture (THORN_SPINE_PIC, painted 9 Dec); if the file is missing a gold needle with a green tip and a
 # thin white core (a boss shot: it cannot be shot down)
 func _thorn_draw_spine(c: CanvasItem, eb: Dictionary) -> void:
 	if _thorn_spine != null:

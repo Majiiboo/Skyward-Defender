@@ -66,6 +66,7 @@ const F_SOCKET_R := 33.0       # the socket's radius (its lens is 5 px less)
 const F_LIFT := 10.0           # the socket's centre sits this far above its tab's centre; the open icon rides up as much
 const SLIDE_S := 0.36          # the glide's length
 const SEAT_R := 44.0           # an icon starts to rise when the socket is this close (about half a tab)
+const BATTLE_GOLD := 0.0       # the crystal bar's "gold" value while Battle is open: 0 = the same cyan as every tab (DESIGN-DECISIONS 9.g, 9 Dec: gold is the ONE main action of a screen, FIGHT)
 
 var battle_tab: Control        # Battle (the breathing ring and the warm touch when it is open)
 var bottom_pad := 0.0          # the phone's gesture bar, in game units (hub.gd sets it)
@@ -193,7 +194,7 @@ func _update_crystal(delta: float) -> void:
 	var ky := NavIcon._k(p, [[0.0, 1.0], [0.3, 0.92], [0.72, 1.03], [1.0, 1.0]])
 	_param("sock_k", Vector2(kx, ky))
 	var on_battle := battle_tab != null and is_instance_valid(battle_tab) and seat_of(battle_tab) > 0.0 and _tab == battle_tab
-	_param("gold", seat_of(battle_tab) if _tab == battle_tab else 0.0)
+	_param("gold", BATTLE_GOLD)   # thorn3 (DESIGN-DECISIONS 9.g): Battle open shows like every other tab, no warm touch (it was seat_of(battle_tab) while Battle was open)
 	_param("pulse", 0.0 if (Perf.lite() or not on_battle or slide_p < 1.0) else 1.0)   # (Battery saver: the screen is not redrawn each frame)
 
 # a shader value is sent only when it changed (2026-12-02 perf audit: seven a frame at rest kept Battery saver

@@ -572,7 +572,7 @@ func _build_home() -> void:
 			pilot_xp - Turrets.xp_for_level(level), Turrets.xp_for_level(level + 1) - Turrets.xp_for_level(level), level + 1,
 			clampi(int(sv.get("stage_unlocked", 1)) - 1, 0, StageData.MAX_STAGE), StageData.MAX_STAGE, int(Progress.stat(sv, "stars")),
 			int(Progress.stat(sv, "kills")), int(Progress.stat(sv, "bosses")), int(Progress.stat(sv, "stages")), Progress.stat(sv, "hours")],
-			[["Trophies", func():
+			[["Milestones", func():
 				get_tree().root.set_meta("quests_tab", 2)
 				_on_nav_tap("NavQuests", NAV_PATHS["NavQuests"])]]))
 	_xp_ring(profile)   # the level ring and badge
@@ -582,7 +582,7 @@ func _build_home() -> void:
 	_coin_btn.pressed.connect(func(): _side_popup("COINS", "Coins: earned by defeating enemies.\nYou keep them between runs."))
 	dockL.add_child(_coin_btn)
 	_crystal_btn = _pill_button("CrystalButton", "ui_crystal", _fmt(crystals))
-	_crystal_btn.pressed.connect(func(): _side_popup("CRYSTALS", "Premium currency. Earned from quests, trophies, the daily gift, bounties and supply pods.", [["Open the Store", func():
+	_crystal_btn.pressed.connect(func(): _side_popup("CRYSTALS", "Premium currency. Earned from quests, milestones, the daily gift, bounties and supply pods.", [["Open the Store", func():
 		get_tree().root.set_meta("store_tab", 4)   # Store > Crystals (an old number: store.gd OLD_TAB)
 		_on_nav_tap("NavStore", NAV_PATHS["NavStore"])]]))
 	dockL.add_child(_crystal_btn)
@@ -2705,15 +2705,15 @@ func _fade_in_overlay() -> void:
 	tw.tween_property(overlay, "modulate:a", 0.0, 0.25)
 	tw.tween_callback(func(): overlay.queue_free())
 
-# Every tab keeps its name under it (Luna's mockup): the active one bright (gold on
-# Battle, cyan elsewhere), the others muted.
+# Every tab keeps its name under it (Luna's mockup): the active one bright, the others muted. The BATTLE name is
+# lit exactly like every other tab's on every bar (thorn3, DESIGN-DECISIONS 9.g: it used to be gold on the crystal
+# and the flat bar; gold is the ONE main action of a screen, FIGHT).
 func _paint_nav_label(tab: String, on: bool) -> void:
 	var l := _nav_label(tab)
 	if NavDock.is_floating():
-		# the crystal bar: every name shows; the open one lit (cyan, Battle gold) with a soft glow, the others
+		# the crystal bar: every name shows; the open one lit (cyan, Battle too) with a soft glow, the others
 		# a calm blue-grey that still reads on the dark glass
-		var gold_on := tab == "NavBattle"
-		var lit_c: Color = GOLD if gold_on else Color(0.45, 0.9, 1.0)
+		var lit_c := Color(0.45, 0.9, 1.0)
 		if NavDock.matte():
 			# the matte bar (navbar, 9 Dec): the open tab's name in the primary text token on its selected seat, as a
 			# selected pill's words are everywhere else; no glow, no gold (gold is the page's ONE main action)
@@ -2735,7 +2735,7 @@ func _paint_nav_label(tab: String, on: bool) -> void:
 		l.add_theme_color_override("font_color", Color(0.86, 0.97, 1.0) if NavDock.is_floating() else (Color(0.95, 0.98, 1.0) if _nav3 else CYAN))
 		l.create_tween().tween_property(l, "modulate:a", 1.0 if on else 0.0, 0.22)
 		return
-	l.add_theme_color_override("font_color", (GOLD if tab == "NavBattle" else CYAN) if on else MUTED)
+	l.add_theme_color_override("font_color", CYAN if on else MUTED)
 	l.modulate.a = 1.0 if on else 0.7
 
 func _nav_btn(tab: String) -> Button:

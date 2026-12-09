@@ -8,7 +8,7 @@ extends Control
 #   Career      sub-tabs: Heroes (a row of faces; the picked hero's quest ladder, hero_quests.gd, and under
 #               it his contracts card),
 #               Milestones (ready first, finished ones folded into one "Done · n" line), Repeat
-#   Trophies    a grid of medals; a tap opens a small sheet (a ready one is claimed by the tap)
+#   Milestones  (the tab was named Trophies until 9 Dec; the Trophy Wall keeps that name; ids and save keys unchanged) a grid of medals; a tap opens a small sheet (a ready one is claimed by the tap)
 #   Collection  category pills with counts, a track with the four rewards, a grid; a tap opens a sheet
 # The RULES are not here: progress.gd (daily, career, repeat, trophies, the red dots), contracts.gd,
 # codex.gd. This file only shows them. A claim never refills the page: the one card that changed is
@@ -82,7 +82,7 @@ func _build() -> void:
 	top.add_child(_wallet)
 	col.add_child(top)
 	# Home (and the captures) can ask for a tab and a sub-tab through metas on the tree root:
-	# "quests_tab" 0 Daily, 1 Career (3, the old Repeat tab, opens Career > Repeat), 2 Trophies, 4 Collection;
+	# "quests_tab" 0 Daily, 1 Career (3, the old Repeat tab, opens Career > Repeat), 2 Milestones (the old Trophies tab), 4 Collection;
 	# "quests_sub" 0 Heroes, 1 Milestones, 2 Repeat; "book_cat" = the Collection category
 	var rt := get_tree().root
 	var deep := rt.has_meta("book_cat") or rt.has_meta("quests_tab") or rt.has_meta("quests_sub") or rt.has_meta("quests_hero") or rt.has_meta("quests_daily")
@@ -107,7 +107,7 @@ func _build() -> void:
 		tab = 1
 		_career_sub = "repeat"
 	tab = UIKit.tab_shown([0, 1, 2, 3, 4], tab, [3])
-	_tabs_row = UIKit.tabs(["Daily", "Career", "Trophies", "Endless", "Collection"], _pick_tab, tab, [], [3],
+	_tabs_row = UIKit.tabs(["Daily", "Career", "Milestones", "Endless", "Collection"], _pick_tab, tab, [], [3],
 		[UIKit.ic("tab_daily"), UIKit.ic("tab_career"), UIKit.ic("tab_trophies"), UIKit.ic("tab_repeat"), UIKit.ic("ic_pack")])
 	col.add_child(_tabs_row)
 	# THE TAB PAGES (MOTION-STANDARD.md phase 2): one list per tab side by side in a TabPager (as tall as the open

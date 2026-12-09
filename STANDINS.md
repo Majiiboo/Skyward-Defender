@@ -12,12 +12,12 @@ Nothing in the game was changed by it. Pictures: captures_review/standins/ (hive
 
 **The short version for Rudy**
 1. What you saw from the Thornwing is S1: its spines and aimed shots are three code lines on a green disc. No picture
-   was ever asked for. The Hive Mother's goo and poison ARE Luna's pictures.
+   was ever asked for. The Hive Mother's goo and poison ARE Luna's pictures. UPDATE 9 Dec (thorn3): the spine is PAINTED AND IN.
 2. BUT (S6/S19): Combat Pass 1, on main and not yet on your phone, stamps a code ring with a dark middle on the head
    of EVERY enemy shot, and it covers Luna's painted goo, poison and rivets (captures_review/standins/hive_scrap/
    row_core_standin.png against row_core_none.png). Decision needed before the next build.
 3. The Thornwing's wall (S7) is Luna's art from 5 Dec, but it is a thin yellow ribbon that pops in whole; the gap is
-   the hardest part to see. An overhaul proposal is in the notes of the first section.
+   the hardest part to see. An overhaul proposal is in the notes of the first section. UPDATE 9 Dec (thorn3): her mist and gap cap are PAINTED AND IN.
 4. The biggest groups: the six newest heroes (shots, hit effects, abilities, Specialty weapons, card emblems, looks:
    S23-S27, S35-S37, S48, S49, S53), enemy marks (S13-S18), the twelve boss busts with no defeat card (S32), the Daily
    Spin wheel (S47), Expeditions 4-12 without painted ground (S60).
@@ -27,7 +27,7 @@ Order and briefs: ART-QUEUE.md section 9 holds the queue rows; this file is the 
 ## Hive (bugs) and Scrap (salvage) enemies and their bosses
 
 ### S1. The Thornwing's venom spine
-- **Kind:** CODE ONLY
+- **Kind:** PAINTED AND IN (thorn3, 9 Dec 2026; was CODE ONLY). Luna's spine (art_src/thornwing2/thorn_spine_v2.webp, cut by tools/cut_thornwing2.gd to fx/boss/thorn_spine.png) is drawn for the fan and the aimed shots, with a dark edge and no code ring. What follows describes the stand-in, which is now only the fallback when the file is missing. REVIEW-thorn3.md
 - **What the player sees:** The Thornwing's venom spine: every spine of its fan AND its aimed shots (both are the same shot kind "spine"). This is the code-looking bullet Rudy saw. It is three straight lines and a flat disc: a gold stick, a short fat green bar at the front, a thin white line down the middle, on a flat translucent green circle. No picture is looked for at all.
 - **Where seen:** Every Thornwing fight (stage 5 mini-boss, plus Horde, Boss Rush, Expedition): 3 of its 4 attacks in a round are spines, 3 to 5 on screen each time
 - **How it looks today:** Seen in thorn_spines_and_scrap.png (middle panel, with the dark-core overlay hidden): a yellow matchstick with a green rectangle head on a flat green dot. Next to Luna's painted goo and poison it clearly reads as a temporary. With the overlay on (left panel) each one also gets a green ring with a black middle on its head.
@@ -81,7 +81,7 @@ Order and briefs: ART-QUEUE.md section 9 holds the queue rows; this file is the 
 - **Ask for Luna:** A repaint is already written in REVIEW-c1art.md ("For Luna") but has NO row in ART-QUEUE.md: 512 x 853 on black, a near-black disc inside a THICK white rim, a short white tail, white/grey only. Also a decision for Rudy: should the core be smaller or see-through over painted shots, so Luna's goo/poison/rivet still show?
 
 ### S7. The poison WALL itself
-- **Kind:** SLOT WAITING
+- **Kind:** PAINTED AND IN (thorn3, 9 Dec 2026; was SLOT WAITING). Luna's mist (fx/boss/thorn_mist.png) is the body of the wall, in two drifting layers under her vine band, and her gap cap (fx/boss/thorn_gap_cap.png) stands at each side of the gap in place of the black curl; green, breathed out, posts for its whole life since shots2. What follows describes the wall of 5 Dec. Without the new files the wall of shots2 is drawn. REVIEW-thorn3.md
 - **What the player sees:** The poison WALL itself. It is NOT code: it is two of Luna's pictures (a band of mist with brambles, and a curled end piece) delivered 5 Dec. But it is the thing Rudy called poorly designed and poorly animated, and I agree from the captures. Listed here so the overhaul gets a queue row. (The old code-drawn puffs are still in the file as a fallback, not shown.)
 - **Where seen:** Every Thornwing fight, second attack of each round; one wall drifts the whole height of the sky (about 7 seconds)
 - **How it looks today:** thorn_wall_seq.png and thorn_wall_close.png: a thin olive-YELLOW ribbon about 40 px tall with black bramble scribbles, the same in every frame. It reads as a decorative strip, not a wall of poison: wrong colour (the warning, the spines and the poison status are all green), too thin, a visible change where the sparse band meets the dense knot by the gap, and the gap's edges are black curls on a black sky, so the one thing the player must find (the gap) is the hardest part to see. It appears at full width in one blink under the Thornwing rather than being breathed out.
