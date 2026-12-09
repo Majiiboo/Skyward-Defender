@@ -15233,6 +15233,7 @@ func _check_heroes1() -> void:
 		"heroes1 R1: a fight started from Home flies equipped Rook with Rook's weapon (%s, weapon Lv.%d)" % [String(fst.hero), int(fst.weapon_level)])
 	await _check_heroes1_look()   # R2-R7 on the real page
 	await _check_heroes1_review()   # the review's cases for R1 (save integrity)
+	await _check_heroes1_visual()   # the second review's cases for R2-R7 (visual and device)
 	Progress.write(keep)
 	PilotRig.set_gear(keep)
 	DevTools.on = dev0
@@ -15346,6 +15347,110 @@ func _check_heroes1_look() -> void:
 	gp.queue_free()
 	for i in 3:
 		await process_frame
+
+# THE SECOND REVIEW'S CASES (R2-R7, visual and device; REVIEW-heroes1.md "Review (visual and device)"): what the
+# pictures and tools/dev/heroes_probe.gd found, kept as checks. The sizes of all 18 heroes on three screens are the
+# probe's job (it needs the real Home and a window size); here: the rules it stands on.
+func _check_heroes1_visual() -> void:
+	var s := {"hints_on": false, "stage_unlocked": 30, "selected_stage": 25, "coins": 50000, "crystals": 0, "pilot_xp": 200000,
+		"parts": {"suit_patch": 0},
+		"hero": {"selected": "rook", "owned": ["rook", "sparks", "frost"], "levels": {"rook": 10, "sparks": 3, "frost": 7}, "tiers": {"rook": 1}, "shards": {"rook": 99}}}
+	Progress.write(s)
+	var gp: Control = await _h1_page()
+	var gsrc := FileAccess.get_file_as_string("res://gear.gd")
+	# the hero, his name and the card stand in the same place for ASCEND, LEVEL UP, LEVEL UP with a part and a LOCKED hero
+	var sc: Control = gp.get("_showcase")
+	var nameb := gp.find_child("HeroNameBox", true, false) as Control
+	var panel: Control = gp.get("_hero_panel")
+	var at: Array = []
+	for hid in ["rook", "sparks", "frost", "hollow", "ember"]:
+		gp._tap_hero(hid)
+		for i in 6:
+			await process_frame
+		at.append(Vector3(sc.global_position.y + float((sc.plat as Control).call("feet_y")), nameb.global_position.y, panel.global_position.y))
+	var same := true
+	for v in at:
+		same = same and (v as Vector3).distance_to(at[0] as Vector3) < 0.5
+	_expect(same, "heroes1 review 2 (R2): his feet, his name and the card stay put across ASCEND, LEVEL UP, a part row and two locked heroes (%s)" % str(at))
+	# the Loadout square's "1/2" badge sits inside its own square (it sat on the Weapon label of the button above)
+	_expect(gsrc.contains("var pr := Rect2(r.end.x - tw - 7.0, r.position.y + 1.0, tw + 10.0, 15.0)"), "heroes1 review 2: the Loadout badge is drawn inside its square, off the label above it")
+	# the part chip's finger area: 50 tall, and on a short phone it leans down, away from the stat tiles over it
+	gp._tap_hero("frost")
+	for i in 3:
+		await process_frame
+	var chip: Control = null
+	for c in (gp.get("_needs_row") as Control).get_children():
+		if String(c.name).begins_with("PartChip_"):
+			chip = c as Control
+	_expect(chip != null and TouchPad.grown(chip).size.y >= 49.5 and (not bool(gp._short_screen()) or (chip.get_meta("pad_shift", Vector2.ZERO) as Vector2).y > 0.0),
+		"heroes1 review 2 (R5): the part chip keeps a 50 px finger area (leaning down on a short phone)")
+	# TouchPad's lean: the same size, moved, never past its reach
+	var tp := Control.new()
+	tp.size = Vector2(60, 30)
+	tp.set_script(TouchPad)
+	root.add_child(tp)
+	var g0: Rect2 = TouchPad.grown(tp)
+	tp.set_meta("pad_shift", Vector2(0, 4))
+	var g1: Rect2 = TouchPad.grown(tp)
+	tp.set_meta("pad_shift", Vector2(0, 99))
+	var g2: Rect2 = TouchPad.grown(tp)
+	_expect(is_equal_approx(g0.size.y, 50.0) and is_equal_approx(g1.size.y, 50.0) and is_equal_approx(g1.position.y, g0.position.y + 4.0) and is_equal_approx(g2.position.y, tp.global_position.y) and is_equal_approx(g2.size.y, 50.0)
+		and not TouchPad.hit(tp, Vector2(30, -7)) and TouchPad.hit(tp, Vector2(30, 15)),
+		"heroes1 review 2: a touch pad can lean (the same 50, moved; never off its control) (%s %s %s)" % [str(g0), str(g1), str(g2)])
+	tp.queue_free()
+	# the All heroes drawer: its four filter chips are 50 tall to a finger; every locked face is drawn by the one rule
+	gp._tap_hero("rook")
+	await process_frame
+	gp._all_heroes()
+	for i in 6:
+		await process_frame
+	var chips_ok := true
+	for nm in ["FilterElement", "FilterRarity", "FilterOwned", "FilterLocked"]:
+		var fc := gp.find_child(nm, true, false) as Control
+		chips_ok = chips_ok and fc != null and fc.get_script() == TouchPad and TouchPad.grown(fc).size.y >= 49.5
+	_expect(chips_ok, "heroes1 review 2 (R4): the drawer's filter chips have a 50 px finger area")
+	var gf_a := gp.find_child("GridFace_ember", true, false) as Control
+	var gf_b := gp.find_child("GridFace_rook", true, false) as Control
+	_expect(gf_a != null and gf_b != null and not bool(gp._face_state("ember").own) and bool(gp._face_state("rook").in_use) and bool(gp._face_state("rook").selected),
+		"heroes1 review 2 (R4): the drawer shows a locked Ember and Rook both viewed and equipped")
+	var coll: Dictionary = gp.get("_coll")
+	if coll.has("close"):
+		(coll.close as Callable).call()
+	for i in 4:
+		await process_frame
+	# R6: the Ascend moment cannot be skipped in its first beat, and can after it (a tap or Back)
+	gp._dbg_ascend()
+	for i in 3:
+		await process_frame
+	var mom := gp.find_child("RarityMoment", true, false) as Control
+	var had := mom != null   # (asked now: a freed node reads as null later)
+	var early := false
+	var late := false
+	if mom != null and mom.has_meta("back"):
+		(mom.get_meta("back") as Callable).call()
+		await process_frame
+		early = is_instance_valid(mom) and not mom.has_meta("closing")
+		await create_timer(1.0).timeout
+		if is_instance_valid(mom):
+			(mom.get_meta("back") as Callable).call()
+			for i in 2:
+				await process_frame
+		late = not is_instance_valid(mom) or mom.has_meta("closing") or mom.is_queued_for_deletion()
+	_expect(had and early and late, "heroes1 review 2 (R6): the Ascend moment holds its first beat (0.9 s) and then a tap or Back skips it (early %s, late %s)" % [str(early), str(late)])
+	if is_instance_valid(mom):
+		mom.queue_free()
+	# one gold action: on the card it is LEVEL UP / ASCEND; the Equip pill and the Recruit button are never gold
+	gp._tap_hero("hollow")
+	for i in 3:
+		await process_frame
+	var rb := gp.find_child("RecruitButton", true, false) as Button
+	var rsb: StyleBoxFlat = (rb.get_theme_stylebox("normal") as StyleBoxFlat) if rb != null else null
+	_expect(rb != null and rb.is_visible_in_tree() and rsb != null and not rsb.bg_color.is_equal_approx(UIKit.GOLD) and not (gp.get("_level_btn") as Control).is_visible_in_tree(),
+		"heroes1 review 2 (R7): a locked hero's card has no gold button until his shards are in")
+	gp.queue_free()
+	for i in 3:
+		await process_frame
+	print("heroes1 review 2: checked (%d failures in all so far)" % fails)
 
 # THE REVIEW'S CASES (R1, behaviour and save integrity; REVIEW-heroes1.md "Review"): every write path of the page
 # with a hero in view who is not the one on duty, two heroes who carry the SAME weapon class, a question answered

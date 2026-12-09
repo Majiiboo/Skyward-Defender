@@ -3295,6 +3295,8 @@ func _paint_hero_clean(id: String, own: bool) -> void:
 			_needs_row.add_child(pc)
 			Sources.tap(pc, kk)   # a tap: where to find it (sources.gd)
 			TouchPad.pad(pc)
+			if _short_screen():   # (a 480 x 800 phone: the stat tiles sit 7 px over the chip, so its finger area leans down, into the free row under it: 50 tall there too)
+				pc.set_meta("pad_shift", Vector2(0, 3))
 		_needs_row.visible = not pn.is_empty()
 	# ONE GOLD LEVEL UP with the coin price: a press levels him at once, a hold keeps going (_page_lvl_down); at his
 	# level cap it reads ASCEND (the LEVEL UP sheet), with a red dot when everything for the next rarity is in hand
@@ -3488,7 +3490,7 @@ func _side_square(text: String, kind: String) -> Button:
 				var tx := "%d/%d" % [got, n]
 				var tf := UIKit.title_font()
 				var tw: float = tf.get_string_size(tx, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
-				var pr := Rect2(r.end.x - tw - 9.0, r.position.y - 4.0, tw + 10.0, 15.0)
+				var pr := Rect2(r.end.x - tw - 7.0, r.position.y + 1.0, tw + 10.0, 15.0)   # (inside the square's top corner: 4 px higher it sat on the "Weapon" label of the button above, heroes1 review)
 				b.draw_style_box(UIKit.pill(UIKit.CYAN, 7, Vector2.ZERO), pr)
 				b.draw_string(tf, Vector2(pr.position.x + 5.0, pr.position.y + 11.5), tx, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, UIKit.INK))
 	UIKit.press_fx(b)
@@ -3975,6 +3977,7 @@ func _filter_chip(text: String, icon: Texture2D, on: bool, col: Color, cb: Calla
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.pressed.connect(cb)
 	UIKit.tap_tall(b, 44.0, 34.0)
+	TouchPad.pad(b)   # (heroes1 review: 105 x 44 on every screen; the pad carries it to 50 without moving a row)
 	UIKit.press_fx(b)
 	return b
 

@@ -51,17 +51,30 @@ static func reach(c: Control) -> Vector2:
 	var s := c.size
 	return Vector2(clampf((MIN / maxf(absf(sc.x), 0.01) - s.x) * 0.5, 0.0, PAD_MAX), clampf((MIN / maxf(absf(sc.y), 0.01) - s.y) * 0.5, 0.0, PAD_MAX))
 
+# (heroes1 review) meta "pad_shift" (a Vector2, local units): the grown area leans that way, the same size (for a chip
+# with a pressable neighbour close on one side and free room on the other); never past the reach, so the area always
+# still holds the control
+static func lean(c: Control) -> Vector2:
+	var v: Variant = c.get_meta("pad_shift", Vector2.ZERO)
+	if not (v is Vector2):
+		return Vector2.ZERO
+	var r := reach(c)
+	return (v as Vector2).clamp(-r, r)
+
 static func grown(c: Control) -> Rect2:   # in global units
 	var r := c.get_global_rect()
-	var g := reach(c) * c.get_global_transform().get_scale().abs()
-	return r.grow_individual(g.x, g.y, g.x, g.y)
+	var sc := c.get_global_transform().get_scale().abs()
+	var g := reach(c) * sc
+	var l := lean(c) * sc
+	return r.grow_individual(g.x - l.x, g.y - l.y, g.x + l.x, g.y + l.y)
 
 static func hit(c: Control, p: Vector2) -> bool:
 	var s := c.size
 	if p.x >= 0.0 and p.y >= 0.0 and p.x < s.x and p.y < s.y:
 		return true
 	var r := reach(c)
-	if p.x < -r.x or p.y < -r.y or p.x >= s.x + r.x or p.y >= s.y + r.y:
+	var l := lean(c)
+	if p.x < -r.x + l.x or p.y < -r.y + l.y or p.x >= s.x + r.x + l.x or p.y >= s.y + r.y + l.y:
 		return false
 	return not _taken(c, c.get_global_transform() * p)
 
