@@ -13822,6 +13822,8 @@ func _thorn_reset() -> void:
 		_thorn_mist = load(THORN_MIST_PIC)
 	if _thorn_cap == null and ResourceLoader.exists(THORN_CAP_PIC) and not THORN3_OFF.contains("cap"):
 		_thorn_cap = load(THORN_CAP_PIC)
+	if _thorn_strand == null and ResourceLoader.exists(THORN_STRAND_PIC) and not THORN3_OFF.contains("strand"):   # strand: her clean vine strand on the mist (looks only; without it her 5 Dec band)
+		_thorn_strand = load(THORN_STRAND_PIC)
 
 # 0 -> 1 while it rears back, 1 -> 0 while it hangs open after the attack
 func _thorn_rear(e: Dictionary) -> float:
@@ -14021,9 +14023,17 @@ const THORN_CAP_W := 88.0                           # her gap cap's width on scr
 const THORN_CAP2_IN := 40.0                         # with her cap the vine band stops this far short of the gap, under the cap's knot
 const THORN_CAP_LIT := 1.15                         # her cap is drawn this much brighter than painted (the brightest thing in the wall)
 const THORN_BAND_DIM := 0.85                        # ... and the vine band this much dimmer when it lies over her mist
-static var THORN3_OFF: String = OS.get_environment("SIM_THORN3_OFF")   # a test dial: "spine", "mist", "cap" or several ("spine mist cap") = play as if that picture were missing (before / after pictures, the fallback)
+static var THORN3_OFF: String = OS.get_environment("SIM_THORN3_OFF")   # a test dial: "spine", "mist", "cap", "strand" or several ("spine mist cap") = play as if that picture were missing (before / after pictures, the fallback)
 var _thorn_mist: Texture2D
 var _thorn_cap: Texture2D
+const THORN_STRAND_PIC := "res://fx/boss/thorn_vine_strand.png"   # strand: Luna's clean vine strand (9 Dec; tools/cut_thornwing2.gd). Missing = her 5 Dec band
+const THORN_STRAND_H := 48.0                        # its height on screen, thorn tip to thorn tip: what hurts (THORN_WALL_H + the hero's 8 either side); the weave of vines about 28
+const THORN_STRAND_STEP := 0.8                      # copies lie this much of a copy apart (1 - the faded end the cutter bakes in, STRAND_END)
+const THORN_STRAND_TINT := Color(0.62, 1.15, 0.62) # turns her yellow-olive toward the knot's venom green
+const THORN_STRAND_DIM := 0.82                      # ... and a little dimmer than the knot (THORN_CAP_LIT), which stays the brightest thing
+const THORN_STRAND_DRIFT := 9.0                     # px a second along the wall (as the old band)
+const THORN_STRAND_IN := 40.0                       # it is gone this far short of the gap's edge, under the knot's own vines (thinning over THORN_MIST_EDGE before that)
+var _thorn_strand: Texture2D
 
 # how far to each side of its "ox" a wall's mist has spread, in px (the whole sky once it is breathed out)
 func _thorn_reach(w: Dictionary) -> float:
@@ -14098,10 +14108,10 @@ func _thorn_ramp(ramps: Array, x: float) -> float:
 # px along (flip = upside down). Where a ramp is under way a piece is cut there and thins smoothly (its two ends
 # given their own strength); those soft pieces are only noted in `soft` and drawn after every whole one, so the
 # whole ones go to the screen in one go and the soft ones in another
-func _thorn_mist_run(tex: Texture2D, y: float, w: float, h: float, flip: bool, x0: float, x1: float, off: float, mod: Color, ramps: Array, soft: Array) -> void:
+func _thorn_mist_run(tex: Texture2D, y: float, w: float, h: float, flip: bool, x0: float, x1: float, off: float, mod: Color, ramps: Array, soft: Array, apart: float = THORN_MIST_STEP) -> void:
 	if x1 <= x0:
 		return
-	var step: float = w * THORN_MIST_STEP
+	var step: float = w * apart
 	var n: int = floori((x0 - off - w) / step) + 1   # the first copy that reaches x0
 	var x: float = off + float(n) * step
 	var tw: float = tex.get_width()
@@ -14154,6 +14164,32 @@ func _thorn_draw_mist(y: float, gl: float, gr: float, a: float, xl: float, xr: f
 	for q: Array in soft:
 		draw_primitive(q[0], q[1], q[2], tex)
 
+# strand (9 Dec, REVIEW-thorn3.md "Vine strand"): Luna's clean vine strand (fx/boss/thorn_vine_strand.png: three
+# thorned vines, no mist of their own, soft ends baked in) lies on the mist in place of her 5 Dec band: copies
+# THORN_STRAND_STEP of a copy apart, so each copy's faded end lies exactly over the next one's (they cross-fade: no
+# seam, no doubled vine ends). As tall as what hurts; tinted to the knot's venom green and a little dimmer than the
+# knot; it thins away under the knot's own vines and at the breath's two fronts on the mist's smooth ramp (no
+# slices). LOOKS ONLY. Reduce motion: it does not drift. No picture: the old band.
+func _thorn_draw_strand(y: float, gl: float, gr: float, a: float, xl: float, xr: float, t: float, swell: float) -> void:
+	var tex: Texture2D = _thorn_strand
+	var w: float = THORN_STRAND_H * tex.get_width() / tex.get_height()
+	var h: float = THORN_STRAND_H * swell
+	var mod := Color(THORN_STRAND_TINT.r * THORN_STRAND_DIM, THORN_STRAND_TINT.g * THORN_STRAND_DIM, THORN_STRAND_TINT.b * THORN_STRAND_DIM, a)
+	var off: float = t * THORN_STRAND_DRIFT
+	var soft: Array = []
+	for side in 2:
+		var ramps: Array = [[gl - THORN_STRAND_IN, gl - THORN_STRAND_IN - THORN_MIST_EDGE]] if side == 0 else [[gr + THORN_STRAND_IN, gr + THORN_STRAND_IN + THORN_MIST_EDGE]]
+		if xl > -THORN_SIDE:   # the breath's two fronts, while it is breathed out
+			ramps.append([xl, xl + THORN_FRONT])
+		if xr < FIELD_W + THORN_SIDE:
+			ramps.append([xr, xr - THORN_FRONT])
+		if side == 0:
+			_thorn_mist_run(tex, y, w, h, false, maxf(xl, -THORN_SIDE), minf(xr, gl - THORN_STRAND_IN), off, mod, ramps, soft, THORN_STRAND_STEP)
+		else:
+			_thorn_mist_run(tex, y, w, h, false, maxf(xl, gr + THORN_STRAND_IN), minf(xr, FIELD_W + THORN_SIDE), off, mod, ramps, soft, THORN_STRAND_STEP)
+	for q: Array in soft:
+		draw_primitive(q[0], q[1], q[2], tex)
+
 func _thorn_draw_art_wall(y: float, gl: float, gr: float, a: float, xl: float, xr: float, u: float, still: bool) -> void:
 	var seg: Texture2D = _bfx["thorn_wall_seg"]
 	var tip: Texture2D = _bfx["thorn_wall_end"]
@@ -14175,11 +14211,14 @@ func _thorn_draw_art_wall(y: float, gl: float, gr: float, a: float, xl: float, x
 		var back := Color(THORN_GREEN.r * 0.72, THORN_GREEN.g * 0.82, THORN_GREEN.b * 0.72, 0.62 * a)
 		_thorn_band(seg, y, -hs * THORN_BACK_H * swell, maxf(xl, -THORN_SIDE), minf(xr, cl), 131.0 - t * 6.0, back, 0.0, xl, xr)
 		_thorn_band(seg, y, -hs * THORN_BACK_H * swell, maxf(xl, cr), minf(xr, FIELD_W + THORN_SIDE), 131.0 - t * 6.0, back, 0.0, xl, xr)
-	var fk: float = THORN_BAND_DIM if _thorn_mist != null else 1.0   # thorn3: over her mist the vine band is a little dimmer, so the mist reads as the body and the cap as the brightest
-	var front := Color(THORN_GREEN.r * fk, THORN_GREEN.g * fk, THORN_GREEN.b * fk, a)
-	var bob: float = 0.0 if (still or Perf.lite()) else 2.0
-	_thorn_band(seg, y, hs * THORN_BAND_H * swell, maxf(xl, -THORN_SIDE), minf(xr, cl), t * 9.0, front, bob, xl, xr)
-	_thorn_band(seg, y, hs * THORN_BAND_H * swell, maxf(xl, cr), minf(xr, FIELD_W + THORN_SIDE), t * 9.0, front, bob, xl, xr)
+	if _thorn_strand != null:   # strand: Luna's clean vine strand over the mist (no mist of its own, soft ends, smooth fronts)
+		_thorn_draw_strand(y, gl, gr, a, xl, xr, t, swell)
+	else:   # (no strand picture) her 5 Dec vine band, as before
+		var fk: float = THORN_BAND_DIM if _thorn_mist != null else 1.0   # thorn3: over her mist the vine band is a little dimmer, so the mist reads as the body and the cap as the brightest
+		var front := Color(THORN_GREEN.r * fk, THORN_GREEN.g * fk, THORN_GREEN.b * fk, a)
+		var bob: float = 0.0 if (still or Perf.lite()) else 2.0
+		_thorn_band(seg, y, hs * THORN_BAND_H * swell, maxf(xl, -THORN_SIDE), minf(xr, cl), t * 9.0, front, bob, xl, xr)
+		_thorn_band(seg, y, hs * THORN_BAND_H * swell, maxf(xl, cr), minf(xr, FIELD_W + THORN_SIDE), t * 9.0, front, bob, xl, xr)
 	var glow: Texture2D = Backdrop._glow(0)
 	if u < 1.0:   # the breath's two fronts: a soft puff of light where the mist is still spreading
 		for fx: float in [xl, xr]:

@@ -245,3 +245,82 @@ value is 0 and no bar paints Battle's name gold.
 - In pictures: the enraged wall, a wall fading away, two walls at once, the Thornwing in Horde / Boss Rush /
   Expedition (the long check plays them; same drawing code).
 - The Quests page narrower than 480 units.
+
+## Vine strand (9 Dec)
+
+Built after the review above, on its own branch. PC only: smoke, the long check of every mode, 83 before / after
+sheets. Looks only; nothing about the fight's rules moved.
+
+**What it is.** Luna painted the clean vine strand asked for above (art_src/thornwing2/thorn_vine_strand.png: three
+thorned vines weaving, NO mist of their own). It now lies on the wall's mist in place of her 5 Dec band, whose own
+yellow-green mist showed through and competed with the knot at the gap.
+
+- **Cutter** (tools/cut_thornwing2.gd -> fx/boss/thorn_vine_strand.png, 543 x 160): the black margins outside the
+  vines' cut ends are cropped away (cut from x 78 to 945 of her picture, 4 px inside each hard end). The black
+  between the vines is made clear, the vines stay solid. Her vines have shadows that are almost black, so brightness
+  alone could not tell shadow from sky; what does: the sky is exact black nearly everywhere, a shadow is speckled
+  (measured in her picture: sky patches 77-97% exact black, shadows 57% at most; the line is drawn at 67%). In the
+  middle of the cut picture 67% is solid vine and 28% is clear. A soft fade to nothing is baked into the last 20% of
+  each end. The other three pictures the cutter writes came out the same bytes as before.
+- **In the wall** (battle.gd, Thornwing drawing block only: `_thorn_draw_strand`, eight constants, one load line, and
+  `_thorn_mist_run` takes how far apart copies lie): copies 0.8 of a copy apart, so each faded end lies exactly over
+  the next copy's faded end and they cross-fade (no seam, no doubled vine ends). 48 tall on screen thorn tip to thorn
+  tip, the weave of vines about 30: the hero is hurt within 44 (the wall's 28 plus his 8 either side), the knot is 52.
+  Tinted from her yellow-olive to the knot's venom green and drawn at x0.94 at its strongest colour against the
+  knot's x1.15. It thins away on the mist's own smooth ramp at the breath's two fronts (the old band's six slices are
+  gone) and under the knot's vines: gone 40 px short of the gap's edge, so nothing of it is ever in the gap. It
+  drifts along the wall at the band's old speed; under Reduce motion it stands still; battery saver draws it once,
+  as it drew the band. It does not bob (the old band's pieces bobbed 2 px each; cross-fading copies must stay level).
+- **No strand file:** her 5 Dec band, drawn exactly as before (the same lines, now under an `else`). The test dial
+  SIM_THORN3_OFF=strand plays that way; the "before" pictures were taken with it.
+
+**Frame cost** (one wall in mid-sky on an empty Hive sky, draw calls a frame, the same at 480 and 864 wide):
+
+| | no wall | one wall | the wall's cost |
+|---|---|---|---|
+| Before (the band) | 191.2 | 198.0 | +6.8 |
+| Now (the strand) | 191.2 | 199.0 | **+7.8** |
+| Before, battery saver | 188.2 | 195.0 | +6.8 |
+| Now, battery saver | 188.2 | 196.0 | +7.8 |
+
+One more draw call: the whole copies go to the screen in one go (as the band did), the few thinning pieces (always
+two under the knots, two more during the breath) in another. The time of a frame was not measured (needs a phone).
+
+**How it reads, plainly** (captures_review/strand/sheets/, left = before, right = after).
+- The yellow ribbon is gone. The wall is now green mist with dark thorned vines running through it, all one green,
+  and the knot at each side of the gap is clearly the brightest, thickest thing: the eye goes to the gap first.
+- The breath's front is soft now on the vines as well (sheets exhale_*): they thin out with the mist.
+- Same on the ice planet, with Reduce motion (fades in whole, stands still) and on battery saver.
+- Honest notes: (1) the strand's vines are thinner than the knot's vines (about 9 px against 13), so where they meet
+  you can see thin vines run in under thick ones. It reads as vines tying into a knot, not as a cut, but it is not
+  one unbroken vine. Making the strand taller would fix it and would make the wall look taller than what hurts.
+  (2) The knot's own left end still fades over a short 14 px; at 864 wide that edge can be found if you look for it.
+  (3) The old band was a bright lime stripe; the new vines are dark with a lit rim, so the BRIGHT part of the wall is
+  now the mist (about 70 tall, soft) and the knots. The strip that hurts is marked by the dark vines, which are
+  exactly that tall. At 480 wide the vines are fine lines; they read, but they are quiet.
+  (4) "Knot brighter than strand", measured on the pictures as drawn: the brightest tenth of the knot 0.94 against the
+  strand's about 0.8; on average they are close (both are dark vines with a lit rim). The knot wins by size, rim
+  and its soft light, not by a big number.
+
+**Smoke checks added** (prefix "strand:", 10): the strand is cut, imported, loaded and drawn when present; the band
+when missing (source and the dial); solid vines, clear between, faded ends; copies 0.8 apart; as tall as what
+hurts and never taller than the knot; the knot drawn brighter and the strand tinted green; thins on the mist's ramp
+at the gap and the fronts, no slices; still under Reduce motion; `_thorn_tick` and `_thorn_threat` the same bytes
+as before (same length, same fingerprint) and reading nothing of the strand. The thorn3 checks all still pass.
+
+**Files.** New: fx/boss/thorn_vine_strand.png (+ .import), tools/dev/strand_all.sh, tools/dev/strand_sheets.sh.
+Changed: tools/cut_thornwing2.gd, battle.gd (Thornwing drawing block), tools/dev/smoke.gd, ART-QUEUE.md 9.2,
+STANDINS.md S7, this file.
+
+**Looked at** (of the 83 sheets): the gap close-up at 864 (hive, ice, battery saver) and 480 (hive), exhale frames
+5 (Reduce motion), 10 and 22 at 864, the whole field near the hero at 480 (hive) and mid-sky at 480 (ice). The
+rest were made and are in the folder; NOT each one opened.
+
+**NOT checked.** A phone (frame rate, how fine the vines are in a hand, the drift at 60 / 120 Hz). The time of a
+frame. In pictures: the enraged wall, a wall fading away, two walls at once. A seeded fight traced step by step
+before and after (the drawing uses no random numbers and the two rule functions are the same bytes; thorn3 did
+trace them). The 480-wide gap close-up sheets are cropped a little high (the wall sits at their bottom edge); the
+wall_w480 sheets show it whole. Luna has not seen it in the wall yet.
+
+**For Luna (nothing blocking).** If the joint at the knot should be perfect: the knot's vines and the strand's vines
+at the same thickness (either a strand with thicker vines, or a knot whose three vines leave its left edge thinner).

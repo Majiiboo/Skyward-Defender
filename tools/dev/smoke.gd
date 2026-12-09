@@ -290,6 +290,8 @@ func _initialize() -> void:
 	_check_follow3()
 	# ---- THORN3: the painted spine, the mist and gap cap, Milestones, the Battle tab not gold (REVIEW-thorn3.md) ----
 	_check_thorn3()
+	# ---- STRAND: Luna's clean vine strand on the wall's mist (REVIEW-thorn3.md "Vine strand (9 Dec)") ----
+	_check_strand()
 	# ---- end C1BASE ----
 	# ---- C2A (COMBAT-PLAN Pass 2, part A: the pick flow; REVIEW-c2a.md) ----
 	_check_c2a()
@@ -18982,3 +18984,94 @@ func _check_thorn3() -> void:
 		"thorn3: no bar paints the Battle tab's name gold; it is lit like every other tab's")
 	print("thorn3: checked (%d failures)" % (fails - f0))
 # ==== END THORN3 ====
+
+# ==== STRAND (REVIEW-thorn3.md "Vine strand (9 Dec)"): Luna's clean vine strand on the wall's mist in place of her
+# 5 Dec band (LOOKS ONLY) ====
+func _strand_lum(img: Image, mod: Color) -> Vector2:   # of the solid pixels as drawn with `mod`: the mean brightness, and the mean of the brightest tenth
+	var v: Array[float] = []
+	for y in range(0, img.get_height(), 2):
+		for x in range(0, img.get_width(), 2):
+			var c := img.get_pixel(x, y)
+			if c.a > 0.5:
+				v.append(0.2126 * c.r * mod.r + 0.7152 * c.g * mod.g + 0.0722 * c.b * mod.b)
+	v.sort()
+	var sum := 0.0
+	for f in v:
+		sum += f
+	var top := 0.0
+	var n: int = maxi(1, v.size() / 10)
+	for i in n:
+		top += v[v.size() - 1 - i]
+	return Vector2(sum / maxf(v.size(), 1.0), top / n)
+
+func _check_strand() -> void:
+	var f0 := fails
+	var B = load("res://battle.gd")
+	var src := FileAccess.get_file_as_string("res://battle.gd")
+	var bn = B.new()
+	bn._bfx_load()
+	bn._thorn_reset()
+	_expect(ResourceLoader.exists("res://fx/boss/thorn_vine_strand.png") and String(B.THORN_STRAND_PIC) == "res://fx/boss/thorn_vine_strand.png" and bn._thorn_strand != null, "strand: Luna's vine strand is cut, imported and loaded")
+	var aw_at := src.find("func _thorn_draw_art_wall(")
+	var aw := src.substr(aw_at, src.find("\nfunc ", aw_at + 10) - aw_at)
+	var s_at := aw.find("if _thorn_strand != null:")
+	var e_at := aw.find("\telse:", s_at)
+	_expect(s_at > 0 and aw.find("_thorn_draw_strand(y, gl, gr, a, xl, xr, t, swell)") > s_at and aw.find("_thorn_draw_strand(") < e_at and aw.find("_thorn_band(seg, y, hs * THORN_BAND_H * swell") > e_at and aw.count("_thorn_band(seg, y, hs * THORN_BAND_H * swell") == 2 and aw.find("_thorn_draw_mist(") < s_at,
+		"strand: with her strand picture the wall's vines are the strand, laid over the mist; with the picture missing her 5 Dec band is drawn, both sides, as before")
+	B.THORN3_OFF = "strand"
+	var bo = B.new()
+	bo._bfx_load()
+	bo._thorn_reset()
+	_expect(bo._thorn_strand == null and bo._thorn_mist != null and bo._thorn_cap != null, "strand: the test dial plays as if only the strand picture were missing")
+	B.THORN3_OFF = ""
+	bo.free()
+	# the picture: clear between the vines, solid bodies, ends faded to nothing
+	var img: Image = (bn._thorn_strand as Texture2D).get_image()
+	var ends := 0.0
+	var solid := 0
+	var clear := 0
+	for y in img.get_height():
+		ends = maxf(ends, maxf(img.get_pixel(0, y).a, img.get_pixel(img.get_width() - 1, y).a))
+	for y in range(img.get_height() / 5, img.get_height() * 4 / 5):
+		for x in range(img.get_width() / 4, img.get_width() * 3 / 4):
+			var al := img.get_pixel(x, y).a
+			if al > 0.97:
+				solid += 1
+			elif al < 0.03:
+				clear += 1
+	var area: float = float(img.get_height() * 4 / 5 - img.get_height() / 5) * float(img.get_width() * 3 / 4 - img.get_width() / 4)
+	_expect(ends < 0.02 and solid / area > 0.35 and clear / area > 0.15 and (solid + clear) / area > 0.85,
+		"strand: the picture's ends fade to nothing; in its middle the vines are solid (%.0f%%) and the black between them is clear (%.0f%%), so the mist shows through the weave" % [solid / area * 100.0, clear / area * 100.0])
+	# copies cross-fade: one copy's faded end lies exactly over the next one's
+	var cut := FileAccess.get_file_as_string("res://tools/cut_thornwing2.gd")
+	_expect(cut.contains("const STRAND_END := 0.2 ") and is_equal_approx(float(B.THORN_STRAND_STEP), 0.8), "strand: copies lie 0.8 of a copy apart, the faded 0.2 of each end over the next copy's: no seam, no doubled ends")
+	# as tall as what hurts
+	var hurt: float = float(B.THORN_WALL_H) + 16.0
+	var knot_h: float = float(B.THORN_CAP_W) * bn._thorn_cap.get_height() / bn._thorn_cap.get_width()
+	_expect(float(B.THORN_STRAND_H) >= hurt - 2.0 and float(B.THORN_STRAND_H) <= hurt + 6.0 and float(B.THORN_STRAND_H) <= knot_h,
+		"strand: thorn tip to thorn tip it is %.0f tall on screen; the hero is hurt within %.0f (the wall's 28 and his 8 either side); the knot is %.0f" % [float(B.THORN_STRAND_H), hurt, knot_h])
+	# the knot is the brightest thing
+	var tint: Color = B.THORN_STRAND_TINT
+	var dim: float = float(B.THORN_STRAND_DIM)
+	var lit: float = float(B.THORN_CAP_LIT)
+	var ls := _strand_lum(img, Color(tint.r * dim, tint.g * dim, tint.b * dim))
+	var lc := _strand_lum((bn._thorn_cap as Texture2D).get_image(), Color(lit, lit, lit))
+	_expect(dim < 1.0 and maxf(tint.r, maxf(tint.g, tint.b)) * dim < lit and tint.g > tint.r * 1.5 and tint.g > tint.b * 1.5 and lc.y > ls.y,
+		"strand: the knot is drawn brighter than the strand (strongest colour x%.2f against the knot's x%.2f; brightest tenth as drawn: strand %.2f, knot %.2f; on average strand %.2f, knot %.2f), and the strand is tinted green" % [maxf(tint.r, maxf(tint.g, tint.b)) * dim, lit, ls.y, lc.y, ls.x, lc.x])
+	# thins on the mist's smooth ramp, at the gap and at the breath's fronts; no slices; still under Reduce motion
+	var ds_at := src.find("func _thorn_draw_strand(")
+	var ds := src.substr(ds_at, src.find("\nfunc ", ds_at + 10) - ds_at)
+	_expect(ds.contains("[[gl - THORN_STRAND_IN, gl - THORN_STRAND_IN - THORN_MIST_EDGE]] if side == 0 else [[gr + THORN_STRAND_IN, gr + THORN_STRAND_IN + THORN_MIST_EDGE]]") and ds.contains("ramps.append([xl, xl + THORN_FRONT])") and ds.contains("ramps.append([xr, xr - THORN_FRONT])") and ds.count("_thorn_mist_run(tex,") == 2 and not ds.contains("_thorn_band(") and ds.count("draw_primitive(") == 1
+		and float(B.THORN_STRAND_IN) > 0.0 and float(B.THORN_STRAND_IN) + float(B.THORN_MIST_EDGE) <= float(B.THORN_CAP_W),
+		"strand: it thins away on the mist's own smooth ramp, under the knot's vines (never inside the gap) and at the breath's two fronts; no slices")
+	_expect(ds.contains("var off: float = t * THORN_STRAND_DRIFT") and aw.contains("var t: float = 0.0 if still else time_alive") and not ds.contains("time_alive") and not ds.contains("Perf."), "strand: under Reduce motion it does not drift; battery saver draws it once, as it drew the band")
+	# the rules of the fight: the same bytes
+	var tk_at := src.find("func _thorn_tick(delta: float) -> void:")
+	var tk := src.substr(tk_at, src.find("\nfunc ", tk_at + 10) - tk_at)
+	var th_at := src.find("func _thorn_threat(p: Vector2, t: float) -> float:")
+	var th := src.substr(th_at, src.find("\nfunc ", th_at + 10) - th_at)
+	_expect(tk.length() == 1524 and tk.sha256_text().begins_with("40962c94b0aef0fa") and th.length() == 601 and th.sha256_text().begins_with("f3acfa7768bf0281") and not tk.contains("STRAND") and not th.contains("STRAND") and not tk.contains("_thorn_strand") and not th.contains("_thorn_strand"),
+		"strand: _thorn_tick and _thorn_threat are still byte for byte what they were, and read nothing of the strand")
+	bn.free()
+	print("strand: checked (%d failures); brightest tenth as drawn: strand %.2f, knot %.2f; on average: strand %.2f, knot %.2f; solid %.0f%%, clear %.0f%%" % [fails - f0, ls.y, lc.y, ls.x, lc.x, solid / area * 100.0, clear / area * 100.0])
+# ==== END STRAND ====
