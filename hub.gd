@@ -512,8 +512,32 @@ func _foot_tag(b: Control, word: String) -> void:
 	tb.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	tb.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	tb.offset_bottom = 5.0
-	tb.add_child(UIKit.title(word.to_upper(), 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+	var wl := UIKit.title(word.to_upper(), 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+	wl.name = "Word"
+	tb.add_child(wl)
 	b.add_child(tb)
+	if UIKit.CLEAN and not SHORTCUT_PLAQUE:
+		plain_tag(tb, wl)
+
+# H4 (DESIGN-DECISIONS.md 0.1, approved 8 Dec): THE SHORTCUT WORDS WITHOUT THEIR DARK PLAQUES. The word (RECRUIT, LAB or
+# its time, GIFTS) stands just under its round button, in the primary text colour, with no box behind it.
+# SHORTCUT_SHADOW = a soft text shadow under the word (the row's fallback where a planet is too bright behind it: never
+# a plaque). SHORTCUT_PLAQUE = true brings the plaques back (one switch to revert).
+const SHORTCUT_PLAQUE := false
+const SHORTCUT_SHADOW := true   # (on: over the Hive planet's bright green rim and the pale Crystal one the bare words were weak, and bugs fly behind them: checked on all six planets, REVIEW-homefix.md)
+const SHORTCUT_WORD_DROP := 13.0   # the word's foot under the button's foot (with its plaque it was 5: half over the button)
+static func plain_tag(tb: PanelContainer, wl: Label) -> void:
+	var e := StyleBoxEmpty.new()
+	e.content_margin_left = 2
+	e.content_margin_right = 2
+	tb.add_theme_stylebox_override("panel", e)
+	tb.offset_bottom = SHORTCUT_WORD_DROP
+	wl.add_theme_color_override("font_color", UIKit.T_TEXT)
+	if SHORTCUT_SHADOW:
+		wl.add_theme_color_override("font_shadow_color", Color(UIKit.T_BG, 0.85))
+		wl.add_theme_constant_override("shadow_offset_x", 0)
+		wl.add_theme_constant_override("shadow_offset_y", 1)
+		wl.add_theme_constant_override("shadow_outline_size", 5)
 
 # ------------------------------------------------------------- Home build
 
@@ -738,6 +762,8 @@ const V4_WORLD_MIN := 140.0      # the world is never squeezed under this: below
 const V4_SHORT_H := 880.0        # a screen shorter than this is "short" (480 x 800 is)
 const V4_CUR_W := 100.0          # one currency's fixed slot
 const V4_SLOT := Vector2(58, 64) # one shortcut's fixed slot (its button 54 round + the word at its foot)
+const THREAT_MAX := 3            # threat chips on the mission card at most (H2; StageIntel.MAX_TAGS is 3 too)
+const THREAT_WITH_TWISTS := 2    # ... and beside today's twists (as before H2), so the chips keep to one line
 const V4_PAD := 4.0              # the column's own side margin (Safe 12 + this = V4_MARGIN)
 
 var _world_zone: Control = null      # 01: the world's zone (the far fight stands in it: AfkWallpaper.set_world)
@@ -819,7 +845,9 @@ func _build_home_clean() -> void:
 	# 04 THE OPERATIONS
 	_ops_row = _ops_row_v4(hs)
 	_mid_col.add_child(_ops_row)
-	_mid_col.add_child(_v4_space(V4_GAP, true))
+	var ops_gap := _v4_space(V4_GAP, true)
+	ops_gap.visible = _ops_row.visible   # (H1: no operations card open yet = no row and no second gap; the world takes the room)
+	_mid_col.add_child(ops_gap)
 	# 05 FIGHT (outside the scroll: it never moves)
 	var row := VBoxContainer.new()
 	row.name = "ActionRow"
@@ -913,13 +941,13 @@ func _top_bar_v4(hs: Dictionary) -> HBoxContainer:
 	_energy_btn.visible = fuel_shown(hs)
 	_energy_btn.pressed.connect(_fuel_sheet)
 	top.add_child(_cur_slot("FuelSlot", _energy_btn))
-	_coin_btn = _chip_button("CoinButton", UIKit.ic("ic_coin", "ui_coin"), _fmt(coins))
+	_coin_btn = _chip_button("CoinButton", UIKit.ic("ic_coin", "ui_coin"), _cur(coins))
 	_coin_btn.pressed.connect(func():   # (Rudy's 7 Dec note 14: coins go to the Store's coin packs, no info box)
 		get_tree().root.set_meta("store_tab", 2)   # Store > Supplies (an old number: store.gd OLD_TAB) ...
 		get_tree().root.set_meta("supply_kind", "Coins")   # ... opened at Coin packs
 		_on_nav_tap("NavStore", NAV_PATHS["NavStore"]))
 	top.add_child(_cur_slot("CoinSlot", _coin_btn))
-	_crystal_btn = _chip_button("CrystalButton", UIKit.ic("ic_crystal", "ui_crystal"), _fmt(crystals))
+	_crystal_btn = _chip_button("CrystalButton", UIKit.ic("ic_crystal", "ui_crystal"), _cur(crystals))
 	_crystal_btn.pressed.connect(func():
 		get_tree().root.set_meta("store_tab", 4)   # Store > Crystals (store.gd OLD_TAB: 4 = Crystals, always shown)
 		_on_nav_tap("NavStore", NAV_PATHS["NavStore"]))
@@ -960,7 +988,11 @@ func _shortcuts_v4(hs: Dictionary) -> HBoxContainer:
 	var rbtn: Button = null
 	if Research.open(hs):   # the Research Lab on Home (Rudy 2026-11-26: he never found it on the Base page)
 		rbtn = _round_button("ResearchButton", Research.lab_pic(), 54.0, 34)
-		ResearchBadge.attach(rbtn)   # a ring round it while a project runs + a small tag: LAB / time left / DONE
+		var lab_b := ResearchBadge.attach(rbtn)   # a ring round it while a project runs + a small tag: LAB / time left / DONE
+		if not SHORTCUT_PLAQUE:   # (H4: its word like the other two shortcuts', no plaque)
+			lab_b.idle_col = UIKit.T_TEXT
+			plain_tag(lab_b._tag_box, lab_b._tag)
+			lab_b.refresh()
 		_add_dot(rbtn)
 		_dot_btns["ResearchButton"] = rbtn
 		rbtn.pressed.connect(func(): _smooth_change_scene("res://research_page.tscn"))
@@ -1174,8 +1206,14 @@ func _ops_row_v4(hs: Dictionary) -> HBoxContainer:
 	if Unlocks.open(hs, "patrol"):   # Patrol appears after stage 6 (Unlocks)
 		pat = _ops_card("PatrolButton", "drone", "PATROL", _patrol_open)
 	row.add_child(_ops_slot("PatrolSlot", pat))
-	var pods := _ops_card("ChestButton", "chest", "SUPPLY POD", _chest_popup)
+	# H1 (DESIGN-DECISIONS.md 0.1): the Supply Pod card shows after the FIRST WIN (Unlocks "pods"). Only the card waits: the
+	# free pod itself is untouched. Its place is kept (fixed halves); while neither card is open the row takes no room
+	# and the world has it (_build_home_clean hides the row's gap with it).
+	var pods: Button = null
+	if Unlocks.open(hs, "pods"):
+		pods = _ops_card("ChestButton", "chest", "SUPPLY POD", _chest_popup)
 	row.add_child(_ops_slot("PodSlot", pods))
+	row.visible = pat != null or pods != null
 	return row
 
 # an operations card's fixed half of the row: equal width (and height) whether or not its card is open yet
@@ -1249,18 +1287,27 @@ func _ops_art(b: Button) -> void:
 		txt.offset_left = art + 12.0
 		txt.offset_right = -8.0
 
+# H7 (8 Dec): THE PATROL CARD SAYS WHAT IS HAPPENING, from patrol.gd's own state (it said "Stage 25", which Home says
+# already): the store is full (Patrol.CAP_S: nothing more comes until a collect) -> "Storage full"; coins in the store
+# -> "374 coins waiting"; other loot only -> "Loot waiting"; the day's farming is used up (Patrol.day_done) ->
+# "Resting till tomorrow"; else the drone is out -> "Gathering".
+static func patrol_line(s: Dictionary) -> String:
+	var p := Patrol.read(s)
+	var got := Patrol.ready(p)
+	var c := int(got.get("coins", 0))
+	if float(p.stored_s) >= Patrol.CAP_S - 1.0:
+		return "Storage full"
+	if c > 0:
+		return "%s coins waiting" % UIKit.num(c)
+	if not got.is_empty():
+		return "Loot waiting"
+	return "Resting till tomorrow" if Patrol.day_done(p) else "Gathering"
+
 # the two status lines (the 2-second tick and every repaint): what Patrol holds, when the next pod opens
 func _paint_ops(s: Dictionary) -> void:
 	var pl := _ops_status.get("PatrolButton", null) as Label
 	if pl != null and is_instance_valid(pl):
-		var p := Patrol.read(s)
-		var got := Patrol.ready(p)
-		var c := int(got.get("coins", 0))
-		var t := "Stage %d" % int(p.stage)
-		if bool(home_marks(s).get("PatrolButton", false)):
-			t = "%s coins waiting" % UIKit.num(c) if c > 0 else "Loot waiting"
-		elif c > 0:
-			t = "%s coins so far" % UIKit.num(c)
+		var t := patrol_line(s)
 		if pl.text != t:
 			pl.text = t
 	var cl := _ops_status.get("ChestButton", null) as Label
@@ -1715,6 +1762,13 @@ func _segment_button(node_name: String, text: String) -> Button:
 		b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
 	return b
 
+# H7 (8 Dec): a wallet number in its FIXED slot (V4_CUR_W). Up to 999,999 it is written in full (it fits); a number in
+# the millions ran past the slot ("12,500,000" by about 3 units, and "9,999,999" too: measured), so from one million
+# on the game's own short form takes over (UIKit.num: "1.2M", "12.5M"). The Store and the Heroes page show the wallet too.
+const CUR_FULL_MAX := 999999
+func _cur(n: int) -> String:
+	return _fmt(n) if absi(n) <= CUR_FULL_MAX else UIKit.num(n)
+
 func _fmt(n: int) -> String:
 	var s := str(absi(n))
 	var out := ""
@@ -1988,12 +2042,18 @@ func _paint_segment(b: Button, selected: bool, left: bool) -> void:
 		# (Home V4, tokens) the picked half is a light capsule with dark words, the other half quiet words on the well: the
 		# same for Standard and Elite (Elite's purple lives in the world: the EliteTint over the battle). Selected is a fill
 		# and an ink, never a border alone.
-		var cap := UIKit.pill(UIKit.T_TEXT if selected else Color(UIKit.T_TEXT, 0.0), 19, Vector2(14, 0))   # half of 38: a capsule
+		# H7 (8 Dec): the picked half wears the kit's SELECTED mark, the same as an open tab (tab_strip.gd): the selection
+		# FILL (T_SEL_FILL), its selection-blue edge and the bright name; it was a white pill with dark words.
+		var cap := UIKit.box(UIKit.T_SEL_FILL if selected else Color(UIKit.T_SEL_FILL, 0.0), Color(UIKit.T_SELECT, 0.7 if selected else 0.0), 19, 1 if selected else 0)   # half of 38: a capsule
+		cap.content_margin_left = 14
+		cap.content_margin_right = 14
+		cap.content_margin_top = 0
+		cap.content_margin_bottom = 0
 		cap.expand_margin_top = -(maxf(b.custom_minimum_size.y, 44.0) - 38.0) * 0.5   # drawn 38 inside the button (size check 2026-12-03; TAP_MIN 8 Dec)
 		cap.expand_margin_bottom = cap.expand_margin_top
 		for st in ["normal", "hover", "pressed"]:
 			b.add_theme_stylebox_override(st, cap)
-		var ink: Color = UIKit.T_BG if selected else UIKit.T_TEXT2
+		var ink: Color = UIKit.T_TEXT if selected else UIKit.T_TEXT2
 		b.add_theme_color_override("font_color", ink)
 		b.add_theme_color_override("font_hover_color", ink if selected else UIKit.T_TEXT)
 		b.add_theme_color_override("font_pressed_color", ink)
@@ -2149,7 +2209,9 @@ func _paint_twist(hh: int = 0) -> void:
 	var chips: Array = []
 	# (not in the first fights: the first Home is the first-fight goal and FIGHT, quiet_home; the Enemies sheet still says it)
 	var tags: Array = [] if quiet_home(Progress.read()) else StageIntel.tags(stage)
-	for i in mini(tags.size(), 2):
+	# (H2: small, neutral, still; "Mini-boss" / "Boss" from StageIntel.tags; three at most, two on a day with twists so
+	# the chips keep to one line: a third threat pushed the coin chip onto a line of its own)
+	for i in mini(tags.size(), THREAT_MAX if tw.is_empty() and hh <= 0 else THREAT_WITH_TWISTS):
 		chips.append(_v4_chip(null, String(tags[i].name), UIKit.T_TEXT))
 	for m in tw:
 		if Promotion.MODS.has(m):
@@ -2841,9 +2903,9 @@ func _back_gift(gift: Dictionary, wait: float = 0.8) -> void:
 		_gift_flying = true
 		Rewards.small(self, Vector2(size.x * 0.5, size.y * 0.42), gift, {"before": before, "paint": func(c: int, x: int) -> void:
 			if _coin_btn != null and is_instance_valid(_coin_btn):
-				_coin_btn.text = _fmt(c)
+				_coin_btn.text = _cur(c)
 			if _crystal_btn != null and is_instance_valid(_crystal_btn):
-				_crystal_btn.text = _fmt(x)
+				_crystal_btn.text = _cur(x)
 			if c == c_end and x == x_end:   # landed: the counters follow the save again
 				_gift_hold = {}
 				_gift_flying = false}))
@@ -2942,8 +3004,8 @@ func _on_energy_changed() -> void:
 	# given by Welcome back never showed on Home until the next scene change, while the crystals did)
 	if not _gift_flying:   # (a come-back gift counting in paints them itself; one still waiting is left out)
 		if _coin_btn != null:
-			_coin_btn.text = _fmt(maxi(coins - int(_gift_hold.get("coins", 0)), 0))
-		_crystal_btn.text = _fmt(maxi(crystals - int(_gift_hold.get("crystals", 0)), 0))
+			_coin_btn.text = _cur(maxi(coins - int(_gift_hold.get("coins", 0)), 0))
+		_crystal_btn.text = _cur(maxi(crystals - int(_gift_hold.get("crystals", 0)), 0))
 	_energy_btn.visible = fuel_shown(s)
 	_refresh_dots(s)
 	_tick_save = s
@@ -3168,8 +3230,8 @@ func _open_home_chest(tier: String, how: String) -> void:
 		return
 	Progress.write(sv)
 	_load_save()
-	_coin_btn.text = _fmt(coins)
-	_crystal_btn.text = _fmt(crystals)
+	_coin_btn.text = _cur(coins)
+	_crystal_btn.text = _cur(crystals)
 	# BIG: the same pod opening as the Store (ChestReveal); the overlay comes back after it for another go
 	ChestReveal.show(self, tier, reward, func(): _chest_popup(), {"save": sv, "paid": how})
 
@@ -3234,12 +3296,22 @@ func _announce_new(for_tab: String = "") -> void:
 		actions.append(["Show me", Callable(self, String(HELLO_GO[id]))])
 	if UIKit.CLEAN:   # the full-screen unlock moment (moment.gd): the picture, the name, one line, one gold button
 		var act: Callable = actions[0][1] if not actions.is_empty() else Callable()
-		Moment.show(self, {"title": String(u.name), "text": String(u.text), "tex": Unlocks.pic(id), "go": act, "say": true})
+		Moment.show(self, {"title": String(u.name), "text": hello_text(s, id), "tex": Unlocks.pic(id), "go": act, "say": true})
 		return
-	_side_popup("NEW: %s" % String(u.name).to_upper(), String(u.text), actions)
+	_side_popup("NEW: %s" % String(u.name).to_upper(), hello_text(s, id), actions)
+
+# an unlock moment's one line. The Supply Pod's (H1) says "Your free pod is ready" only when one IS: the Store's pods are
+# open from the first minute, so the free pod can be gone already when the card arrives (full review, 8 Dec).
+const POD_HELLO_LATER := "Pods hold gear. A free one comes every day."
+static func hello_text(s: Dictionary, id: String) -> String:
+	if id == "pods":
+		var best := pod_main(s, Materials.read(s))
+		if best.is_empty() or String(best[1]) != "free":
+			return POD_HELLO_LATER
+	return String(Unlocks.UNLOCKS[id].text)
 
 # where an unlock moment's Show me goes when its entry has no tab to open ("go" empty)
-const HELLO_GO := {"patrol": "_patrol_open", "research": "_lab_open", "season": "_season_open", "beacon": "_beacon_open", "fuel": "_fuel_sheet"}
+const HELLO_GO := {"pods": "_chest_popup", "patrol": "_patrol_open", "research": "_lab_open", "season": "_season_open", "beacon": "_beacon_open", "fuel": "_fuel_sheet"}
 func _lab_open() -> void:
 	_smooth_change_scene("res://research_page.tscn")
 func _season_open() -> void:

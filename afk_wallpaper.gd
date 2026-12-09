@@ -10,6 +10,9 @@ extends Control
 # use (set_elite). When a menu view opens, hub.gd hides and pauses this node.
 
 const PILOT_H := 60.0
+# H6 (DESIGN-DECISIONS.md 0.1, approved 8 Dec as a test): the HERO in the Home wallpaper 18 % bigger. Only he grows: the
+# enemies, the shots and the planet keep their size. 1.0 = as before (the one number to change to go back).
+const HERO_HOME_K := 1.18
 const STRIP_DROP := 16.0       # the world s bottom edge, below the horizon line (full-size scene only)
 
 const CYAN := Color(0.18, 0.9, 1.0)
@@ -143,7 +146,7 @@ func _ready() -> void:
 	if PilotRig.ENABLED:
 		_rig_view = PilotRigView.new()
 		_rig_view.fight = true
-		_rig_view.height = PILOT_H
+		_rig_view.height = PILOT_H * HERO_HOME_K
 		(_far if DISTANT else self).add_child(_rig_view)
 	if DISTANT:
 		_far_fx = FarFight.new()
@@ -309,7 +312,7 @@ func _move_soldier(dt: float) -> void:
 	var prev_x := _soldier.x
 	var low := clampf(fly_bottom - 125.0, fly_top + 40.0, fly_bottom)   # (a little higher now he is bigger)
 	if DISTANT and _far != null and play_top > 0.0:   # his feet stay clear of the PLAY ring on a short screen
-		low = maxf(minf(low, (play_top - _far.position.y) / FAR_SCALE - PILOT_H * 0.9 - 12.0), fly_top + 40.0)
+		low = maxf(minf(low, (play_top - _far.position.y) / FAR_SCALE - PILOT_H * HERO_HOME_K * 0.9 - 12.0), fly_top + 40.0)
 	_soldier = Vector2(
 		size.x * 0.5 + sin(_t * 0.30) * size.x * 0.24 + sin(_t * 0.73) * size.x * 0.04,
 		low + sin(_t * 0.6) * 9.0)
@@ -671,7 +674,7 @@ func _load_pilot() -> void:
 	HeroFight.warm(PilotRig.fight_hero)
 	var duty := Heroes.selected(Heroes.read(d))
 	if _rig_view:
-		_rig_view.height = PILOT_H * float(Heroes.ROSTER[duty].build.scale)   # his build (heroes)
+		_rig_view.height = PILOT_H * HERO_HOME_K * float(Heroes.ROSTER[duty].build.scale)   # his build (heroes), and H6
 	# what he fires: as battle.gd asks it (Shots.shape_of under Heroes.style_of, by his weapon's class)
 	_shot_key = Heroes.style_of(duty)
 	var cls := GearData.weapon_class(String(GearData.read(d).equipped["Weapon"]))
