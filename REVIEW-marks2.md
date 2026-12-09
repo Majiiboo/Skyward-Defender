@@ -190,3 +190,79 @@ To take them again:
 ## Long check
 
 **MODES OK: 78 of 78 cases passed** (tools/dev/modes_check.gd, in its own save folder, on the final code).
+
+## Review (independent reviewer, 9 Dec, branch review-marks2)
+
+I read every changed line, took my own pictures (in `captures_review/rv_marks2/`) and looked at them, and tried
+to break it. Verdict: **A, B, C1, C2, D1, D2 hold as the builder described. C3 had one real fault, now fixed.**
+
+### What I found and fixed
+
+1. **C3, the light under the hero: it was only equal at the builder's test heroes' own star counts.** The platform
+   gets brighter with a hero's stars, and the six colours do not grow alike. The builder's numbers were fitted on
+   six test heroes who arrive with one to four stars each (not "one star" as the report says), and one pair of
+   numbers was used for every star count. Measured with the star count held:
+
+   | Stars held at | Builder's numbers: loudest / faintest (lightness, colour) | After my fix |
+   |---|---|---|
+   | one star | 1.14 x, 1.17 x | 1.01 x, 1.03 x |
+   | three stars | 1.07 x, 1.08 x | 1.01 x, 1.01 x |
+   | five stars | 1.14 x, 1.27 x (Electric loudest, Fire faintest) | 1.01 x, 1.02 x |
+   | (before marks2, five stars) | 1.52 x, 2.21 x | |
+
+   Fix: each element now has two pairs of numbers, one fitted at one star and one at five, and the light slides
+   between them with the hero's stars (gear.gd `STAND_LIGHT`, `stand_light(el, stars)`). Also measured at two and
+   four stars: 1.01 x both. The table in section C3 above is the builder's and is superseded by this one.
+   New smoke check: a five-star hero's platform takes the five-star numbers; the in-between is a straight slide.
+2. **D1, small safety:** if a tier plinth picture were ever missing, the Spotlight would have had no plinth at all.
+   It now keeps the dark one in that case.
+3. The glow tool (tools/dev/marks2_shots.gd) got three switches for this: `M2_GLOW=0..1` (hold the star count),
+   `M2_LITE=1` (battery saver), `M2_RAW=1` (the light as it was before marks2).
+
+### What I checked and found fine
+
+- **Column marks (A, B):** my own close-ups at 800, 960 and 1100. The NEW chip is small and readable at twice size,
+  sits where the arrow would be, and the everything-at-once Rook shows quest disc, NEW, chevron and tick with clear
+  air between them and the level text. I checked the mark boxes the smoke check uses against what is really drawn
+  (quest disc 18, sparkles 15.5 x 15, arrow 15 + 1): they are honest. I agree with the chip over the dot.
+- **C1:** I searched the Heroes page: the only "Spotlight" word is on a tile of the All heroes drawer (the column
+  uses two sparkles, the stage has none). So the builder changed the right pill. It reads at twice size.
+- **C2:** probe of all 18 heroes at 800, 960 and 1100: HPROBE OK at all three. I looked at all 18 at 960 on one
+  sheet. Ember, Cinder, Arc now begin at x 98; Berg at 96; nobody else moved. The size rule in
+  PilotShowcase._draw_pose is untouched.
+- **D1, D2:** wall Battle and Secrets tabs at 800, 960, 1100: Spotlight on gold like its shelf; no line under the
+  empty Secrets row; the first row did not move.
+- Reduce motion: the marks are still drawings, nothing animates; the smoke check for B runs with Reduce motion on.
+- Old saves: nothing new is written to or read from the save.
+- **SMOKE OK (0 failures)** on the final code. Long check: see the structured report of this review.
+
+### Still open (not fixed, on purpose)
+
+- **Solstice** is still 2 units from the viewed bust at 960 and taller (x 88..408). Confirmed by my probe. The only
+  ways out break the "never under full size" rule or need a new pose: Rudy's call / Luna's repaint.
+- **Battery saver:** in that mode the soft pool of light under the feet is not drawn, only the rings, and the six
+  are less equal there: colour 1.52 x (it was 2.14 x before marks2, so still better than before, but not "one
+  loudness"). A separate fit for battery saver is possible if it matters.
+- Ice and Laser platforms are near twins (hues 4 degrees apart), Dark is rose, Void is lavender: as the builder
+  says. That is what "only the hue changes" gives; a taste question for Rudy and Luna.
+- Two 8-unit words (NEW chip, drawer Spotlight pill) are under the kit's 11-unit minimum: need a phone look.
+
+### Not checked by the reviewer
+
+- A phone, a real finger, sound. Skins' poses against the 300 limit. The touch audit (nothing tappable changed).
+- The equal loudness is by measurement on PC pictures at 480 x 960 with the hero hidden; not at 800 or 1100
+  (the platform is the same drawing there), not by eye on a phone screen.
+- x1.5 speed and a themed base do not apply (no fight or base code was touched).
+
+### Reviewer's pictures (`captures_review/rv_marks2/`)
+
+| File | Shows |
+|---|---|
+| `col_states_800/960/1100.png`, `col_everything_800/960/1100.png`, `page_states_*.png` | the column's marks at twice size |
+| `drawer_spotlight_960.png`, `drawer_spotlight_x2_960.png` | the drawer's small Spotlight pill |
+| `stage960/`, `stage800/`, `stage1100/` + `probe_*.txt` | all 18 heroes viewed, with the measured boxes |
+| `sheet_18_960.png` | the 18 on one sheet |
+| `sheet_light_after_fix.png` | Ember, Mirage, Rook, Tundra after the light fix |
+| `glow_k0 ... glow_k1/glow_six_elements_960.png` | the six lights with the star count held (one to five stars) |
+| `lite/`, `raw/` | battery saver; the light as it was before marks2 |
+| `wall_battle_*.png`, `wall_secrets_*.png` | the Trophy Wall at 800, 960, 1100 |
