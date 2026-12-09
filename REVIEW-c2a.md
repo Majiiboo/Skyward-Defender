@@ -367,3 +367,40 @@ measured in the check below.
 - One slip of mine: one small picture-cropping run was started without the test save folder. It reads and writes
   pictures only. The PC's own save file was not changed (same date and content as on 3 Dec; its backup copy was
   rewritten with the same content). The phone's save is not involved.
+
+## Review (9 Dec, the independent second review; full report: REVIEW-rv_c2a.md)
+
+Branch `review-c2a`. Every changed line read; about 1,450 fights of my own with the baseline tool; quick check
+`SMOKE OK  (0 failures)`, long check `MODES OK: 78 of 78`, `C2A CHECK OK: 5 cases` on the final code.
+
+**The builder's numbers hold** (Rook and Sparks, by hand and AUTO, 624 fights old flow and 624 new):
+
+| Stages | Card stops a fight: before -> after | Stops in the first 30 s | Cards in a won fight | Shortest gap between two stops |
+|---|---|---|---|---|
+| 1 to 3 | 3.0 -> 3.0 | 2.0 -> 1.8 | 3.0 -> 3.0 | 1.8 s -> 3.0 s |
+| 4 to 9 | 7.6 -> 4.6 | 2.6 -> 1.1 | 8.2 -> 8.2 | 2.0 s -> 3.7 s (last wave only; 8 s elsewhere) |
+| 10 to 12 | 11.7 -> 5.6 | 4.9 -> 1.6 | 12.4 -> 12.2 | 0.2 s -> 6.6 s (last wave only) |
+| 20 | 17.1 -> 9.3 | 5.9 -> 2.0 | 18.1 -> 18.4 | 0.0 s -> 8.0 s |
+
+Wins on stages 7-12 and 20: by hand 96 -> 102 of 168, AUTO 70 -> 62 of 168, all 166 -> 164 of 336. The one cell that
+moved by more than 3 (Rook on AUTO, stage 20: 4 -> 0 of 12) was played again: 4 of 24 old, 3 of 24 new. Noise. AUTO
+is not safer. Horde (36 runs a side): 20.0 -> 11.4 stops, wave reached 23.7 -> 24.0. Boss Rush: 19.7 -> 12.2 stops.
+
+**Four faults found and fixed** (one commit, each with a check):
+1. AUTO took a card 3 s after the player let go of a card he was still reading (the read-more panel stays open).
+   AUTO now waits while that panel is open.
+2. The paid refresh's "tap to confirm" and AUTO's count both last 3 s: AUTO took a card the moment the confirm turned
+   back. AUTO now waits while the confirm shows.
+3. A finger already steering the hero when the stop opened was not seen as down: AUTO picked under it. Now it counts.
+4. The wave breath put 7 to 20 s on the clock of the timed Swift Strike bounty ("Win in under 3:00"; stages 8-9 are
+   won in about 165 s). No breath in that one bounty now.
+
+**Nothing outside Pass 2 crept in** (no enemy numbers, health, damage, prices, unlock timing, fight-screen words;
+the only reward change is the approved Fuel back).
+
+**Where I read the builder's report differently:**
+- "Not exploitable" for the Fuel back is true for Fuel, but a lost try now pays more coins per Fuel than a win
+  (stage 10: about 167 against 132; stage 20: about 306 against 182). A question for Rudy, not changed.
+- "The same number of cards" holds on average, but a stop hands one card out before its level is finished, which is
+  a step beyond the plan's "several earned picks in one stop". Measured as even; for Rudy to accept.
+- The 8 seconds between stops are fight seconds (4 real seconds on x2). Not changed.
