@@ -125,7 +125,7 @@ for hero in $HEROES; do
 					if ($13 >= 0) { ev[s] += $13; evn[s]++ }
 					if ($14 > peak[s]) peak[s] = $14
 					# (c2a: since the pick bank a stop may hold several picks; a log from before it has no such columns: one card a stop)
-					if (NF >= 18) { cards[s] += $16; left[s] += $17; if ($18 > most[s]) most[s] = $18 } else { cards[s] += $8; if ($8 > 0 && most[s] < 1) most[s] = 1 }
+					if (NF >= 19) { cards[s] += $17; left[s] += $18; if ($19 > most[s]) most[s] = $19 } else { cards[s] += $8; if ($8 > 0 && most[s] < 1) most[s] = 1 }
 				}
 				END {
 					for (i = 1; i <= ns; i++) {

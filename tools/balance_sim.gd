@@ -1216,6 +1216,8 @@ func _pick() -> void:
 			_sim_owed = b.picking
 			return
 		_evo_taken += 1
+	if _pick_mode == "auto":   # c2a: the card AUTO takes by itself when nobody picks (battle.gd c2a_choice): "is AUTO's own pick stronger than a player's?"
+		best = String(b.c2a_choice(offer, b.card_levels))
 	if Cards.is_evo(best):
 		_pk_log.append("EVOLVE %s at %ds/w%d" % [best, int(b.time_alive), b.wave_index + 1])
 		if _evo_t < 0.0:

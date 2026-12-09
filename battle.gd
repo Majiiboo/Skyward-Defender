@@ -19662,6 +19662,7 @@ var _c2a_in_stop := false   # a stop opened by the bank is running
 var _c2a_left := 0          # picks of the running stop still to open
 var _c2a_done := 0          # cards taken in the running stop
 var _c2a_total := 0         # picks the running stop holds in all
+var _c2a_lv0 := 1           # the level the running stop's first pick belongs to (the title of each pick says its own level)
 var _c2a_hold := 0.0        # the safe return's seconds left (real time)
 var _c2a_auto_t := 0.0      # real seconds the open pick has stood untouched on AUTO
 var _c2a_finger := false    # a finger is down on the open pick (he is reading a card: AUTO waits)
@@ -19747,6 +19748,7 @@ func _c2a_open_stop(n: int) -> void:
 	_c2a_done = 0
 	_c2a_in_stop = true
 	var ahead: int = maxi(n - _c2a_bank, 0)
+	_c2a_lv0 = run_level - _c2a_bank + 1
 	_c2a_bank = 0
 	_open_cards()
 	if not picking:   # nothing left to offer (every card he can be dealt is at its top): the picks go, as a lone one did before
@@ -19850,6 +19852,10 @@ static func c2a_choice(ids: Array, levels: Dictionary) -> String:
 func _c2a_dress_pick() -> void:
 	_c2a_auto_t = 0.0
 	_c2a_bar = null
+	if _c2a_in_stop and _c2a_total > 1 and _card_panel.get_child_count() > 1 and _card_panel.get_child(1) is Label:
+		var head: Label = _card_panel.get_child(1)
+		if head.text.begins_with("LEVEL "):   # (each pick of a stop under its own level, not all under the last one; an evolution's title stays)
+			head.text = "LEVEL %d" % (_c2a_lv0 + _c2a_done)
 	if _c2a_in_stop and _c2a_total > 1:
 		var n: int = _c2a_total
 		var done: int = _c2a_done
@@ -19879,12 +19885,12 @@ func _c2a_dress_pick() -> void:
 		_card_panel.add_child(bar)
 		_c2a_bar = bar
 
-# the HUD: a small gold pip on the LV chip's top edge for each pick waiting (at most three shown)
+# the HUD: a small gold pip on the LV chip's bottom edge for each pick waiting (at most three shown; the top edge is the wave timer's)
 func _c2a_draw_bank(chip: Rect2) -> void:
 	if _c2a_bank <= 0 or _rc_on:
 		return
 	for i in mini(_c2a_bank, 3):
-		var at := Vector2(chip.end.x - 6.0 - 8.0 * float(i), chip.position.y)
+		var at := Vector2(chip.end.x - 7.0 - 8.0 * float(i), chip.end.y + 0.5)
 		_hc.draw_circle(at, 3.6, Color(0.03, 0.05, 0.12, 0.95))
 		_hc.draw_circle(at, 2.6, Color(1.0, 0.82, 0.32))
 
@@ -19944,6 +19950,7 @@ func _c2a_fuel_row() -> Control:
 func _dbg_c2a(n: String = "3", auto: String = "0") -> void:
 	auto_on = auto == "1"
 	_c2a_bank = maxi(int(n), 1)
+	run_level += _c2a_bank
 	_c2a_open_stop(_c2a_bank)
 
 func _dbg_c2a_bank(n: String = "2") -> void:
