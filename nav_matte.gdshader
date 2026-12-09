@@ -17,6 +17,7 @@ uniform vec4 c_panel : source_color = vec4(0.08, 0.14, 0.2, 1.0);
 uniform vec4 c_border : source_color = vec4(0.19, 0.26, 0.33, 1.0);
 uniform vec4 c_select : source_color = vec4(0.47, 0.73, 0.85, 1.0);
 uniform vec4 c_sel_fill : source_color = vec4(0.17, 0.27, 0.34, 1.0);
+uniform float sel_k = 1.0;   // how much of the selected fill shows over the panel (nav_dock.gd M_SEAT_K)
 
 varying vec2 local;
 
@@ -46,7 +47,7 @@ void fragment() {
 			// the selected fill behind the open tab
 			vec4 tr = vec4(socket.x - tile.x * 0.5, pill.y + tile.y, tile.x, pill.w - tile.y * 2.0);
 			float t_in = 1.0 - smoothstep(-0.5, 0.5, sd_round_box(p, tr, 12.0));
-			col = mix(col, c_sel_fill.rgb, t_in);
+			col = mix(col, c_sel_fill.rgb, t_in * sel_k);
 		}
 		// the one 1 px border, just inside the edge
 		float rim = 1.0 - smoothstep(0.0, 1.0, abs(d + 0.5));

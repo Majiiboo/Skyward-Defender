@@ -1218,6 +1218,16 @@ func _ops_row_v4(hs: Dictionary) -> HBoxContainer:
 		pods = _ops_card("ChestButton", "chest", "SUPPLY POD", _chest_popup)
 	row.add_child(_ops_slot("PodSlot", pods))
 	row.visible = pat != null or pods != null
+	# (sweep1, 9 Dec) A CARD STANDING ALONE TAKES THE WHOLE ROW: on stages 2 to 6 the Supply Pod stood in the right half
+	# beside an empty left half (lopsided). The empty half steps aside (it is still there, hidden) and the one card
+	# fills the row with its picture and words centred as a group (_ops_art), until its neighbour opens. Nothing
+	# about WHEN a card opens changes.
+	if (pat == null) != (pods == null):
+		(row.get_node("PatrolSlot" if pat == null else "PodSlot") as Control).visible = false
+		var only: Button = pods if pat == null else pat
+		only.set_meta("ops_wide", true)
+		only.resized.connect(_ops_art.bind(only))
+		_ops_art(only)
 	return row
 
 # an operations card's fixed half of the row: equal width (and height) whether or not its card is open yet
@@ -1278,18 +1288,25 @@ func _ops_card(node_name: String, kind: String, title: String, on_press: Callabl
 	_ops_art(b)
 	return b
 
+const OPS_WIDE_TEXT := 150.0   # the words' room on a card that has the whole row (sweep1)
 # the picture's box and the words' room, for the card's height (96, or 80 on a short screen)
 func _ops_art(b: Button) -> void:
 	var h := V4_OPS_H_SHORT if _short else V4_OPS_H
 	var art := h - 8.0
+	# a card alone in the row (sweep1, meta "ops_wide"): picture + words centred as one group; else from the left edge
+	var x0 := 6.0
+	var right := -8.0
+	if bool(b.get_meta("ops_wide", false)) and b.size.x > art + 6.0 + OPS_WIDE_TEXT + 14.0:
+		x0 = floorf((b.size.x - (art + 6.0 + OPS_WIDE_TEXT)) * 0.5)
+		right = -(b.size.x - (x0 + art + 6.0 + OPS_WIDE_TEXT))
 	var prop := b.get_node_or_null("Prop") as Control
 	if prop != null:
-		prop.position = Vector2(6.0, 4.0)
+		prop.position = Vector2(x0, 4.0)
 		prop.size = Vector2(art, art)
 	var txt := b.get_node_or_null("OpsText") as Control
 	if txt != null:
-		txt.offset_left = art + 12.0
-		txt.offset_right = -8.0
+		txt.offset_left = x0 + art + 6.0
+		txt.offset_right = right
 
 # H7 (8 Dec): THE PATROL CARD SAYS WHAT IS HAPPENING, from patrol.gd's own state (it said "Stage 25", which Home says
 # already): the store is full (Patrol.CAP_S: nothing more comes until a collect) -> "Storage full"; coins in the store

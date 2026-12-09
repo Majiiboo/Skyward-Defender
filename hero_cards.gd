@@ -27,6 +27,7 @@ const HID_NAME := "Not yet discovered"
 const HID_HINT := "Take it in a fight to see what it does"
 const SHADE_COL := Color(0.015, 0.03, 0.06, 0.92)   # the tint that turns an emblem into a dark shape
 const SHADE_GRAD := 0.5                            # how much of the card's colour stays behind that shape
+const FRESH_LINE := "Evolutions you take in a fight from now on appear here."   # (sweep1: the one quiet line of an empty collection; an old save starts at 0)
 
 # the basic cards of this hero, his own first, then by the level they open at (smoke and the Star Chart)
 static func basics(hero_id: String) -> Array:
@@ -368,7 +369,12 @@ static func _recipe(f: String, px: float, dim: bool, ring: String = "", tap: Cal
 		col.add_theme_constant_override("separation", 3)
 		col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var veil := hid and sp == f   # (an evolution never taken: its emblem a dark shape, its name kept back)
-		col.add_child(_mini(sp, px * (1.12 if sp == f else 1.0), dim, sp == ring, go, veil))
+		var pic_box := _mini(sp, px * (1.12 if sp == f else 1.0), dim, sp == ring, go, veil)
+		# (sweep1) THE LEVEL THE RULE NEEDS, on the main card only: the evolution is ready with its main card at
+		# Cards.evo_level (level 3, or the card's top when it has fewer); the partner is needed once, so it wears none
+		if sp == String(parts[0]) and Cards.CARDS.has(sp) and Cards.evo_level(sp) > 1:
+			pic_box.add_child(_need_tag(Cards.evo_level(sp), dim))
+		col.add_child(pic_box)
 		var nm := UIKit.label(HID_NAME if veil else String(Cards.def(sp).name), 11, Color(1, 1, 1, 0.45) if dim else (UIKit.SOFT if veil else (GOLD if sp == f else UIKit.TEXT)), HORIZONTAL_ALIGNMENT_CENTER)
 		nm.name = "PieceName"
 		nm.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -411,6 +417,26 @@ static func _recipe(f: String, px: float, dim: bool, ring: String = "", tap: Cal
 		row.add_child(hit)
 	return row
 
+# the small quiet "Lv.3" tag on a recipe's main card (sweep1): a dark pill hanging off the picture's top right corner (most of it beside the picture, over the "+" gap: the art stays readable)
+static func _need_tag(lv: int, dim: bool) -> PanelContainer:
+	var tag := PanelContainer.new()
+	tag.name = "NeedLv"
+	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := UIKit.pill(Color(UIKit.T_BG, 0.92), 8, Vector2(5, 0))
+	sb.border_color = UIKit.T_BORDER
+	sb.set_border_width_all(1)
+	tag.add_theme_stylebox_override("panel", sb)
+	var l := UIKit.label("Lv.%d" % lv, 11, UIKit.T_TEXT2, HORIZONTAL_ALIGNMENT_CENTER)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tag.add_child(l)
+	tag.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	tag.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	tag.offset_right = 16
+	tag.offset_top = -9
+	if dim:
+		tag.modulate.a = 0.55
+	return tag
+
 # a recipe piece's lit edge follows the house squeeze: it shows once the press look is on (UIKit sets "press_in"
 # when it squeezes, PRESS_DELAY_MS after the touch inside a scroller), so a finger that starts a scroll never lights it
 static func _lit_soon(w: WeakRef) -> void:
@@ -449,10 +475,12 @@ static func _recipe_row(f: String, note: String, times: int = -1) -> Button:
 	b.custom_minimum_size = Vector2(0, 104)
 	b.clip_contents = true
 	var fc: Color = Cards.COLOR.fusion
-	var sb := UIKit.box(Color(UIKit.CARD_HI, 0.55), Color(fc, 0.16 if note != "" else 0.32), 16.0, 1)
+	# (sweep1: the row wears the ONE quiet structural border, pressed = the same border on a lifted fill, as the kit's
+	# cards do; the evolution's own emblem carries the colour. It was a purple border on every row.)
+	var sb := UIKit.box(Color(UIKit.CARD_HI, 0.55), UIKit.T_BORDER, 16.0, 1)
 	b.add_theme_stylebox_override("normal", sb)
 	b.add_theme_stylebox_override("hover", sb)
-	b.add_theme_stylebox_override("pressed", UIKit.box(Color(UIKit.CARD_HI, 0.85), Color(fc, 0.6), 16.0, 1))
+	b.add_theme_stylebox_override("pressed", UIKit.box(Color(UIKit.CARD_HI, 0.85), UIKit.T_BORDER, 16.0, 1))
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	UIKit.surface(b, Color(fc, 0.0 if note != "" or times == 0 else 0.5))   # (the light is for what he has: open and, with the collection, discovered)
 	var badge := note != "" or times >= 0   # (with the collection every row keeps the right column: the recipes line up down the list)
@@ -678,13 +706,18 @@ static func _fill(body: VBoxContainer, kind: String, ctx: Dictionary, host: Cont
 	head.add_child(t)
 	var rec := _rec(ctx)
 	# THE COLLECTION: the Evolutions tab counts every evolution in the game ("7 of 27 discovered": each hero's
-	# signature lives in his own book), the other tabs what is open for him (the book's foot still says how many
+	# signature lives in his own book), the other tabs what is open for him (on those the book's foot still says how many
 	# evolutions are open)
 	var cl := UIKit.label(found_text(rec) if kind == "evo" else "%d of %d open" % [_count_open(ids, ctx), ids.size()], 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_RIGHT)
 	cl.name = "Count"
 	head.add_child(cl)
 	body.add_child(head)
 	if kind == "evo":
+		if Cards.evo_count(rec, collection()) == 0:   # (sweep1: an old save starts at 0: one quiet line says why, until the first one is taken)
+			var fresh_l := UIKit.label(FRESH_LINE, 12, UIKit.SOFT)
+			fresh_l.name = "FreshLine"
+			fresh_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			body.add_child(fresh_l)
 		body.add_child(UIKit.label(EVO_RULE, 12, UIKit.SOFT))
 		# the quiet line for the hero whose book this is: how many of HIS evolutions he has taken himself
 		var mine := UIKit.sheet_bar(float(Cards.evo_count(rec, ids, hero_id)), float(ids.size()), hero_text(rec, hero_id), UIKit.T_TEXT2)
@@ -852,7 +885,18 @@ static func show(host: Control, hero_id: String, save: Dictionary) -> Control:
 		icons.append(UIKit.element_icon(Heroes.element_of(hero_id)) if k == "hero" else UIKit.ic(String(TAB_ICON.get(k, "st_atk"))))
 		counts.append(of_kind(String(k), hero_id).size())
 	var badges: Array = []
+	# the foot: the whole book in one line. (sweep1: on the Evolve tab only the cards half: that tab already counts
+	# evolutions twice, the collection and this hero's own, and a third count beside them confused)
+	var all_b: Array = []
+	for k in ["off", "def", "heal", "util", "hero", "base"]:
+		all_b.append_array(of_kind(k, hero_id))
+	var evs := evolutions(hero_id)
+	var foot_cards := "%d of %d cards open" % [_count_open(all_b, ctx), all_b.size()]
+	var foot_all := foot_cards + "  ·  %d of %d evolutions" % [_count_open(evs, ctx), evs.size()]
+	var foot_l := UIKit.label(foot_all, 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+	foot_l.name = "FootLine"
 	var tabs := UIKit.tabs(names, func(i: int):
+		foot_l.text = foot_cards if String(Cards.KIND_ORDER[i]) == "evo" else foot_all
 		# each kind keeps where it was scrolled to for the session (MOTION-STANDARD 2.3, phase 3): the list's memory
 		# stores the old kind's place and puts the new kind back where it was (it also stores the open kind's place
 		# whenever it rests and when the sheet closes)
@@ -900,12 +944,7 @@ static func show(host: Control, hero_id: String, save: Dictionary) -> Control:
 				(badges[j] as Control).visible = not any and i != int(layer.get_meta("tab", 0))
 	layer.set_meta("on_seen", tab_news)
 	tab_news.call()
-	# the foot: the whole book in one line
-	var all_b: Array = []
-	for k in ["off", "def", "heal", "util", "hero", "base"]:
-		all_b.append_array(of_kind(k, hero_id))
-	var evs := evolutions(hero_id)
-	foot.add_child(UIKit.label("%d of %d cards open  ·  %d of %d evolutions" % [_count_open(all_b, ctx), all_b.size(), _count_open(evs, ctx), evs.size()], 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+	foot.add_child(foot_l)
 	# one height for every tab (the sheet does not jump as tabs change), as tall as the phone allows
 	var fit := func():
 		if not is_instance_valid(sc) or not is_instance_valid(host):

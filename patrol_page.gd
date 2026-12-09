@@ -9,7 +9,7 @@ extends Control
 #   - the rate strip: coins an hour and one headline item an hour at full speed (Patrol.per_wave x WAVES_PER_HOUR,
 #     with the Research Tree's Patrol bonus);
 #   - the 12 h store bar in three parts (full speed 3 h, half 3 h, a quarter 6 h: Patrol.FULL_S / HALF_S / CAP_S),
-#     filling left to right with the time stored; a gold "Store full" at its end, else "7h 20m of 12h";
+#     filling left to right with the time stored; a gold "Storage full" at its end (the same words as Home's Patrol card), else "7h 20m of 12h";
 #   - the loot as TEN fixed slots (dark metal tiles, the tier as light on the frame, the count in the corner), filled
 #     as loot lands, plainest first (the house order, Rewards.items), empty ones dark;
 #   - the foot: gold COLLECT (free, any time; greyed while nothing whole is stored) and the dark "Claim again · 5 Fuel"
@@ -225,7 +225,7 @@ func _fill() -> void:
 	rh.add_child(_rate(Rewards.icon_of({"k": hl}), UIKit.num(roundi(hr)) if hr >= 10.0 else "%.1f" % hr))
 	rp.add_child(rh)
 	_dyn.add_child(rp)
-	# the store bar: three parts, the time stored, Store full in gold
+	# the store bar: three parts, the time stored, Storage full in gold
 	var full := float(p.stored_s) >= Patrol.CAP_S - 1.0
 	var brow := HBoxContainer.new()
 	brow.name = "StoreRow"
@@ -239,7 +239,7 @@ func _fill() -> void:
 	_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	brow.add_child(_bar)
-	var tl := UIKit.title("Store full" if full else time_text(float(p.stored_s)), 14, UIKit.GOLD if full else UIKit.SOFT)
+	var tl := UIKit.title("Storage full" if full else time_text(float(p.stored_s)), 14, UIKit.GOLD if full else UIKit.SOFT)
 	tl.name = "StoreTime"
 	brow.add_child(tl)
 	_dyn.add_child(brow)

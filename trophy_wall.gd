@@ -3,13 +3,13 @@ extends Control
 # A lit room, purely for show: NOTHING here pays, grants or unlocks anything. Opened from the Home profile sheet
 # ("Trophies"); Back (and the phone's Back) return to Home.
 # Top to bottom:
-#   - the header: Back, the title, "Wall 42%" with a small fill bar (tiers reached of the tiers that are open);
+#   - the header: Back and the title (sweep1, 9 Dec: the "Wall 42%" share and its bar are gone: a museum does not grade);
 #   - THE ROOM (the page's star): the spotlight plinth under a beam with the trophy you chose (else your highest),
 #     flanked by the six planet-boss plaques (Luna's plaque, the boss in its round window once she is beaten);
 #   - the shelf chips: Battle, Long Haul, Skill, Modes, Secrets (sub-tabs, never a long scroll);
 #   - the shelf: rows of three plinths on a lit board. An earned trophy stands on its tier's metal plinth (bronze,
 #     silver, gold); one not earned yet is the dark outline of its own shape on the unlit plinth; a secret is a
-#     blank "?" until found. Under each: its name, three tier pips (filled = reached) and a thin bar to the next tier.
+#     blank "?" until found. Under each: its name and three tier pips (filled = reached); the progress to the next tier is in its sheet only.
 #   - a tap on a trophy opens the house sheet: the trophy on its plinth, what it counts, each tier with its number
 #     and the day it was reached (when the save knows), the bar to the next one, and "Put in the spotlight".
 # Luna's art is only keyed, scaled, tinted and placed (tools/cut_trophies.gd -> trophies/). The room, the boards, the
@@ -75,7 +75,7 @@ static func outline(tex: Texture2D) -> Texture2D:
 
 const ROOM_MIN := 230.0
 const ROOM_MAX := 350.0
-const FOOT := 44.0            # the front of a shelf board: a trophy's name, pips and bar
+const FOOT := 44.0            # the front of a shelf board: a trophy's name and pips
 const PLAQUE := Vector2(108, 60)
 
 var _save: Dictionary = {}
@@ -83,7 +83,6 @@ var _st: Dictionary = {}
 var _shelf := 0
 var _shelf_box: VBoxContainer
 var _room: PanelContainer
-var _wall: HBoxContainer
 var _sheet: Control = null
 
 func _ready() -> void:
@@ -132,11 +131,7 @@ func _build() -> void:
 	var page := VBoxContainer.new()
 	page.add_theme_constant_override("separation", 12)
 	root.add_child(page)
-	_wall = HBoxContainer.new()
-	_wall.name = "WallMeter"
-	_wall.add_theme_constant_override("separation", 8)
-	_wall.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	page.add_child(UIKit.page_header("Trophies", _back, _wall))
+	page.add_child(UIKit.page_header("Trophies", _back))   # (sweep1: no "Wall NN%" and no bar: a museum does not grade)
 	_room = PanelContainer.new()
 	_room.name = "Room"
 	_room.add_theme_stylebox_override("panel", UIStates.glass(18.0))
@@ -161,30 +156,9 @@ func _build() -> void:
 	wall.add_theme_stylebox_override("panel", wsb)
 	wall.add_child(_shelf_box)
 	page.add_child(wall)
-	_fill_meter()
 	_fill_room()
 	_fill_shelf()
 	UIKit.reveal(_shelf_box, 0.05)
-
-func _fill_meter() -> void:
-	UIKit.clear(_wall)
-	var pc := Trophies.percent(_save)
-	var share := float(pc[0]) / maxf(float(pc[1]), 1.0)
-	var bar := ProgressBar.new()
-	bar.name = "WallBar"
-	bar.min_value = 0.0
-	bar.max_value = 1.0
-	bar.value = share
-	bar.show_percentage = false
-	bar.custom_minimum_size = Vector2(72, 6)
-	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	bar.add_theme_stylebox_override("background", UIKit.pill(UIKit.T_TRACK, 3, Vector2.ZERO))
-	bar.add_theme_stylebox_override("fill", UIKit.pill(UIKit.T_TEXT2, 3, Vector2.ZERO))
-	_wall.add_child(bar)
-	UIKit.glide_bar(bar)
-	var l := UIKit.title("Wall %d%%" % roundi(share * 100.0), 15, UIKit.TEXT)
-	l.name = "WallText"
-	_wall.add_child(l)
 
 # ---------------------------------------------------------------- the room: plaques, the spotlight, plaques
 func _fill_room() -> void:
@@ -250,10 +224,6 @@ func _pick_shelf(i: int) -> void:
 func _fill_shelf() -> void:
 	UIKit.clear(_shelf_box)
 	var list := Trophies.shelf_list(_shelf)
-	var left := 0
-	for t in list:
-		if Trophies.is_secret(t) and int(_st[String(t.id)].tier) == 0:
-			left += 1
 	var n_rows := 2
 	for r in n_rows:
 		var board := Board.new()
@@ -287,11 +257,7 @@ func _fill_shelf() -> void:
 				note.set_anchors_preset(Control.PRESET_FULL_RECT)
 				note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 				board.add_child(note)
-	if _shelf == 4:
-		var txt := "Every secret found" if left == 0 else ("1 secret left" if left == 1 else "%d secrets left" % left)
-		var l := UIKit.label(txt, 13, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
-		l.name = "SecretsLeft"
-		_shelf_box.add_child(l)
+	# (sweep1: the Secrets shelf no longer counts what is left: an unfound secret is a blank "?" and says no more)
 
 func _gap(ratio: float) -> Control:
 	var sp := Control.new()
@@ -318,11 +284,7 @@ func _stand_for(t: Dictionary) -> Stand:
 		st.caption = "Secret"
 	else:
 		st.tex = pic(id) if tier > 0 else outline(pic(id))
-		st.caption = String(t.name)
-		var ts: Array = s.tiers
-		if tier < ts.size():
-			var lo := 0.0 if tier == 0 else float(ts[tier - 1])
-			st.frac = clampf((float(s.value) - lo) / maxf(float(ts[tier]) - lo, 1.0), 0.0, 1.0)
+		st.caption = String(t.name)   # (sweep1: no bar to the next tier on the shelf; the progress is in the tapped trophy's sheet)
 	st.fresh = tier > int(s.seen)
 	st.pressed.connect(_trophy_sheet.bind(id))
 	return st
@@ -358,12 +320,8 @@ func _trophy_sheet(id: String) -> void:
 			var ds: Array = s.dates
 			o["rows"] = [[null, "Found", Trophies.date_text(int(ds[0]) if not ds.is_empty() else 0)]]
 		else:
-			var left := 0
-			for q in Trophies.shelf_list(4):
-				left += 1 if int(_st[String(q.id)].tier) == 0 else 0
 			o["title"] = "Secret"
 			o["sub"] = "Found by playing, not by looking."
-			o["lines"] = ["1 secret left" if left == 1 else "%d secrets left" % left]
 	else:
 		o["kicker"] = String(Trophies.TIER_NAMES[tier - 1]) if tier > 0 else "Not earned yet"
 		o["title"] = String(t.name)
@@ -435,7 +393,7 @@ func _dbg_plaque(i: String) -> void:
 # ================================================================================================== the pieces
 
 # ONE TROPHY ON ITS PLINTH: Luna's plinth, her trophy standing on its top face (or its dark outline, or a secret's
-# "?"), then on the board's front the name, the tier pips and the thin bar to the next tier.
+# "?"), then on the board's front the name and the tier pips.
 # spot = the spotlight (her tall plinth, name and tier under it); display = a picture only (the sheet's head).
 class Stand extends Button:
 
@@ -450,7 +408,6 @@ class Stand extends Button:
 	var sub := ""
 	var tier := 0
 	var tier_n := 0
-	var frac := -1.0
 	var fresh := false
 	var _t := 0.0
 	var _name: Label
@@ -569,11 +526,6 @@ class Stand extends Button:
 				else:
 					pts.append(pts[0])
 					draw_polyline(pts, UIKit.T_BORDER.lightened(0.25), 1.0, true)
-		if frac >= 0.0:
-			var bw := minf(size.x * 0.5, 72.0)
-			var br := Rect2(size.x * 0.5 - bw * 0.5, avail + 38.0, bw, 3.0)
-			draw_rect(br, UIKit.T_TRACK)
-			draw_rect(Rect2(br.position, Vector2(bw * frac, 3.0)), UIKit.T_TEXT2)
 
 # THE SHELF BOARD a row of plinths stands on: a lit top edge, a matte front, a soft shadow under it
 class Board extends Control:
@@ -609,6 +561,7 @@ class SpotStage extends Control:
 # Not beaten: the plaque is dark and its window empty (the tap says what lights it).
 class Plaque extends Button:
 	const HOLE := 0.215   # the window's diameter, as a share of the plaque's width
+	const EMPTY_TINT := Color(0.38, 0.35, 0.37, 1.0)   # an empty holder: dark, and its cyan (green + blue) dimmed a little more than its red
 	var boss: Dictionary = {}
 	var _plaque: Texture2D
 	var _face: Texture2D
@@ -634,4 +587,6 @@ class Plaque extends Button:
 			var fs := Vector2(_face.get_size())
 			var k := d * 1.02 / maxf(fs.x, fs.y)
 			draw_texture_rect(_face, Rect2(c - fs * k * 0.5, fs * k), false)
-		draw_texture_rect(_plaque, r, false, Color.WHITE if _face != null else Color(0.42, 0.46, 0.52, 1.0))
+		# (sweep1: an EMPTY holder is far quieter than a lit one: Luna's plaque tinted to about 36% brightness, its cyan
+		# frame held back most, so the trophy in the spotlight leads; a lit plaque is her picture untouched)
+		draw_texture_rect(_plaque, r, false, Color.WHITE if _face != null else EMPTY_TINT)

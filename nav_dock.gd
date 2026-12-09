@@ -36,6 +36,7 @@ const M_BOTTOM := 6.0           # ... ends this far above the screen bottom (plu
 const M_RADIUS := 16.0
 const M_LIFT := 2.0            # the open icon sits this little higher (the crystal's was F_LIFT, up into its socket)
 const M_TILE := Vector2(68.0, 5.0)   # the selected seat: its width, its inset from the bar's top and bottom
+const M_SEAT_K := 0.82             # how much of T_SEL_FILL the seat shows over the panel (sweep1, 9 Dec: 18% quieter; it was 1.0)
 const M_MARK := Vector2(28.0, 3.0)   # the selection mark on the top edge: width, height
 
 static var _matte_on := -1   # read once (hub.gd asks every frame): -1 = not read yet, 0 = the crystal, 1 = matte
@@ -119,6 +120,7 @@ func setup(bar: Control) -> void:
 			_mat.set_shader_parameter("c_border", UIKit.T_BORDER)
 			_mat.set_shader_parameter("c_select", UIKit.T_SELECT)
 			_mat.set_shader_parameter("c_sel_fill", UIKit.T_SEL_FILL)
+			_mat.set_shader_parameter("sel_k", M_SEAT_K)
 			_mat.set_shader_parameter("radius", M_RADIUS)
 			_mat.set_shader_parameter("tile", M_TILE)
 			_mat.set_shader_parameter("mark", M_MARK)

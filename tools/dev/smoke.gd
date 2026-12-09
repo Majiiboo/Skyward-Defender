@@ -274,6 +274,9 @@ func _initialize() -> void:
 	# ---- NAVBAR: the matte bottom bar, once for every page (DESIGN-DECISIONS.md H7; REVIEW-navbar.md) ----
 	await _check_navbar()
 	# ---- end NAVBAR ----
+	# ---- SWEEP1: the small settled fixes of 9 Dec (REVIEW-sweep1.md) ----
+	await _check_sweep1()
+	# ---- end SWEEP1 ----
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -12426,7 +12429,7 @@ func _check_patrol_page() -> void:
 			_expect(col != null and not col.disabled, "patrol page: COLLECT is lit while something whole is stored")
 		else:
 			_expect(nudge == null, "patrol page: at the top stage only the WHY line")
-			_expect(tl != null and tl.text == "Store full", "patrol page: a full store says Store full (%s)" % (tl.text if tl != null else "none"))
+			_expect(tl != null and tl.text == "Storage full", "patrol page: a full store says Storage full, as Home does (%s)" % (tl.text if tl != null else "none"))
 			_expect(col != null and col.disabled, "patrol page: COLLECT greyed while nothing whole is stored")
 		pg.queue_free()
 		await process_frame
@@ -16285,7 +16288,7 @@ func _check_trophy() -> void:
 	for sd in sec:
 		blank += 1 if bool(sd.get("hidden_secret")) and String(sd.get("caption")) == "Secret" and sd.get("tex") == null else 0
 	var left := pg.find_child("SecretsLeft", true, false) as Label
-	_expect(sec.size() == 3 and blank == 3 and left != null and left.text == "3 secrets left", "trophy page: an unfound secret is a blank plate (no name, no picture); the shelf says how many are left")
+	_expect(sec.size() == 3 and blank == 3 and left == null, "trophy page: an unfound secret is a blank plate (no name, no picture), and nothing counts what is left (sweep1)")
 	pg.call("_pick_shelf", 1)
 	await process_frame
 	var arch := pg.find_child("Trophy_architect", true, false)
@@ -17130,3 +17133,134 @@ func _check_lunaart() -> void:
 	Progress.write(keep)
 	print("lunaart: checked (%d failures in all so far)" % fails)
 # ==== END LUNAART ====
+
+# ==== SWEEP1: the small settled fixes of 9 Dec (REVIEW-sweep1.md) ====
+# A the Trophy Wall grades nothing (no "Wall NN%", no secrets count, no bar under a shelf trophy; an empty plaque holder
+# is dark); B the Evolutions tab (one quiet line while nothing is discovered, the level on the main card, the quiet
+# border, no third count in the foot); C the bottom bar's seat is quieter; D a card alone in Home's row takes the row.
+func _check_sweep1() -> void:
+	var keep := Progress.read()
+	var was_dev := DevTools.on
+	DevTools.on = false
+	# --- A the wall
+	var f := FileAccess.open("res://tools/dev/save_trophy.json", FileAccess.READ)
+	var vet: Dictionary = JSON.parse_string(f.get_as_text())
+	f.close()
+	Progress.write(vet)
+	var pg: Control = (load("res://trophy_wall.tscn") as PackedScene).instantiate()
+	root.add_child(pg)
+	for i in 3:
+		await process_frame
+	_expect(pg.find_child("WallText", true, false) == null and pg.find_child("WallBar", true, false) == null and pg.find_child("WallMeter", true, false) == null and pg.find_children("*", "ProgressBar", true, false).is_empty(),
+		"sweep1 A1: the wall's header has no percent and no bar")
+	var hunter := pg.find_child("Trophy_t_hunter", true, false)
+	_expect(hunter != null and not ("frac" in hunter) and int(hunter.get("tier_n")) == 3 and String(hunter.get("caption")) != "", "sweep1 A3: a shelf trophy keeps its name and three pips, and has no bar to the next tier")
+	pg.call("_pick_shelf", 4)
+	await process_frame
+	var said := _texts_of(pg)
+	_expect(pg.find_child("SecretsLeft", true, false) == null and not said.contains("secrets left") and not said.contains("secret left") and not said.contains("Every secret"), "sweep1 A2: the Secrets shelf does not count what is left")
+	var blank := ""
+	for sd in pg.find_children("Trophy_*", "Button", true, false):
+		if bool(sd.get("hidden_secret")):
+			blank = String(sd.name).trim_prefix("Trophy_")
+			break
+	if blank != "":
+		pg.call("_trophy_sheet", blank)
+		await process_frame
+		var sh := pg.get("_sheet") as Control
+		var sh_said := _texts_of(sh) if sh != null else "left"
+		_expect(sh != null and not sh_said.contains("left") and sh_said.contains("Secret"), "sweep1 A2: an unfound secret's sheet does not count either (%s)" % sh_said)
+	var plaque_cls: GDScript = (load("res://trophy_wall.gd") as GDScript).get_script_constant_map()["Plaque"]   # (by load: naming the class here would compile it before the autoloads exist)
+	var tint: Color = plaque_cls.get_script_constant_map()["EMPTY_TINT"]
+	_expect(tint.get_luminance() >= 0.3 and tint.get_luminance() <= 0.45 and tint.r >= tint.g and tint.r >= tint.b, "sweep1 A4: an empty plaque holder is drawn at about 35 to 45 percent, its cyan held back (%.2f)" % tint.get_luminance())
+	pg.queue_free()
+	await process_frame
+	# --- B the Evolutions tab
+	var host := Control.new()
+	host.size = Vector2(480, 960)
+	root.add_child(host)
+	await process_frame
+	var evo_i: int = Cards.KIND_ORDER.find("evo")
+	for with_rec: bool in [false, true]:
+		var sv := vet.duplicate(true)
+		sv.erase("evo_found")
+		if with_rec:
+			sv["evo_found"] = {"storm_volley": {"rook": 1}}
+		var book := HeroCards.show(host, "rook", sv)
+		await process_frame
+		var foot_l := book.find_child("FootLine", true, false) as Label
+		_expect(foot_l != null and foot_l.text.contains("cards open") and foot_l.text.contains("evolutions"), "sweep1 B1: on a cards tab the foot keeps both counts")
+		(book.get_meta("pick_tab") as Callable).call(evo_i)
+		await process_frame
+		_expect(foot_l != null and foot_l.text.contains("cards open") and not foot_l.text.contains("evolutions"), "sweep1 B1: on the Evolve tab the foot does not count evolutions a third time (%s)" % (foot_l.text if foot_l != null else "none"))
+		var body := book.get_meta("body") as Control
+		var fl := body.find_child("FreshLine", true, false) as Label
+		_expect((fl != null) == (not with_rec) and (fl == null or fl.text == HeroCards.FRESH_LINE), "sweep1 B4: the quiet line shows only while nothing is discovered (record: %s)" % str(with_rec))
+		var row := body.find_child("Recipe_storm_volley", true, false) as Button
+		_expect(row != null, "sweep1 B: Rook's book has the Storm Volley recipe")
+		if row != null:
+			var nb := row.get_theme_stylebox("normal") as StyleBoxFlat
+			var pb := row.get_theme_stylebox("pressed") as StyleBoxFlat
+			_expect(nb != null and nb.border_color.is_equal_approx(UIKit.T_BORDER) and pb != null and pb.border_color.is_equal_approx(UIKit.T_BORDER), "sweep1 B2: a recipe row wears the quiet structural border, pressed too (the house squeeze shows the press) (%s, %s)" % [str(nb.border_color) if nb != null else "none", str(pb.bg_color) if pb != null else "none"])
+			var tags := row.find_children("NeedLv", "PanelContainer", true, false)
+			var main_id := String(Cards.FUSIONS["storm_volley"].parts[0])
+			_expect(tags.size() == 1 and HeroCards._find_label(tags[0], "Lv.%d" % Cards.evo_level(main_id)) != null and Cards.evo_level(main_id) == mini(int(Cards.CARDS[main_id].max), Cards.MAIN_TOP),
+				"sweep1 B3: the main card alone wears the level the rule needs (Lv.%d), read from cards.gd" % Cards.evo_level(main_id))
+		book.queue_free()
+		await process_frame
+	host.queue_free()
+	# --- C the bar's seat
+	_expect(NavDock.M_SEAT_K >= 0.8 and NavDock.M_SEAT_K <= 0.85 and FileAccess.get_file_as_string("res://nav_matte.gdshader").contains("t_in * sel_k") and FileAccess.get_file_as_string("res://nav_dock.gd").contains("set_shader_parameter(\"sel_k\", M_SEAT_K)"),
+		"sweep1 C: the selected seat shows 15 to 20 percent less of its fill (%.2f)" % NavDock.M_SEAT_K)
+	var HUBS: GDScript = load("res://hub.gd")
+	# ... and opening another tab moves no icon sideways and leaves the bar as tall as it was
+	var dn: Dictionary = await _v4_hub(_v4_save(27, 26), 800)
+	var hubn: Control = dn.hub
+	for i in 20:
+		await process_frame
+	var nav0 := (hubn.get_node("NavBar") as Control).get_global_rect()
+	var xs0: Array = []
+	for tab: String in HUBS.get("NAV_TABS"):
+		xs0.append((hubn._nav_btn(tab) as Control).get_global_rect())
+	hubn._on_nav_tap("NavModes", String((HUBS.get("NAV_PATHS") as Dictionary)["NavModes"]))
+	var t_nav := Time.get_ticks_msec() + 1500
+	while Time.get_ticks_msec() < t_nav:
+		await process_frame
+	var moved: Array = []
+	var ti := 0
+	for tab: String in HUBS.get("NAV_TABS"):
+		var r1 := (hubn._nav_btn(tab) as Control).get_global_rect()
+		var r0: Rect2 = xs0[ti]
+		if absf(r1.position.x - r0.position.x) > 0.5 or absf(r1.size.x - r0.size.x) > 0.5 or absf(r1.size.y - r0.size.y) > 0.5:
+			moved.append("%s %s -> %s" % [tab, str(r0), str(r1)])
+		ti += 1
+	var nav1 := (hubn.get_node("NavBar") as Control).get_global_rect()
+	_expect(moved.is_empty() and nav1.is_equal_approx(nav0), "sweep1 C: opening Modes moves no tab sideways and the bar keeps its box (%s; %s -> %s)" % [str(moved), str(nav0), str(nav1)])
+	await _v4_free(dn)
+	# --- D Home: a card alone takes the row; two share it in halves; nothing opens earlier or later
+	var wide_text := float(HUBS.get_script_constant_map()["OPS_WIDE_TEXT"])
+	for st: int in [3, 8]:
+		var hs := _v4_save(st, st)
+		var both := Unlocks.open(hs, "patrol")
+		var d: Dictionary = await _v4_hub(hs, 960)
+		var hub: Control = d.hub
+		var ops := hub.find_child("OpsRow", true, false) as Control
+		var pod := hub.find_child("ChestButton", true, false) as Control
+		var pat := hub.find_child("PatrolButton", true, false) as Control
+		_expect(ops != null and pod != null and (pat != null) == both, "sweep1 D2: stage %d: the Supply Pod card is there, Patrol only once it is open" % st)
+		if ops != null and pod != null:
+			if both:
+				_expect(pat != null and absf(pod.size.x - pat.size.x) < 1.5 and pod.size.x < ops.size.x * 0.5, "sweep1 D2: two cards share the row in equal halves (%d, %d)" % [int(pod.size.x), int(pat.size.x) if pat != null else 0])
+			else:
+				var prop := pod.get_node_or_null("Prop") as Control
+				var txt := pod.get_node_or_null("OpsText") as Control
+				var mid := (prop.position.x + txt.position.x + wide_text) * 0.5 if prop != null and txt != null else -1.0
+				_expect(absf(pod.size.x - ops.size.x) < 1.5 and not (hub.find_child("PatrolSlot", true, false) as Control).visible and absf(mid - pod.size.x * 0.5) < 2.0,
+					"sweep1 D2: a card alone takes the whole row, its picture and words centred (card %d of %d, group centre %d)" % [int(pod.size.x), int(ops.size.x), int(mid)])
+		await _v4_free(d)
+	_expect(FileAccess.get_file_as_string("res://patrol_page.gd").contains("\"Storage full\" if full") and not FileAccess.get_file_as_string("res://patrol_page.gd").contains("Store full") and FileAccess.get_file_as_string("res://hub.gd").contains("return \"Storage full\""),
+		"sweep1 D1: Home and the Patrol page say Storage full, in the same words")
+	DevTools.on = was_dev
+	Progress.write(keep)
+	print("sweep1: checked (%d failures in all so far)" % fails)
+# ==== END SWEEP1 ====
