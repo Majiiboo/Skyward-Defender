@@ -1,0 +1,117 @@
+# REVIEW: the Trophy Wall as a real screen (9 Dec 2026, DESIGN-DECISIONS N1, TROPHY-WALL-PLAN.md)
+
+Rudy, this is the wall from your plan of 4 Dec, built as its own screen with Luna's 43 pictures.
+It is **purely for show**. Nothing on it pays, grants or unlocks anything. No price, reward, unlock or difficulty
+number changed, and old saves open as before.
+
+## What it is
+
+- **A lit room.** At the top stands the **spotlight plinth** under a beam, with your proudest trophy on it. Left and
+  right of it hang the **six planet-boss plaques**: dark until you beat that boss, then lit with her face in the round
+  window.
+- **Five shelves** under it, picked with chips: Battle, Long Haul, Skill, Modes, Secrets. Each shelf is two boards of
+  three plinths, so the page never scrolls.
+- **An earned trophy** stands on its tier's metal plinth (bronze, silver, gold). **One you have not earned** is the dark
+  outline of its own shape on the unlit plinth, with its name. **A secret** is a blank "?" with no name until you find
+  it; the shelf only says "2 secrets left".
+- Under each trophy: its name, three small diamonds (filled = tier reached, hollow = still open) and a thin bar to
+  the next tier.
+- **Tap a trophy** and a sheet slides up: the trophy large on its plinth, each tier with what it asks, the day you
+  reached it (when the save knows), your progress to the next one, and **"Put in the spotlight"**.
+- **Tap a plaque** for the boss's name, or the stage whose boss lights it.
+- The header shows **"Wall 48%"** with a small bar: tiers reached out of the tiers that are open.
+- A tier you have not looked at yet glows softly and wears a small NEW chip until you tap it. On an old save's first
+  visit everything counts as seen at once, so a veteran does not get twenty NEW chips.
+
+## How to reach it
+
+Home, tap your **profile picture** (top left), then **Trophies**. That button used to jump to the Quests medals; it
+now opens the wall. There is no new Home button and no red dot. Back (and the phone's Back) return to Home.
+
+## What is on the wall today: 24 of the plan's 30
+
+**Earned from what your save already has (works on every old save, 16 trophies):**
+Enemy Hunter, Sky Shield, Boss Slayer, Flawless, Star Collector, Card Shark, Gem Hoarder, Veteran, Defender, Architect
+(all building levels added up), Archivist (Collection pages completed, not the heroes page), Wardrobe (looks earned by
+play, never Store looks), Horde Climber, Boss Rusher, Pathfinder (different Expeditions won, 1 to 12), Elite.
+The nine old trophies keep their ids and their Bronze, Silver and Gold numbers. The six boss plaques also come
+from the save (the campaign is past her stage).
+
+**Earned only from now on (8 trophies).** No old save can answer these, so the game starts counting with this build.
+One small block in the save ("tw") holds the counts:
+- **Every Hero** (different heroes you beat a planet boss with), **Underdog** (a new furthest stage won with a hero 5
+  levels under your best), **Theme Master** (a win with a full base theme, each theme once), **Recipe Book** (different
+  evolutions taken in a fight).
+- Four secrets: **By a Thread**, **Close Call**, **Bare Hands**, **Against the Grain**.
+- These count campaign fights only (not Elite, not Modes, not a borrowed kit), except Recipe Book, which counts any
+  fight.
+
+**Not on the wall yet (6 trophies).** They need the fight to watch things it does not watch today, and I did not
+change the fight for a show page: **Not a Scratch** (was the base ever damaged), **Clean Kill** (was the hero hit
+during the boss), **Steady Hands** and **Autopilot Ace** (was AUTO on or off the whole fight), and the secrets
+**Comeback** and **Nova Storm**. Your plan says a plinth nobody can light makes the wall feel broken, so they stay
+hidden until they can be earned. The Skill shelf says "4 more arrive in a later update". Luna's pictures for all six
+are cut and waiting.
+
+**Starmetal is closed.** The plan says no top tier ships before a sim shows a real player can reach it, and no sim
+was run. The numbers are in the table and one switch opens them (`Trophies.STAR_OPEN`). So today a trophy has three
+tiers and Luna's Starmetal plinth is not seen yet.
+
+**Dates.** A tier you reach from now on carries its day ("8 Dec 2026"). A tier an old save already had just says
+"Earned": the save never knew the day, and I did not make one up.
+
+## What changed outside the new files (three small hooks)
+
+1. **hub.gd:** the profile sheet's Trophies button opens the wall (two lines).
+2. **progress.gd:** one line. After each fight's record, `Trophies.note_run` counts the "from now on" trophies.
+3. **battle.gd:** two lines. The fight's end record now also carries the hero, his health and the hull at the end,
+   the ability count and the cards held. Nothing in the fight reads them; only the wall does.
+
+The Quests page still has its **Trophies tab with the ten medals that pay crystals** (600 in all). I left it exactly as
+it was, because moving those crystals is an economy change.
+
+## Luna's art
+
+All 43 pictures are cut by `tools/cut_trophies.gd` into `trophies/` (4 MB). Nothing was redrawn: the black is keyed
+away, the picture trimmed and scaled; the "not earned" outline is her own shape in one flat tint.
+- The trophies key cleanly, including the black a cup's handles close in.
+- The six profile rings are cut as her notes say but **not used yet** (frames belong to the titles-and-frames step).
+- **For Luna, small:** `plinth_bronze` has a thin pale line under the lid on its left side, and `plinth_spotlight` a
+  pale scuff along its bottom-left edge. Both are in her renders, not from the cut. They are hard to see at game
+  size; a clean re-render would remove them.
+- **A design note for Luna and you:** the plaque's round window is small (about a fifth of the plaque's width), so
+  a boss's face in it is tiny on a phone. It reads as "lit or dark", not as a portrait. A plaque with a bigger
+  window would show the boss properly.
+
+## Checks
+
+- SMOKE OK, with a new TROPHY block: the art is all there; the old nine keep their numbers; an old save's tiers come
+  from its own numbers; the first look writes only the wall's block (no coin, no crystal, no claim); a fight's record
+  counts the hero, the evolution, the furthest stage and the secrets; Modes fights, losses and borrowed kits do not
+  count; the Quests medals pay what they paid; the page has no gold button; secrets are blank; NEW goes on a tap.
+- MODES_LINE
+- Pictures: `captures_review/trophy/` at 480 x 800, 960 and 1100. Every shelf, a new player's empty wall, and the
+  sheets (all tiers reached, next tier, not earned, a found secret, a blank secret, a beaten and an unbeaten boss).
+  I looked at every one. PICTURES_LINE
+- Touch audit: TOUCH_LINE
+
+## Not done, and not checked
+
+- **Not built from the plan:** titles and profile rings (and showing them on Home and the end screen), "Share my wall",
+  the trophy row on the end screen, the "Go" button in the sheet, the first-open sweep as an animation (an old save's
+  wall simply arrives already filled), the red-dot rule, moving the 600 crystals to Career quests, and the six trophies
+  and the Starmetal tier named above.
+- **No sim was run on any threshold.** The numbers are the plan's first guesses.
+- **Not checked on a phone.** Not the touch feel, not the frame rate, not how the dark outlines read in daylight.
+- **Nothing was heard:** the page uses the house button sounds only.
+- **A real fight was not played by hand to earn a "from now on" trophy.** The quick check feeds the record a fight
+  writes, and the long modes check played every mode to its end with the new record in place.
+- Bare Hands counts a boss win where the ability was never fired. I did not measure how often that happens by
+  accident on the first boss, or what the autopilot does with the ability.
+- "Against the Grain" reads the planet's old "resist" element. Since 7 Dec nothing is resisted in the fight, so the
+  trophy is the only place that pairing still means something.
+
+## For you to decide
+
+See the list in my hand-over note (the same points, shorter): the six waiting trophies, Starmetal, the two "Trophies"
+places, the plaque window, and the rest of the plan's steps.

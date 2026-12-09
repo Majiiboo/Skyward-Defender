@@ -61,7 +61,7 @@ static func outline(tex: Texture2D) -> Texture2D:
 # ================================================================================================== the page
 
 const ROOM_MIN := 230.0
-const ROOM_MAX := 300.0
+const ROOM_MAX := 350.0
 const FOOT := 44.0            # the front of a shelf board: a trophy's name, pips and bar
 const PLAQUE := Vector2(108, 60)
 
@@ -128,7 +128,7 @@ func _build() -> void:
 	_room.name = "Room"
 	_room.add_theme_stylebox_override("panel", UIStates.glass(18.0))
 	var vh := get_viewport_rect().size.y
-	_room.custom_minimum_size = Vector2(0, clampf(vh * 0.29, ROOM_MIN, ROOM_MAX))
+	_room.custom_minimum_size = Vector2(0, clampf(ROOM_MIN + (vh - 800.0) * 0.4, ROOM_MIN, ROOM_MAX))   # a tall phone gives the spotlight more room
 	page.add_child(_room)
 	var tabs := UIKit.sub_tabs(Trophies.SHELVES, _shelf, _pick_shelf)
 	tabs.name = "Shelves"
@@ -217,7 +217,7 @@ func _fill_room() -> void:
 		stand.pressed.connect(_trophy_sheet.bind(spot_id))
 	else:
 		stand.caption = "Spotlight"
-		stand.sub = "Your proudest trophy stands here"
+		stand.sub = "Earn a trophy to light it"
 		stand.disabled = true
 	stand.set_anchors_preset(Control.PRESET_FULL_RECT)
 	stage.add_child(stand)
@@ -506,7 +506,7 @@ class Stand extends Button:
 		var pa := float(plinth.get_height()) / float(plinth.get_width())
 		var sink := 0.0 if display else 5.0   # the plinth stands ON the board (its front corner a little over the edge)
 		var tall := 0.95                      # a trophy's box, in plinth widths
-		var pw := minf(size.x * (0.74 if not spot else 0.5), (avail + sink - 4.0) / (tall + pa * (1.0 - TOP_FACE)))
+		var pw := minf(size.x * (0.84 if not spot else 0.62), (avail + sink - 4.0) / (tall + pa * (1.0 - TOP_FACE)))
 		var ph := pw * pa
 		var pr := Rect2((size.x - pw) * 0.5, avail + sink - ph, pw, ph)
 		var foot_y := pr.position.y + ph * TOP_FACE
@@ -519,7 +519,7 @@ class Stand extends Button:
 		draw_texture_rect(plinth, pr, false)
 		if hidden_secret:
 			var f := UIKit.title_font()
-			var px := int(th * 0.5)
+			var px := maxi(int(th * 0.5), 8)   # (never a zero-size font while the sheet is still laying out)
 			var w := f.get_string_size("?", HORIZONTAL_ALIGNMENT_CENTER, -1, px).x
 			draw_string(f, Vector2(size.x * 0.5 - w * 0.5, foot_y - th * 0.25), "?", HORIZONTAL_ALIGNMENT_LEFT, -1, px, Color(UIKit.T_TEXT2, 0.55))
 		elif tex != null:
