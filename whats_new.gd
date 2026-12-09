@@ -12,14 +12,14 @@ extends RefCounted
 const TITLE := "What's New"
 
 const NOTES := [
-	["Home", "A new Home: the planet up top, one mission card, one FIGHT bar."],
-	["FIGHT", "The big button now says FIGHT and shows its Fuel cost."],
-	["Shortcuts", "Recruit, Lab and Gifts in fixed places. Season is in the Store."],
-	["Patrol and Pods", "Two picture cards side by side on Home."],
-	["Colours", "Calmer, clearer colours on every page."],
-	["Reduce motion", "New setting: a still Home and softer menus."],
-	["Taps", "Every button is easier to hit."],
-	["Fuel", "Level ups fill Fuel up to 30 over your capacity."],
+	["Heroes", "A new hero column: busts on a shelf, no squares."],
+	["Trophy Wall", "New: your trophies on shelves, behind your profile."],
+	["Evolutions", "The card book now collects every evolution you take."],
+	["Bottom bar", "Calmer and flat. FIGHT is the only gold on Home."],
+	["What's next", "Base, Drone, Research and Forge show it the same way."],
+	["Modes", "Painted banners on every mode page."],
+	["Ranks", "Ten new rank insignia."],
+	["Store", "Bigger Supply Pods."],
 ]
 
 # a NEW player has never seen any build: he is not shown a list of changes (the first-hour review found
