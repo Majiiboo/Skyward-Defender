@@ -69,8 +69,16 @@ func _ready() -> void:
 		var g_equip: bool = get_tree().root.has_meta("gear_equip")   # Home's "FLY WITH HIM": the player asked for him on duty
 		if g_equip:
 			get_tree().root.remove_meta("gear_equip")
+		# (R1 review) an OWNED linked hero is in view from the page's first frame (the page is built on him), so nothing
+		# on the page can be pressed for the hero on duty and then land on the linked one 0.35 s later (a sheet opened
+		# in that time kept the first hero's face and spent on the second). The delayed part below stays for what
+		# needs the built page: a locked hero's dark figure, his NEW chip, the Looks drawer, the asked-for Equip.
+		if Heroes.ROSTER.has(gh):
+			_view_id = gh
 		get_tree().create_timer(0.35).timeout.connect(func():
 			if is_inside_tree() and Heroes.ROSTER.has(gh):
+				if _view_id != _link_view:
+					return   # the player has already tapped another face: his choice stands
 				_tap_hero(gh)   # (R1: a link only VIEWS him; the Equip button is beside him)
 				if g_equip:
 					_equip_hero(gh)
@@ -78,6 +86,8 @@ func _ready() -> void:
 					_looks_sheet()
 					_looks_pick(gl))
 	_load()
+	if _view_id != "" and not Heroes.owned(hero, _view_id):
+		_view_id = ""   # (a locked linked hero: the page is built on the hero on duty, the delayed tap shows the locked one)
 	for el in UIKit.ELEMENT_ICON:   # the Ability square draws these: loaded before the first draw (a locked hero showed a white square)
 		UIKit.element_icon(el)
 	_start_page = UIKit.tab_shown([0, 1, 2, 3], _start_page, _hidden_pages())   # a page not reached yet falls back to Pilot
@@ -93,6 +103,9 @@ func _ready() -> void:
 	_fade_in_overlay()
 	_no_focus(self)
 	get_tree().node_added.connect(_no_focus_one)
+	_link_view = _view_id   # (the hero in view once the page is built: a link's delayed part runs only while he still is)
+
+var _link_view := ""
 
 # NO FOCUS BOX ON THIS PAGE (Rudy's phone, 2026-12-04: white squares on what he tapped). A Button takes focus on a
 # touch, and a button without its own "focus" look draws the engine's default one (a pale outline) until something
@@ -1423,7 +1436,7 @@ func _merge_gear(id: String, r: String) -> void:
 	data["gear"] = GearData.write(g)
 	SaveIO.write(data)   # the safe write (save_io.gd)
 	Progress.bump("merges")
-	gear = g
+	gear = GearData.read(_vread(data))   # (R1 review: the page's weapon view stays the VIEWED hero's; `g` is the duty hero's, and a later _save would have put his weapon level on the hero in view)
 	var fx := MergeFX.new()
 	fx.src = _pic(id)
 	fx.dst = _pic(id)
@@ -1444,7 +1457,7 @@ func _quick_merge() -> void:
 	data["gear"] = GearData.write(g)
 	SaveIO.write(data)   # the safe write (save_io.gd)
 	Progress.bump("merges", made)
-	gear = g
+	gear = GearData.read(_vread(data))   # (R1 review: the page's weapon view stays the VIEWED hero's; `g` is the duty hero's, and a later _save would have put his weapon level on the hero in view)
 	var fx := MergeFX.new()
 	fx.src = load("res://parts/alloy.png") if ResourceLoader.exists("res://parts/alloy.png") else null
 	fx.dst = load("res://icons/gear_on.png")
@@ -1531,10 +1544,10 @@ func _on_loadout(i: int) -> void:
 	var data := _read()
 	var slots := Loadouts.read(data)
 	if not slots[i].set:
-		Loadouts.save_slot(data, i)
+		Loadouts.save_slot(data, i, "", _hero_id())   # (R1) the kit holds the hero IN VIEW: on duty or not, it is his kit
 		_write_data(data)
 		_paint_loadouts()
-		_toast("%s saved" % Loadouts.read(data)[i].name)
+		_toast(_kit_saved_text(String(Loadouts.read(data)[i].name)))
 		return
 	if Loadouts.active(data) == i:
 		_loadout_box(i)
@@ -1547,6 +1560,12 @@ func _on_loadout(i: int) -> void:
 		_view_hero(_duty_id())   # the kit's hero is on duty now: the showcase, roster, panel and Weapon tile show him
 		if _plat:
 			_plat.flash()
+
+# "Loadout 1 saved", or "Loadout 1 saved with Sparks" when the hero in view is not the one on duty (R1: say whose kit it is)
+func _kit_saved_text(kit_name: String) -> String:
+	if _hero_id() == _duty_id():
+		return "%s saved" % kit_name
+	return "%s saved with %s" % [kit_name, String(Heroes.ROSTER[_hero_id()].name)]
 
 # the kit in use: rename (a text box) or save what you wear now over it
 func _loadout_box(i: int) -> void:
@@ -1565,15 +1584,16 @@ func _loadout_box(i: int) -> void:
 	input.custom_minimum_size = Vector2(0, 44)
 	input.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(input)
-	var over := UIKit.gold_button("SAVE WHAT I WEAR NOW", 16)
+	# (R1) a kit saved from the page holds the hero IN VIEW; when he is not the one on duty the button names him
+	var over := UIKit.gold_button("SAVE WHAT I WEAR NOW" if _hero_id() == _duty_id() else "SAVE WITH %s" % String(Heroes.ROSTER[_hero_id()].name).to_upper(), 16)
 	over.custom_minimum_size = Vector2(0, 54)
 	over.pressed.connect(func():
 		var d2 := _read()
-		Loadouts.save_slot(d2, i, input.text)
+		Loadouts.save_slot(d2, i, input.text, _hero_id())
 		_write_data(d2)
 		UIKit.close_sheet(layer)
 		_paint_loadouts()
-		_toast("%s saved" % Loadouts.read(d2)[i].name))
+		_toast(_kit_saved_text(String(Loadouts.read(d2)[i].name))))
 	v.add_child(over)
 	var ren := UIKit.teal_button("Rename only", 14)
 	ren.custom_minimum_size = Vector2(0, 44)
@@ -5987,6 +6007,8 @@ func _lvl_refresh(pop: bool) -> void:
 		hint.text = "Hold to keep levelling" if why == "" else ("Not enough coins" if why == "Not enough coins" else "Collect what is in red")
 
 func _lvl_step() -> bool:
+	if _lv_ui.is_empty() or String(_lv_ui.id) != _view_id:
+		return false   # (R1 review) the sheet spends only for the hero it shows: never for another one now in view
 	if not _on_level_up():
 		return false
 	_lvl_did = true
@@ -6017,6 +6039,8 @@ func _lvl_pressed() -> void:
 	if _lv_ui.is_empty():
 		return
 	var id := String(_lv_ui.id)
+	if id != _view_id:
+		return   # (R1 review) the sheet ascends only the hero it shows
 	if Heroes.level(hero, id) < Heroes.level_cap(hero, id):
 		return
 	var before := Heroes.tier(hero, id)

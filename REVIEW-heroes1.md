@@ -161,3 +161,80 @@ The HEROES1 block in the quick check covers, on the real page:
 2. The Spotlight mark: keep the word at 11 px, or a small icon?
 3. Is the platform quiet enough, or too quiet? Two numbers set it (`QUIET_POOL`, `QUIET_VEIL` in gear.gd).
 4. "FLY WITH HIM" on Home still equips. Keep, or make it "SHOW ME" like the other links?
+
+## Review (behaviour and save integrity)
+
+A second, independent pass over R1 only ("looking at a hero is not flying him"), done to break it: could a hero
+you only look at leak into the save, a fight, Home, a kit or the wingmate, and could a purchase land on the wrong
+hero or be paid twice.
+
+**Result: R1 holds. Four things were wrong or weak and are fixed. SMOKE OK, MODES OK: 78 of 78, touch check 0 small
+at 960 and 1100 (800: the same Settings button as before, not this work).**
+
+### How it was tested
+- I read every place the page writes the save (about 45) and checked which hero each one names.
+- A test script pressed every buy and equip path with one hero in view and another on duty, and after each press
+  listed every value in the save that had changed. Nothing changed for the equipped hero in any of them:
+  level, DEF, Ascend (card and sheet), weapon level, weapon chips, hero chips, ability, looks, cards, unlock.
+- Each cost was taken once (coins, shards, crystals compared before and after).
+- A real fight was started after browsing: it flew the equipped hero with his own weapon level.
+- The real Home was opened, Heroes entered from the bar, a hero browsed, Home entered again: Home, the save and
+  the hero figure were the equipped hero's (`rv12`, `rv13`).
+- An old save (the gear layout of before each hero had his own weapon, a kit without a hero in it) opens, a hero is
+  browsed and upgraded, the old kit is worn: fine.
+
+### Fixed
+1. **A kit saved while looking at another hero saved the wrong hero.** In Sparks' Loadout drawer, "+ Save" stored
+   Rook (the one on duty) and marked that kit "in use". Before this pass the same taps gave a Sparks kit, because
+   looking at Sparks used to equip him. Now a kit saved from the page holds the hero **in view** and his weapon. If
+   he is not on duty the kit is not marked "in use" (a tap on it puts him on duty, as kits always did), the button
+   reads **SAVE WITH SPARKS** and the note says "Loadout 1 saved with Sparks". With the equipped hero in view
+   nothing changed (`rv7_viewed_kitbox_960.png`).
+2. **A paid weapon level could be lost.** Two old functions (merging spare gear copies) re-read the page's weapon
+   from the save, which is the equipped hero's. With Mirage in view and Rook on duty (both carry a sidearm), the
+   next save wrote Rook's weapon level over Mirage's: Mirage went from Lv.3 back to Lv.2 in my test. No button
+   reaches those functions today (the Gear sub-tab is gone), so no player lost anything, but it was one line away.
+   Fixed, with a check.
+3. **A link to a hero arrived a third of a second late.** Coming back from the Star Chart (and from Home, Quests,
+   the Store, the Recruit Beacon), the page first showed the equipped hero and switched 0.35 s later. A LEVEL UP
+   sheet opened in that moment kept the first hero's face and spent on the second. Now a linked hero you own is in
+   view from the first frame, and if you have already tapped another face the link no longer overrides you
+   (`rv14_link_owned_960.png`).
+4. **The level sheet now spends only for the hero it shows.** If the hero in view ever changes under an open
+   sheet, its button does nothing (belt and braces for point 3).
+
+### Checked and found right (no change)
+- The copy of the save used for the sums can never be written: it is marked, and the page's save refuses it.
+- The Weapon page, Stats, Looks, Loadout and the Level sheet follow the hero in view (pictures `rv3` to `rv8`).
+- Equip pressed with a real tap: the tick moves, "On duty" replaces the button (`rv9_equip_pressed_real_960.png`).
+- Unlock: he joins, Rook stays on duty; EQUIP in his moment puts him on duty.
+- A locked hero in view: LEVEL UP, DEF, the ability and Equip do nothing.
+- Home's "FLY WITH HIM" equips (`rv16`); a link to a locked hero shows his card (`rv15`).
+- Wingmate: tied to the equipped hero (the feature is switched off in the game anyway).
+- The Try window on the Weapon page uses the hero in view and writes nothing.
+- Quests and stats: one "upgrade" counted per upgrade, whoever it was for.
+
+### New checks in the quick check (HEROES1 block)
+Same weapon class on the viewed and the equipped hero; the gear merge; parts bought with crystals while the view
+moves; DEF, ability and Ascend in the sheet; a sheet whose hero is no longer in view; hero chips; weapon chips;
+looks; the three kit cases; a locked hero; unlock then EQUIP; the Star Chart round trip (in view from the first
+frame, next visit on the equipped hero); the real Home round trip; an old save. I undid fixes 1 and 2 on purpose
+and the checks failed, so they do test what they say.
+
+### Not checked
+- A phone, a real finger, sound.
+- The fight was started by a script, not through the FIGHT button with a finger. The long check (78 fights) passed.
+- Dev mode (it "owns" every hero) was not walked through.
+- An element trial's borrowed hero together with browsing on this page.
+- The Ability sheet and the Cards book for a viewed hero were opened by the quick check; I took no picture of them.
+
+### For Rudy
+- **Kits:** is "a kit holds the hero you are looking at" what you want? The other choice is "a kit always holds
+  the hero on duty". I chose the first because it is what the same taps did before R1.
+- **The Forge tab** talks about the hero on duty ("Rook's"), also while you look at Sparks on the Hero tab. It names
+  him, and no recipe makes hero shards any more, so nothing can go to the wrong hero. Say if it should follow the
+  hero in view instead.
+- With a locked hero in view, the old (hidden) weapon button would still upgrade the equipped hero's weapon. No
+  button on today's page reaches it.
+
+Pictures: captures_review/rv_heroes1a/ (16, not in git).
