@@ -19623,6 +19623,7 @@ func _c1b_refresh_arm(refresh: Button, confirm: Button) -> void:
 #                   the next one too if it is half earned); only C2A_GAP_END seconds between stops there, as a
 #                   pick held back at the very end was simply lost with the stage;
 #                 - a lone pick has waited C2A_WAIT seconds (a slow stretch, few gems): that pick alone.
+#                 Never more than C2A_MOST picks in one stop: what is over stays banked for the next.
 #   THE SAFE RETURN  after the last card of a stop the world stands still for C2A_SAFE seconds of real time: nothing
 #                 starts, nothing moves, nothing lands, no shot is fired by either side. The hero already follows the
 #                 thumb (the drag is relative, so nothing jumps). It is the stop lasting half a second longer, not a
@@ -19630,9 +19631,8 @@ func _c1b_refresh_arm(refresh: Button, confirm: Button) -> void:
 #   THE BREATH    C2A_BREATH seconds before the next wave's first bug, after a wave that was really CLEARED (a wave the
 #                 timer pushed in over bugs still alive comes straight in, as before), with a small sound of its own
 #                 (Sfx "wave_clear"); the next wave's call ("wave") now sounds when its first bug comes.
-#   AUTO          with AUTO on, an open pick takes a card by itself after C2A_AUTO_S real seconds (c2a_choice: an
-#                 evolution or bond if one is offered, else the offered card he holds at the highest level, else the
-#                 first). It never refreshes, so it never spends crystals and never watches an ad. A touch anywhere
+#   AUTO          with AUTO on, an open pick takes a card by itself after C2A_AUTO_S real seconds (c2a_choice: it
+#                 builds firepower and follows an evolution). It never refreshes, so it never spends crystals and never watches an ad. A touch anywhere
 #                 starts the count again and it waits while a finger is down; a thin bar in AUTO's colour under the
 #                 cards shows the count. Never in manual.
 #   FUEL BACK     a LOST Standard campaign stage that was not cleared before gives Energy.LOSS_BACK of its Fuel back
@@ -19650,6 +19650,7 @@ static var C2A_GAP: float = float(OS.get_environment("SIM_C2A_GAP")) if OS.get_e
 static var C2A_GAP_END: float = float(OS.get_environment("SIM_C2A_GAP_END")) if OS.get_environment("SIM_C2A_GAP_END") != "" else 3.0
 static var C2A_SAFE: float = (float(OS.get_environment("SIM_C2A_SAFE")) if OS.get_environment("SIM_C2A_SAFE") != "" else 0.5) if OS.get_environment("SIM_C2A") != "0" else 0.0
 static var C2A_BREATH: float = (float(OS.get_environment("SIM_C2A_BREATH")) if OS.get_environment("SIM_C2A_BREATH") != "" else 0.9) if OS.get_environment("SIM_C2A") != "0" else 0.12
+const C2A_MOST := 4            # the most picks one stop holds (in play two or three; four when a pick came while the last stop's gap ran)
 const C2A_AUTO_S := 3.0
 const C2A_AUTO_COL := Color(0.31, 0.88, 1.0)   # (the AUTO button's own cyan)
 
@@ -19726,20 +19727,23 @@ func _c2a_due() -> int:
 	if _c2a_bank <= 0:
 		return 0
 	var adv: int = 1 if C2A_ADV and _c2a_debt == 0 else 0
+	var half: bool = run_xp >= _xp_need() * C2A_HALF
+	var n := 0
 	if not (horde or boss_rush) and wave_index >= waves.size() - 1 and not _wave_has_boss(wave_index):   # the stage is about to end: nothing is held back (a pick held here was simply lost with the stage)
 		if _c2a_since < C2A_GAP_END:
 			return 0
-		return _c2a_bank + (adv if run_xp >= _xp_need() * C2A_HALF else 0)
-	if _c2a_since < C2A_GAP:
-		return 0
-	if C2A_TRIPLE and stage >= GENTLE_FROM and run_level <= EARLY_PICKS:   # the fast first levels of a later stage
-		if _c2a_bank >= 2:
-			return _c2a_bank + adv
-	elif run_xp >= _xp_need() * C2A_HALF:
-		return _c2a_bank + adv
-	if _c2a_evo or _c2a_wait >= C2A_WAIT:
-		return _c2a_bank
-	return 0
+		n = _c2a_bank + (adv if half else 0)
+	else:
+		if _c2a_since < C2A_GAP:
+			return 0
+		if C2A_TRIPLE and stage >= GENTLE_FROM and run_level <= EARLY_PICKS:   # the fast first levels of a later stage
+			if _c2a_bank >= 2:
+				n = _c2a_bank + adv
+		elif half:
+			n = _c2a_bank + adv
+		if n == 0 and (_c2a_evo or _c2a_wait >= C2A_WAIT or _c2a_bank >= C2A_MOST - 1):
+			n = _c2a_bank
+	return mini(n, C2A_MOST)   # (never a long row of picks in one stop: what is over stays banked for the next)
 
 # the stop opens with `n` picks: what is banked, and (n above the bank) picks handed out ahead of their level
 func _c2a_open_stop(n: int) -> void:
@@ -19749,9 +19753,10 @@ func _c2a_open_stop(n: int) -> void:
 	_c2a_in_stop = true
 	var ahead: int = maxi(n - _c2a_bank, 0)
 	_c2a_lv0 = run_level - _c2a_bank + 1
-	_c2a_bank = 0
+	_c2a_bank -= n - ahead
 	_open_cards()
 	if not picking:   # nothing left to offer (every card he can be dealt is at its top): the picks go, as a lone one did before
+		_c2a_bank = 0
 		_c2a_left = 0
 		_c2a_in_stop = false
 		return
@@ -19827,25 +19832,43 @@ func _c2a_offered() -> Array:
 			ids.append(String(c.get_meta("pick_id")))
 	return ids
 
-# AUTO's card: an evolution or a bond when one is offered; else the offered card he already holds at the highest
-# level (it builds on what he has, which is also the road to an evolution); else the first
+# AUTO'S CARD. It builds firepower and follows an evolution, in this order: an evolution or a bond on offer; the
+# partner of a main card he holds (the card with the "pairs with what you have" badge); his hero's own card; a main
+# card he has started (it leads to an evolution); any card that is not a defence card; a defence card. Within one step
+# the card he holds at the higher level, else the leftmost. It does not look at his health or the base, so a player
+# who reads the fight picks better. (A first version took "the card held at the highest level, else the first": with
+# it AUTO won 5 fights of 84 where the test player's own card sense won 30. REVIEW-c2a.md.)
 func _c2a_auto_choice() -> String:
-	return c2a_choice(_c2a_offered(), card_levels)
+	return c2a_choice(_c2a_offered(), card_levels, _hero_id, _hero_lv)
 
-static func c2a_choice(ids: Array, levels: Dictionary) -> String:
-	if ids.is_empty():
-		return ""
+static func c2a_choice(ids: Array, levels: Dictionary, hero: String = "", hero_lv: int = 99) -> String:
+	var best := ""
+	var top := -1
 	for id in ids:
-		if Cards.is_evo(String(id)):
-			return String(id)
-	var best := String(ids[0])
-	var top := 0
-	for id in ids:
-		var lv: int = int(levels.get(String(id), 0))
-		if lv > top:
-			top = lv
-			best = String(id)
+		var s := String(id)
+		var lv: int = int(levels.get(s, 0))
+		var v: int = lv
+		if Cards.is_evo(s):
+			v = 500
+		elif lv == 0 and Cards.partner_for(s, levels, hero, hero_lv) != "":
+			v = 400
+		elif hero != "" and s == Cards.hero_card(hero):
+			v = 300 + lv
+		elif lv > 0 and c2a_leads(s, levels, hero, hero_lv):
+			v = 200 + lv
+		elif Cards.type_of(s) != "def":
+			v = 100 + lv
+		if v > top:
+			top = v
+			best = s
 	return best
+
+# is this card the main card of an evolution he can still reach?
+static func c2a_leads(id: String, levels: Dictionary, hero: String, hero_lv: int) -> bool:
+	for f in Cards.FUSIONS:
+		if String(Cards.FUSIONS[f].parts[0]) == id and not levels.has(f) and Cards.within_reach(String(f), hero, hero_lv):
+			return true
+	return false
 
 # the open pick's two small signs, no words: a row of pips when the stop holds more than one pick (taken, this one,
 # still to come), and on AUTO the bar that runs down to AUTO's own pick

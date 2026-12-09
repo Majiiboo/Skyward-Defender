@@ -18065,6 +18065,8 @@ func _check_c2a() -> void:
 	_expect(bn._c2a_due() == 0, "c2a: from stage 10 the first levels come fast: one pick waits for the second")
 	bn._c2a_bank = 2
 	_expect(bn._c2a_due() == 3, "c2a: from stage 10, two picks banked in the fast start: a stop of three")
+	bn._c2a_bank = 9
+	_expect(bn._c2a_due() == int(B.C2A_MOST) and int(B.C2A_MOST) == 4, "c2a: never more than four picks in one stop, however many wait")
 	bn.run_level = int(B.EARLY_PICKS) + 1
 	bn.run_xp = bn._xp_need() * 0.2
 	bn._c2a_bank = 1
@@ -18092,8 +18094,21 @@ func _check_c2a() -> void:
 		"c2a: only with AUTO on, and it takes a card: it never touches the refresh, crystals or an ad")
 	var evo_id := String(Cards.FUSIONS.keys()[0])
 	_expect(B.c2a_choice(["rapid_pulse", evo_id, "far_reach"], {}) == evo_id, "c2a: AUTO takes the evolution when one is offered")
-	_expect(B.c2a_choice(["rapid_pulse", "heavy_bolts", "far_reach"], {"heavy_bolts": 2, "far_reach": 1}) == "heavy_bolts", "c2a: else the offered card he holds at the highest level")
-	_expect(B.c2a_choice(["rapid_pulse", "heavy_bolts", "far_reach"], {}) == "rapid_pulse" and B.c2a_choice([], {}) == "", "c2a: else the first; nothing on offer, nothing taken")
+	_expect(B.c2a_choice(["aegis", "heavy_bolts", "field_medic"], {"aegis": 3}) == "heavy_bolts", "c2a: AUTO builds firepower: a card that is not a defence card before a defence card, whatever he holds")
+	_expect(B.c2a_choice(["rapid_pulse", "heavy_bolts", "magnet"], {"heavy_bolts": 2, "magnet": 1}) == "heavy_bolts", "c2a: among equals, the card he holds at the higher level")
+	_expect(B.c2a_choice(["magnet", "rapid_pulse", Cards.hero_card("rook")], {"rapid_pulse": 3}, "rook", 20) == Cards.hero_card("rook"), "c2a: his hero's own card before a plain one")
+	var main_id := ""
+	var part_id := ""
+	for f in Cards.FUSIONS:   # a main card and its partner, of an evolution any hero can reach
+		var mn := String(Cards.FUSIONS[f].parts[0])
+		var pt := String(Cards.FUSIONS[f].parts[1])
+		if not String(f).begins_with("sig_") and Cards.CARDS.has(mn) and Cards.CARDS.has(pt) and not Cards.CARDS[mn].has("hero") and not Cards.CARDS[pt].has("hero") and not Cards.CARDS[pt].has("building") and Cards.unlock_level(String(f)) <= 60:
+			main_id = mn
+			part_id = pt
+			break
+	_expect(main_id != "" and B.c2a_choice(["heavy_bolts", part_id, "rapid_pulse"], {main_id: 1, "heavy_bolts": 4}, "rook", 60) == part_id, "c2a: AUTO takes the partner of a main card he holds (%s for %s): one level of it is all the evolution needs" % [part_id, main_id])
+	_expect(B.c2a_choice(["magnet", main_id, "aegis"], {main_id: 1, "magnet": 2}, "rook", 60) == main_id, "c2a: and drives a main card he has started toward its evolution")
+	_expect(B.c2a_choice(["aegis", "field_medic"], {"field_medic": 1}) == "field_medic" and B.c2a_choice(["rapid_pulse", "heavy_bolts", "far_reach"], {}) == "rapid_pulse" and B.c2a_choice([], {}) == "", "c2a: only defence on offer: the one he holds; all equal: the leftmost; nothing on offer: nothing taken")
 	# ---- Fuel back on a lost, uncleared Standard stage
 	var dev0: bool = DevTools.on
 	DevTools.on = false
