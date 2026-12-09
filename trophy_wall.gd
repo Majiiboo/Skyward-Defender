@@ -198,6 +198,10 @@ func _fill_room() -> void:
 	if spot_id != "":
 		var s: Dictionary = _st[spot_id]
 		stand.tex = pic(spot_id)
+		# (marks2) the trophy in the spotlight stands on the SAME tier plinth as on its shelf (gold on gold): it stood
+		# on the tall dark spotlight plinth, so one trophy showed two different pedestals on one screen. The dark
+		# plinth stays for the empty spotlight ("Earn a trophy to light it").
+		stand.plinth = art(Trophies.plinth_of(s.def, int(s.tier)))
 		stand.lit = true
 		stand.caption = String(s.def.name)
 		stand.sub = "Secret" if Trophies.is_secret(s.def) else String(Trophies.TIER_NAMES[int(s.tier) - 1])
@@ -257,6 +261,9 @@ func _fill_shelf() -> void:
 				note.set_anchors_preset(Control.PRESET_FULL_RECT)
 				note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 				board.add_child(note)
+			else:   # (marks2) nothing stands here and nothing is announced (the Secrets shelf with one row): no shelf line
+				# either; the board keeps its place, so the row above does not move
+				board.blank = true
 	# (sweep1: the Secrets shelf no longer counts what is left: an unfound secret is a blank "?" and says no more)
 
 func _gap(ratio: float) -> Control:
@@ -530,10 +537,13 @@ class Stand extends Button:
 # THE SHELF BOARD a row of plinths stands on: a lit top edge, a matte front, a soft shadow under it
 class Board extends Control:
 	var bare := false
+	var blank := false   # (marks2) an empty row with nothing to say: no line, no front, no shadow
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		resized.connect(queue_redraw)
 	func _draw() -> void:
+		if blank:
+			return
 		var y := size.y - TrophyWall.FOOT
 		draw_rect(Rect2(0, y, size.x, size.y - y), Color(UIKit.T_PANEL, 0.82 if not bare else 0.5))
 		draw_rect(Rect2(0, y, size.x, 1.0), Color(UIKit.T_TEXT2, 0.45 if not bare else 0.25))
