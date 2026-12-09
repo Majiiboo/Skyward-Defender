@@ -183,3 +183,9 @@ weak-point ring, boss bar, hull and shield gauges, campaign stars, research node
 - **New art** enters here only after the decision behind it is APPROVED in DESIGN-DECISIONS.md, or as a WAITING ON
   DECISION row. A mockup is an exploration: it can ADD a row (like the two Home maybes), never remove existing art.
 - **Rudy** approves the order; ChatGPT may propose changes to it in the design sessions.
+
+**Section 9, team view (9 Dec; advice, the order is Rudy's):** both advisers put the Thornwing package first (9.1
+spine, then 9.2 wall), then 9.3. Luna's sizes: spine 256 x 640 on black, pointing up, nothing thinner than 20 px;
+wall = one seamless green mist tile 1024 x 512 (two copies scroll opposite ways), her existing vine pieces kept inside
+it, two lit gap end-caps 256 x 256 (mirrored in code). 9.3 settled by both: the code ring only on shots with no
+painting; painted shots keep their faces and get a dark edge. Luna paints nothing here before Rudy's yes.
