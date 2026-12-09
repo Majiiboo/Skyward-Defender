@@ -12,14 +12,14 @@ extends RefCounted
 const TITLE := "What's New"
 
 const NOTES := [
-	["Heroes", "Your hero takes the stage. Heroes in a column, buttons on the right."],
-	["All heroes", "Every hero in one collection, with filters."],
-	["Weapons", "One upgrade track to Legendary. See what comes next."],
-	["Base", "Bigger base. Each building shows its next evolution."],
-	["Drone", "Build your companion: chassis, weapon and wingman."],
-	["Forge", "Ready now: see what you can make in one look."],
-	["Campaign", "Fly planet to planet. Clear a planet to land on the next."],
-	["First hour", "New things arrive one at a time. Fuel comes from level ups."],
+	["Home", "A new Home: the planet up top, one mission card, one FIGHT bar."],
+	["FIGHT", "The big button now says FIGHT and shows its Fuel cost."],
+	["Shortcuts", "Recruit, Lab and Gifts in fixed places. Season is in the Store."],
+	["Patrol and Pods", "Two picture cards side by side on Home."],
+	["Colours", "Calmer, clearer colours on every page."],
+	["Reduce motion", "New setting: a still Home and softer menus."],
+	["Taps", "Every button is easier to hit."],
+	["Fuel", "Level ups fill Fuel up to 30 over your capacity."],
 ]
 
 # a NEW player has never seen any build: he is not shown a list of changes (the first-hour review found

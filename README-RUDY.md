@@ -1,7 +1,7 @@
 # Skybound Defender — source package for Rudy
 
 This is the full Godot project for the game you have been playtesting.
-Build 1.0-dev481 (version/code=481 and version/name="1.0-dev481" in export_presets.cfg). The phone installs over an existing app only if the version code is HIGHER than the installed one and the APK is signed with the same key. Each push raises the build by the number of updates it carries (dev167 + 4 updates = dev171).
+Build 1.0-dev482 (version/code=482 and version/name="1.0-dev482" in export_presets.cfg). The phone installs over an existing app only if the version code is HIGHER than the installed one and the APK is signed with the same key. Each push raises the build by the number of updates it carries (dev167 + 4 updates = dev171).
 Package name: com.skybound.defender. Main scene: hub.tscn (the Home screen).
 
 ## What you need to open it
@@ -2188,6 +2188,27 @@ Other useful files:
 - menu_style.gd / menu_anim.gd — shared button look and press animation.
 - export_presets.cfg — the Android export settings. Do not change the
   version code to a lower number; the next build must be 54 or higher.
+
+## dev482: a new Home, one colour set, calmer and easier to tap (1 update since dev481)
+
+Built 8 Dec from the decisions you approved with the outside reviewer (DESIGN-DECISIONS.md section 0 and row 10); every
+part was built, then checked by a second reviewer, and the whole game passed the quick check and the long check (78 of
+78) on the PC. Not yet tried on a phone.
+
+- **New Home:** the planet and the battle behind get all the spare height; one mission card (where, what you face, what
+  matters, what you work toward); Patrol and Supply Pod as two picture cards side by side; one gold FIGHT bar that shows
+  its Fuel cost and stays in the same place.
+- **FIGHT:** the main button now says FIGHT instead of PLAY.
+- **Shortcuts:** Recruit, Lab and Gifts in fixed places on Home, each appearing when it opens; Season moved into
+  Store > Supplies.
+- **One colour set:** every menu on the nine approved colours, with dark text on gold buttons; all text passes the
+  contrast test.
+- **Calmer:** the battle behind Home shows no damage numbers, shake or flashes; a new Reduce motion setting (separate
+  from Battery saver) stills it and softens menu motion.
+- **Easier to tap:** every button answers to at least a fingertip (50 units).
+- **Fuel:** a level up fills Fuel to at most capacity + 30.
+- **Try this:** Settings has a test switch "Enemy preview: Strip / Portraits"; tell us which you prefer on Home.
+- **Rook:** Luna's new portrait.
 
 ## dev481: every page on one design, planets for the Campaign, a calmer first hour (9 test builds since dev472)
 
