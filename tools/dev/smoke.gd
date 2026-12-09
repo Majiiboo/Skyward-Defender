@@ -278,6 +278,9 @@ func _initialize() -> void:
 	# ---- SWEEP1: the small settled fixes of 9 Dec (REVIEW-sweep1.md) ----
 	await _check_sweep1()
 	# ---- end SWEEP1 ----
+	# ---- MARKS2: the mark sweep on the Heroes column and stage and the Trophy Wall (REVIEW-marks2.md) ----
+	await _check_marks2()
+	# ---- end MARKS2 ----
 	# ---- C0BASE: the test kit of the combat baseline (tools/kits_today.json, COMBAT-BASELINE.md) ----
 	_check_c0base()
 	# ---- end C0BASE ----
@@ -13799,7 +13802,7 @@ func _check_heroes_page_7dec() -> void:
 		if b2 != null and b2.visible:
 			seen += 1
 	_expect(seen == 0 and String((gp.get("_hero_name") as Label).text) == String(Heroes.ROSTER.frost.name), "heroes 7dec: a locked hero shows no side rail (nothing about the hero on duty)")
-	_expect(gp.get("_plat").glow_col == Heroes.element_color("frost"), "heroes 7dec: a locked hero's platform glows in his element")
+	_expect(is_equal_approx((gp.get("_plat").glow_col as Color).h, Heroes.element_color("frost").h) and gp.get("_plat").glow_col == gp.stand_light("frost")[0], "heroes 7dec: a locked hero's platform glows in his element (marks2: its hue; the six lights are one loudness)")
 	var rb := gp.find_child("RecruitButton", true, false) as Button
 	_expect(rb != null and rb.is_visible_in_tree(), "heroes 7dec: a locked hero's card offers Recruit")
 	gp._tap_hero("rook")
@@ -14067,10 +14070,10 @@ func _check_column_shelf() -> void:
 	f_sp.set_meta("spot", true)
 	f_rk.set_meta("spot", true)
 	_expect(String(gp._shelf_corner(f_sp)) == "ascend" and String(gp._shelf_corner(f_rk)) == "spot", "shelf: ascend-ready beats Spotlight; the Spotlight spark takes the same place on a hero who is not ready")
-	gp._pin_new(f_sp, Vector2(0, 0))
+	gp._shelf_pin_new(f_sp)   # (marks2: the column's own small mark)
 	gp._shelf_layout(f_sp)
 	var chip := f_sp.get_node_or_null("NewChip") as Control
-	_expect(String(gp._shelf_corner(f_sp)) == "new" and not asc.visible and chip != null and chip.offset_top >= 0.0 and chip.offset_right <= 0.5, "shelf: NEW takes the upper right until he is tapped (the arrow waits under it), inside the slot and the column")
+	_expect(String(gp._shelf_corner(f_sp)) == "new" and not asc.visible and chip != null and chip.position.y >= 0.0 and chip.position.x + chip.size.x <= W, "shelf: NEW takes the upper right until he is tapped (the arrow waits under it), inside the slot and the column")
 	UIKit.unpin_new(f_sp)
 	gp._shelf_layout(f_sp)
 	_expect(String(gp._shelf_corner(f_sp)) == "ascend" and asc.visible, "shelf: the arrow is back when NEW goes")
@@ -15955,7 +15958,7 @@ func _check_heroes1_look() -> void:
 	_expect(not ff.contains("Heroes.frame_tex(") and ff.contains("Heroes.rarity_color(id)") and ff.contains("UIKit.T_SELECT") and ff.contains("UIStates.equip_mark(") and Heroes.frame_tex("common") != null,
 		"heroes1 R4 (the DRAWER since R8; the column is the Crew Shelf, see COLUMN): a face wears a thin rarity border, the selection-blue outline when viewed and the gold tick when equipped (Luna s frames stay in the repo)")
 	_expect(ff.contains("_square_face(b, face, win, 1.0, LOCKED_FACE)") and not ff.contains("Heroes.tint(id)"), "heroes1 R4 (the drawer; the column holds no locked hero): every locked face gets the same dark treatment (no per-hero tint)")
-	_expect(gsrc.contains("b.draw_style_box(UIKit.pill(SPOT_COL, 6, Vector2.ZERO), sr)") and not gsrc.contains("Spotlight.COL"), "heroes1 R4 (the drawer; in the column it is a spark, see COLUMN): the Spotlight mark is small and in a palette colour (no pink)")
+	_expect(gsrc.contains("b.draw_style_box(UIKit.pill(SPOT_COL, 5, Vector2.ZERO), sr)") and not gsrc.contains("Spotlight.COL"), "heroes1 R4 (the drawer; in the column it is a spark, see COLUMN): the Spotlight mark is small and in a palette colour (no pink)")
 	gp.queue_free()
 	for i in 3:
 		await process_frame
@@ -18043,3 +18046,200 @@ func _check_c1base() -> void:
 	bq.free()
 	print("c1base: checked (%d failures in all so far)" % fails)
 # ==== END C1BASE ====
+
+# MARKS2 (REVIEW-marks2.md): the mark sweep on the Heroes column and stage and the Trophy Wall. A hero with EVERY state
+# at once (viewed, equipped, NEW, a quest step ready, ready to ascend, the week's Spotlight) wears at most three marks
+# on his bust, each in its own place, none on another and none on "Lv.N"; the column's NEW mark is small; the
+# Spotlight word pill of the drawer is half its old size and clear of the Lv tab; a pose is at most 300 across and
+# begins clear of the column; the platform's light is one loudness for the six elements (hue only); the wall's
+# Spotlight stands on its tier plinth and an empty shelf row with nothing to say draws no line.
+func _marks2_clear(m: Dictionary, lv: Rect2, box: Rect2) -> String:
+	var ks: Array = m.keys()
+	for i in ks.size():
+		var a: Rect2 = m[ks[i]]
+		if a.intersects(lv):
+			return "%s is on the level text" % String(ks[i])
+		if not box.grow(0.01).encloses(a):
+			return "%s leaves the slot (%s)" % [String(ks[i]), str(a)]
+		for j in range(i + 1, ks.size()):
+			if a.intersects(m[ks[j]] as Rect2):
+				return "%s and %s overlap" % [String(ks[i]), String(ks[j])]
+	return ""
+
+func _check_marks2() -> void:
+	var keep := Progress.read()
+	var dev0 := DevTools.on
+	DevTools.on = false
+	var mo: Node = root.get_node("Motion")
+	var red0: bool = bool(mo.get("user_reduced"))
+	mo.call("set_user_reduced", true)   # (the lift lands at once)
+	var own: Array = []
+	for hid in Heroes.list():
+		if own.size() < 9:
+			own.append(String(hid))
+	var s := {"hints_on": false, "stage_unlocked": 30, "selected_stage": 25, "coins": 900000, "crystals": 0, "pilot_xp": 900000,
+		"hero": {"selected": "rook", "owned": own, "levels": {"rook": 3, "sparks": 3, "frost": 2}, "tiers": {}, "shards": {}}}
+	var hb: Dictionary = s.hero
+	hb.levels["rook"] = Heroes.level_cap(Heroes.read(s), "rook")   # Rook: on duty AND ready to ascend
+	hb.shards["rook"] = 999
+	var have := Parts.read(s)
+	for k in have.keys():
+		have[k] = 999
+	Parts.write(s, have)
+	Progress.write(s)
+	var gp: Control = load("res://gear.tscn").instantiate()
+	root.add_child(gp)
+	for i in 4:
+		await process_frame
+	var gsrc := FileAccess.get_file_as_string("res://gear.gd")
+	var W: float = float(gp.COL_W)
+	var f_rk := gp.find_child("ColFace_rook", true, false) as Control
+	var f_sp := gp.find_child("ColFace_sparks", true, false) as Control
+	# ---- A + B: every state at once on Rook
+	gp._shelf_pin_new(f_rk)
+	gp._quest_mark(f_rk, "rook", true)
+	f_rk.set_meta("spot", true)
+	gp._shelf_layout(f_rk)
+	await process_frame
+	var st: Dictionary = gp._face_state("rook")
+	var asc := f_rk.get_node_or_null("AscendBadge") as Control
+	_expect(bool(st.in_use) and bool(st.selected) and bool(f_rk.get_meta("lift_to", false)) and bool(f_rk.get_meta("asc", false)) and asc != null and f_rk.get_node_or_null("NewChip") != null
+		and f_rk.get_node_or_null("QuestMark") != null, "marks2 B: the test hero carries every state at once (viewed, equipped, NEW, quest, ascend-ready, Spotlight)")
+	# (the slot at its smallest, COL_SLOT: the marks hang from the strip, so a taller row only adds air above them)
+	var slot := Rect2(0.0, f_rk.size.y - float(gp.COL_SLOT), W, float(gp.COL_SLOT))
+	var lv: Rect2 = gp._shelf_lv_rect(f_rk, "rook")
+	var seen: Array = []
+	var worst := ""
+	var most := 0
+	for step in ["new", "ascend", "spot"]:
+		if step == "ascend":
+			UIKit.unpin_new(f_rk)
+		elif step == "spot":
+			f_rk.set_meta("asc", false)
+		gp._shelf_layout(f_rk)
+		var m: Dictionary = gp._shelf_mark_rects(f_rk)
+		seen.append(String(gp._shelf_corner(f_rk)))
+		var on_bust := m.size() - (1 if m.has("tick") else 0)
+		most = maxi(most, on_bust)
+		var corner_n := (1 if m.has("new") else 0) + (1 if m.has("ascend") else 0) + (1 if m.has("spot") else 0)
+		var bad := _marks2_clear(m, lv, slot)
+		if bad == "" and (corner_n != 1 or not m.has(step) or not m.has("quest") or not m.has("chevron") or not m.has("tick")):
+			bad = "the marks are %s" % str(m.keys())
+		if bad == "" and asc.visible != (step == "ascend"):
+			bad = "the arrow shows under another mark"
+		if bad != "" and worst == "":
+			worst = "%s: %s" % [step, bad]
+	_expect(seen == ["new", "ascend", "spot"], "marks2 A: the upper right shows one thing at a time: NEW, then the ascend arrow, then the Spotlight spark (%s)" % str(seen))
+	_expect(most == 3 and worst == "", "marks2 B: with every state at once there are three marks on the bust (quest upper left, one upper right, the chevron) and the tick on the strip; no two overlap, none is on Lv.N, all inside an 80-unit slot (%s)" % worst)
+	var mr: Dictionary = gp._shelf_mark_rects(f_rk)
+	_expect((mr["quest"] as Rect2).end.x < W * 0.5 and (mr["spot"] as Rect2).position.x > W * 0.5 and (mr["spot"] as Rect2).end.y < (mr["chevron"] as Rect2).position.y
+		and (mr["chevron"] as Rect2).end.y < (mr["tick"] as Rect2).position.y and (mr["tick"] as Rect2).end.y <= lv.position.y + 0.5,
+		"marks2 B: each mark has its own place: quest upper left, the corner mark upper right, the chevron under it on the right edge, the tick on the strip, the level under them all")
+	f_rk.set_meta("asc", true)
+	# ---- A: the column's NEW mark is small and quiet; the drawer keeps the kit's word pill
+	gp._shelf_pin_new(f_sp)
+	var chip := f_sp.get_node_or_null("NewChip") as Control
+	var nr: Rect2 = gp._shelf_new_rect(f_sp)
+	var arrow: float = float(gp.COL_ARROW)
+	_expect(chip != null and not (chip is PanelContainer) and chip.get_child_count() == 0 and nr.size.x <= 22.0 and nr.size.y <= arrow and nr.end.x <= W and nr.position.x > W * 0.5
+		and chip.position.is_equal_approx(nr.position) and chip.size.is_equal_approx(nr.size) and absf(nr.get_center().y - float(gp._shelf_corner_at(f_sp).y)) < 0.01,
+		"marks2 A: NEW in the column is a small mark (%.0f x %.0f, no wider than 22, no taller than the arrow) at the bust's upper right, inside the column" % [nr.size.x, nr.size.y])
+	var kit_chip := UIKit.new_chip()
+	_expect(nr.size.x * nr.size.y <= kit_chip.get_combined_minimum_size().x * kit_chip.get_combined_minimum_size().y * 0.5 and ["chip", "dot"].has(String(gp.COL_NEW))
+		and gsrc.contains("_shelf_pin_new(b)   # (marks2") and gsrc.contains("_pin_new(b, Vector2(-10, 2))"),
+		"marks2 A: it is under half the kit's word pill (%s); the All heroes drawer keeps the word pill" % str(kit_chip.get_combined_minimum_size()))
+	kit_chip.free()
+	(gp.get("_new_heroes") as Array).append("sparks")
+	gp._tap_hero("sparks")
+	await process_frame
+	_expect(f_sp.get_node_or_null("NewChip") == null and not (gp.get("_new_heroes") as Array).has("sparks"), "marks2 A: a tap still takes NEW off")
+	UIKit.unpin_new(f_sp)
+	# ---- C1: the Spotlight word pill of a drawer tile: half its old size, on the top edge, clear of the Lv tab
+	var tile := Rect2(9.0, 12.0, 92.0, 92.0)
+	var pill: Rect2 = gp._spot_pill_rect(tile)
+	var old_w: float = UIKit.title_font().get_string_size("Spotlight", HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + 8.0
+	var clear := true
+	for duty: bool in [false, true]:
+		for small_tile in [tile, Rect2(9.0, 12.0, 60.0, 60.0)]:
+			clear = clear and not (gp._spot_pill_rect(small_tile) as Rect2).grow(6.0).intersects(gp._face_lv_rect(small_tile, "Lv.60", duty) as Rect2)
+	_expect(int(gp.SPOT_PX) == 8 and pill.size.x * pill.size.y <= old_w * 13.0 * 0.6 and pill.size.y <= 10.0 and is_equal_approx(pill.get_center().y, tile.position.y) and is_equal_approx(pill.get_center().x, tile.get_center().x) and clear,
+		"marks2 C1: the Spotlight word pill is %.0f x %.0f (it was %.0f x 13), centred on the frame's top edge, at least 6 clear of the Lv tab" % [pill.size.x, pill.size.y, old_w])
+	# ---- C2: a pose is at most 300 across; the k <= 1 rule stands
+	var sc: Control = gp.get("_showcase")
+	_expect(is_equal_approx(float(gp.POSE_MAX_W), 300.0) and is_equal_approx(float(sc.max_w), 300.0) and gsrc.contains("var lim: float = maxf(max_w, cw * full_h / view.height)"),
+		"marks2 C2: a pose grown past full size stops at 300 across (was 320), and is still never narrower than at full size")
+	# ---- C3: one loudness for the six elements: each element's light keeps its own hue and nothing else of its palette colour
+	var sl_ok := (gp.STAND_LIGHT as Dictionary).size() == 6
+	var k_lo := 9.0
+	var k_hi := 0.0
+	# (review) at one star, at three and at five: the light is fitted at both ends and slides between them with the stars
+	for el in Heroes.ELEMENTS.keys():
+		var pal: Color = Heroes.element_color(String(el))
+		sl_ok = sl_ok and (gp.STAND_LIGHT as Dictionary).has(el) and ((gp.STAND_LIGHT as Dictionary)[el] as Array).size() == 4
+		for sk: float in [0.0, 0.5, 1.0, 3.0]:
+			var got: Array = gp.stand_light(String(el), sk)
+			sl_ok = sl_ok and absf((got[0] as Color).h - pal.h) < 0.002 and is_equal_approx((got[0] as Color).v, 1.0)
+			k_lo = minf(k_lo, float(got[1]))
+			k_hi = maxf(k_hi, float(got[1]))
+		var e0: Array = gp.stand_light(String(el), 0.0)
+		var e1: Array = gp.stand_light(String(el), 1.0)
+		var mid: Array = gp.stand_light(String(el), 0.5)
+		sl_ok = sl_ok and is_equal_approx(float(mid[1]), (float(e0[1]) + float(e1[1])) * 0.5) and is_equal_approx(float(gp.stand_light(String(el), 3.0)[1]), float(e1[1]))
+	gp._tap_hero("frost")
+	await process_frame
+	var plat: Control = gp.get("_plat")
+	var want: Array = gp.stand_light("frost", float(plat.get("glow")))
+	var frost_ok: bool = (plat.get("glow_col") as Color).is_equal_approx(want[0] as Color) and is_equal_approx(float(plat.get("light_k")), float(want[1]))
+	# (review) a five-star hero takes the five-star pair
+	((gp.get("hero") as Dictionary).tiers as Dictionary)["rook"] = Heroes.MAX_TIER
+	gp._tap_hero("rook")
+	await process_frame
+	gp._paint_hero()
+	var w5: Array = gp.stand_light(Heroes.element_of("rook"), 1.0)
+	_expect(is_equal_approx(float(plat.get("glow")), 1.0) and (plat.get("glow_col") as Color).is_equal_approx(w5[0] as Color) and is_equal_approx(float(plat.get("light_k")), float(w5[1])),
+		"marks2 C3 (review): a five-star hero's platform takes the light fitted at five stars (glow %.2f, strength %.3f)" % [float(plat.get("glow")), float(plat.get("light_k"))])
+	_expect(sl_ok and k_lo >= 0.8 and k_hi <= 1.25 and frost_ok,
+		"marks2 C3: the platform's light takes each element's own hue with a measured saturation and strength (%.2f to %.2f), and the stage uses it" % [k_lo, k_hi])
+	gp.queue_free()
+	for i in 3:
+		await process_frame
+	mo.call("set_user_reduced", red0)
+	# ---- D: the Trophy Wall
+	var f := FileAccess.open("res://tools/dev/save_trophy.json", FileAccess.READ)
+	var vet: Dictionary = JSON.parse_string(f.get_as_text())
+	f.close()
+	Progress.write(vet)
+	var pg: Control = (load("res://trophy_wall.tscn") as PackedScene).instantiate()
+	root.add_child(pg)
+	for i in 3:
+		await process_frame
+	var spot := pg.find_child("SpotStand", true, false)
+	var stv: Dictionary = pg.get("_st")
+	var sid: String = Trophies.spotlight(Progress.read(), stv)
+	var on_shelf := pg.find_child("Trophy_" + sid, true, false)
+	var tw_cls: GDScript = load("res://trophy_wall.gd")
+	var want_pl: Texture2D = tw_cls.call("art", Trophies.plinth_of(stv[sid].def, int(stv[sid].tier))) if sid != "" else null
+	_expect(sid != "" and spot != null and want_pl != null and spot.get("plinth") == want_pl and spot.get("plinth") != tw_cls.call("art", "plinth_spotlight")
+		and (on_shelf == null or on_shelf.get("plinth") == spot.get("plinth")),
+		"marks2 D1: the trophy in the spotlight (%s) stands on its tier's plinth, the same one as on its shelf" % sid)
+	var b1 := pg.find_child("Board1", true, false)
+	_expect(b1 != null and not bool(b1.get("blank")) and not bool(b1.get("bare")), "marks2 D2: a shelf row with trophies keeps its board")
+	pg.call("_pick_shelf", 4)
+	await process_frame
+	var s0 := pg.find_child("Board0", true, false)
+	var s1 := pg.find_child("Board1", true, false)
+	_expect(s0 != null and s1 != null and not bool(s0.get("blank")) and bool(s1.get("blank")) and s1.get_child_count() == 1 and (s1 as Control).size.y > 50.0,
+		"marks2 D2: the Secrets shelf's empty second row draws no shelf line and keeps its place (the row above does not move)")
+	pg.queue_free()
+	await process_frame
+	Progress.write({"stage_unlocked": 1, "hints_on": false})
+	var pg2: Control = (load("res://trophy_wall.tscn") as PackedScene).instantiate()
+	root.add_child(pg2)
+	for i in 3:
+		await process_frame
+	var spot2 := pg2.find_child("SpotStand", true, false)
+	_expect(spot2 != null and spot2.get("plinth") == tw_cls.call("art", "plinth_spotlight"), "marks2 D1: an empty spotlight keeps the dark spotlight plinth")
+	pg2.queue_free()
+	await process_frame
+	DevTools.on = dev0
+	Progress.write(keep)

@@ -2610,7 +2610,7 @@ func _paint_column() -> void:
 			_col_list.add_child(b)
 			_roster_faces.append(b)
 			if _new_heroes.has(String(id)):   # a hero who has just joined: NEW until he is tapped (Unlocks.news, "hero")
-				_pin_new(b, Vector2(0, 0))   # (inside the column: the list clips at its edge; _shelf_layout sets its height in the slot)
+				_shelf_pin_new(b)   # (marks2: the column's own small quiet mark, not the kit's wide word pill)
 			_face_marks(b, String(id), nd)
 		# (review) air under the last slot: at its very end the list rests on a whole row, like every other stop
 		# (_place_rail gives it its height; without it the end showed the lower half of a "Lv.N" at the list's top)
@@ -2910,8 +2910,8 @@ func _draw_shelf_front(b: Button, front: Control, id: String) -> void:
 	if bool(fs0.in_use):   # EQUIPPED: one small solid gold tick at the strip's right end, clear of the rarity channel
 		UIStates.equip_mark(front, _shelf_tick_at(b), 4.8)
 	if lift > 0.01:   # VIEWED: a small open chevron on the slot's right edge, pointing at the stage
-		var yc: float = by - 27.0
-		var ch := PackedVector2Array([Vector2(COL_W - 5.5, yc - 5.5), Vector2(COL_W - 1.5, yc), Vector2(COL_W - 5.5, yc + 5.5)])
+		var cr := _shelf_chevron_rect(b)
+		var ch := PackedVector2Array([cr.position, Vector2(cr.end.x, cr.get_center().y), Vector2(cr.position.x, cr.end.y)])
 		front.draw_polyline(ch, Color(UIKit.T_SELECT, 0.25 * lift), 3.6, true)
 		front.draw_polyline(ch, Color(UIKit.T_SELECT.lerp(Color.WHITE, 0.2), lift), 1.6, true)
 	if _shelf_corner(b) == "spot":   # THE WEEKLY SPOTLIGHT: a small soft-gold spark where the arrow would be (the arrow wins)
@@ -2957,11 +2957,91 @@ func _shelf_layout(b: Control) -> void:
 	if q != null:
 		q.position = Vector2(12.0, _shelf_seat_y(b) - 52.0) - Vector2(17, 17)   # (its disc at the bust's upper left)
 	var chip := b.get_node_or_null("NewChip") as Control
-	if chip != null:   # NEW: over the bust's upper right, inside the slot (not on the "Lv.N" of the slot above)
-		var ch: float = chip.offset_bottom - chip.offset_top
-		chip.offset_top = maxf(_shelf_seat_y(b) - 62.0, 0.0)
-		chip.offset_bottom = chip.offset_top + ch
+	if chip != null:   # NEW: the small mark at the bust's upper right, where the arrow would be (_shelf_pin_new)
+		var nr := _shelf_new_rect(b)
+		chip.position = nr.position
+		chip.size = nr.size
+		chip.queue_redraw()
 	_shelf_redraw(b)
+
+# ---- THE MARKS OF A SLOT (marks2, REVIEW-marks2.md): at most THREE on one bust, each in its own corner:
+#   upper left = the quest mark;   upper right = ONE of NEW > the ascend arrow > the Spotlight spark;
+#   right edge = the viewed chevron.   The equipped tick is not on the bust: it sits on the strip's right end.
+# NEW is as quiet as the other marks now (it was the kit's wide gold word pill, about 40 units: the loudest thing in
+# the column, louder than the viewed state). COL_NEW picks its look:
+#   "chip" = a gold chip 22 x 11 with NEW in 8-unit capitals: about the size of the quest disc and the arrow, and it
+#            still SAYS what it is. THE ONE IN USE. (8 is under the kit's smallest text, 11: three heavy capitals on
+#            gold, about 18 px on a phone; the brief allowed it for this one mark.)
+#   "dot"  = a small filled gold dot with a dark seam, 11 units (kept to compare: the quietest, but a bare gold dot
+#            says nothing by itself, and next to the gold tick and the red-dot language it reads as a stray light).
+# The All heroes drawer and every other page keep the kit's word pill (UIKit.pin_new).
+const COL_NEW := "chip"
+const COL_NEW_DOT := 11.0                   # the dot with its seam
+const COL_NEW_CHIP := Vector2(22.0, 11.0)   # the compact chip
+func _col_new_style() -> String:
+	return String(get_meta("col_new_style", COL_NEW))   # (the meta: a capture of the other look, tools only)
+
+func _shelf_new_rect(b: Control) -> Rect2:
+	var c := _shelf_corner_at(b)
+	if _col_new_style() == "chip":   # (its right end 1 inside the column: the list clips at the column's edge)
+		return Rect2(Vector2(COL_W - 1.0 - COL_NEW_CHIP.x, c.y - COL_NEW_CHIP.y * 0.5), COL_NEW_CHIP)
+	return Rect2(c - Vector2(COL_NEW_DOT, COL_NEW_DOT) * 0.5, Vector2(COL_NEW_DOT, COL_NEW_DOT))
+
+# a hero who has just joined: the mark is a node named "NewChip", as the kit's chip is (UIKit.unpin_new takes it
+# off when he is tapped; _shelf_corner reads it)
+func _shelf_pin_new(b: Control) -> void:
+	if b == null or not is_instance_valid(b) or b.get_node_or_null("NewChip") != null:
+		return
+	var m := Control.new()
+	m.name = "NewChip"
+	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	m.draw.connect(func():
+		var c := m.size * 0.5
+		if _col_new_style() == "chip":
+			m.draw_style_box(UIKit.pill(Color(0.01, 0.02, 0.04, 0.7), 6, Vector2.ZERO), Rect2(Vector2(-1, -0.4), m.size + Vector2(2, 2)))
+			m.draw_style_box(UIKit.pill(UIKit.T_GOLD, 5, Vector2.ZERO), Rect2(Vector2.ZERO, m.size))
+			var tf := UIKit.title_font()
+			var tw: float = tf.get_string_size("NEW", HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x
+			m.draw_string(tf, Vector2(c.x - tw * 0.5, c.y + 3.0), "NEW", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, UIKit.GOLD_INK)
+			return
+		var r: float = COL_NEW_DOT * 0.5 - 1.5
+		m.draw_circle(c + Vector2(0, 0.6), r + 1.5, Color(0.01, 0.02, 0.04, 0.75), true, -1.0, true)   # the dark seam: it reads on a pale bust too
+		m.draw_circle(c, r, UIKit.T_GOLD, true, -1.0, true)
+		m.draw_arc(c, r - 0.5, PI * 1.05, PI * 1.75, 8, Color(1, 1, 1, 0.55), 1.0, true))             # one small light on it
+	b.add_child(m)
+	_shelf_layout(b)
+
+func _shelf_chevron_rect(b: Control) -> Rect2:
+	return Rect2(COL_W - 5.5, _shelf_seat_y(b) - 27.0 - 5.5, 4.0, 11.0)
+
+# "Lv.N" under the strip, as drawn (the font's own box)
+func _shelf_lv_rect(b: Control, id: String) -> Rect2:
+	var f := get_theme_default_font()
+	var w: float = f.get_string_size("Lv.%d" % Heroes.level(hero, id), HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+	var base: float = _shelf_seat_y(b) + 15.0
+	return Rect2(COL_W * 0.5 - w * 0.5, base - f.get_ascent(11), w, f.get_ascent(11) + f.get_descent(11))
+
+# every mark the slot shows now and where its ink is: name -> Rect2 in the slot ("quest", "new" / "ascend" / "spot",
+# "chevron", and "tick" on the strip). Smoke holds the limit with it: never two in one place, none on the level.
+func _shelf_mark_rects(b: Control) -> Dictionary:
+	var out := {}
+	var c := _shelf_corner_at(b)
+	var q := b.get_node_or_null("QuestMark") as Control
+	if q != null and q.visible:
+		out["quest"] = Rect2(q.position + Vector2(17, 17) - Vector2(9, 9), Vector2(18, 18))
+	match _shelf_corner(b):
+		"new":
+			out["new"] = _shelf_new_rect(b)
+		"ascend":
+			out["ascend"] = Rect2(c - Vector2(COL_ARROW, COL_ARROW) * 0.5, Vector2(COL_ARROW, COL_ARROW)).grow(1.0)
+		"spot":
+			out["spot"] = Rect2(c + Vector2(-7.5, -7.0), Vector2(15.5, 15.0))
+	if bool(b.get_meta("lift_to", false)):
+		out["chevron"] = _shelf_chevron_rect(b).grow(1.0)
+	var id := String(b.name).trim_prefix("ColFace_")
+	if bool(_face_state(id).in_use):
+		out["tick"] = Rect2(_shelf_tick_at(b) - Vector2(5.8, 5.8), Vector2(11.6, 11.6))
+	return out
 
 # THE SPINE: one hairline in the structural border colour down the column's left edge, fading out at both ends; no
 # caps, no fill, no right wall. It belongs to the column, not to the list: it stays while the strips ride past.
@@ -3177,7 +3257,22 @@ const FRAME_PX := 60.0
 const FRAME_HOLE := Vector2(0.162, 0.838)
 const FACE_LIFT := 3.0
 const FACE_EDGE := 2.0          # (R4) the thin rarity border
-const SPOT_PX := 11             # (the kit's smallest text on a phone: the mark is smaller by its pill, not by its letters)
+const SPOT_PX := 8              # (marks2: the word pill at HALF its size. It was 11-unit letters in a 60 x 13 pill over his head; it is
+# 8-unit letters in about 45 x 10 now (a little over half the area), riding the frame's top edge. 8 is under the kit's
+# smallest text, 11: the team asked for the half size on this one mark; about 18 px on a phone.)
+const SPOT_PAD := 3.0
+const SPOT_H := 10.0
+# the Spotlight word pill of a drawer tile: centred on the frame's top edge, far from the "Lv.N" tab at its foot
+func _spot_pill_rect(tile: Rect2) -> Rect2:
+	var sw: float = UIKit.title_font().get_string_size("Spotlight", HORIZONTAL_ALIGNMENT_LEFT, -1, SPOT_PX).x
+	return Rect2(roundf(tile.get_center().x - sw * 0.5 - SPOT_PAD), tile.position.y - SPOT_H * 0.5, sw + SPOT_PAD * 2.0, SPOT_H)
+# "Lv.N" on a framed face: a tab across the frame's foot (a small face), in the window (the drawer)
+func _face_lv_rect(tile: Rect2, lt: String, duty: bool) -> Rect2:
+	var small: bool = tile.size.x < 80.0
+	var tw: float = UIKit.title_font().get_string_size(lt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11 if small else 12).x
+	var cx: float = tile.get_center().x - (5.0 if duty and small else 0.0)
+	var py: float = (tile.end.y - 8.0) if small else (tile.end.y - FACE_EDGE - 19.0)
+	return Rect2(cx - tw * 0.5 - 5.0, py, tw + 10.0, 15.0 if small else 16.0)
 const SPOT_COL := UIKit.T_GOLD * 0.62 + UIKit.T_TEXT * 0.38   # (R4) the Spotlight mark: soft gold (tokens: gold lifted toward the text)
 const LOCKED_FACE := Color(0.2, 0.22, 0.27)   # (R4) every locked portrait is multiplied by this, then veiled
 const SEL_COL := UIStates.SEL   # SELECTED: the shared kit's cool light
@@ -3227,21 +3322,17 @@ func _draw_framed_face(b: Button, id: String) -> void:
 		b.draw_rect(tile.grow(1.0), UIKit.T_BG, false, 2.0)
 		b.draw_rect(tile.grow(3.0), UIKit.T_SELECT, false, 2.0)
 	var tf := UIKit.title_font()
-	if bool(b.get_meta("spot", false)):   # THE WEEKLY SPOTLIGHT: a small soft-gold pill on the top edge (R4: no pink, about half the old tag)
-		var sw: float = tf.get_string_size("Spotlight", HORIZONTAL_ALIGNMENT_LEFT, -1, SPOT_PX).x
-		var sr := Rect2(roundf(tile.get_center().x - sw * 0.5 - 4.0), tile.position.y - 6.0, sw + 8.0, 13.0)
-		b.draw_style_box(UIKit.pill(SPOT_COL, 6, Vector2.ZERO), sr)
-		b.draw_string(tf, Vector2(sr.position.x + 4.0, sr.position.y + 10.5), "Spotlight", HORIZONTAL_ALIGNMENT_LEFT, -1, SPOT_PX, UIKit.INK)
+	if bool(b.get_meta("spot", false)):   # THE WEEKLY SPOTLIGHT: a small soft-gold word pill on the top edge (R4: no pink; marks2: half the size again)
+		var sr := _spot_pill_rect(tile)
+		b.draw_style_box(UIKit.pill(SPOT_COL, 5, Vector2.ZERO), sr)
+		b.draw_string(tf, Vector2(sr.position.x + SPOT_PAD, sr.position.y + 8.0), "Spotlight", HORIZONTAL_ALIGNMENT_LEFT, -1, SPOT_PX, UIKit.INK)
 	if bool(b.get_meta("named", false)):   # the drawer: his name under the frame
 		b.draw_string(get_theme_default_font(), Vector2(0, tile.end.y + FACE_LIFT * (1.0 if sel else 0.0) + 14.0), String(Heroes.ROSTER[id].name),
 			HORIZONTAL_ALIGNMENT_CENTER, b.size.x, 11, UIKit.TEXT if own else UIKit.SOFT)
 	if own:   # "Lv.20" on a hero you own: a tab across the frame's foot (the column), in the window (the drawer)
 		var lt := "Lv.%d" % Heroes.level(hero, id)
 		var fs := 11 if small else 12
-		var tw: float = tf.get_string_size(lt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		var cx: float = tile.get_center().x - (5.0 if duty and small else 0.0)
-		var py: float = (tile.end.y - 8.0) if small else (win.end.y - 19.0)
-		var pr := Rect2(cx - tw * 0.5 - 5.0, py, tw + 10.0, 15.0 if small else 16.0)
+		var pr := _face_lv_rect(tile, lt, duty)
 		var ps := UIKit.pill(Color(0.02, 0.035, 0.07, 0.92), 8, Vector2.ZERO)
 		ps.border_color = UIKit.T_BORDER
 		ps.set_border_width_all(1)
@@ -3485,7 +3576,34 @@ func _paint_hero() -> void:
 	if _plat:   # (the hero IN VIEW: a locked hero's platform is his element's colour, never the hero on duty's)
 		var dt := Heroes.tier(hero, id) if own else 1
 		_plat.glow = clampf((dt - 1) / 4.0, 0.0, 1.0)   # brighter with every star (Gates)
-		_plat.glow_col = Heroes.element_color(Heroes.element_of(id))
+		var sl := stand_light(Heroes.element_of(id), _plat.glow)   # (review: fitted at one star and at five, sliding between)
+		_plat.glow_col = sl[0]
+		_plat.light_k = sl[1]
+
+# (marks2) ONE LOUDNESS FOR ALL SIX ELEMENTS under the hero: only the hue is the element's own. The six palette colours
+# are not equally loud as light on the dark stage (measured: Fire's pale yellow added the most lightness and the least
+# colour, so it read grey and faint; Void and Dark added the most colour). Each element's light keeps its HUE and
+# takes a saturation and a strength found by measurement, so that all six add the same lightness and the same amount
+# of colour to the bare stage (tools/dev/marks2_shots.gd, M2_MODE=glow measures, M2_MODE=glowfit finds the numbers;
+# REVIEW-marks2.md has the table). [saturation, strength] at ONE star, then [saturation, strength] at FIVE stars; an
+# element not listed keeps its palette colour.
+# (review) The light grows with a hero's stars (HeroStand.glow), and the six colours do not grow alike: with the
+# one-star numbers alone the six drifted apart again at five stars (colour 1.27 x, Electric the loudest, Fire the
+# faintest: the very thing the team saw on a four-star Ember). So each element has a second pair fitted at five stars
+# (M2_GLOW=1 M2_MODE=glowfit) and the light slides between the two with the stars.
+const STAND_LIGHT := {
+	# (review: the first pair was fitted on six test heroes who arrive with one to four stars, so it was a fit at mixed
+	# star counts; both pairs are now fitted with the star count held, M2_GLOW=0 and M2_GLOW=1)
+	"ion": [0.702, 0.904, 0.797, 0.95], "scavenger": [0.78, 0.976, 0.712, 0.931], "frost": [0.64, 0.922, 0.728, 0.973],
+	"void": [0.25, 0.86, 0.295, 0.92], "nightmare": [0.481, 1.224, 0.49, 1.207], "solar": [0.921, 1.071, 0.87, 1.032],
+}
+static func stand_light(el: String, stars_k: float = 0.0) -> Array:   # stars_k = HeroStand.glow: 0 at one star, 1 at five
+	var c: Color = Heroes.element_color(el)
+	if not STAND_LIGHT.has(el):
+		return [c, 1.0]
+	var v: Array = STAND_LIGHT[el]
+	var g: float = clampf(stars_k, 0.0, 1.0)
+	return [Color.from_hsv(c.h, lerpf(float(v[0]), float(v[2]), g), 1.0), lerpf(float(v[1]), float(v[3]), g)]
 
 # THE CLEAN PAGE (SETTLED-2026-12-07.md, HEROES PAGE). On the stage: his name, the element chip and his stars just
 # above him. The card: "Lv.N" and the bar with its milestone ticks, ATTACK / HEALTH / DEFENCE, one "Next:" line, one
@@ -3892,7 +4010,9 @@ func _stage_h() -> float:
 # so Solstice, Berg and Cinder stay between the faces and the rail.
 const STAGE_FULL := 432.0
 const HERO_K_MAX := 1.16
-const POSE_MAX_W := 320.0   # (the gap between the faces and the rail is 344 wide: 12 px of air each side)
+const POSE_MAX_W := 300.0   # (marks2: was 320. He stands on x 248 of the 480 screen; the column ends at 92, a viewed bust at 86, the rail starts at
+# 414. At 320 the widest poses (Solstice, Berg, Cinder; Ember at 318) began at x 88: 2 from the viewed bust and inside the column.
+# At 300 a pose begins at 98 at the least: 12 from the viewed bust, 6 from the column, 16 from the rail, as Inkwell always stood.)
 func _k_for(stage_h: float) -> float:
 	return minf(stage_h / STAGE_FULL, 1.0 if _short_screen() else HERO_K_MAX)
 
@@ -4942,6 +5062,7 @@ class HeroStand extends Control:
 	# pooled under his feet, a soft outer ring, half the beads, and a darker, less saturated sky behind him (a veil
 	# of the background token over the wallpaper: tint only, none of Luna's pictures is changed)
 	var quiet := false
+	var light_k := 1.0           # (marks2) how strong this colour's light is drawn: the Heroes page evens the six elements out (STAND_LIGHT)
 	const QUIET_POOL := 0.5      # how dark the pool picture is tinted
 	const QUIET_VEIL := 0.3      # the veil's strength behind him (Backdrop.soft_glow stacks it to about 2x at its centre)
 	func _ready() -> void:
@@ -5088,7 +5209,7 @@ class HeroStand extends Control:
 	func _draw_lights() -> void:
 		var c := _centre()
 		var r := _radii()
-		var k: float = 0.55 + 0.25 * glow + (0.05 if quiet else 0.2) * sin(t * (0.9 if quiet else 2.0)) + _flash * 0.8
+		var k: float = (0.55 + 0.25 * glow + (0.05 if quiet else 0.2) * sin(t * (0.9 if quiet else 2.0)) + _flash * 0.8) * light_k
 		var col := Color(glow_col, clampf(k, 0.0, 1.0))
 		# the platform's light rising from under his feet (his shadow sits in the middle of it)
 		if not Perf.lite():
