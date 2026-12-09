@@ -50,32 +50,32 @@ approval list (its reply to Claude in the design chat, 8 Dec), **approved by Rud
 | 10 | Home V4: ChatGPT's written Home specification (PAGE-SPECS.md 1.12: margins 16, spacing 12, top bar about 76, the world takes the spare height, mission card answering four questions, Patrol and Supply Pod as equal side-by-side cards with their art, FIGHT 64 high, the existing 120 bottom bar; tall/short/new-player/boss/event behaviour) is the Home layout Claude builds from Luna's existing art. No existing function is removed. | A written spec instead of another mockup: rules win over drawing coordinates. | APPROVED 8 Dec (Rudy, "Approve Home V4") |
 
 
-### 0.1 PROPOSED 8 Dec (evening): waiting for Rudy. ChatGPT's reviews of the built Home V4 and of the Heroes page; Claude and Luna agree unless noted
+### 0.1 APPROVED 8 Dec (evening, Rudy: "Approve all"): ChatGPT's reviews of the built Home V4 and of the Heroes page; Claude and Luna agreed
 
 Home (dev482 has Home V4; ChatGPT: "retain this layout", refinements only):
 
 | # | Proposal | Status |
 |---|---|---|
-| H1 | The Supply Pod card appears on Home after the first win (the free pod is kept, only shown later), so a fresh Home is not lopsided. Luna votes the same. | PROPOSED |
-| H2 | Keep the threat chips (Boss, Armoured): small, neutral, still, two or three at most. Luna adds: say "Mini-boss" for a mini-boss stage. | PROPOSED |
-| H3 | Keep the wide gold FIGHT bar; try it without the corner ornaments and with a flatter matte gold. It becomes the family for Level Up, Ascend, Craft, Research. | PROPOSED |
-| H4 | Keep the three shortcuts in their row over the planet; try them without the dark plaques behind their labels. | PROPOSED |
-| H5 | Enemy preview: ChatGPT now prefers B (today's Portraits). Final choice after Rudy's phone test (the Settings switch). | PROPOSED (A8 row 9 stands) |
-| H6 | Optional test: the hero in the Home wallpaper 15-20% bigger. | PROPOSED |
-| H7 | Small refinements: "Strong here" in words beside the element sigil; the Patrol card says what is happening ("Gathering", "374 coins waiting", "Storage full") instead of "Stage 25"; Standard / Elite on selection blue instead of the white pill; the bottom bar refined once for the whole game, not for Home alone. Luna's nits: coin counts of 12M+ overflow their slot by about 3 units. | PROPOSED |
-| H8 | No new Home paintings (Patrol painting, horizon haze, new pod or background): not needed. | PROPOSED (matches A8 row 7) |
+| H1 | The Supply Pod card appears on Home after the first win (the free pod is kept, only shown later), so a fresh Home is not lopsided. Luna votes the same. | APPROVED 8 Dec |
+| H2 | Keep the threat chips (Boss, Armoured): small, neutral, still, two or three at most. Luna adds: say "Mini-boss" for a mini-boss stage. | APPROVED 8 Dec |
+| H3 | Keep the wide gold FIGHT bar; try it without the corner ornaments and with a flatter matte gold. It becomes the family for Level Up, Ascend, Craft, Research. | APPROVED 8 Dec |
+| H4 | Keep the three shortcuts in their row over the planet; try them without the dark plaques behind their labels. | APPROVED 8 Dec |
+| H5 | Enemy preview: ChatGPT now prefers B (today's Portraits). Final choice after Rudy's phone test (the Settings switch). | APPROVED 8 Dec: Portraits the default; final choice after Rudy's phone test |
+| H6 | Optional test: the hero in the Home wallpaper 15-20% bigger. | APPROVED 8 Dec |
+| H7 | Small refinements: "Strong here" in words beside the element sigil; the Patrol card says what is happening ("Gathering", "374 coins waiting", "Storage full") instead of "Stage 25"; Standard / Elite on selection blue instead of the white pill; the bottom bar refined once for the whole game, not for Home alone. Luna's nits: coin counts of 12M+ overflow their slot by about 3 units. | APPROVED 8 Dec |
+| H8 | No new Home paintings (Patrol painting, horizon haze, new pod or background): not needed. | APPROVED 8 Dec |
 
 Heroes (design session 02; "a refinement pass, not a redesign"; the left column, the stage and the right rail stay):
 
 | # | Proposal | Status |
 |---|---|---|
-| R1 | VIEWED and EQUIPPED are two things: tapping an owned hero shows him without equipping; a separate Equip button (free, no dialog) makes him the fighter; Weapon, Stats, Ability, Loadout, Cards and Looks follow the viewed hero; Home and fights use the equipped one. Unlocking a hero celebrates and offers Equip (no auto-equip); picking a Look does not equip; applying a saved kit may equip; the wingmate stays tied to the equipped hero. Claude: medium work, half already there (the locked-hero preview works this way). | PROPOSED |
-| R2 | The hero about 15% bigger at 960 and taller (to about 335 tall), unchanged at 800, with a width limit per pose; the hero does not drop when Ascend shows (the card keeps its height). | PROPOSED |
-| R3 | A quieter platform (darker metal, softer element light pooled under the feet, fewer particles, softer ring) and a darker, less saturated background. Luna: the highest-value change on the page; all tint and code, no new art. | PROPOSED |
-| R4 | Thin rarity borders on the faces instead of the heavy metal frames (column and All heroes drawer), a cool outline for selected, the gold tick for equipped; a smaller Spotlight mark in a palette colour; every locked face in the drawer in one dark treatment (Luna). Luna's portraits are not changed. | PROPOSED |
-| R5 | The progression card: the benefit of this level apart from the next milestone; the material chip with its icon and a tap that says where to get more; lighter card borders, the same card on Heroes, Base, Drone. | PROPOSED |
-| R6 | Ascend as an achievement: preview of needs, costs and gains before spending, then a short skippable moment; the button does not shimmer while waiting. | PROPOSED |
-| R7 | A locked hero's card leads with how to get him (shards, beacon or stage), the flavour line second; Recruit does not imply a guaranteed hero. | PROPOSED |
+| R1 | VIEWED and EQUIPPED are two things: tapping an owned hero shows him without equipping; a separate Equip button (free, no dialog) makes him the fighter; Weapon, Stats, Ability, Loadout, Cards and Looks follow the viewed hero; Home and fights use the equipped one. Unlocking a hero celebrates and offers Equip (no auto-equip); picking a Look does not equip; applying a saved kit may equip; the wingmate stays tied to the equipped hero. Claude: medium work, half already there (the locked-hero preview works this way). | APPROVED 8 Dec |
+| R2 | The hero about 15% bigger at 960 and taller (to about 335 tall), unchanged at 800, with a width limit per pose; the hero does not drop when Ascend shows (the card keeps its height). | APPROVED 8 Dec |
+| R3 | A quieter platform (darker metal, softer element light pooled under the feet, fewer particles, softer ring) and a darker, less saturated background. Luna: the highest-value change on the page; all tint and code, no new art. | APPROVED 8 Dec |
+| R4 | Thin rarity borders on the faces instead of the heavy metal frames (column and All heroes drawer), a cool outline for selected, the gold tick for equipped; a smaller Spotlight mark in a palette colour; every locked face in the drawer in one dark treatment (Luna). Luna's portraits are not changed. | APPROVED 8 Dec |
+| R5 | The progression card: the benefit of this level apart from the next milestone; the material chip with its icon and a tap that says where to get more; lighter card borders, the same card on Heroes, Base, Drone. | APPROVED 8 Dec |
+| R6 | Ascend as an achievement: preview of needs, costs and gains before spending, then a short skippable moment; the button does not shimmer while waiting. | APPROVED 8 Dec |
+| R7 | A locked hero's card leads with how to get him (shards, beacon or stage), the flavour line second; Recruit does not imply a guaranteed hero. | APPROVED 8 Dec |
 
 Still PROPOSED from the same reply (team agrees, not in Rudy's list): tracking decision / build / verification as
 three separate columns; the notification rule (NEW clears when viewed, an arrival dot when acknowledged, a READY mark
