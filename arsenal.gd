@@ -328,8 +328,9 @@ static func equip(save: Dictionary, hid: String, cls: String) -> bool:
 	return true
 
 # the Heroes page edits the GearData view (equip, level up): put it back into the arsenal
-static func take_view(save: Dictionary, gear: Dictionary) -> void:
-	var hid := raw_selected(save)
+# `for_hid`: the hero whose weapons the view holds (the Heroes page views a hero without putting him on duty: R1); "" = the hero on duty
+static func take_view(save: Dictionary, gear: Dictionary, for_hid: String = "") -> void:
+	var hid := for_hid if for_hid != "" and SETS.has(for_hid) else raw_selected(save)
 	var a := read(save)
 	var row: Dictionary = a[hid]
 	var cls := GearData.weapon_class(String(gear.equipped.get("Weapon", "")))
