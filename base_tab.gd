@@ -396,8 +396,8 @@ func _next_strip(id: String, lv: int) -> PanelContainer:
 	var sb := UIKit.box(Color(UIKit.GOLD, 0.1) if final else UIKit.T_INSET, Color(UIKit.GOLD, 0.9) if final else UIKit.T_BORDER, 16, 2 if final else 1)
 	sb.content_margin_left = 10
 	sb.content_margin_right = 12
-	sb.content_margin_top = 8
-	sb.content_margin_bottom = 8
+	sb.content_margin_top = 6
+	sb.content_margin_bottom = 6
 	p.add_theme_stylebox_override("panel", sb)
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 10)
@@ -856,7 +856,7 @@ func _picker(at: int) -> void:
 			_fly_to_pod(id, at, from_pt))
 	if cur != "":
 		var rm := UIKit.ghost_button("Remove from pod", 13)
-		rm.custom_minimum_size = Vector2(0, 44)
+		rm.custom_minimum_size = Vector2(0, 50)   # (50: a finger's height; at 44 PLACE above it kept its own edge, pgcard device pass)
 		rm.pressed.connect(func():
 			var d2 := _data()
 			var b2 := Base.read(d2)
@@ -972,7 +972,10 @@ func _fill_building(r: Dictionary, id: String, from_lv: int) -> void:
 	else:
 		if lv < Base.MAX_LEVEL:
 			if not Base.level_parts(lv).is_empty():   # (pgcard) the parts as chips over the button: owned / needed, a tap says where to find it
-				foot.add_child(TabKit.gives_row("", TabKit.need_chips(data, Base.level_parts(lv), 0, DevTools.on)))
+				var sheet_chips := TabKit.need_chips(data, Base.level_parts(lv), 0, DevTools.on)
+				for sc in sheet_chips.get_children():   # (the gold button sits right under them here: their finger area leans up)
+					sc.set_meta("pad_shift", Vector2(0, -4))
+				foot.add_child(TabKit.gives_row("", sheet_chips))
 			var up: Button = host._level_up_btn("LEVEL UP", Base.level_cost(lv), {})   # the hero page's LEVEL UP (phone note 7)
 			up.disabled = Base.why_not_level(data, b, id) != ""
 			up.pressed.connect(func():

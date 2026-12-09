@@ -11,6 +11,11 @@ extends RefCounted
 #   pips        a level as dots, the milestone levels bigger
 #   fly         a picture travels from one place to another (a building to its pod)
 #   seen / mark_seen   what the player has opened once (the NEW chip), kept in the save
+# Since 9 Dec ("pgcard", the last section): THE ONE PROGRESSION CARD of Base, Drone and the Research bench.
+#   prog_card / prog_rows   the card's rows in one order: head, strength, "this level gives", "next milestone", ONE action
+#   need_chip / need_chips  a material with its picture and owned / needed; a tap opens "Where to find it" (sources.gd)
+#   gives_row / milestone_line   the green line with its chips, and the gold line
+#   upgrade_fx / upgrade_value   the short completion effect: the value counts up, a small green delta rises and fades
 
 const GOOD := UIKit.T_UPGRADE
 const ARROW := "→"
@@ -338,7 +343,7 @@ static func mark_seen(save: Dictionary, group: String, ids: Array, open_now: Arr
 #   action     ONE action
 # Nothing here knows a page's rules: the caller hands in the words, the numbers and its own button.
 
-const PG_GIVES_H := 28.0   # the gives row keeps its height with or without chips (the card never jumps)
+const PG_GIVES_H := 26.0   # the gives row keeps its height with or without chips (the card never jumps)
 const PG_MS_PX := 12
 const PG_SHORT := UIKit.T_WARN_TEXT
 
@@ -364,6 +369,7 @@ static func need_chip(id: String, have: int, need: int, ok_always: bool = false)
 			var top := Sources._host_of(p).get_node_or_null("SourcesSheet") as Control
 			if top != null:
 				top.z_index = maxi(top.z_index, 60))
+	p.set_meta("pad_shift", Vector2(0, 4))   # (its 50 px finger area leans down a little: on the Drone card the stat tiles sit 8 px over it)
 	TouchPad.pad(p)
 	return p
 

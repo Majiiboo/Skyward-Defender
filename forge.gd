@@ -714,7 +714,7 @@ func _missing_list(r: Dictionary, qty: int) -> Array:
 func _missing_chip(k: String, n: int) -> Control:
 	var p := PanelContainer.new()
 	p.name = "Missing_" + k
-	p.add_theme_stylebox_override("panel", UIKit.pill(UIKit.T_INSET, 13, Vector2(9, 3)))
+	p.add_theme_stylebox_override("panel", UIKit.pill(UIKit.T_INSET, 13, Vector2(9, 5)))   # (27 tall: with the 12 a side a touch area grows, a finger's 50)
 	var row := UIKit.iconed(_tex(k), "%s more" % UIKit.num(n), 12, UIKit.T_WARN_TEXT, 17.0)
 	for c in row.get_children():
 		(c as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1357,14 +1357,14 @@ func _recipe_info(r: Dictionary) -> void:
 	v.add_theme_constant_override("separation", 12)
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 12)
-	var pic := _pic(56.0)
+	var pic := _pic(76.0)   # (pgcard) the thing made is the star of its recipe: bigger, its ingredients under it
 	pic.texture = _tex(pk)
 	head.add_child(pic)
 	var hv := VBoxContainer.new()
 	hv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	hv.add_theme_constant_override("separation", 0)
-	var nm := UIKit.title(Materials.name_of(pk), 22, UIKit.TEXT)
+	var nm := UIKit.title(Materials.name_of(pk) + (" x%d" % int(mk[pk]) if int(mk[pk]) > 1 else ""), 22, UIKit.TEXT)
 	nm.clip_text = true
 	hv.add_child(nm)
 	hv.add_child(UIKit.label("You have %s" % UIKit.num(int(_disp.get(pk, 0))), 13, UIKit.CYAN))
@@ -1373,15 +1373,11 @@ func _recipe_info(r: Dictionary) -> void:
 	var ds := UIKit.label(String(r.get("desc", "")), 14, UIKit.TEXT)
 	ds.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(ds)
-	var ins: Array = []
-	var nd: Dictionary = r.needs
-	for k in nd:
-		ins.append([String(k), int(nd[k])])
-	if int(r.get("coins", 0)) > 0:
-		ins.append([COIN, int(r.coins)])
-	var row := _recipe_row(ins, [[pk, int(mk[pk])]], 24.0)
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	v.add_child(row)
+	# (pgcard) THE INGREDIENTS, each a chip with owned / needed (the shared card's chips, tab_kit.gd): green when there
+	# is enough, warning red when not; a tap on one says where to find it. (It was "3 + 1 + 800 -> 1" with no owned.)
+	var ings := TabKit.need_chips(d, Dictionary(r.needs), int(r.get("coins", 0)), DevTools.on)
+	ings.name = "Ingredients"
+	v.add_child(TabKit.gives_row("", ings))
 	var foot: VBoxContainer = fr.foot
 	var wb := UIKit.ghost_button("Where to find it", 13)
 	wb.focus_mode = Control.FOCUS_NONE

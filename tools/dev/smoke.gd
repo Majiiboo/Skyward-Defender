@@ -16345,6 +16345,14 @@ func _check_pgcard() -> void:
 	_expect(gob.disabled and title.text.begins_with("NEED 3 ") and not title.text.contains("NOT ENOUGH"), "pgcard forge: the dark button names what is missing (%s)" % title.text)
 	var mc: Node = fg.find_child("Missing_lens", true, false)
 	_expect(mc != null and _pgcard_labels(mc).has("3 more") and mc.get_script() == TouchPad, "pgcard forge: under the machine a chip says '3 more' with its picture, a finger tall")
+	fg.call("_where", "coil")   # the recipe's "i": the thing made is the head, its ingredients chips with owned / needed
+	await process_frame
+	var rs: Node = root.find_child("RecipeSheet", true, false)
+	var ing: Node = rs.find_child("Ingredients", true, false) if rs != null else null
+	_expect(ing != null and _pgcard_labels(ing.find_child("Need_lens", true, false)).has("0/3") and _pgcard_labels(ing.find_child("Need_core", true, false)).has("1/1") and ing.find_child("Need_coins", true, false) != null,
+		"pgcard forge: the recipe sheet lists every ingredient as a chip with owned/needed (%s)" % str(_pgcard_labels(ing)))
+	if rs != null:
+		rs.free()
 	fg.call("_dbg_recipe", "barrel", 1)   # 5 Alloy of 10: short by 5, the coins are there
 	await process_frame
 	var miss2: Array = fg.call("_missing_list", Materials.recipe("barrel"), 1)
