@@ -144,7 +144,7 @@ reaches every page)
 |---|---|
 | States | `UIStates.node`, `tick`, `equip_mark` / `equip_badge`, `lock` / `lock_line`, `draw_selected`, `draw_in_use`, `draw_final`, `frame_style` |
 | Info card | `UIStates.card` (radius 22), `level_row`, `stat_tile` / `tile_row` (60 px, 52 on short phones), `next_line`, `action_gets` (56 px) |
-| Rail and sockets | `UIStates.rail_skin`, `icon_button` (44 px), `socket_style` |
+| Rail and sockets | `UIStates.rail_skin`, `icon_button` (touch area 50), `socket_style` |
 | Glass and gold | `UIStates.glass` / `glass_panel`, `gold_corners` |
 | Motion tiers | `UIStates.idle`, `tap`, `achievement`, `idle_allowed` |
 | Currencies | `UIStates.is_currency` |
@@ -226,7 +226,7 @@ Top wins. Friendly effects never hide a warning. APPROVED, Rudy 8 Dec (game-wide
 |---|---|
 | Portrait, base width 480 (expand stretch), Android only, GL Compatibility. | BUILT (CLAUDE.md) |
 | THE DEVICE PASS on every build: captures at 480x800 (short phone), 480x960 and 480x1100 (tall); text readable; nothing cut; drawers and scrolling work. | BUILT as a check (GRAMMAR ADDENDUM; done in REVIEW-kit.md) |
-| Touch targets at least 44 units. | BUILT as a check (kit controls measured 44-56; others not re-measured) |
+| Touch targets at least 50 units (about 48 dp; APPROVED A8 row 4). | BUILT 8 Dec (dev482): tools/dev/touch_audit.gd finds 0 under 50 on Home and 1 elsewhere (the Looks hanger, 49x50); not yet measured in dp on a phone |
 | Nothing sits under the bottom bar. | BUILT as a check |
 | Bottom bar: only the open tab's name shows; no big circle under it; no glow. | BUILT (commit cc129a6) and APPROVED (Home Session 01) |
 | Battery saver (30 fps, lighter effects; `perf.gd`) and reduced motion stop every idle loop and the Home wallpaper; a still picture must be complete on its own. | BUILT (`motion.gd`, `UIStates.idle_allowed`) |
