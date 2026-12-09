@@ -14093,6 +14093,36 @@ func _check_column_shelf() -> void:
 	for pid in ["rook", "orbit", "berg"]:
 		mip = mip and FileAccess.get_file_as_string("res://heroes/%s/portrait.png.import" % pid).contains("mipmaps/generate=true")
 	_expect(mip, "shelf: the busts are drawn with mipmaps and the portrait imports carry them")
+	# 8b. (review) the list ENDS on a whole row: at the very end the window's top is in the empty foot of the row above
+	# (0 to 2.5 before a row begins), never through its "Lv.N"; a column that does not scroll gets no extra air
+	cs.scroll_to(cs.max_scroll(), false)
+	await process_frame
+	var top_in: float = INF
+	for f in faces:
+		var dtop: float = (f as Control).position.y - cs.scroll_y   # (in the list, not on screen: a page built alone in this check is drawn a little scaled)
+		if dtop >= -0.5 and dtop < top_in:
+			top_in = dtop
+	var foot_c := gp.find_child("ColFoot", true, false) as Control
+	_expect(foot_c != null and foot_c.get_parent() == f0.get_parent() and foot_c.get_index() > (faces[faces.size() - 1] as Control).get_index() and top_in <= 2.5
+		and (faces[faces.size() - 1] as Control).position.y + (faces[faces.size() - 1] as Control).size.y - cs.scroll_y <= cs.size.y + 0.5,
+		"shelf (review): at the end of the list the top row is whole (%.1f into the row above's empty foot) and the last hero is whole" % top_in)
+	cs.scroll_to(0.0, false)
+	await process_frame
+	# 8c. (review) where each bust's painted foot is comes from a written list (portrait_feet.gd, tools/dev/portrait_probe.gd),
+	# not from reading the picture back from the graphics card when the page opens; every hero's portrait is in it
+	var feet: Dictionary = load("res://portrait_feet.gd").AT
+	var feet_ok := true
+	for hid in Heroes.list():
+		for nm in ["portrait", "portrait_t2", "portrait_t3"]:
+			var pp := "res://heroes/%s/%s.png" % [Heroes.art_id(String(hid)), nm]
+			if ResourceLoader.exists(pp) and not (feet.has(pp) and float(feet[pp]) > 0.8 and float(feet[pp]) <= 1.0):
+				feet_ok = false
+				print("  no foot written for ", pp)
+	var bf_at := gsrc.find("static func _bust_foot(")
+	var bf_src := gsrc.substr(bf_at, gsrc.find("\nfunc ", bf_at + 10) - bf_at)
+	_expect(feet_ok and bf_src.find("PortraitFeet.AT.has(tex.resource_path)") >= 0 and bf_src.find("PortraitFeet.AT.has(tex.resource_path)") < bf_src.find("tex.get_image()")
+		and is_equal_approx(float(gp._bust_foot(load("res://heroes/frost/portrait.png"))), float(feet["res://heroes/frost/portrait.png"])),
+		"shelf (review): every hero portrait's foot is written in portrait_feet.gd (%d pictures) and read from there before any pixel is read" % feet.size())
 	# 9. THE DRAWER keeps its grid and takes the same quiet arrow and the same tick
 	gp._all_heroes()
 	await process_frame

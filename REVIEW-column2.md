@@ -102,8 +102,7 @@ are mounted on; without them it reads as a thin margin line. The nodes are small
 
 - A phone. All pictures are from the PC at 480 wide, where 1 unit is 1 pixel. On a phone everything is about
   2.25 times sharper, so the sparkles, the nodes and the 1-unit line will look finer than in the pictures.
-- The cost of reading each portrait's bottom edge. It is read once per picture per session from its pixels. On the PC
-  it is not noticeable; on a phone it was not timed.
+- (The cost of reading each portrait's bottom edge: the review measured it and took it away, see "Review".)
 - The lift animation by eye. I checked its start and end values and the Reduce motion case, not how it feels.
 - A real finger. Taps were sent by code.
 - Battery saver on this page.
@@ -112,6 +111,79 @@ are mounted on; without them it reads as a thin margin line. The nodes are small
   pictures of other looks as cut-outs.
 - Sound.
 
+## Review (9 Dec, a second pass by a reviewer who did not build it)
+
+I merged main, compared the build with row R8 and the approved picture (`captures_review/column/spine_3x.png`, "B1")
+line by line, and made my own pictures with a new tool, `tools/dev/column_review.gd`. That tool sends real taps
+(a press and a release at a point on the screen), reads pixels from the picture, and saves sheets of the column.
+
+**Verdict: it matches R8. Two real things fixed, nothing sent back.**
+
+### What I fixed
+
+1. **The end of the list cut a level in half.** With many heroes, scrolled all the way down, the top of the column
+   showed the lower half of a "Lv.N" from the row above. The list now ends on a whole row, like every other stop.
+   (A little air under the last slot; a column that does not scroll gets none.)
+2. **Opening the page read 18 pictures back from the graphics card.** The build found each bust's bottom edge by
+   reading its pixels when the page opened: about 30 ms on this PC for 18 heroes, and phones are slower at that.
+   The answers are now written down once in `portrait_feet.gd` (51 pictures, looks included) by
+   `tools/dev/portrait_probe.gd` (run with `PP_WRITE=1`). The page reads that list. A picture that is not in the
+   list still works: the game reads that one itself. **After a repaint by Luna, run the probe once**, at the same
+   time as taking the hero off the soft-fade list.
+
+### What I checked, and how
+
+- **All 18 heroes owned, at 480 x 800, 960 and 1100, the whole column scrolled through:** no bust cut by the list,
+  no head over the top of its slot, no bust on the face below. Wide heroes (Orbit, Solstice) are fine.
+- **A real tap on each of the 18 busts** views that hero and never equips him. A tap on the left edge, the right
+  edge, the top, the strip and the level text of a slot all view him too. Slots are 76 wide and 85 to 97 tall.
+- **Equip** (a real tap on the button) moves the gold tick.
+- **The rarity light never changes:** I read its pixel colour at rest, viewed, viewed + equipped, and
+  viewed + ascend-ready on a Legendary. Same colour every time.
+- **States together:** viewed and equipped on different heroes; both on one; Legendary ascend-ready; Spotlight +
+  ascend on one hero (the arrow wins); NEW; NEW + quest mark; quest mark on a viewed hero.
+- **The spine** stays put while the list scrolls; the nodes ride with the strips.
+- **Reduce motion:** one frame after a real tap the lift is complete.
+- **An old thin save** (two heroes, no levels, no version number) opens correctly.
+- **The drawer:** 18 tiles, the red "can join" dot, the same quiet arrow, the same tick, the Spotlight word pill.
+- **Touch check** (`touch_audit.gd`) on Heroes at 800, 960, 1100: 0 small.
+- **Frame time** (`menu_probe.gd`, three runs each): opening Heroes the second time takes about 67 to 72 ms for
+  its first frame, the same as before the column was rebuilt (66 to 71 ms). The numbers on this PC swing a lot
+  from run to run, so read this as "not worse", not as an exact figure.
+- Quick check **SMOKE OK** (two new checks in the COLUMN block: the list's end, the written list of bust edges).
+
+### The nodes, honestly
+
+Picture: `captures_review/column_final_built/final_nodes_on_left_off_right_3x_960.png` (and the same at true scale).
+At true scale the nodes are five small grey squares. They do not read as clutter. With them the line reads as
+something the strips are fixed to. Without them it reads as a thin margin line with five short ticks. I would keep
+them on. They are a little lighter than in the approved picture; on a phone they will be finer.
+
+### Things you should know (not fixed: your call, or Luna's)
+
+- **A 480 x 800 screen shows 3 heroes, with wide gaps** (rows 97 tall). Before it showed 4. Tall phones (yours)
+  show 5 or 6. The builder's reason holds: a viewed bust needs 80.
+- **Six close-ups still look like soft-edged squares** (Patch, Tundra, Cinder, Tusk, Solstice, Berg). When one of
+  them is viewed, the blue chevron touches the picture's edge. This needs Luna's repaints, not code.
+- **The quest mark's touch area is 40 x 40**, under the 50 rule. It was 40 before too. Making it 50 would take taps
+  away from the hero's head, so I left it. The touch check did not see it (no quest was ready in its save).
+- **The big hero on the stage can reach into the column's right edge** (Ember's wing comes about 7 units in, behind
+  the chevron and the arrow). It did that before too; the old frames hid it.
+- **The NEW chip is wide** (about 40 units) next to a 58-unit bust. It sits above the head and covers nothing.
+- The small red marks left of the column in some pictures are the page's background, not the column.
+
+### What the review did NOT check
+
+- A phone, a real finger, sound, battery saver. Everything is from this PC at 480 wide.
+- How the lift feels in motion. I checked where it starts and ends.
+- Looks (skins) as cut-outs in the column, one by one. Their bottom edges are in the written list.
+- The NEW chip and the quest mark were put on by hand for the pictures, as the builder did.
+
+Pictures for you: `captures_review/column_final_built/` (the page at 800, 960, 1100; 18 heroes scrolled; the column
+three times bigger; nodes on beside nodes off; the states sheet; before / after: left is before).
+My working pictures: `captures_review/rv_column2/`.
+
 ## Long check
 
 **MODES OK: 78 of 78 cases passed** (tools/dev/modes_check.gd, in its own save folder, after the last code change).
+Run again after the review's two fixes, on top of today's main: **MODES OK: 78 of 78 cases passed**.

@@ -2690,11 +2690,13 @@ const COL_SEAT_COL := Color(0.05, 0.068, 0.096)
 # the hero, so a free cut-out would show a hard straight cut. A STOPGAP until Luna repaints them as true busts:
 # these are drawn with a short soft fade (COL_SOFT_FADE units) at the left, right and bottom edges, by a shader on
 # the bust (her PNGs are untouched). When a repaint arrives in heroes/<id>/portrait.png nothing here has to change
-# (a true bust has only air at those edges, so the fade does next to nothing to it); take his id off the list then.
+# (a true bust has only air at those edges, so the fade does next to nothing to it); take his id off the list then,
+# and run tools/dev/portrait_probe.gd with PP_WRITE=1 (it writes portrait_feet.gd: where each picture's foot is).
 const COL_SOFT := ["orbit", "mirage", "blaze", "gizmo", "tundra", "inkwell", "cinder", "tusk", "prism", "arc", "solstice", "berg"]
 const COL_SOFT_FADE := 6.0
 const COL_SOFT_SHADER := "shader_type canvas_item;\nuniform float edge = 0.1;\nvoid fragment() {\n\tfloat e = min(min(UV.x, 1.0 - UV.x), 1.0 - UV.y);\n\tCOLOR.a *= smoothstep(0.0, edge, e);\n}\n"
 
+const PortraitFeet := preload("res://portrait_feet.gd")
 static var _col_tex := {}      # the soft lights of the shelf (made once): "glow" radial, "down" / "up" the spine's ends
 static var _col_soft_mat: ShaderMaterial = null
 static var _bust_feet := {}    # a portrait -> where its painted picture ends, as a share of its height
@@ -2733,6 +2735,12 @@ static func _bust_foot(tex: Texture2D) -> float:
 		return 1.0
 	var key: int = tex.get_instance_id()
 	if _bust_feet.has(key):
+		return _bust_feet[key]
+	# (review) the answer for every portrait in the repo is written down by tools/dev/portrait_probe.gd (PP_WRITE=1)
+	# in portrait_feet.gd: reading 18 pictures back from the graphics card cost the page's first frame about 30 ms on
+	# the PC, and a phone is slower at it. Only a picture that is NOT in that list is read from its pixels, once.
+	if PortraitFeet.AT.has(tex.resource_path):
+		_bust_feet[key] = float(PortraitFeet.AT[tex.resource_path])
 		return _bust_feet[key]
 	var out := 1.0
 	var im: Image = tex.get_image() if DisplayServer.get_name() != "headless" else null
