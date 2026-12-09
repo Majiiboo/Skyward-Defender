@@ -15725,7 +15725,7 @@ func _check_heroes1_visual() -> void:
 	var at: Array = []
 	for hid in ["rook", "sparks", "frost", "hollow", "ember"]:
 		gp._tap_hero(hid)
-		for i in 6:
+		for i in 40:   # the stage settles over a few frames after a tap
 			await process_frame
 		at.append(Vector3(sc.global_position.y + float((sc.plat as Control).call("feet_y")), nameb.global_position.y, panel.global_position.y))
 	var same := true
