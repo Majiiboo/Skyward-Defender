@@ -238,3 +238,79 @@ and the checks failed, so they do test what they say.
   button on today's page reaches it.
 
 Pictures: captures_review/rv_heroes1a/ (16, not in git).
+
+## Review (visual and device)
+
+A third pass, on the look only (R2 to R7): every hero on every screen size, measured and looked at, inside the real
+Home with the bottom bar.
+
+**Result: the look holds. Three things were wrong and are fixed. SMOKE OK, MODES OK: 78 of 78, touch check 0 small at
+800, 960 and 1100.**
+
+### How it was tested
+- A new tool, `tools/dev/heroes_probe.gd`, opens the real Home on Heroes, puts each of the 18 heroes in view and
+  measures the PAINTED part of his picture against the faces, the rail, his name row and the card. It also takes a
+  picture of each. Run at 480 x 800, 960 and 1100, once with everybody owned and once with 16 heroes locked.
+- I looked at all 18 owned heroes on all three screens (as sheets of 18, the wide ones also full size), the 16
+  locked heroes on the 800 screen as a sheet (the 960 and 1100 locked ones were measured, one looked at), and about
+  25 pictures of sheets and states.
+- The same tool presses nothing but measures every finger area in five states the normal touch check never opens:
+  a viewed hero, a locked hero, the All heroes drawer, the Ascend sheet.
+
+### What the numbers say
+| | 800 | 960 | 1100 |
+|---|---|---|---|
+| Rook's height | 242 (as before) | 332 | 336 |
+| Tallest (Patch) | 248 | 340 | 345 |
+| Widest (Solstice, Berg, Cinder, Ember) | 268 | 320 | 320 |
+| Nearest a pose comes to a face's blue outline | 28 | 2 | 2 |
+| Nearest a pose comes to a rail square | 32 | 6 | 6 |
+| Gold button's foot to the bottom bar | 1 | 3 | 38 |
+
+- **No shift.** His feet, his name and the card's top are at the same height, to the pixel, for all 18 heroes, for
+  LEVEL UP, ASCEND and a locked hero, on all three screens.
+- **No overlap** with the faces, the rail, his name row or the card, for any hero on any of the three screens.
+- The four widest heroes stop 2 px from the selection outline of a face. It is not a touch, but it is close: at
+  1100 Ember's wing tip sits right beside his own lit face (`rv_heroes1b/all/h1100_ember.png`). Solstice cannot be
+  made narrower without making him smaller than he was before this work (he was already 320 wide).
+
+### Fixed
+1. **The "1/2" mark on the Loadout square sat on the word "Weapon" above it.** Clearly on an 800 phone, touching at
+   960. It was there before this work; the bigger look made it easier to see. It now sits inside its own square.
+2. **The four filter chips in the All heroes drawer were 44 tall to a finger** (Element, Rarity, Owned, Locked), on
+   every screen. Now 50. Nothing moved; only the finger area grew.
+3. **The part chip on the card ("20/1") was 48 tall to a finger on an 800 phone.** The stat tiles sit 7 px over it
+   there and took the rest. Its finger area now leans down into the free row under it: 50 on every screen.
+
+### Looked at and found right (no change)
+- **R3, platform and sky:** each element still reads at a glance: blue (Laser), green (Electric), pale blue (Ice),
+  purple (Void), red-violet (Dark), dim amber (Fire). Fire is the faintest of the six.
+- **R4, the faces:** all five rarity colours read on the thin border. "Viewed" is never mistaken for a rarity: it is
+  a second ring outside the border with a dark gap, on a lit plate. I checked the two risky cases: a Rare hero (his
+  border is blue, close to the selection blue) shows two rings when viewed and one when not; a Legendary hero on duty
+  and in view (Berg) shows a gold border, the blue ring and the gold tick, three different things.
+- **Locked faces:** all ten in the drawer look alike, Ember included. The left column only holds heroes you own.
+- **R5, the card:** the two lines and the chip fit on all three screens for all 18 heroes.
+- **R6:** the waiting ASCEND button does not move (I compared frames 1.6 s apart: not one pixel changed). The
+  moment cannot be skipped in its first 0.9 s and can after that, by a tap or Back (now a check).
+- **R7:** a locked hero's card fits over the bottom bar on all three screens, for all 16 locked heroes.
+- **One gold button** on each state: LEVEL UP or ASCEND on the card, ASCEND in the sheet, none on a locked card until
+  his shards are in.
+
+### Not checked
+- A phone, a real finger, sound. The "real tap" is still a press and release sent through the window on the PC.
+- Only each hero's first look. His star looks and skins have other pictures; the width limit covers them on 960 and
+  taller, but I did not look at each one.
+- Battery saver and Reduce motion on this page.
+- The Base and Drone cards (R5's "same card on Heroes, Base, Drone") are still not done. Not in this task.
+
+### For Rudy
+- **R8 is not in this build.** You approved the "Crew Shelf" column after this work was handed out. The left
+  column here still has R4's thin-border squares. R8 replaces them; it is its own job.
+- **Spotlight mark:** still the word at 11 px on a small soft-gold pill (58 x 13, it was 66 x 18). That is about
+  two thirds of the old one, not half. Half needs an icon instead of the word. On an 800 phone the pill touches the
+  "Lv" tab of the face above it.
+- **Fire's platform** is the quietest of the six. Say if you want it a touch warmer.
+
+Final pictures for the outside reviewer: captures_review/heroes1_final/ (9 pictures and a before/after sheet against
+captures_review/heroes02). My working pictures: captures_review/rv_heroes1b/. Neither folder is in git.
