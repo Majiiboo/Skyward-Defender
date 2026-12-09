@@ -112,3 +112,19 @@ collection. Luna's boss busts are painted.)
   because the new 0.6 s warning is longer than their wait. Keep the full warning (as built), or shorten it at x2?
 - Left over from the night's list, not started: combat Pass 3 and 4 (boss busts on the defeat card), and the second
   wave of Luna's art on the Heroes page (large weapon side views, pose paintings in Looks and Ascend).
+
+### 10:30 update
+- MERGED on main (built, second-reviewed, quick check OK; not in dev483): Luna's dome cracks and smoke wisp (her
+  fine web under half a hull, her heavy cracks under a quarter; REVIEW-c1art.md), and the marks sweep (small gold NEW
+  chip, three marks a bust at most, smaller Spotlight pill in All heroes, widest heroes capped at 300 wide, Trophy
+  Spotlight on its tier metal, empty Secrets shelf line gone; REVIEW-marks2.md).
+- NOT in: Luna's enemy-shot ring. At the real shot size its rim is a hairline, so the code shot stays. The exact
+  repaint ask is with Luna; she holds it until you say yes.
+- Building now (seven fixes both advisers agreed on from the pictures): the heavy cracks at 70% light (they read as
+  neon on the red light), attack lane dimmer inside, hull arc clearer when critical, softer fall burst, red wash
+  behind the cracks, platform lights back to each element's own colour (the first fit turned Dark rose and made Ice
+  match Laser), Solstice and Berg held to the same 300 width as everyone else.
+- Still building: combat Pass 2a (the pick flow), then 2b.
+- Two new look-and-decide items for you: (13) on the Fortress base the cracks run over the armour plates: ChatGPT
+  wants a Fortress pair from Luna, Luna says it reads as cracked plating and can wait for your phone; (14) the NEW
+  chip and the Spotlight pill use small letters (8 units, the kit's minimum is 11): fine on your phone?

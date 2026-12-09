@@ -12,9 +12,9 @@ reviews are in the REVIEW-*.md files.
   evolution collection (hero_cards.gd, Cards.evo_note, save "evo_found"; REVIEW-evobook.md), matte bottom bar
   (NavDock.MATTE, nav_matte.gdshader; REVIEW-navbar.md), shared progression card (tab_kit.gd; REVIEW-pgcard.md), Luna's
   banners/clouds/pods/rank insignia (REVIEW-lunaart.md, tools/cut_ranks.gd), the fix sweep (REVIEW-sweep1.md).
-- Combat Pass 0 + 1 (COMBAT-PLAN.md): built in worktrees, in second review (branches review-c0base, review-c1warn,
-  review-c1base). After the merge: cut Luna's art_src/base_wounds + art_src/fx_combat into base/dome_crack_1|2.png,
-  base/smoke_wisp.png, fx/hostile_core.png. Then Pass 2 (pick flow, then feel; boss-phase rules in MORNING-REPORT 3).
+- Combat Pass 0 + 1 (COMBAT-PLAN.md) MERGED on main after dev483, with Luna's dome cracks + smoke (REVIEW-c1art.md,
+  tools/cut_base_wounds.gd) and the marks sweep (REVIEW-marks2.md). Her hostile_core ring is NOT in (too thin: repaint
+  ask with her, waits for Rudy). Building: review-follow3 (7 agreed look fixes), review-c2a then review-c2b (Pass 2).
 - Luna: all twelve boss/mini-boss busts in art_src/bosses (not wired; for the boss defeat card). Queued with her: Orbit
   and Blaze busts, then six signature emblems. ChatGPT: "freeze the reviewed menus, go to Combat".
 - Background workflows die silently when the usage limit hits (it cost seven hours on 9 Dec): check their journals
