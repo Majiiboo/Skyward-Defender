@@ -155,9 +155,9 @@ forgotten if it is not painted yet; a row leaves this section only when its pict
 
 | # | What | Items | State today |
 |---|---|---|---|
-| 9.1 | **Thornwing venom spine** (its fan and its aimed shots) | S1 | CODE ONLY: three lines on a green disc. Slot to add: `fx/pack2/shot_spine.png` |
-| 9.2 | **Thornwing poison wall, overhaul** (mist tile, churn layer, vine strand, lit gap end-caps, bubbles, dissolve wisps; breathed out, gap marked while it moves) | S7, S2, S8 | Luna's 5 Dec pieces are in but read as a thin yellow ribbon; proposal in STANDINS.md notes |
-| 9.3 | **Hostile shot core** repaint (thick rim, short tail) AND the decision whether the ring may cover painted shots | S6, S19 | Code ring on every enemy shot since Combat Pass 1; Luna's first ring too thin (REVIEW-c1art.md); repaint ask written, held for Rudy's yes |
+| 9.1 | **Thornwing venom spine** (its fan and its aimed shots) | S1 | CODE ONLY: three lines on a green disc (the one shot that keeps the code ring). SLOT LIVE since shots2: drop `fx/boss/thorn_spine.png` (256 x 640 on black, pointing up, point 12% from the top, nothing thinner than 20 px) and the game draws it |
+| 9.2 | **Thornwing poison wall, overhaul** (mist tile, churn layer, vine strand, lit gap end-caps, bubbles, dissolve wisps; breathed out, gap marked while it moves) | S7, S2, S8 | Luna's 5 Dec pieces are in but read as a thin yellow ribbon; BEHAVIOUR DONE with her art (shots2, 9 Dec: green tint, breathed out, gap posts for its whole life, band laid twice; REVIEW-shots2.md). Still to paint: `fx/boss/thorn_mist.png` (seamless tile 1024 x 512) and `thorn_gap_cap.png` (256 x 256); the gap knot is still black on dark |
+| 9.3 | **Hostile shot core** repaint (thick rim, short tail) AND the decision whether the ring may cover painted shots | S6, S19 | RING DECIDED BY THE TEAM AND BUILT (shots2): painted shots keep their painting with a dark edge, the code ring only on unpainted shots (today: the spine). Repaint of the ring itself now matters only for unpainted shots; Luna's first ring too thin (REVIEW-c1art.md); repaint ask written, held for Rudy's yes |
 | 9.4 | **Enemy shot impacts**: goo splat, mortar hit, poison bubbles | S3, S4 | CODE ONLY: a ring and dots |
 | 9.5 | **Rivet Gun homing missile** and its launch | S68 | Borrows the Scrap Dart enemy's body on a code disc |
 | 9.6 | **Enemy marks**: Geode ward lines, Spark Mote streak, Booster / Healer marks, pack leader crest and front plate, Gunner shields, Champion / Enraged rings on the board | S13-S18 | CODE ONLY |

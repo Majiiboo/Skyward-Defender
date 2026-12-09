@@ -128,3 +128,16 @@ collection. Luna's boss busts are painted.)
 - Two new look-and-decide items for you: (13) on the Fortress base the cracks run over the armour plates: ChatGPT
   wants a Fortress pair from Luna, Luna says it reads as cracked plating and can wait for your phone; (14) the NEW
   chip and the Spotlight pill use small letters (8 units, the kit's minimum is 11): fine on your phone?
+
+### 13:10 update
+- IN (main, pushed; not on your phone until dev484): the seven look fixes above (REVIEW-follow3.md), and "shots2"
+  (REVIEW-shots2.md): enemy shots show Luna's paintings again with a dark edge of their own shape; the code ring is
+  left only on the Thornwing's spine (never painted). The Thornwing's wall, with the art it has: green, breathed
+  out from him, gap posts lit for its whole life, a thicker band. No hit rule changed (same seeded fights, same
+  step numbers).
+- Your stand-in audit: STANDINS.md (75 places), queued as ART-QUEUE.md section 9 (14 rows). Team's order: the
+  Thornwing first.
+- Look at on your phone: (15) Spitter goo inside a crowd of gold bugs (stage 8) and the thin red lasers on stage 58
+  are the two quietest shots without the ring. If too quiet, the ask is a brighter painting, not the ring back.
+- Waiting for your yes before Luna paints: the venom spine (slot is live), the wall's mist tile and lit gap caps.
+- Still building: combat Pass 2a (the pick flow), then 2b.
