@@ -903,6 +903,8 @@ func _auto_kit(d: Dictionary, stage: int) -> void:
 #                                   at once and are counted as winning it. The WEAKEST kit the economy can leave a
 #                                   player with (from about stage 25 on far below the others).
 #   SIM_EXTRAS=0  the kit without drone levels, research, Star Chart and mastery (the old kits never had them)
+#   SIM_GATES=0   the row exactly as the model wrote it (review, 9 Dec: by default the drone, the Star Chart and Research
+#                 are left out until the stage that opens them in the game: Unlocks "drone" 9, "talents" 12, "research" 16)
 # Stages 1 and 2 are a brand-new save: Home is quiet until stage 2 is cleared (hub.gd quiet_home), so nothing has been
 # claimed or bought (the economy script opens its free pod before the first fight; a real new player cannot).
 # Another hero (SIM_HERO) gets the same levels; a hero of a higher grade keeps his own step; the weapon is capped by

@@ -23,6 +23,9 @@ This file is what every later combat pass is compared with. Re-run it with `bash
      player who comes back the next day (one day of free things stronger) wins about 8 in 10.
    - Stage 20: Rook wins about 4 in 10, the other two 0 to 3 of 12. Here it is mostly **the hero** who falls, to
      the boss. (The plan says "no hero deaths in any simulation": that is no longer true at stage 20.)
+     **Review, 9 Dec: this wall is the missing Med Bay.** The fourth building slot opens after stage 18; the test
+     player had not yet spent the 2,000 coins on a Med Bay when he reached stage 20. With a level-1 Med Bay in it
+     Rook wins 11 of 12 by hand and Patch 6 of 12 (Sparks still 2 of 12). See the Review section at the end.
 5. **Stages 1 to 7 cannot really be lost** by hand (252 of 252 fights won on stages 1 to 7, three heroes). Pressure starts at 8 and 9.
 6. **The pick flood, measured:** 3 card stops on stage 1, about 4 on stages 2 and 3, 6 to 11 on stages 4 to 9,
    12 to 13 on stages 10 to 12, 16 to 20 from stage 20. From stage 10 there are about 5 stops in the first 30 seconds,
@@ -31,7 +34,8 @@ This file is what every later combat pass is compared with. Re-run it with `bash
    the stage is almost over (it lasts 74 seconds). From stage 30 on it comes in nearly every fight, 25 to 70 seconds in.
 8. **AUTO is clearly worse than playing by hand** where it matters (Rook: stage 8, 5 of 12 against 10; stage 12, 4
    against 10; stage 20, 2 against 7). One cell goes the other way (Rook, stage 11: AUTO 10, hand 7): with 12
-   fights that is inside the noise, but it is the cell to look at again.
+   fights that is inside the noise, but it is the cell to look at again. (Review, 9 Dec: looked at again, 36 more
+   fights each: by hand 20, AUTO 14. It was noise; AUTO is not safer there.)
 9. **Six fights a cell is not enough.** The first run of this baseline used 6 and gave Rook 2 of 6 on stage 12;
    seven runs together give 58 of 72. The tables below use 12. Read section 4 before trusting a small difference.
 
@@ -95,6 +99,7 @@ Stage 20 is odd: the weak old kit wins more often than today's. The old kit has 
 today's player has three stronger ones and no Med Bay yet, and at stage 20 it is the hero who dies. Forcing the
 three buildings up or down a level changed nothing (7 to 10 of 18 in six variants). Worth a look in the balance
 pass; nothing was changed here.
+(Review, 9 Dec: explained. It IS the Med Bay: today's kit with a level-1 Med Bay added wins 11 of 12. Review section.)
 
 ## 2. Today's kit: where it comes from
 
@@ -121,14 +126,18 @@ the player owns the first time he tries each stage. `tools/balance_sim.gd` with 
 |---|---|---|---|---|---|---|---|---|
 | 1 | 1 | 1 (1) | 1 | none (the base opens after stage 5) | - | 0 | 0 | 0 |
 | 5 | 1 | 6 (1) | 3 | none | 1 | 0 | 0 | 0 |
-| 8 | 1 | 8 (1) | 3 | 2-2 | 2 | 0 | 1 | 0 |
-| 10 | 1 [2] | 10 (1) [13 (2)] | 4 [5] | 2-2 [3-3] | 2 | 0 | 1 [2] | 0 [1] |
-| 12 | 1 [2] | 10 (2) [13 (2)] | 4 [5] | 2-2-2 [3-3] | 2 | 0 | 1 [2] | 0 [1] |
+| 8 | 1 | 8 (1) | 3 | 2-2 | not open yet | 0 | not open yet | 0 |
+| 10 | 1 [2] | 10 (1) [13 (2)] | 4 [5] | 2-2 [3-3] | 2 | 0 | not open yet | 0 [1] |
+| 12 | 1 [2] | 10 (2) [13 (2)] | 4 [5] | 2-2-2 [3-3] | 2 | 0 | not open yet | 0 [1] |
 | 20 | 2 [4] | 17 (2) [18 (2)] | 8 | 4-4-3 [4-4-4] | 4, 2 stars | 0 [1] | 3 [4] | 1 |
 | 30 | 6 [10] | 24 (3) | 11 | 5-5-5-5 | 4, 2 stars | 1 | 6 | 2 |
 | 40 | 11 [20] | 30 (4) | 13 | 6-6-6-6 | 6, 3 stars | 2 [8] | 9 | 2 |
 | 50 | 15 [30] | 34 (4) | 16 | 7-7-7-7 | 6, 3 stars | 7 [12] | 12 | 3 |
 | 60 | 22 [42] | 39 (4) [38 (4)] | 18 | 8-8-8-8 | 8, 4 stars | 8 [19] | 15 | 3 |
+
+(Review, 9 Dec: "not open yet" = the game does not show it at that stage. The drone opens after stage 9, the Star
+Chart after stage 12, Research after stage 16. The kit file still holds a drone level and one Star Chart star in the
+rows of stages 7 to 12, because the model bought them early; the simulator now leaves them out until their stage.)
 
 Every stage from 1 to 60 is in `tools/kits_today.json` (one line a stage). `bash tools/dev/combat_baseline.sh
 kits` makes the file again and prints all sixty.
@@ -296,6 +305,8 @@ How to read the columns:
 
 ## 4. How much to trust a number
 
+- (Review, 9 Dec: on a coin-flip stage make that **5 fights or less**. Playing the same thing twice, 12 fights each,
+  gave differences of 4 and 5 in about one cell in ten. See the Review section.)
 - **A cell is 12 fights. A difference of 3 fights or less between two cells means nothing.** The proof is in this
   file: the first run (6 fights a cell) gave Rook 2 of 6 on stage 12 and 1 of 6 on stage 20; the same kit and the
   same code played again gave 11 of 12 and 7 of 12. Stage 20 with six near-identical kits gave 7, 8, 9, 9, 10 and 10
@@ -339,7 +350,8 @@ bash tools/dev/combat_baseline.sh kits         # make tools/kits_today.json agai
   `SIM_KIT=auto SIM_HERO=<rook|sparks|gizmo> SIM_PILOT=<human|auto> SIM_STAGES=1-12,20,30,40,50,60 SIM_RUNS=12
   godot --headless --path . --script res://tools/balance_sim.gd`
 - Settings: `BL_RUNS`, `BL_STAGES`, `BL_HEROES`, `BL_PILOTS`, `BL_JOBS`, `BL_OUT`, `GODOT`. Any `SIM_*` setting
-  passes through, for example `SIM_PLAYER=light`, `SIM_EXTRAS=0`, `SIM_KIT=walk` (the old kit), `SIM_BLV=3,3,3,3`.
+  passes through, for example `SIM_PLAYER=light`, `SIM_EXTRAS=0`, `SIM_KIT=walk` (the old kit), `SIM_BLV=3,3,3,3`,
+  `SIM_GATES=0` (the kit row exactly as the model wrote it, things not yet open included; review, 9 Dec).
 - Every fight prints one `BL` line (tools/balance_sim.gd `_finish`); the tables are built from those lines only.
 - The kit file is checked by the smoke test (block C0BASE): it must be there, hold all four players for all 60
   stages, never go down from one stage to the next, and name only buildings and Research nodes the game still has.
@@ -400,3 +412,124 @@ Pass 2 and Pass 3. After Pass 1 is built, play the same blocks again and fill in
 - Whether the economy model's player spends the way real people do. It is a careful, sensible spender who claims
   every free thing every day. A player who ignores his pods, quests and buildings is weaker than this kit.
 - No pictures were taken: nothing on screen was changed.
+
+## Review (9 Dec 2026, an independent check before merging)
+
+Checked in the code and by running it again. Result branch: `review-c0base` (main + the baseline work + the fixes
+below). SMOKE OK and MODES OK: 78 of 78, both on that branch.
+
+**In short**
+- The work holds. No game file was changed (only `tools/` and this document differ from main). The kit comes from
+  the game's own rules, the baseline numbers come out again within noise, the hand test sheet has all twelve
+  observations.
+- Three things were corrected, and two findings are new: the stage 20 wall is the missing Med Bay, and the fights
+  came out differently on the Pass 1 "seeing" branch (see "For whoever merges Pass 1").
+
+**What was checked, and how**
+1. *No game code.* `git diff --stat main review-c0base` lists six files: this document, `tools/balance_sim.gd`,
+   `tools/dev/combat_baseline.sh`, `tools/dev/economy_check.gd`, `tools/dev/smoke.gd`, `tools/kits_today.json`.
+   `tools/*` and `*.md` are left out of the APK.
+2. *The two audits.* Their own logs (captures_review/combat_audit) show both played stage 12 with the same old kit
+   (hero 10, weapon 4, buildings 2-2-1): the rhythm audit lost 3 of 3, the cards audit won 2 of 2. So there never
+   were two kits at stage 12, only two tiny samples of one coin flip. Section 1 says this correctly.
+3. *The kit.* The economy model was run again from scratch into a scratch file. At stages 20, 30, 40, 50 and 60
+   it gave the same hero level, stars, weapon level and building levels as the file in the repo. The Fuel numbers
+   (60, 5 a stage, one every 6 minutes), the income dial and the building slots (after stages 5, 10, 18) were read
+   in the game's code and match. The older reviews' "the economy gives hero 35 / weapon 16 at stage 50" matches
+   too (the file: 34 / 16).
+4. *The "compile error" the model prints at start* (store.gd, "Motion" not found): harmless. Three error lines in
+   the whole run, and the pods it opens pay real amounts (an Uncommon pod 536 coins on average).
+5. *The baseline numbers.* Re-run on `review-c0base` with the documented script: stages 7 to 11, 20, 40 and 60,
+   three heroes, by hand and AUTO, 12 fights a cell (576 fights); stage 12 Rook by hand 72 fights; stage 11 Rook
+   72 fights; stage 20 with a Med Bay 72 fights. Logs in captures_review/rv_c0base/ (not in git).
+
+**The baseline, played again** (Rook by hand; section 3 first, this review second)
+
+| Stage | Won | Fight length, won (s) | Card stops | Most bugs on screen |
+|---|---|---|---|---|
+| 7 | 12 of 12 / 12 of 12 | 147 / 150 | 10.1 / 9.8 | 31 / 26 |
+| 8 | 10 of 12 / 9 of 12 | 154 / 163 | 9.4 / 9.5 | 52 / 38 |
+| 9 | 7 of 12 / 9 of 12 | 168 / 173 | 8.9 / 9.7 | 43 / 43 |
+| 10 | 3 of 12 / 2 of 12 | 286 / 288 | 12.2 / 12.6 | 35 / 38 |
+| 11 | 7 of 12 / 6 of 12 | 159 / 161 | 11.7 / 11.8 | 44 / 48 |
+| 12 | 58 of 72 / 53 of 72 | 161 / 157 | 13.3 / 12.6 | 42 / 43 |
+| 20 | 7 of 12 / 5 of 12 | 332 / 334 | 17.6 / 18.4 | 31 / 28 |
+| 40 | 12 of 12 / 12 of 12 | 276 / 270 | 18.2 / 18.2 | 43 / 45 |
+| 60 | 6 of 12 / 5 of 12 | 324 / 317 | 15.9 / 16.1 | 81 / 85 |
+
+Over all 48 cells played again (three heroes, both pilots), 44 are within 3 fights of section 3. The largest
+differences: Sparks on AUTO at stage 9 (6 then 1 of 12) and Sparks by hand at stage 11 (7 then 11). Card stops are
+within one stop and fight length within about ten seconds wherever the win counts are close. Stage 10 for Sparks
+and Patch came out 0 of 12 again, stage 20 0 or 1 of 12 again. Stage 7 by hand: 36 of 36 again.
+
+**Corrected**
+1. *The kit held two things a real player cannot have yet.* The economy model let its player buy drone levels by
+   pilot level (the old gate) and Star Chart stars with no gate. So the rows of stages 7 to 12 hold one Star Chart
+   star (bolt damage +1.5%) although the Star Chart opens after stage 12, and a drone level at stages 8 and 9
+   although the drone opens after stage 9. Fixed twice: the simulator now leaves out the drone, the Star Chart and
+   Research until the stage that opens them (`SIM_GATES=0` gives the old behaviour), and the model now asks the
+   game's own gates, for the next time the file is made. The file itself was NOT made again (the baseline stands
+   on it). Does it move the numbers? No: stage 12, Rook by hand, 36 fights each, 27 with the star, 26 without.
+2. *The script waited a blind 6 seconds* for Godot to read its save-folder file before the next run could replace
+   it. On a busy PC that can be too short. It now waits for Godot's first printed line. (A run that missed it would
+   have stopped itself, not touched the real save: both tools refuse a folder that is not a test folder. But its
+   table would have been silently empty; the script now says so.)
+3. *"A difference of 3 fights or less means nothing" was too kind.* Playing the same cell twice gave differences of
+   4 and 5 fights. One cell shows how far 12 fights can mislead: Rook on AUTO at stage 11 won 10 of 12 in section 3,
+   10 of 12 again here, then 14 of 36 (by hand in the same run: 20 of 36, so AUTO is not safer there). Rule from
+   now on: on the coin-flip stages (8, 9, 10, 11, 12, 20, 50, 60) a difference of 5 or less at 12 fights means
+   nothing; judge a change there on 36 fights or more.
+
+**New: the stage 20 wall is the Med Bay**
+
+Section 1 left one thing unexplained: at stage 20 the weak old kit wins more often than today's. The old kit has a
+Med Bay; today's test player does not, because the fourth slot only opens after stage 18 and he had not yet put
+2,000 coins into it. (When the model was run again for this review he HAD built it by stage 20; in the file he
+builds it at stage 21. It is that close.) Today's kit with a level-1 Med Bay added, 12 fights each:
+
+| Stage 20 | Without Med Bay (section 3 / played again) | With a level-1 Med Bay |
+|---|---|---|
+| Rook, by hand | 7 of 12 / 5 of 12 (19 of 48 in section 4) | 11 of 12 |
+| Rook, AUTO | 2 of 12 / 1 of 12 | 4 of 12 |
+| Sparks, by hand | 0 of 12 / 0 of 12 | 2 of 12 |
+| Sparks, AUTO | 0 of 12 / 0 of 12 | 1 of 12 |
+| Patch, by hand | 3 of 12 / 1 of 12 | 6 of 12 |
+| Patch, AUTO | 0 of 12 / 0 of 12 | 1 of 12 |
+
+So for Rook by hand the stage 20 boss is no wall for a player who fills his new slot (about 9 in 10), and a wall
+for one who does not (4 in 10). "The hero dies at stage 20" is the same thing seen from the other side: nothing
+heals him. Sparks and Patch stay weak there either way, and so does AUTO. For the balance pass, not for the combat
+passes: should the game point at the empty fourth slot before the stage 20 boss? Nothing was changed.
+The command: `SIM_BASE="shield_gen,repair_bay,armory,medbay" SIM_BLV=4,4,3,1 BL_STAGES=20 bash tools/dev/combat_baseline.sh`
+
+**For whoever merges Pass 1 (the "seeing" branch, review-c1warn)**
+
+By accident this review first ran on a tree that also held the Pass 1 "seeing" work. That pass is meant to change
+only what is drawn. The fights came out differently there:
+
+| Rook, by hand | On main + this baseline | With the Pass 1 "seeing" branch on top |
+|---|---|---|
+| Stage 8 | 10 of 12, 9 of 12 | 5 of 12, 5 of 12 |
+| Stage 12 | 58 of 72, 53 of 72 | 41 of 72, 27 of 48 |
+| Stages 10, 20, 40, 60 | 2-3, 5-7, 12, 5-6 of 12 | 2-3, 6, 12, 7 of 12 (the same) |
+
+This is not proof that Pass 1 makes stages 8 and 12 harder: the stage 11 cell above shows how far two honest
+samples of the same code can sit apart. But it is the largest difference seen in this review, and it is in a pass
+that should not move outcomes at all. Before review-c1warn is merged, run on it
+`BL_STAGES=8,12 BL_RUNS=36 BL_HEROES=rook BL_PILOTS=human bash tools/dev/combat_baseline.sh`
+and compare with what the baseline gives here: stage 8 about 19 of 24, stage 12 about 111 of 144.
+`review-c0base` itself does NOT contain the Pass 1 work.
+
+**Still open (nothing done about it)**
+- Stages 1 and 2 are played as a brand-new save. Since the Home refinements (H1) the Supply Pod card shows after
+  the first win, so a real player may already have a few hero levels at stage 2. Stage 2 is won 36 of 36 at
+  level 1, so it changes no result.
+- The model's player claims his daily gift before his first fight (the game shows it after stage 2). Small.
+- The late kit is partly circular and may be a level generous at stages 40 to 60 (section 2, the honest list). Not
+  re-examined: the kit made again agreeing with the file says the file is stable, not that the model is right.
+- Twelve fights of one stage are played one after the other in one program. Whether they are truly independent
+  of each other was not settled (stage 11 on AUTO: 20 of 24 in two programs that had played stages 7 to 10 first,
+  14 of 36 in a program that played only stage 11). Worth one look before a later pass is judged on win rates;
+  card stops and fight lengths do not have this problem.
+- IMPLEMENTATION-QUEUE.md has no row for the COMBAT-PLAN passes; none was added (a shared file).
+- The other 15 heroes, the other modes, the light and rush players as full baselines, a phone, sound: as section 7.
