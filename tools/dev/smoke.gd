@@ -224,6 +224,7 @@ func _initialize() -> void:
 	# ---- end HEROES PAGE 7 DEC ----
 	# ---- COLUMN: the Heroes page's left column, one right rail, the All heroes drawer (REVIEW-column.md) ----
 	await _check_heroes_column()
+	await _check_column_shelf()   # (R8: the column's slots are the Crew Shelf, REVIEW-column2.md)
 	# ---- end COLUMN ----
 	# ---- HEROES1: viewed vs equipped and the Heroes refinement pass (DESIGN-DECISIONS.md 0.1 R1-R7, REVIEW-heroes1.md) ----
 	await _check_heroes1()
@@ -13900,6 +13901,198 @@ func _check_heroes_column() -> void:
 	DevTools.on = dev0
 	Progress.write(keep)
 	print("column: checked (%d failures in all so far)" % fails)
+
+# THE CREW SHELF (DESIGN-DECISIONS.md R8, REVIEW-column2.md): the column's slots are free busts on landing strips, tied
+# by one fixed hairline spine. What a headless run can hold: the slot's build, its geometry in both states, where each
+# mark lives and which one wins, the spine outside the scrolling list, the lift on the Motion spring. (How it LOOKS is
+# in the pictures: tools/dev/column_shots.gd.)
+func _check_column_shelf() -> void:
+	var keep := Progress.read()
+	var dev0 := DevTools.on
+	DevTools.on = false
+	var mo: Node = root.get_node("Motion")
+	var red0: bool = bool(mo.get("user_reduced"))
+	mo.call("set_user_reduced", false)
+	var own: Array = []
+	for hid in Heroes.list():
+		if own.size() < 9:
+			own.append(String(hid))
+	var s := {"hints_on": false, "stage_unlocked": 30, "selected_stage": 25, "coins": 900000, "crystals": 0, "pilot_xp": 900000,
+		"hero": {"selected": "rook", "owned": own, "levels": {"rook": 3, "sparks": 3, "frost": 2}, "tiers": {}, "shards": {}}}
+	var hb: Dictionary = s.hero
+	hb.levels["sparks"] = Heroes.level_cap(Heroes.read(s), "sparks")   # Sparks: ready to ascend
+	hb.shards["sparks"] = 999
+	var have := Parts.read(s)
+	for k in have.keys():
+		have[k] = 999
+	Parts.write(s, have)
+	Progress.write(s)
+	_expect(Heroes.ascend_ready(Progress.read(), Heroes.read(Progress.read()), "sparks") and not Heroes.ascend_ready(Progress.read(), Heroes.read(Progress.read()), "rook"), "shelf: the made-up save has Sparks ready to ascend and Rook not")
+	var gp: Control = load("res://gear.tscn").instantiate()
+	root.add_child(gp)
+	for i in 4:
+		await process_frame
+	var gsrc := FileAccess.get_file_as_string("res://gear.gd")
+	var faces: Array = gp.get("_roster_faces")
+	var ids: Array = gp.get("_roster_ids")
+	var cs: KineticScroll = gp.get("_col_scroll")
+	var colm := gp.find_child("HeroColumn", true, false) as Control
+	var W: float = float(gp.COL_W)
+	# 1. NO SQUARES, NO FRAMES: a slot is a bust and a front over the slot's own lights; the frame's draw is not the column's
+	var built := faces.size() == own.size()
+	for f in faces:
+		var fb := f as Control
+		built = built and fb.has_meta("shelf") and fb.get_node_or_null("Bust") != null and fb.get_node_or_null("Front") != null and fb.get_node("Bust").get_index() < fb.get_node("Front").get_index()
+	var sh_at := gsrc.find("# ==== THE CREW SHELF")
+	var sh_src := gsrc.substr(sh_at, gsrc.find("# ==== END THE CREW SHELF") - sh_at)
+	var pc_at := gsrc.find("func _paint_column(")
+	var pc_src := gsrc.substr(pc_at, gsrc.find("\nfunc ", pc_at + 10) - pc_at)
+	_expect(built and pc_src.contains("_shelf_btn(") and not pc_src.contains("_face_btn(") and not sh_src.contains("_square_face(") and not sh_src.contains("draw_selected(") and not sh_src.contains("Heroes.frame_tex("),
+		"shelf: every slot of the column is a free bust on a strip (Bust under Front), and nothing of the framed face is drawn there (%d slots)" % faces.size())
+	# 2. THE SLOT: the column's width, 80 or more tall (a touch area far over 50), all alike; none moves or resizes by state
+	var f0 := faces[0] as Control
+	var same := f0.size.x >= W - 0.5 and f0.size.y >= float(gp.COL_SLOT) and f0.size.y >= 50.0
+	var rects0: Array = []
+	for f in faces:
+		same = same and is_equal_approx((f as Control).size.y, f0.size.y) and is_equal_approx((f as Control).size.x, f0.size.x)
+		rects0.append((f as Control).get_rect())
+	_expect(same, "shelf: every slot is the column's width and at least %d tall, all alike (%s)" % [int(gp.COL_SLOT), str(f0.size)])
+	var slot_ok := true
+	for av in range(150, 720, 7):
+		var sl: float = float(gp._col_slot(float(av)))
+		slot_ok = slot_ok and sl >= float(gp.COL_SLOT) and sl <= 100.0 and sl * floorf(float(av) / sl) <= float(av) + 0.5
+	_expect(slot_ok, "shelf: on any screen a row is 80 to 100 tall (room for the viewed head), and whole rows fit the list")
+	# 3. THE BUST: about 58 at rest, about +10 % and 2 up when viewed; it stands INTO the strip; a viewed head is not cut by the list
+	var by: float = float(gp._shelf_seat_y(f0))
+	var r_rest: Rect2 = gp._shelf_bust_rect(f0, "rook", 0.0)
+	var r_view: Rect2 = gp._shelf_bust_rect(f0, "rook", 1.0)
+	_expect(is_equal_approx(r_rest.size.x, 58.0) and r_view.size.x / r_rest.size.x > 1.08 and r_view.size.x / r_rest.size.x < 1.12 and is_equal_approx(r_rest.end.y - r_view.end.y, 2.0)
+		and is_equal_approx(r_rest.get_center().x, W * 0.5) and is_equal_approx(r_view.get_center().x, W * 0.5),
+		"shelf: the bust is 58 at rest, about a tenth bigger and 2 up when viewed, always on the slot's middle (%s, %s)" % [str(r_rest), str(r_view)])
+	_expect(r_rest.end.y - by >= 2.0 and r_rest.end.y - by <= 3.0 and r_view.end.y - by >= 0.0, "shelf: his painted foot sits 2 to 3 into the landing strip (%.1f), never above it" % (r_rest.end.y - by))
+	var top_g: float = f0.get_global_rect().position.y + r_view.position.y
+	_expect(float(gp.COL_PAD) >= 4.0 and top_g >= cs.get_global_rect().position.y - 0.5 and r_view.position.y >= -1.0,
+		"shelf: the viewed head of the first slot is inside the list's window, and inside its own slot (top %.1f in the slot)" % r_view.position.y)
+	# 4. THE STRIP: the rarity channel is the same in every state; the viewed surface is 66 to 68 and clear of the node; the tick is clear of the channel and of the chevron
+	var seat_at := gsrc.find("func _shelf_seat(")
+	var seat_src := gsrc.substr(seat_at, gsrc.find("\nfunc ", seat_at + 10) - seat_at)
+	var fr_at := gsrc.find("func _draw_shelf_front(")
+	var fr_src := gsrc.substr(fr_at, gsrc.find("\nfunc ", fr_at + 10) - fr_at)
+	_expect(not seat_src.contains("lift") and not seat_src.contains("T_SELECT") and not seat_src.contains("in_use") and seat_src.contains("COL_CHANNEL") and fr_src.contains("Heroes.rarity_color(id))"),
+		"shelf: the strip's light channel takes the hero's rarity colour and nothing else: no state reaches it")
+	var tick: Vector2 = gp._shelf_tick_at(f0)
+	var node_r: float = float(gp.COL_SPINE_X) + 0.5 + float(gp.COL_NODE.x) * 0.5
+	_expect(float(gp.COL_SEAT_VIEW) >= 66.0 and float(gp.COL_SEAT_VIEW) <= 68.0 and float(gp.COL_SEAT_W) == 60.0 and W * 0.5 - float(gp.COL_SEAT_VIEW) * 0.5 >= node_r
+		and tick.x - 4.8 >= W * 0.5 + float(gp.COL_CHANNEL) * 0.5 and tick.x + 4.8 <= W and tick.y - 4.8 > by - 27.0 + 5.5,
+		"shelf: the viewed landing is %.0f wide, clear of the mounting node; the gold tick sits past the rarity channel, inside the column, under the chevron" % float(gp.COL_SEAT_VIEW))
+	_expect(not fr_src.contains("draw_style_box") and fr_src.contains("\"Lv.%d\"") and fr_src.contains("get_theme_default_font()") and is_equal_approx(float(gp.COL_DIM), 0.92),
+		"shelf: the level is plain text under the strip (no tab, no pill); heroes not in view stand at 92 %")
+	# 5. VIEWED rides one Motion spring a slot; EQUIPPED stays where it was; nothing moves or resizes
+	var f_sp := gp.find_child("ColFace_sparks", true, false) as Control
+	var f_rk := gp.find_child("ColFace_rook", true, false) as Control
+	gp._tap_hero("sparks")
+	var mid: float = float(f_sp.get_meta("lift", 0.0))
+	for i in 50:
+		await process_frame
+	_expect(bool(f_sp.get_meta("lift_to")) and not bool(f_rk.get_meta("lift_to")) and mid < 0.5 and is_equal_approx(float(f_sp.get_meta("lift")), 1.0) and bool(gp._face_state("rook").in_use) and not bool(gp._face_state("sparks").in_use),
+		"shelf: a tap lifts the viewed bust on a spring (%.2f at the tap, %.2f settled); the tick stays with Rook" % [mid, float(f_sp.get_meta("lift"))])
+	var still := true
+	for i in faces.size():
+		still = still and (faces[i] as Control).get_rect().is_equal_approx(rects0[i])
+	_expect(still, "shelf: no slot moved or changed size when another hero came into view")
+	mo.call("set_user_reduced", true)
+	gp._tap_hero("frost")
+	var f_fr := gp.find_child("ColFace_frost", true, false) as Control
+	_expect(is_equal_approx(float(f_fr.get_meta("lift")), 1.0) and is_equal_approx(float(f_sp.get_meta("lift")), 0.0), "shelf: reduce motion: the lift is there at once, and gone at once from the hero left")
+	mo.call("set_user_reduced", false)
+	var ss_at := gsrc.find("func _shelf_set_viewed(")
+	var ss_src := gsrc.substr(ss_at, gsrc.find("\nfunc ", ss_at + 10) - ss_at)
+	_expect(ss_src.contains("Motion.drive(") and not sh_src.contains("create_tween") and not sh_src.contains("breathe(") and not sh_src.contains("Motion.ambient("), "shelf: the lift moves through Motion only, and the column has no idle animation")
+	# 6. THE SPINE: one hairline of the column, under the list and NOT in it; it stays while the strips ride past
+	var spine := gp.find_child("HeroSpine", true, false) as Control
+	var sp_at := gsrc.find("func _draw_col_spine(")
+	var sp_src := gsrc.substr(sp_at, gsrc.find("# ==== END THE CREW SHELF", sp_at) - sp_at)
+	_expect(spine != null and spine.get_parent() == colm and not cs.is_ancestor_of(spine) and spine.get_index() < cs.get_index() and spine.mouse_filter == Control.MOUSE_FILTER_IGNORE
+		and is_equal_approx(spine.size.y, cs.size.y) and is_equal_approx(spine.position.y, cs.position.y),
+		"shelf: the spine belongs to the column, under the list and not inside it, as tall as the list")
+	_expect(is_equal_approx(float(gp.COL_SPINE_X), 2.0) and is_equal_approx(float(gp.COL_SPINE_FADE), 12.0) and sp_src.contains("UIKit.T_BORDER") and not sp_src.contains("T_SELECT") and not sp_src.contains("GOLD")
+		and sp_src.contains("Rect2(COL_SPINE_X, 0.0, 1.0, COL_SPINE_FADE)") and not sp_src.contains("draw_style_box"),
+		"shelf: the spine is 1 wide in the structural border colour, fading over 12 at both ends: no caps, no fill, no wall")
+	var tab_x0: float = float(gp.COL_SPINE_X) - 1.0
+	_expect(bool(gp.COLUMN_NODES) and bool(gp._col_nodes_on()) and is_equal_approx(float(gp.COL_TAB_W), 8.0) and gp.COL_NODE == Vector2(3, 4)
+		and tab_x0 < float(gp.COL_SPINE_X) and tab_x0 + float(gp.COL_TAB_W) >= W * 0.5 - float(gp.COL_SEAT_W) * 0.5
+		and float(gp.COL_SPINE_X) + 0.5 - float(gp.COL_NODE.x) * 0.5 < float(gp.COL_SPINE_X) and node_r > float(gp.COL_SPINE_X) + 1.0,
+		"shelf: each strip crosses the line with an 8 x 2 connector and a 3 x 4 node drawn over it; COLUMN_NODES switches the nodes off")
+	_expect(cs.max_scroll() > 40.0, "shelf: nine heroes make the column scroll (%.0f)" % cs.max_scroll())
+	var sy0: float = spine.get_global_rect().position.y
+	var fy0: float = f_rk.get_global_rect().position.y
+	cs.scroll_to(40.0, false)
+	await process_frame
+	_expect(is_equal_approx(spine.get_global_rect().position.y, sy0) and fy0 - f_rk.get_global_rect().position.y > 30.0, "shelf: the list scrolled half a slot: the spine stayed, the strips (and their nodes) rode with the list (spine %.1f -> %.1f, slot %.1f -> %.1f, scroll %.1f)" % [sy0, spine.get_global_rect().position.y, fy0, f_rk.get_global_rect().position.y, cs.scroll_y])
+	cs.scroll_to(0.0, false)
+	await process_frame
+	# 7. WHERE EACH MARK LIVES, and which one wins the upper right
+	var corner: Vector2 = gp._shelf_corner_at(f_sp)
+	var asc := f_sp.get_node_or_null("AscendBadge") as Control
+	_expect(asc != null and asc.visible and bool(asc.get_meta("quiet", false)) and asc.get_rect().get_center().distance_to(corner) < 0.6 and is_equal_approx(asc.size.x, float(gp.COL_ARROW) + 10.0) and is_equal_approx(float(gp.COL_ARROW), 15.0)
+		and f_rk.get_node_or_null("AscendBadge") == null and corner.x > W * 0.5 and corner.y < by - 40.0 and corner.x + 7.5 <= W,
+		"shelf: the ascend arrow (15, quiet: dark disc, no breathing) sits at the bust's upper right, on the ready hero only")
+	f_sp.set_meta("spot", true)
+	f_rk.set_meta("spot", true)
+	_expect(String(gp._shelf_corner(f_sp)) == "ascend" and String(gp._shelf_corner(f_rk)) == "spot", "shelf: ascend-ready beats Spotlight; the Spotlight spark takes the same place on a hero who is not ready")
+	gp._pin_new(f_sp, Vector2(0, 0))
+	gp._shelf_layout(f_sp)
+	var chip := f_sp.get_node_or_null("NewChip") as Control
+	_expect(String(gp._shelf_corner(f_sp)) == "new" and not asc.visible and chip != null and chip.offset_top >= 0.0 and chip.offset_right <= 0.5, "shelf: NEW takes the upper right until he is tapped (the arrow waits under it), inside the slot and the column")
+	UIKit.unpin_new(f_sp)
+	gp._shelf_layout(f_sp)
+	_expect(String(gp._shelf_corner(f_sp)) == "ascend" and asc.visible, "shelf: the arrow is back when NEW goes")
+	f_sp.remove_meta("spot")
+	f_rk.remove_meta("spot")
+	gp._quest_mark(f_rk, "rook", true)
+	gp._shelf_layout(f_rk)
+	var qm := f_rk.get_node_or_null("QuestMark") as Control
+	var qc: Vector2 = (qm.position + Vector2(17, 17)) if qm != null else Vector2(-99, -99)
+	_expect(qm != null and qm.size.x >= 40.0 and qm.size.y >= 40.0 and qc.x - 8.0 >= float(gp.COL_SPINE_X) + 1.0 and qc.x < W * 0.5 and is_equal_approx(qc.y, corner.y) and qc.distance_to(corner) > 30.0,
+		"shelf: the quest mark sits at the bust's upper left (clear of the spine and of the arrow), its touch area 40 x 40")
+	gp._quest_mark(f_rk, "rook", false)
+	var dots := 0
+	for f in faces:
+		var dn := (f as Node).get_node_or_null("Dot") as CanvasItem
+		if dn != null and dn.visible:
+			dots += 1
+	var all_b := gp.find_child("AllHeroes", true, false) as Control
+	_expect(dots == 0 and all_b != null and all_b.get_parent() == colm and all_b.position.y >= cs.position.y + cs.size.y and all_b.size.y >= 44.0, "shelf: no red dot in the column (it holds only heroes you own); All heroes keeps its place under the list")
+	# 8. THE FACE CLOSE-UPS: a small list gets the soft fade; the portraits carry mipmaps; Luna's pictures are only placed
+	var soft: Array = gp.COL_SOFT
+	var soft_ok := soft.has("orbit") and soft.has("mirage") and soft.has("blaze")
+	for sid in soft:
+		soft_ok = soft_ok and Heroes.ROSTER.has(String(sid))
+	_expect(soft_ok and String(gp.COL_SOFT_SHADER).contains("smoothstep") and is_equal_approx(float(gp.COL_SOFT_FADE), 6.0) and gsrc.contains("var soft: bool = COL_SOFT.has(id)"),
+		"shelf: the face close-ups (%d, Orbit, Mirage and Blaze among them) get a 6-unit soft fade from a list; nothing else is touched" % soft.size())
+	var mip := (f0.get_node("Bust") as CanvasItem).texture_filter == CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	for pid in ["rook", "orbit", "berg"]:
+		mip = mip and FileAccess.get_file_as_string("res://heroes/%s/portrait.png.import" % pid).contains("mipmaps/generate=true")
+	_expect(mip, "shelf: the busts are drawn with mipmaps and the portrait imports carry them")
+	# 9. THE DRAWER keeps its grid and takes the same quiet arrow and the same tick
+	gp._all_heroes()
+	await process_frame
+	var g_sp: Control = null
+	for f in gp.get("_grid_faces"):
+		if is_instance_valid(f) and String((f as Control).name) == "GridFace_sparks":
+			g_sp = f
+	var g_asc: Node = g_sp.get_node_or_null("AscendBadge") if g_sp != null else null
+	var ff_at := gsrc.find("func _draw_framed_face(")
+	var ff := gsrc.substr(ff_at, gsrc.find("\nfunc ", ff_at + 10) - ff_at)
+	_expect(gp.find_child("HeroGrid", true, false) != null and g_sp != null and not g_sp.has_meta("shelf") and g_asc != null and bool(g_asc.get_meta("quiet", false)) and ff.contains("UIStates.equip_mark(") and fr_src.contains("UIStates.equip_mark("),
+		"shelf: the All heroes drawer keeps its grid of tiles and wears the same quiet arrow and the same gold tick")
+	gp.queue_free()
+	for i in 3:
+		await process_frame
+	mo.call("set_user_reduced", red0)
+	DevTools.on = dev0
+	Progress.write(keep)
+	print("column shelf: checked (%d failures in all so far)" % fails)
 # ==== END COLUMN ====
 
 # ==== FORGE 7 DEC (SETTLED-2026-12-07.md "FORGE", REVIEW-forge.md) ====
@@ -15697,13 +15890,15 @@ func _check_heroes1_look() -> void:
 	await process_frame
 	_expect(String(how.text).ends_with("shards are in") and not srcl.visible and (gp.get("_unlock_btn") as Button).is_visible_in_tree() and not rb.is_visible_in_tree(), "heroes1 R7: his shards in: the lead line says so and the one button is Unlock")
 	# R3 + R4: the quiet platform; thin rarity borders, no metal frame, one treatment for every locked face, a small palette Spotlight mark
+	# (R8, 8 Dec: the LEFT COLUMN left the thin-border faces for the Crew Shelf, checked in the COLUMN block; these three hold the
+	# ALL HEROES DRAWER, which keeps the bordered tiles: _draw_framed_face is the drawer s draw now)
 	_expect(bool(gp.get("_plat").quiet), "heroes1 R3: the Heroes page stands him on the quiet platform")
 	var ff_at := gsrc.find("func _draw_framed_face(")
 	var ff := gsrc.substr(ff_at, gsrc.find("\nfunc ", ff_at + 10) - ff_at)
 	_expect(not ff.contains("Heroes.frame_tex(") and ff.contains("Heroes.rarity_color(id)") and ff.contains("UIKit.T_SELECT") and ff.contains("UIStates.equip_mark(") and Heroes.frame_tex("common") != null,
-		"heroes1 R4: a face wears a thin rarity border, the selection-blue outline when viewed and the gold tick when equipped (Luna's frames stay in the repo)")
-	_expect(ff.contains("_square_face(b, face, win, 1.0, LOCKED_FACE)") and not ff.contains("Heroes.tint(id)"), "heroes1 R4: every locked face gets the same dark treatment (no per-hero tint)")
-	_expect(gsrc.contains("b.draw_style_box(UIKit.pill(SPOT_COL, 6, Vector2.ZERO), sr)") and not gsrc.contains("Spotlight.COL"), "heroes1 R4: the Spotlight mark is small and in a palette colour (no pink)")
+		"heroes1 R4 (the DRAWER since R8; the column is the Crew Shelf, see COLUMN): a face wears a thin rarity border, the selection-blue outline when viewed and the gold tick when equipped (Luna s frames stay in the repo)")
+	_expect(ff.contains("_square_face(b, face, win, 1.0, LOCKED_FACE)") and not ff.contains("Heroes.tint(id)"), "heroes1 R4 (the drawer; the column holds no locked hero): every locked face gets the same dark treatment (no per-hero tint)")
+	_expect(gsrc.contains("b.draw_style_box(UIKit.pill(SPOT_COL, 6, Vector2.ZERO), sr)") and not gsrc.contains("Spotlight.COL"), "heroes1 R4 (the drawer; in the column it is a spark, see COLUMN): the Spotlight mark is small and in a palette colour (no pink)")
 	gp.queue_free()
 	for i in 3:
 		await process_frame

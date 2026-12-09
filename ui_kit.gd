@@ -923,7 +923,10 @@ static func dot(b: Control, on: bool) -> void:
 # glow that breathes, in the corner of a button. Not the red dot (that says "something to claim"): this one says "a
 # hero can go up a star". It sits where the red dot would, a little bigger; a red dot on the same button is hidden
 # while it shows (the badge is the stronger call; dot() keeps working underneath). `px` = the disc's diameter.
-static func ascend_badge(b: Control, on: bool, px: float = 18.0, inset: Vector2 = Vector2(3, 1)) -> void:
+# `quiet` (DESIGN-DECISIONS R8, the Heroes column and the All heroes drawer): the same mark in the shelf's language:
+# a gold up-arrow on a DARK disc with a thin gold outline (never a solid gold disc beside a gold rarity light), and
+# still: no breathing (the column has no idle motion).
+static func ascend_badge(b: Control, on: bool, px: float = 18.0, inset: Vector2 = Vector2(3, 1), quiet: bool = false) -> void:
 	if b == null or not is_instance_valid(b):
 		return
 	var old := b.get_node_or_null("AscendBadge")
@@ -941,6 +944,7 @@ static func ascend_badge(b: Control, on: bool, px: float = 18.0, inset: Vector2 
 		return
 	var d := Control.new()
 	d.name = "AscendBadge"
+	d.set_meta("quiet", quiet)
 	d.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var full := px + 10.0   # room for the glow round the disc
 	d.set_anchors_preset(Control.PRESET_TOP_RIGHT)
@@ -951,6 +955,17 @@ static func ascend_badge(b: Control, on: bool, px: float = 18.0, inset: Vector2 
 	d.draw.connect(func():
 		var c := d.size * 0.5
 		var r := px * 0.5
+		if quiet:
+			d.draw_circle(c, r + 3.0, Color(T_GOLD, 0.07), true, -1.0, true)                   # a breath of gold round it
+			d.draw_circle(c + Vector2(0, 0.6), r + 1.0, Color(0.01, 0.02, 0.04, 0.7), true, -1.0, true)
+			d.draw_circle(c, r, Color(0.035, 0.05, 0.08), true, -1.0, true)                    # the dark disc
+			d.draw_arc(c, r - 0.5, 0.0, TAU, 48, T_GOLD, 1.0, true)                            # its thin gold outline
+			var qw := r * 0.5
+			var bright := T_GOLD.lerp(Color(1, 0.95, 0.75), 0.3)
+			var lw := maxf(px * 0.113, 1.7)
+			d.draw_polyline(PackedVector2Array([c + Vector2(-qw, qw * 0.1), c + Vector2(0, -qw * 0.9), c + Vector2(qw, qw * 0.1)]), bright, lw, true)
+			d.draw_line(c + Vector2(0, -qw * 0.7), c + Vector2(0, qw * 1.0), bright, lw, true)
+			return
 		var g := 0.6
 		d.draw_circle(c, r + 5.0, Color(GOLD, 0.10 + 0.16 * g))   # the glow: two soft rings
 		d.draw_circle(c, r + 2.5, Color(GOLD, 0.22 + 0.22 * g))
@@ -963,7 +978,8 @@ static func ascend_badge(b: Control, on: bool, px: float = 18.0, inset: Vector2 
 	b.add_child(d)
 	# it breathes: the house "this is ready, tap it" swell (breathe: one looping tween on the badge, so it dies with
 	# it; none in battery saver or headless). No new tween here: the motion lint holds UIKit to the Motion helpers.
-	breathe(d, 1.14)
+	if not quiet:
+		breathe(d, 1.14)
 
 # dots on a tabs() row: flags[i] true = the i-th tab has something to claim
 static func tab_dots(row: HBoxContainer, flags: Array) -> void:
