@@ -27,6 +27,13 @@ var _sim := 0
 func _env(k: String, d: String) -> String:
 	return OS.get_environment(k) if OS.get_environment(k) != "" else d
 
+# S2_THEME=fortress: a whole base theme fielded (review); S2_SELMODE=horde|bossrush; S2_SPEED=1.5|2 (the fight's own speed)
+func _slots() -> Array:
+	var th := _env("S2_THEME", "")
+	if th != "" and Base.THEMES.has(th):
+		return (Base.THEMES[th].bld as Array).duplicate()
+	return ["shield_gen", "repair_bay", "armory", "hangar"]
+
 func _initialize() -> void:
 	if not bool(ProjectSettings.get_setting("application/config/use_custom_user_dir", false)):
 		push_error("shots2_capture: no override.cfg with a custom user dir; stopping")
@@ -43,7 +50,8 @@ func _initialize() -> void:
 		"hero": {"selected": hid, "owned": ["rook", hid] if hid != "rook" else ["rook"], "levels": {hid: int(_env("S2_HLV", "12"))}, "def": {hid: 1}, "tiers": {hid: 4}, "shards": {}},
 		"arsenal": {hid: {"equipped": cls, "owned": Arsenal.ORDER.duplicate(), "levels": {cls: int(_env("S2_WLV", "3"))}}},
 		"turrets": {"loadout": ["", "", "", ""]},
-		"base": {"slots": ["shield_gen", "repair_bay", "armory", "hangar"], "levels": {"shield_gen": 6, "repair_bay": 6, "armory": 6, "hangar": 6}},
+		"base": {"slots": _slots(), "levels": {"shield_gen": 6, "repair_bay": 6, "armory": 6, "hangar": 6, "plating": 6, "reactor": 6, "radar": 6}},
+		"selected_mode": _env("S2_SELMODE", "normal"),
 		"drone": {"body": "striker", "pod": "beam", "level": 6}}
 	var f := FileAccess.open("user://skybound_save.json", FileAccess.WRITE)
 	f.store_string(JSON.stringify(d))
@@ -74,6 +82,7 @@ func _process(_d: float) -> bool:
 		b.set_process_input(false)
 		b.auto_on = true
 		b.rng.seed = int(_env("S2_SEED", "1"))
+		b.game_speed = float(_env("S2_SPEED", "1"))
 		b._start_stage()
 		var mo := UIKit.mo()
 		if mo != null:

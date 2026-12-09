@@ -9,7 +9,7 @@ OUT="$1"; W="$2"; shift 2
 VH=1040; RES="480x1040"
 [ "$W" = "864" ] && RES="864x1872"
 [ "$W" = "864s" ] && VH=960 && RES="864x1728"
-sed 's/skybound_sim/skybound_sim_shots2/' tools/sim_override.cfg > override.cfg
+sed "s/skybound_sim/skybound_sim_${S2_KEY:-shots2}/" tools/sim_override.cfg > override.cfg
 printf '[display]\nwindow/size/viewport_width=480\nwindow/size/viewport_height=%s\nwindow/size/mode=0\nwindow/vsync/vsync_mode=0\n' "$VH" >> override.cfg
 env S2_OUT="$OUT" "$@" "$G" --path . --resolution "$RES" --script res://tools/dev/shots2_capture.gd 2>&1 | grep -E "picture:|ERROR|error|fight ended|SCRIPT"
 rm -f override.cfg

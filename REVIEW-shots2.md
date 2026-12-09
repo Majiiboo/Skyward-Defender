@@ -155,3 +155,77 @@ resizes a painted shot, the check says which.
 - Scrap stages 14, 15, 17, 18 (stage 16 was the Scrap capture).
 - The Thornwing's stand-in body (used only if her pieces are missing) keeps its flat discs.
 - Sound: untouched.
+
+---
+
+## Review (9 Dec 2026, second pair of eyes, branch review-shots2)
+
+I did not take the builder's word. I read every changed line, made my own pictures (about 230, in
+captures_review/rv_shots2/, sheets in its sheets/ folder) and tried to break the hard rules.
+
+**Verdict: good to merge.** Two things fixed, both looks only. Nothing about the rules of the fight moved.
+
+### Gameplay unchanged: how I checked
+- The diff of battle.gd against main touches only: _thorn_reset (loads the spine slot), _thorn_sig (one new field
+  "ox" on a wall), _thorn_draw, the wall's drawing functions, _thorn_draw_spine, and the c1warn block (the ring's
+  skip, the new dark-edge sheet). _thorn_tick (when and where the wall hurts) and _thorn_threat (what the autopilot
+  reads) are not in the diff at all; neither is any shot's hit code. enemy_rig.gd: draw_thornwing only.
+- The wall still hurts from its first tick over its whole width (it always did; before, it faded in over 0.3 s while
+  already dangerous). The new exhale takes 0.45 s, so for that time the warning's dashes stay on wherever the mist
+  is not yet. Seen in every exhale picture: dashes ahead of the breath, posts from the first frame.
+- Balance sim, stage 5 (the Thornwing), autopilot and the "human" test player, on main's fight code and on this
+  branch (twice): 24 fights, 24 wins, 24 Thornwings down, 0 wall hits on every side. The sim is NOT repeatable run to
+  run even on the same code (stage 58 autopilot gave 2 of 4 on main, 1 of 4 and 0 of 4 on this branch run twice), so
+  it cannot prove "identical"; the proof is the diff. Four runs a side is too few to say anything about stage 58.
+- No text added to the fight screen. Luna's pictures are tinted, scaled, sliced and laid twice; none is redrawn.
+
+### What I fixed
+1. **The breath's front was a straight cut edge** (the builder said so himself). Now her band thins away over the
+   last 44 px before each front, in six thin slices of her own picture, each fainter. Only while the wall is being
+   breathed out (0.45 s); a breathed-out wall draws each piece whole, as before. The mist is drawn half that
+   distance further out than the dashes stop, so there is no bare stretch between the two. Honest note: at phone
+   sharpness faint hairlines show between the slices for those frames; her seamless tile will end that.
+2. **The laser over the Sentinels' white hulls** (stage 58) was the weakest shot. Its dark edge now stands out
+   4.5 px instead of 2.5 (INK_MORE in battle.gd). Still her picture, still one picture, no ring.
+3. Smoke: two new checks ("shots2 review:"), one updated; the hit and the autopilot's reading must not mention the
+   new constant either. No duplicate functions in tools/dev/smoke.gd (261 functions, checked).
+4. Capture tool: three new dials (S2_SPEED, S2_THEME, S2_SELMODE) and S2_KEY for the save folder.
+
+### Are hostile shots still told from the hero's without the ring? Planet by planet
+- Hive (8, 10): yes. Goo is purple with a light rim, the Mother's goo pink, poison green. **The one soft spot:** a
+  Spitter's goo while it is still INSIDE a crowd of gold bugs, at 480 wide, is a dark purple shape among bugs and is
+  quieter than the ring was; clear of the crowd it reads at once, and a lobbed one has its landing circle.
+- Scrap (14, 16, 18): yes. The rivet is a white steel bolt on a dark sky; small, but nothing else looks like it.
+- Magma (27): yes, the lava is the loudest shot in the game. Ice (35, the bright one): yes, pink crystal with a dark
+  edge against pale cloud. Storm (47): yes, yellow bolts on purple.
+- Sentinel (58): yes after fix 2; still the least loud (a thin red bar). Colour and direction separate it from the
+  hero's blue-white and gold shots in every picture.
+- The staged row (dark planet, ice planet, sky and over the ground): every kind has its own shape and colour now;
+  the ring is left only on the spine and the catch-all dot, as asked.
+
+### The wall
+- Green, not olive. Breathed out from the Thornwing with a soft front. The posts ride it all the way down; the two
+  end pieces sit on a soft light and are the first thing the eye finds, on the Hive sky, on the ice planet and over
+  the Hive ground near the base. Thickness on screen matches the strip that hurts (about 44 px of the 480).
+- Looked at: rearing (Luna's glow in green: better than the discs), seven exhale frames, mid-sky, at the hero, low
+  over the ground with the hero in a corner, Reduce motion (fades in whole under lit dashes), battery saver (one
+  band), x1.5 and x2 speed (the breath is simply quicker, dashes and posts still there), a themed base (Fortress),
+  Boss Rush and Horde, 480 and 864 wide.
+- Still not good, plainly: the end piece's knot is black on dark and is carried only by its rim and the light
+  behind it; the glow's last ring is wide and crosses the dashes for a moment. Both wait for Luna's new pieces.
+
+### Frame cost (my own measure, stage 58's sky)
+- 60 mixed shots: 244 draw calls a frame with the ring on everything, 251 now (+7). 14 shots (stage 58's real
+  peak): 205 and 212 (+7). Same at 480 and 864 wide. The +7 is one per picture kind, whatever the number of shots.
+- Time of a frame: could not be measured here either (every windowed run sat at 30-31.5 ms, the PC's cap with the
+  screen asleep, before and after alike). Needs a phone: `adb shell dumpsys SurfaceFlinger --timestats`.
+- The soft front costs a few dozen thin extra slices for 0.45 s per wall (all the same picture, so they batch); not measured in draw calls.
+
+### NOT checked by the review
+- A phone. Frame time. Sound.
+- The enraged (faster) wall and a wall thinning away, in pictures.
+- The Monolith's bow, the plasma balls and the bosses' longer bolts in a real boss fight (staged row only).
+- The Thornwing in a real Boss Rush or Horde fight reached by play: I staged the wall inside those modes with the
+  game's own hook (same drawing code); the long check plays those modes to their end.
+- The merge with the card-pick builder's battle.gd (the changes are confined to the Thornwing functions and the
+  c1warn block, so it should be clean).

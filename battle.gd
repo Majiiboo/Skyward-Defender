@@ -13951,6 +13951,8 @@ const THORN_BACK_H := 1.65                          # ... and the copy behind it
 const THORN_CAP_IN := 16.0                          # the bands stop this far short of the gap, under the end piece's curl
 const THORN_POST := 20.0                            # half the height of a gap post riding the wall
 const THORN_SIDE := 220.0                           # the bands run this far past either side of the field (a window wider than the field shows it)
+const THORN_FRONT := 44.0                           # the breath's front thins away over this many px (looks only)
+const THORN_FRONT_N := 6                            # ... in this many slices of her picture
 const THORN_GLOW_WALL := 1.25                       # Luna's gathering glow at its tip while it rears, against its size: before a wall
 const THORN_GLOW_FAN := 1.1                         # ... and before a fan
 const THORN_SPINE_PIC := "res://fx/boss/thorn_spine.png"   # the slot for Luna's venom spine (pointing up; not painted yet: the code needle below)
@@ -13987,8 +13989,10 @@ func _thorn_wall_marks(y: float, gl: float, gr: float, xl: float, xr: float, fad
 	else:
 		_w_dash(out, Color(0.55, 1.0, 0.35, 0.75 * fade), 2.0)
 
-# her band laid from x0 to x1 in overlapping pieces (each piece's ends fade), `off` px along; h < 0 = upside down
-func _thorn_band(tex: Texture2D, y: float, h: float, x0: float, x1: float, off: float, mod: Color, bob: float) -> void:
+# her band laid from x0 to x1 in overlapping pieces (each piece's ends fade), `off` px along; h < 0 = upside down.
+# (review) fl, fr = the breath's two fronts while it is breathed out: the band thins away over the last THORN_FRONT px
+# before each (a few thin slices of her picture, each fainter), so the front is soft, not a straight cut
+func _thorn_band(tex: Texture2D, y: float, h: float, x0: float, x1: float, off: float, mod: Color, bob: float, fl: float = -99999.0, fr: float = 99999.0) -> void:
 	if x1 <= x0:
 		return
 	var ws: float = tex.get_width() * THORN_WALL_K
@@ -14000,7 +14004,21 @@ func _thorn_band(tex: Texture2D, y: float, h: float, x0: float, x1: float, off: 
 		var xb: float = minf(x + ws, x1)
 		if xb > xa:
 			var by: float = bob * sin(time_alive * 1.6 + float(n) * 1.3)
-			draw_texture_rect_region(tex, Rect2(xa, y - absf(h) * 0.5 + by, xb - xa, h), Rect2((xa - x) / THORN_WALL_K, 0.0, (xb - xa) / THORN_WALL_K, tex.get_height()), mod)
+			if xa - fl >= THORN_FRONT and fr - xb >= THORN_FRONT:   # (nearly always: the whole piece in one go)
+				draw_texture_rect_region(tex, Rect2(xa, y - absf(h) * 0.5 + by, xb - xa, h), Rect2((xa - x) / THORN_WALL_K, 0.0, (xb - xa) / THORN_WALL_K, tex.get_height()), mod)
+			else:
+				var sl: float = THORN_FRONT / float(THORN_FRONT_N)
+				var s: float = xa
+				while s < xb - 0.01:
+					var e: float = xb
+					for i in THORN_FRONT_N + 1:
+						for cut: float in [fl + float(i) * sl, fr - THORN_FRONT + float(i) * sl]:
+							if cut > s + 0.01 and cut < e:
+								e = cut
+					var k: float = smoothstep(0.0, 1.0, clampf(minf((s + e) * 0.5 - fl, fr - (s + e) * 0.5) / THORN_FRONT, 0.0, 1.0))
+					if k > 0.01:
+						draw_texture_rect_region(tex, Rect2(s, y - absf(h) * 0.5 + by, e - s, h), Rect2((s - x) / THORN_WALL_K, 0.0, (e - s) / THORN_WALL_K, tex.get_height()), Color(mod, mod.a * k))
+					s = e
 		x += step
 		n += 1
 
@@ -14016,12 +14034,12 @@ func _thorn_draw_art_wall(y: float, gl: float, gr: float, a: float, xl: float, x
 	var cr: float = gr + THORN_CAP_IN
 	if not Perf.lite():   # the copy behind: taller, dimmer, upside down, drifting the other way
 		var back := Color(THORN_GREEN.r * 0.72, THORN_GREEN.g * 0.82, THORN_GREEN.b * 0.72, 0.62 * a)
-		_thorn_band(seg, y, -hs * THORN_BACK_H * swell, maxf(xl, -THORN_SIDE), minf(xr, cl), 131.0 - t * 6.0, back, 0.0)
-		_thorn_band(seg, y, -hs * THORN_BACK_H * swell, maxf(xl, cr), minf(xr, FIELD_W + THORN_SIDE), 131.0 - t * 6.0, back, 0.0)
+		_thorn_band(seg, y, -hs * THORN_BACK_H * swell, maxf(xl, -THORN_SIDE), minf(xr, cl), 131.0 - t * 6.0, back, 0.0, xl, xr)
+		_thorn_band(seg, y, -hs * THORN_BACK_H * swell, maxf(xl, cr), minf(xr, FIELD_W + THORN_SIDE), 131.0 - t * 6.0, back, 0.0, xl, xr)
 	var front := Color(THORN_GREEN.r, THORN_GREEN.g, THORN_GREEN.b, a)
 	var bob: float = 0.0 if (still or Perf.lite()) else 2.0
-	_thorn_band(seg, y, hs * THORN_BAND_H * swell, maxf(xl, -THORN_SIDE), minf(xr, cl), t * 9.0, front, bob)
-	_thorn_band(seg, y, hs * THORN_BAND_H * swell, maxf(xl, cr), minf(xr, FIELD_W + THORN_SIDE), t * 9.0, front, bob)
+	_thorn_band(seg, y, hs * THORN_BAND_H * swell, maxf(xl, -THORN_SIDE), minf(xr, cl), t * 9.0, front, bob, xl, xr)
+	_thorn_band(seg, y, hs * THORN_BAND_H * swell, maxf(xl, cr), minf(xr, FIELD_W + THORN_SIDE), t * 9.0, front, bob, xl, xr)
 	var glow: Texture2D = Backdrop._glow(0)
 	if u < 1.0:   # the breath's two fronts: a soft puff of light where the mist is still spreading
 		for fx: float in [xl, xr]:
@@ -14056,7 +14074,7 @@ func _thorn_draw_walls() -> void:
 		var reach: float = _thorn_reach(w) if art else 9999.0
 		_thorn_wall_marks(y, gl, gr, ox - reach, ox + reach, fade, a)
 		if art:
-			_thorn_draw_art_wall(y, gl, gr, a, ox - reach, ox + reach, 1.0 if still else clampf(born / THORN_EXHALE, 0.0, 1.0), still)
+			_thorn_draw_art_wall(y, gl, gr, a, ox - reach - THORN_FRONT * 0.5, ox + reach + THORN_FRONT * 0.5, 1.0 if still else clampf(born / THORN_EXHALE, 0.0, 1.0), still)
 			continue
 		for seg in [Vector2(-10.0, gl), Vector2(gr, FIELD_W + 10.0)]:
 			var x: float = seg.x + 8.0
@@ -19240,6 +19258,7 @@ func _c1_draw_cores(c: CanvasItem) -> void:
 # kind whose picture is missing. A homing missile keeps its own look, as before.
 const SHOT_INK := Color(0.02, 0.0, 0.05, 0.85)   # the dark copy's colour and strength
 const SHOT_INK_PX := 2.5                         # px it stands out round the painting, on every side
+const INK_MORE := {"laser": 4.5}                 # (review) a thin red bar over the Sentinels' white hulls: its edge stands out further
 const INK_P2 := {"bossgoo": [24.0, 0.34, false, 0.07], "poison": [30.0, 0.74, true, 0.07], "lava": [19.0, 0.42, false, 0.07], "rivet": [13.0, 0.3, false, 0.0]}   # as _draw_enemy_shots draws them: [width, anchor, the bottom leads, wobble]
 static var SHOT_RING_ALL: bool = OS.get_environment("SIM_SHOT_RING_ALL") == "1"   # a test dial: 1 = the ring on every shot and no dark edge, as before shots2 (before / after pictures and frame cost)
 var _eb_ink: Node2D            # the painted shots' dark edge, right under the shot sheet
@@ -19315,7 +19334,7 @@ func _c1_draw_ink() -> void:
 			_:   # the Thornwing's spine, once it is painted (THORNWING block)
 				r = Rect2(-THORN_SPINE_W * 0.5, -THORN_SPINE_W * asp * THORN_SPINE_TIP, THORN_SPINE_W, THORN_SPINE_W * asp)
 				c.draw_set_transform(p, d.angle() + PI * 0.5, Vector2.ONE)
-		c.draw_texture_rect(tx, r.grow(SHOT_INK_PX), false, SHOT_INK)
+		c.draw_texture_rect(tx, r.grow(float(INK_MORE.get(kind, SHOT_INK_PX))), false, SHOT_INK)
 	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 # ---- warnings that moved here whole

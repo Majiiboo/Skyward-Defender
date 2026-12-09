@@ -3073,7 +3073,7 @@ func _check_thornwing() -> void:
 	var th := tsrc.substr(th_at, tsrc.find("\nfunc ", th_at + 10) - th_at)
 	_expect(tk.contains("if not bool(w.hit) and float(w.fade) >= 1.0 and absf(soldier_pos.y - float(w.y)) < THORN_WALL_H * 0.5 + 8.0 and absf(soldier_pos.x - float(w.gap)) > THORN_GAP * 0.5 - 10.0:") and is_equal_approx(float(B.THORN_WALL_H), 28.0) and is_equal_approx(float(B.THORN_GAP), 96.0) and is_equal_approx(float(B.THORN_WALL_SPEED), 72.0) and is_equal_approx(float(B.THORN_WALL_REAR), 0.95),
 		"shots2: the wall's hit test, its thickness, gap, speed and rear time are unchanged")
-	for word: String in ["THORN_EXHALE", "_thorn_reach", "\"ox\"", ".ox", "born) /", "_c1b_still"]:
+	for word: String in ["THORN_EXHALE", "THORN_FRONT", "_thorn_reach", "\"ox\"", ".ox", "born) /", "_c1b_still"]:
 		_expect(not tk.contains(word) and not th.contains(word), "shots2: the wall's hit and the autopilot's reading of it do not read the exhale (%s)" % word)
 	bn.enemies.append(e2)
 	bn.soldier_pos = Vector2(240.0, 600.0)
@@ -3142,6 +3142,10 @@ func _check_thornwing() -> void:
 	var aw_at := tsrc.find("func _thorn_draw_art_wall(")
 	var awb := tsrc.substr(aw_at, tsrc.find("\nfunc ", aw_at + 10) - aw_at)
 	_expect(awb.contains("if not Perf.lite():") and awb.count("_thorn_band(seg,") == 4 and awb.contains("THORN_CAP_GREEN") and awb.contains("0.0 if still else time_alive"), "shots2: the band is laid twice (once on battery saver), stands still under Reduce motion, and the end pieces get the lighter tint")
+	var bd_at := tsrc.find("func _thorn_band(")
+	var bdb := tsrc.substr(bd_at, tsrc.find("
+func ", bd_at + 10) - bd_at)
+	_expect(awb.count(", xl, xr)") == 4 and bdb.contains("if xa - fl >= THORN_FRONT and fr - xb >= THORN_FRONT:") and bdb.count("draw_texture_rect_region(tex,") == 2 and float(B.THORN_FRONT) >= 20.0 and float(B.THORN_FRONT) <= 80.0 and int(B.THORN_FRONT_N) <= 8, "shots2 review: the breath has a soft front (her band thinning away in a few slices), not a straight cut; a breathed-out wall draws each piece whole")
 	_expect(B.THORN_GREEN.g > B.THORN_GREEN.r * 1.8 and B.THORN_GREEN.g > B.THORN_GREEN.b * 1.8 and B.THORN_CAP_GREEN.get_luminance() > B.THORN_GREEN.get_luminance(), "shots2: the wall is tinted venom green, its gap's end pieces brighter")
 	bn.enemies.erase(e2)
 	bn.free()
@@ -17771,8 +17775,9 @@ func _check_c1warn() -> void:
 	_expect(not bool(bn.SHOT_RING_ALL), "shots2: the ring-on-everything test dial is off")
 	var ik_at := bsrc.find("func _c1_draw_ink() -> void:")
 	var ik := bsrc.substr(ik_at, bsrc.find("\nfunc ", ik_at + 10) - ik_at)
-	_expect(ik_at > 0 and ik.count("draw_texture_rect(") == 1 and ik.contains("r.grow(SHOT_INK_PX), false, SHOT_INK)") and not ik.contains("draw_circle") and not ik.contains("draw_arc"), "shots2: the dark edge is ONE picture a shot (the shot's own, tinted), nothing else")
+	_expect(ik_at > 0 and ik.count("draw_texture_rect(") == 1 and ik.contains("r.grow(float(INK_MORE.get(kind, SHOT_INK_PX))), false, SHOT_INK)") and not ik.contains("draw_circle") and not ik.contains("draw_arc"), "shots2: the dark edge is ONE picture a shot (the shot's own, tinted), nothing else")
 	_expect(Color(bn.SHOT_INK).get_luminance() < 0.05 and Color(bn.SHOT_INK).a >= 0.6 and float(bn.SHOT_INK_PX) >= 1.5 and float(bn.SHOT_INK_PX) <= 4.0, "shots2: the edge is near-black and a little larger than the painting")
+	_expect((bn.INK_MORE as Dictionary).has("laser") and float(bn.INK_MORE["laser"]) > float(bn.SHOT_INK_PX) and float(bn.INK_MORE["laser"]) <= 6.0 and bn._c1_shot_tex("laser", 0.0) != null, "shots2 review: the thin laser gets a wider dark edge (it crosses the Sentinels white hulls), still its own picture, never the ring")
 	var sh2 := bsrc.substr(bsrc.find("func _c1_sheets() -> void:"), 1100)
 	var rd2 := bsrc.substr(bsrc.find("func _c1_redraw() -> void:"), 600)
 	_expect(sh2.contains("_eb_ink.draw.connect(_c1_draw_ink)") and sh2.contains("move_child(_eb_ink, _eb_layer.get_index())") and rd2.find("_eb_ink.queue_redraw()") > 0 and rd2.find("_fx.queue_redraw()") < rd2.find("_eb_ink.queue_redraw()") and rd2.find("_eb_ink.queue_redraw()") < rd2.find("_eb_layer.queue_redraw()"), "shots2: the dark edges have their own sheet right under the shots (over the hero's light)")
