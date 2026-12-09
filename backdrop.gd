@@ -372,6 +372,43 @@ static func draw_home_planet(c: CanvasItem, tex: Texture2D, width: float, alpha:
 	var h: float = (HOME_SHOW * HOME_R + HOME_HAZE) * k
 	c.draw_texture_rect(tex, Rect2((width - w) * 0.5, 0.0, w, h), false, Color(1, 1, 1, alpha))
 
+# HOME'S PLANET WEARS ITS CLOUDS (key lunaart, 9 Dec): Luna painted every planet in layers (body, a CLOUD RING, extras);
+# Home showed the body alone. Her cloud ring (planets/exp_<n>_clouds.png, the one the Campaign page and the Expedition
+# picker already turn) now lies over Home's disc and turns round the disc's own centre, very slowly: one full turn in
+# HOME_CLOUD_TURN_S seconds, one direction, and a ring turning round its middle has no seam. Nothing is repainted: her
+# layer is placed, scaled to the disc, dimmed like the disc (HOME_CLOUD_DARK = the cutter's HOME_DARK, so the Home
+# fight's bugs stay the brightest things in the sky) and half seen (HOME_CLOUD_A, as on the Campaign page).
+# `t` is the caller's own clock: Home's wallpaper only counts it inside its Motion.ambient loop, which does not run
+# under Reduce motion or Battery saver, so the clouds stand still there (drawn once, at their resting turn).
+const HOME_BODY_FOR := {"hive": 7, "scrap": 5, "magma": 2, "crystal": 4, "plasma": 10, "sentinel": 12}   # = tools/cut_planet_crowns.gd BODY_FOR (the quick check keeps them equal)
+const HOME_BODY_PX := 560.0        # the globe's width on planets/exp_<n>_clouds.png (tools/cut_exp_planets.gd BODY_PX)
+const HOME_CLOUD_TURN_S := 300.0   # one full turn every five minutes
+const HOME_CLOUD_A := 0.5
+const HOME_CLOUD_DARK := 0.55
+static var _home_cloud_tex := {}
+
+static func home_clouds(key: String) -> Texture2D:
+	var p := planet_of(key)
+	if not _home_cloud_tex.has(p):
+		var path := "res://planets/exp_%d_clouds.png" % int(HOME_BODY_FOR.get(p, 0))
+		_home_cloud_tex[p] = load(path) if HOME_BODY_FOR.has(p) and ResourceLoader.exists(path) else null
+	return _home_cloud_tex[p]
+
+# the turn of the ring at time t (radians; each planet starts at its own angle)
+static func home_cloud_turn(key: String, t: float) -> float:
+	return fposmod(t / HOME_CLOUD_TURN_S, 1.0) * TAU + float(int(HOME_BODY_FOR.get(planet_of(key), 0))) * 1.3
+
+static func draw_home_clouds(c: CanvasItem, key: String, width: float, t: float, alpha: float = 1.0) -> void:
+	var tex := home_clouds(key)
+	if tex == null or alpha <= 0.0:
+		return
+	var k: float = _home_k(width)
+	var centre := Vector2(width * 0.5, (HOME_SHOW - 1.0) * HOME_R * k)   # the disc's middle, above the top edge
+	var sz := Vector2(tex.get_size()) * (HOME_R * 2.0 * k / HOME_BODY_PX)
+	c.draw_set_transform(centre, home_cloud_turn(key, t), Vector2.ONE)
+	c.draw_texture_rect(tex, Rect2(-sz * 0.5, sz), false, Color(HOME_CLOUD_DARK, HOME_CLOUD_DARK, HOME_CLOUD_DARK, HOME_CLOUD_A * alpha))
+	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
 static func draw_world(c: CanvasItem, size: Vector2, bottom_y: float, key: String, stars: Array, t: float, shift: float = 0.0, alpha: float = 1.0, calm: bool = false) -> void:
 	if has_sky_layers(key):   # Luna's layered sky when it exists (Home round 2)
 		draw_sky_layers(c, size, bottom_y, key, t, shift, alpha, calm)

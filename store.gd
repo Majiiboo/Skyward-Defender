@@ -1091,7 +1091,8 @@ func _square() -> Button:
 # box). The picture is cut to the painted pod (HomeProp.pic_crop), then it and its platform are centred in the tile
 # with the same room on every side; the Uncommon / Epic / Legendary take 88 / 94 / 100 % of that room
 # (HomeProp.POD_SHOW), so they still read small to big. `tier` "" = a plain pod picture with no tier (no platform).
-static func pod_pic(tier: String, h: float, delay: float = 0.0, col: Color = Color(0, 0, 0, 0), tex: Texture2D = null) -> Control:
+const POD_SHOWCASE_PAD := 4.0   # the Store pod cards (key lunaart): the rim left round the painted pod in its tile (the usual tile keeps 7+)
+static func pod_pic(tier: String, h: float, delay: float = 0.0, col: Color = Color(0, 0, 0, 0), tex: Texture2D = null, showcase_pad: float = -1.0) -> Control:
 	var holder := Control.new()
 	holder.custom_minimum_size = Vector2(0, h)
 	holder.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -1129,9 +1130,11 @@ static func pod_pic(tier: String, h: float, delay: float = 0.0, col: Color = Col
 		holder.add_child(plat)
 	holder.add_child(tr)
 	var k_show: float = HomeProp.show_scale(tier)
+	if showcase_pad >= 0.0:   # (showcase: each pod half-way to the full room, still Uncommon < Epic < Legendary: 0.94 / 0.97 / 1.0)
+		k_show = lerpf(k_show, 1.0, 0.5)
 	var place := func():
 		var ts: Vector2 = tr.texture.get_size() if tr.texture != null else Vector2.ONE
-		var pad: float = maxf(7.0, minf(holder.size.x, holder.size.y) * 0.065)
+		var pad: float = showcase_pad if showcase_pad >= 0.0 else maxf(7.0, minf(holder.size.x, holder.size.y) * 0.065)   # (lunaart: a Store pod card is a SHOWCASE, its pod fills the picture tile but for a thin even rim)
 		var room := holder.size - Vector2(pad, pad) * 2.0
 		var s: float = minf(room.x / ts.x, room.y / ts.y)
 		if lit:   # the platform's front rim hangs under the foot: the pod and its platform are centred as one
@@ -2206,7 +2209,7 @@ func _chest_card(tier: String, mats: Dictionary) -> Button:
 	fglow.k = 2.2
 	fglow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	frame.add_child(fglow)
-	frame.add_child(pod_pic(tier, 100.0, CHEST_ORDER.find(tier) * 0.5, _pod_col(tier)))
+	frame.add_child(pod_pic(tier, 100.0, CHEST_ORDER.find(tier) * 0.5, _pod_col(tier), null, POD_SHOWCASE_PAD))   # (lunaart: showcase size)
 	frame.clip_contents = true   # the Legendary rings may run past the tile: clipped
 	h.add_child(frame)
 	var v := VBoxContainer.new()
