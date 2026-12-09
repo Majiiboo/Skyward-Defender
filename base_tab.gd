@@ -221,13 +221,16 @@ func _on_pod(i: int) -> void:
 		_picker(i)   # a second tap on a pod, or any tap on an empty one: choose what stands there
 
 # THE CARD OF THE POD PICKED (SETTLED 7 Dec, "BASE TAB"; the page grammar: what is it, how strong, what next and
-# what it costs), four rows read top to bottom:
+# what it costs). Since 9 Dec it is THE ONE PROGRESSION CARD (tab_kit.gd "pgcard"), the same rows as the Drone card and
+# the Hero card, read top to bottom:
 #   1. the building's picture at its look (Base.pic(id, lv)), its name (+ at most one small live set chip), its
 #      level as a slim bar with the milestone ticks, and two small icon buttons: swap (Change) and i (Details);
 #   2. ONE big line: "Shield +24% -> +32%", the next value larger and green;
-#   3. the Next strip: the next milestone by name ("Next: Lv.5" + the perk, then "Next: Lv.10 <evolution>"),
-#      "N levels to go", and the next look's picture, small and dim, once Luna has painted it;
-#   4. one gold LEVEL UP.
+#   3. the parts this level asks for, as chips with owned / needed (only on a level that asks for parts; a tap on a
+#      chip opens "Where to find it"); the coins stay inside the gold button;
+#   4. the milestone strip: the next milestone by name in gold ("Milestone Lv.5" + the perk, then "Milestone Lv.10:
+#      <evolution>"), "N levels to go", and the next look's picture, small and dim, once Luna has painted it;
+#   5. one gold LEVEL UP.
 # The line of what it does, its sets and its pulse shape live in Details (building_sheet).
 func _pod_card(data: Dictionary, b: Dictionary, from_lv: int) -> PanelContainer:
 	var p := UIStates.card()   # the shared kit's info card (ui_states.gd part 2): the glass, one thin cyan edge
@@ -289,7 +292,6 @@ func _pod_card(data: Dictionary, b: Dictionary, from_lv: int) -> PanelContainer:
 	var info := _icon_btn(null, "i", "Details")
 	info.pressed.connect(func(): building_sheet(id))
 	head.add_child(info)
-	v.add_child(head)
 	# 2. the one big line: what it gives now -> next
 	var big := HBoxContainer.new()
 	big.name = "BigLine"
@@ -310,20 +312,23 @@ func _pod_card(data: Dictionary, b: Dictionary, from_lv: int) -> PanelContainer:
 		nxt.name = "Next"
 		nxt.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		big.add_child(nxt)
-	v.add_child(big)
-	# 3. the Next strip
-	v.add_child(_next_strip(id, lv))
-	if from_lv > 0 and from_lv != lv:   # it just went up: the level and the number answer
-		UIKit.pulse(lvl, 1.4)
-		UIKit.pulse(nxt if nxt != null else now, 1.15)
-	# 4. the one gold button
+	if from_lv > 0 and from_lv != lv:   # it just went up (pgcard): the level answers, the value counts up from the old one
+		UIKit.pulse(lvl, 1.4)           # and a small green delta rises off it ("+14%"), once
+		TabKit.upgrade_value(now, "%s %s" % [Base.stat_name(id), Base.gain(id, from_lv)], now.text)
+	# 3. the parts this level asks for, as chips (owned / needed; a tap: where to find it). The coins stay in the button.
+	var parts: Dictionary = Base.level_parts(lv) if lv < Base.MAX_LEVEL else {}
+	var chips: HBoxContainer = TabKit.need_chips(data, parts, 0, DevTools.on) if not parts.is_empty() else null
+	# 5. the one gold button
+	var up: Button = null
 	if lv < Base.MAX_LEVEL:
 		var why := Base.why_not_level(data, b, id)
-		var up: Button = host._level_up_btn("LEVEL UP", Base.level_cost(lv), Base.level_parts(lv))   # the hero page's LEVEL UP (phone note 7)
+		up = host._level_up_btn("LEVEL UP", Base.level_cost(lv), {})   # the hero page's LEVEL UP (phone note 7); its parts are the chips above it
 		up.disabled = why != ""
 		up.pressed.connect(func(): _level_up(id))
-		Sources.tap_needs(up, Base.level_parts(lv), Base.level_cost(lv))   # short of a part: a tap on the dark button says where to find it
-		v.add_child(up)   # (no breathing: the hero page's LEVEL UP stands still; the bar growing and shrinking read as a glitch)
+		Sources.tap_needs(up, parts, Base.level_cost(lv))   # short of a part: a tap on the dark button says where to find it
+		# (no breathing: the hero page's LEVEL UP stands still; the bar growing and shrinking read as a glitch)
+	# THE ONE PROGRESSION CARD (tab_kit.gd "pgcard"): head, strength, what this level asks for, the next milestone, ONE action
+	TabKit.prog_rows(v, {"head": head, "big": big, "needs": chips, "milestone": _next_strip(id, lv), "action": up})
 	return p
 
 # a building's picture on a faint light of its own colour (a dark building on a dark card still reads)
@@ -379,15 +384,16 @@ func _live_set_chip(data: Dictionary, id: String) -> Control:
 		return null
 	return TabKit.live_chip(Base.theme_icon(best), "%d/4" % int(live[best]))
 
-# THE NEXT STRIP: what the next milestone is called, how many levels away, and the look it brings (Luna's next
-# picture, small and dim, once she has painted it). The state language: next = an outline that breathes and
-# "N levels to go"; the last one reached = a gold frame (the final form).
+# THE MILESTONE STRIP (the progression card's "next milestone" row, pgcard): what the next milestone is called in gold
+# ("Milestone Lv.5", "Milestone Lv.10: Aegis Dome"), how many levels away, its one line, and the look it brings (Luna's
+# next picture, small and dim, once she has painted it). A calm sunk well, no coloured frame and nothing breathing: the
+# level bar's own tick is the NEXT that pulses. The last one reached = a gold frame (the final form).
 func _next_strip(id: String, lv: int) -> PanelContainer:
 	var col: Color = Base.BUILDINGS[id].col
 	var p := PanelContainer.new()
 	p.name = "NextStrip"
 	var final: bool = lv >= Base.EVO_LEVEL
-	var sb := UIKit.box(Color(UIKit.GOLD, 0.1) if final else Color(0.06, 0.1, 0.17, 0.9), Color(UIKit.GOLD, 0.9) if final else Color(col, 0.55), 16, 2 if final else 1)
+	var sb := UIKit.box(Color(UIKit.GOLD, 0.1) if final else UIKit.T_INSET, Color(UIKit.GOLD, 0.9) if final else UIKit.T_BORDER, 16, 2 if final else 1)
 	sb.content_margin_left = 10
 	sb.content_margin_right = 12
 	sb.content_margin_top = 8
@@ -417,12 +423,12 @@ func _next_strip(id: String, lv: int) -> PanelContainer:
 		hd = Base.evo_name(id)
 		line = String(Base.EVO_SHORT[id])
 	elif at == Base.PERK_LEVEL:
-		hd = "Next: Lv.%d" % at
+		hd = "Milestone Lv.%d" % at
 		line = String(Base.PERK_SHORT[id])
 	else:
-		hd = "Next: Lv.%d %s" % [at, Base.evo_name(id)]
+		hd = "Milestone Lv.%d: %s" % [at, Base.evo_name(id)]
 		line = String(Base.EVO_SHORT[id])
-	var hl := UIKit.title(hd, 14, UIKit.GOLD if final else UIKit.TEXT)
+	var hl := UIKit.title(hd, 14, UIKit.GOLD)
 	hl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	UIKit.fit(hl, 12)
 	top.add_child(hl)
@@ -430,18 +436,12 @@ func _next_strip(id: String, lv: int) -> PanelContainer:
 		top.add_child(UIKit.chip("MAX", UIKit.GOLD))
 	else:
 		var n := at - lv
-		top.add_child(UIKit.title("%d level%s to go" % [n, "" if n == 1 else "s"], 12, col.lerp(Color.WHITE, 0.25)))
+		top.add_child(UIKit.title("%d level%s to go" % [n, "" if n == 1 else "s"], 12, UIKit.SOFT))
 	words.add_child(top)
 	var ll := UIKit.label(line, 12, UIKit.TEXT if final else UIKit.SOFT)
 	ll.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	words.add_child(ll)
 	h.add_child(words)
-	if not final and UIKit.mo() != null:   # next = an outline that breathes (an ambient loop: it parks with the screen and in battery saver)
-		var tt := [0.0]
-		UIStates.idle(p, func(dt: float) -> void:
-			tt[0] = float(tt[0]) + dt
-			sb.border_color = Color(col, 0.4 + 0.35 * UIStates.pulse(float(tt[0]))), func() -> void:   # (NEXT: the kit's slow pulse)
-			sb.border_color = Color(col, 0.55))
 	return p
 
 # a building's card wears its colour on the edge (the Sets cards' way), so the nine read apart before the
@@ -817,6 +817,21 @@ func _picker(at: int) -> void:
 			Sfx.play("tap")
 			show_cmp.call())
 		grid.add_child(card)
+	# (pgcard) THREE STATES, each with its own sign: ON A POD = the gold pod-number pill (above); AVAILABLE = plain;
+	# NOT BUILT YET = dark with a padlock and "Build first" (only the ones open to build: a building whose stage has
+	# not come stays hidden, Rudy 2026-12-02). A tap on one opens its Details, where BUILD is. It cannot be placed.
+	for bid in Base.ORDER:
+		var uid := String(bid)
+		if Base.owned(b, uid) or not Base.can_build(data, uid):
+			continue
+		var udef: Dictionary = Base.BUILDINGS[uid]
+		var ucard := TabKit.pick_card({"tex": Base.pic(uid, 1), "name": String(udef.name), "col": udef.col, "h": 116.0, "lock": "Build first"})
+		ucard.name = "Unbuilt_" + uid
+		ucard.pressed.connect(func():
+			Sfx.play("tap")
+			UIKit.close_sheet(r.layer)
+			building_sheet(uid))
+		grid.add_child(ucard)
 	if n == 0:
 		grid.visible = false
 		body.add_child(UIKit.empty_state("Nothing else is built yet.", UIKit.ic("ic_base")))
@@ -956,7 +971,9 @@ func _fill_building(r: Dictionary, id: String, from_lv: int) -> void:
 			foot.add_child(bb)
 	else:
 		if lv < Base.MAX_LEVEL:
-			var up: Button = host._level_up_btn("LEVEL UP", Base.level_cost(lv), Base.level_parts(lv))   # the hero page's LEVEL UP (phone note 7)
+			if not Base.level_parts(lv).is_empty():   # (pgcard) the parts as chips over the button: owned / needed, a tap says where to find it
+				foot.add_child(TabKit.gives_row("", TabKit.need_chips(data, Base.level_parts(lv), 0, DevTools.on)))
+			var up: Button = host._level_up_btn("LEVEL UP", Base.level_cost(lv), {})   # the hero page's LEVEL UP (phone note 7)
 			up.disabled = Base.why_not_level(data, b, id) != ""
 			up.pressed.connect(func():
 				var was := Base.level(Base.read(_data()), id)

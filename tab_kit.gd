@@ -326,3 +326,225 @@ static func mark_seen(save: Dictionary, group: String, ids: Array, open_now: Arr
 		all[group] = list
 		save["ui_seen"] = all
 	return changed
+
+# =============================================================================================== pgcard
+# THE ONE PROGRESSION CARD (9 Dec, key "pgcard"; REVIEW-pgcard.md; PAGE-SPECS.md 5-8; the Heroes card as built, R5 of
+# REVIEW-heroes1.md, is the model). Base, Drone and the Research bench read top to bottom the same way:
+#   head       what it is and its level (the caller's own row: a picture, a name, a level bar, a track)
+#   strength   up to three STAT TILES, or ONE big line for a thing with one number ("Shield +8% -> +16%")
+#   gives      "Lv.7 gives ATK 3.6 -> 3.8" in upgrade green: what THIS level buys, and beside it the MATERIAL CHIPS it
+#              asks for, each with its picture and owned / needed; a tap on a chip opens "Where to find it" (sources.gd)
+#   milestone  "Milestone Lv.10: Twin shot" in gold: the next milestone, apart from the line above
+#   action     ONE action
+# Nothing here knows a page's rules: the caller hands in the words, the numbers and its own button.
+
+const PG_GIVES_H := 28.0   # the gives row keeps its height with or without chips (the card never jumps)
+const PG_MS_PX := 12
+const PG_SHORT := UIKit.T_WARN_TEXT
+
+# ONE MATERIAL CHIP: its picture and "owned/needed" (coins: the price alone), green when there is enough and warning
+# red when not; the numbers say it too, never the colour alone. A tap opens "Where to find it"; the finger area is 50.
+static func need_chip(id: String, have: int, need: int, ok_always: bool = false) -> PanelContainer:
+	var ok: bool = have >= need or ok_always
+	var p := PanelContainer.new()
+	p.name = "Need_" + id
+	p.add_theme_stylebox_override("panel", UIKit.pill(UIKit.T_INSET, 13, Vector2(10, 4)))
+	var txt: String = UIKit.num(need) if id == "coins" else "%s/%s" % [UIKit.num(have), UIKit.num(need)]
+	var row := UIKit.iconed(Sources.icon_of(id), txt, 13, GOOD if ok else PG_SHORT, 18.0)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for c in row.get_children():
+		(c as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_child(row)
+	p.set_meta("need_id", id)
+	p.set_meta("need_ok", ok)
+	p.mouse_filter = Control.MOUSE_FILTER_STOP
+	Sources.tap(p, id)
+	p.gui_input.connect(func(ev: InputEvent) -> void:   # (after Sources' own handler) a chip inside a raised sheet: the
+		if ev is InputEventMouseButton and not (ev as InputEventMouseButton).pressed:   # "Where to find it" sheet opens OVER it
+			var top := Sources._host_of(p).get_node_or_null("SourcesSheet") as Control
+			if top != null:
+				top.z_index = maxi(top.z_index, 60))
+	TouchPad.pad(p)
+	return p
+
+# the chips of a price: {part: n} and coins (0 = the coins stay inside the action's own price), read against `save`
+static func need_chips(save: Dictionary, mats: Dictionary, coins: int = 0, ok_always: bool = false) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.name = "Needs"
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 8)
+	for k in mats:
+		var kk := String(k)
+		row.add_child(need_chip(kk, Sources.have(save, kk), int(mats[k]), ok_always))
+	if coins > 0:
+		row.add_child(need_chip("coins", int(save.get("coins", 0)), coins, ok_always))
+	return row
+
+# "THIS LEVEL GIVES": the green line; the material chips ride beside it (alone and centred when there are no words)
+static func gives_row(text: String, chips: Control = null) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.name = "Gives"
+	row.custom_minimum_size = Vector2(0, PG_GIVES_H)
+	row.add_theme_constant_override("separation", 8)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	if text != "":
+		var l := UIStates.next_line(text, GOOD)
+		l.name = "GivesLine"
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		if chips == null or chips.get_child_count() == 0:
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		else:
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		row.add_child(l)
+	elif chips != null and chips.get_child_count() > 0:   # no words: the chips alone, named
+		var nw := UIKit.label("Needs", 12, UIKit.SOFT)
+		nw.name = "NeedsWord"
+		nw.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(nw)
+	if chips != null and chips.get_child_count() > 0:
+		chips.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(chips)
+	return row
+
+# "NEXT MILESTONE": the gold line
+static func milestone_line(text: String) -> Label:
+	var l := UIStates.next_line(text, UIKit.GOLD, PG_MS_PX)
+	l.name = "MilestoneLine"
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	return l
+
+# THE ROWS of the card into `v`, in the one order. o: head (Control), tiles ([[icon, value, word], ...] at most three)
+# + tile_h + tile_tap (Callable), big (Control: the one big line), gives (String), needs (the chips row), milestone
+# (String, or a Control of the caller's), action (Control), foot (Array of Controls under the action).
+# Returns {"tiles": HBoxContainer or null, "gives": HBoxContainer or null, "milestone": Control or null}.
+static func prog_rows(v: BoxContainer, o: Dictionary) -> Dictionary:
+	var out := {"tiles": null, "gives": null, "milestone": null}
+	if o.get("head", null) != null:
+		v.add_child(o.head)
+	var specs: Array = o.get("tiles", [])
+	if not specs.is_empty():
+		var tiles := UIStates.tile_row(specs, float(o.get("tile_h", UIStates.TILE_H_SHORT)))
+		var tap: Callable = o.get("tile_tap", Callable())
+		var i := 0
+		for t in tiles.get_children():
+			t.name = "Tile%d" % i
+			i += 1
+			if tap.is_valid():
+				(t as Button).pressed.connect(tap)
+		v.add_child(tiles)
+		out.tiles = tiles
+	if o.get("big", null) != null:
+		v.add_child(o.big)
+	var chips: Control = o.get("needs", null)
+	var gives := String(o.get("gives", ""))
+	if gives != "" or (chips != null and chips.get_child_count() > 0):
+		var gr := gives_row(gives, chips)
+		v.add_child(gr)
+		out.gives = gr
+	var ms = o.get("milestone", null)
+	if ms is Control:
+		v.add_child(ms)
+		out.milestone = ms
+	elif ms != null and String(ms) != "":
+		var ml := milestone_line(String(ms))
+		v.add_child(ml)
+		out.milestone = ml
+	if o.get("action", null) != null:
+		v.add_child(o.action)
+	for f in Array(o.get("foot", [])):
+		v.add_child(f)
+	return out
+
+# THE CARD itself: the shared kit's info card (ui_states.gd part 2) holding the rows. Returns the card; meta "rows" =
+# what prog_rows returned, meta "body" = its column.
+static func prog_card(o: Dictionary) -> PanelContainer:
+	var p := UIStates.card(o.get("edge", UIKit.CYAN))
+	p.name = String(o.get("name", "InfoCard"))
+	var v := VBoxContainer.new()
+	v.name = "Rows"
+	v.add_theme_constant_override("separation", int(o.get("sep", 12)))
+	p.add_child(v)
+	p.set_meta("rows", prog_rows(v, o))
+	p.set_meta("body", v)
+	return p
+
+
+# THE SHORT COMPLETION EFFECT of an upgrade, local to the value that changed: the value answers (the house POP) and a
+# small green delta ("+8%", "+0.2") rises beside it and fades. About a second, once, nothing left behind, no loop.
+# Battery saver: nothing. Reduce motion / "Remove animations": the delta shows still and fades (Motion jumps the travel,
+# fades still fade). All of it runs on the Motion autoload.
+const FX_HOLD := 0.7
+const FX_RISE := 14.0
+static func upgrade_fx(ctl: Control, delta: String) -> void:
+	if ctl == null or not is_instance_valid(ctl) or Perf.lite() or DisplayServer.get_name() == "headless":
+		return
+	UIKit.pulse(ctl, 1.12)
+	var mo := UIKit.mo()
+	if delta == "" or mo == null:
+		return
+	if not ctl.is_inside_tree():
+		await ctl.tree_entered
+	await ctl.get_tree().process_frame
+	await ctl.get_tree().process_frame   # (the container has placed it)
+	if not is_instance_valid(ctl) or ctl.is_queued_for_deletion() or not ctl.is_inside_tree():
+		return
+	var l := UIKit.title(delta, 15, GOOD)
+	l.name = "UpgradeDelta"
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.top_level = true
+	l.z_index = 30
+	ctl.add_child(l)
+	var sz: Vector2 = l.get_combined_minimum_size()
+	var at: Vector2 = ctl.get_global_rect().position + Vector2((ctl.size.x - sz.x) * 0.5, -sz.y + 1.0)
+	l.position = at + Vector2(0.0, FX_RISE)
+	mo.to(l, "position", at, UIKit.MotionT.SPATIAL)
+	await ctl.get_tree().create_timer(FX_HOLD).timeout
+	if not is_instance_valid(l) or not l.is_inside_tree():
+		return
+	mo.to(l, "modulate:a", 0.0, UIKit.MotionT.FADE_SLOW)
+	mo.then(l, "modulate:a", func() -> void:
+		if is_instance_valid(l):
+			l.queue_free())
+
+# the first number in a text and what stands round it: "Shield +53%" -> ["Shield +", 53.0, "%", 0 decimals]; [] = none
+static func _num_in(text: String) -> Array:
+	var re := RegEx.new()
+	re.compile("\\d+(\\.\\d+)?")
+	var m := re.search(text)
+	if m == null:
+		return []
+	var s := m.get_string()
+	return [text.substr(0, m.get_start()), float(s), text.substr(m.get_end()), (s.length() - s.find(".") - 1) if s.contains(".") else 0]
+
+# A VALUE THAT JUST GREW: `l` shows `to_text`; its number counts up from `from_text`'s (the house VALUE spring), and
+# the green delta of upgrade_fx says by how much ("+14%"). Texts that are not the same words round one number just
+# answer with the pop. Returns the delta it showed ("" = none).
+static func upgrade_value(l: Label, from_text: String, to_text: String) -> String:
+	if l == null or not is_instance_valid(l):
+		return ""
+	l.text = to_text
+	var a := _num_in(from_text)
+	var b := _num_in(to_text)
+	if a.is_empty() or b.is_empty() or String(a[0]) != String(b[0]) or String(a[2]) != String(b[2]) or is_equal_approx(float(a[1]), float(b[1])):
+		upgrade_fx(l, "")
+		return ""
+	var dec: int = maxi(int(a[3]), int(b[3]))
+	var k: float = pow(10.0, dec)
+	var fmt := "%." + str(dec) + "f"
+	var diff: float = float(b[1]) - float(a[1])
+	var delta: String = ("+" if diff > 0.0 else "-") + (fmt % absf(diff)) + String(b[2]).strip_edges(false, true)
+	if not Perf.lite() and DisplayServer.get_name() != "headless":
+		var pre := String(b[0])
+		var post := String(b[2])
+		var n0: int = roundi(float(a[1]) * k)
+		var n1: int = roundi(float(b[1]) * k)
+		var go := func() -> void:
+			UIKit.count_up(l, n0, n1, func(n: int) -> void:
+				l.text = pre + (fmt % (float(n) / k)) + post)
+		if l.is_inside_tree():
+			go.call()
+		else:   # (a card built before it is put on the page)
+			l.tree_entered.connect(go, CONNECT_ONE_SHOT)
+	upgrade_fx(l, delta)
+	return delta
