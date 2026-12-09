@@ -20104,6 +20104,13 @@ func _c2b_reset() -> void:
 	_c2b_n = {"death": 0, "big": 0, "phase": 0, "spark": 0, "buzz_cut": 0, "beat_cut": 0}
 	EnemyRig.posture = 0.0
 
+# SIM_C2B_SHOW=0: everything this part DRAWS is off (deaths as before, no glow, ring, eye-light, notch, sparks, hush) while
+# its rules for the motor and the hit-stop stay on: the same seeded fight then plays frame for frame, so the cost of the
+# drawing alone can be measured (tools/dev/perf_probe.gd).
+static var C2B_SHOW: bool = OS.get_environment("SIM_C2B_SHOW") != "0"
+func _c2b_show() -> bool:
+	return C2B and C2B_SHOW
+
 func _c2b_cheap() -> bool:   # Reduce motion or Battery saver: the cheap, still version of everything here
 	return Perf.lite() or _c1b_still()
 
@@ -20125,7 +20132,7 @@ func _c2b_class(e: Dictionary, def: Dictionary) -> int:
 
 # whose light the death takes: the last one to hurt it, where the game knows ("ksrc", _count_dmg); else the old gold
 func _c2b_kill_col(e: Dictionary) -> Color:
-	if not C2B or not e.has("ksrc"):
+	if not _c2b_show() or not e.has("ksrc"):
 		return C2B_GOLD
 	var src := String(e.ksrc)
 	var who: Color = C2B_DRONE_COL if src == "drone" else (C2B_BASE_COL if src == "base" else _c2b_hero())   # (an evolution's name = the hero's own)
@@ -20138,7 +20145,7 @@ func _c2b_kill_pitch(e: Dictionary, def: Dictionary) -> float:
 # what a bigger enemy gets on top comes from this part's dice.
 func _c2b_death(e: Dictionary, def: Dictionary) -> void:
 	var n: int = 12 if _is_boss(e) else 7
-	if not C2B:
+	if not _c2b_show():
 		_death_burst(e.pos, float(e.r), C2B_GOLD, n)
 		return
 	var col := _c2b_kill_col(e)
@@ -20160,12 +20167,12 @@ func _c2b_death(e: Dictionary, def: Dictionary) -> void:
 		var v := Vector2(_c2b_rng.randf_range(-fast, fast), _c2b_rng.randf_range(-fast, fast))
 		var s := {"pos": Vector2(e.pos), "vel": v, "life": 0.4 + 0.04 * k, "col": col}
 		if not _dspark_tex.is_empty():
-			s["pic"] = (i + int(absf(v.x) + absf(v.y))) % _dspark_tex.size()
+			s["pic"] = int(_c2b_n.big) % _dspark_tex.size()   # (one spark picture a death: the extra sparks of one burst batch into one draw)
 		sparks.append(s)
 
 # on the light layer, under the pops: one soft filled light under each big death (gone with it)
 func _c2b_draw_fx() -> void:
-	if not C2B:
+	if not _c2b_show():
 		return
 	_fx.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	for r in _pops:
@@ -20210,7 +20217,7 @@ func _c2b_boss_step(e: Dictionary, delta: float) -> void:
 	if ph > int(e.c2b_ph):    # a phase starts (never back: a mended boss keeps the posture she took)
 		e["c2b_ph"] = ph
 		_c2b_n.phase = int(_c2b_n.phase) + 1
-		if not _c2b_cheap():
+		if _c2b_show() and not _c2b_cheap():
 			_c2b_hush_t = C2B_HUSH
 		Music.duck(7.0, C2B_HUSH)   # the hush you hear: the music dips for that second (no new sound; written blind)
 	var want: float = float(e.c2b_ph)
@@ -20218,7 +20225,7 @@ func _c2b_boss_step(e: Dictionary, delta: float) -> void:
 
 # 0..2, eased: how far into her phases she is shown (posture and glow follow it)
 func _c2b_shown(e: Dictionary) -> float:
-	return clampf(float(e.get("c2b_k", 0.0)), 0.0, 2.0) if C2B and not e.has("dying") else 0.0
+	return clampf(float(e.get("c2b_k", 0.0)), 0.0, 2.0) if _c2b_show() and not e.has("dying") else 0.0
 
 func _c2b_step_of(table: Array, k: float) -> float:   # a value between the table's steps (k 0..2)
 	var i: int = clampi(int(floor(k)), 0, table.size() - 2)
@@ -20234,7 +20241,7 @@ func _c2b_boss_under(e: Dictionary, size: float) -> void:
 	var hot: Color = _boss_col(String(e.type)).lerp(Color(1.0, 0.72, 0.42), 0.35 + 0.3 * heat)
 	var cheap: bool = _c2b_cheap()
 	var breath: float = 1.0 if cheap else 1.0 + 0.06 * sin(time_alive * 2.2)
-	var rr: float = size * (0.62 if e.get("mini", false) else 0.8) * (0.9 + 0.25 * heat) * breath
+	var rr: float = size * (0.72 if e.get("mini", false) else 0.98) * (0.9 + 0.25 * heat) * breath   # (wide enough that a rim of it shows round the largest bodies)
 	Backdrop.soft_glow(self, Vector2(e.pos), rr, Color(hot, 0.27 * heat))
 	if not cheap and heat > 0.7:   # the second phase: a hotter heart inside it
 		Backdrop.soft_glow(self, Vector2(e.pos), rr * 0.5, Color(hot.lerp(Color.WHITE, 0.4), 0.2 * (heat - 0.6) / 0.4))
@@ -20251,7 +20258,7 @@ func _c2b_draw_hush() -> void:
 # on her bar: a bright notch where a phase starts, only while the layer in use holds that mark (her bar is layers:
 # half of 8 layers is the left end of the fifth). A mark already passed is not drawn.
 func _c2b_bar_notches(e: Dictionary, r: Rect2, cur: int, layers: int, a: float) -> void:
-	if not C2B or not e.get("arrived", false) or e.has("dying"):
+	if not _c2b_show() or not e.get("arrived", false) or e.has("dying"):
 		return
 	var frac: float = float(e.hp) / maxf(float(e.hp_max), 1.0)
 	for m in _c2b_marks():
@@ -20271,7 +20278,7 @@ func _c2b_notch_at(m: float, cur: int, layers: int) -> float:
 
 # ---- 3. THE DRONE
 func _c2b_drone_ring(p: Vector2) -> void:
-	if not C2B:
+	if not _c2b_show():
 		return
 	var c := _c2b_hero()
 	draw_arc(p, 15.0, 0.0, TAU, 28, Color(c.r, c.g, c.b, 0.6), 1.2, true)   # steady, thin, never shrinking (only danger shrinks)
@@ -20295,7 +20302,7 @@ func _c2b_draw_drone_eye() -> void:
 # ---- 4. BUILDINGS
 # a few sparks off a pod whose building has just acted (_pod_ping is only ever called for something that happened)
 func _c2b_pod_spark(i: int) -> void:
-	if not C2B or _preview or _c2b_cheap() or time_alive - float(_c2b_spark_at[i]) < C2B_SPARK_GAP:
+	if not _c2b_show() or _preview or _c2b_cheap() or time_alive - float(_c2b_spark_at[i]) < C2B_SPARK_GAP:
 		return
 	_c2b_spark_at[i] = time_alive
 	_c2b_n.spark = int(_c2b_n.spark) + 1
