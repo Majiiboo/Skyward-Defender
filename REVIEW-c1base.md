@@ -293,6 +293,13 @@ still told by colour AND the broken band).
   frame was 20-35 ms in the same capture run. So the critical state adds a few percent, only while critical. Not
   measured on a phone.
 
+- **Boss win rates again, on the reviewed code** (tools/balance_sim.gd, 6 runs each, "human" test player, kit of
+  today, Rook, x1): stage 10: 0 of 6; stage 20: 3 of 6; stage 30: 6 of 6. The builder's numbers were 1 of 6, 11 of
+  18 and 9 of 18 after (1 of 6, 13 of 18, 13 of 18 before). All of it sits inside the spread of six runs: the
+  simulator still shows no easing and no hardening from this pass, and, as the builder says, its test player does
+  not read the mouth glow, so it cannot show what a person gains. Nothing retuned.
+- **Final checks on this branch**: SMOKE OK (0 failures); MODES OK: 78 of 78; LOSE MODES OK: 11 of 11.
+
 ### Still open (not fixed here, for Rudy or a later pass)
 
 - At x2 the stage 30, 40 and 50 bosses attack less often than before (see 1). To get that back the warning would
