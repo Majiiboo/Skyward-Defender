@@ -62,6 +62,11 @@ tiers and Luna's Starmetal plinth is not seen yet.
 
 ## What changed outside the new files (three small hooks)
 
+The new files are `trophies.gd` (the table and the counting), `trophy_wall.gd` + `trophy_wall.tscn` (the page),
+`tools/cut_trophies.gd` (the cutter), `tools/dev/trophy_save.gd` + `save_trophy.json` (the test save for pictures) and
+the `trophies/` folder. I was asked to keep to the wall, the cutter and the profile entry. Counting from now on
+needs the fight to tell the wall what happened, so two more files got one small hook each:
+
 1. **hub.gd:** the profile sheet's Trophies button opens the wall (two lines).
 2. **progress.gd:** one line. After each fight's record, `Trophies.note_run` counts the "from now on" trophies.
 3. **battle.gd:** two lines. The fight's end record now also carries the hero, his health and the hull at the end,
@@ -89,11 +94,15 @@ away, the picture trimmed and scaled; the "not earned" outline is her own shape 
   from its own numbers; the first look writes only the wall's block (no coin, no crystal, no claim); a fight's record
   counts the hero, the evolution, the furthest stage and the secrets; Modes fights, losses and borrowed kits do not
   count; the Quests medals pay what they paid; the page has no gold button; secrets are blank; NEW goes on a tap.
-- MODES_LINE
+- The long modes check: MODES OK, 78 of 78 (its own save folder). One campaign case played alone afterwards left the
+  wall's block in its save, so a real fight does reach it.
 - Pictures: `captures_review/trophy/` at 480 x 800, 960 and 1100. Every shelf, a new player's empty wall, and the
   sheets (all tiers reached, next tier, not earned, a found secret, a blank secret, a beaten and an unbeaten boss).
-  I looked at every one. PICTURES_LINE
-- Touch audit: TOUCH_LINE
+  I looked at every one. Nothing is cut off and nothing
+  overlaps at any of the three sizes; the page has no bottom bar. `new_960.png` shows the NEW chip.
+- Touch audit (the wall added to tools/dev/touch_audit.gd) at 800, 960 and 1100: at rest nothing on the page is under
+  50. Plinths are about 140 wide, plaques 108 x 60, the shelf chips 50 high to the finger (40 to the eye). The one
+  thing it lists is the chip just tapped, which measures between 49.5 and 50 for a moment after its own press.
 
 ## Not done, and not checked
 
@@ -111,7 +120,17 @@ away, the picture trimmed and scaled; the "not earned" outline is her own shape 
 - "Against the Grain" reads the planet's old "resist" element. Since 7 Dec nothing is resisted in the fight, so the
   trophy is the only place that pairing still means something.
 
-## For you to decide
+## For you to decide (nothing here is built)
 
-See the list in my hand-over note (the same points, shorter): the six waiting trophies, Starmetal, the two "Trophies"
-places, the plaque window, and the rest of the plan's steps.
+1. **The six waiting trophies.** They need small trackers inside the fight (was the base ever damaged, was the hero
+   hit during the boss, was AUTO on the whole fight, kills by one Core Pulse, base-falls on the furthest stage).
+   Say yes and they are added with the fight work, then the six plinths appear.
+2. **Starmetal.** Open it after a sim of each top number, as the plan says, or leave it closed for launch.
+3. **Two places called Trophies.** The Quests tab still has the ten medals that pay 600 crystals in all. The plan
+   moves those crystals into Career quests (same amounts, same moments) and retires the tab. That is an economy
+   change, so it waits for your word. Until then the profile opens the wall and Quests keeps the medals.
+4. **The plaque window** is small for a boss's face. Ask Luna for a plaque with a bigger window, or keep it.
+5. **The rest of the plan:** titles and profile rings (Luna's six rings are cut and ready), the trophy row on the
+   end screen, "Share my wall", the "Go" button.
+6. **Bare Hands and Against the Grain** are my reading of the plan against today's game. If either feels wrong
+   after you play, they are one line each.
