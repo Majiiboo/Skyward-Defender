@@ -81,7 +81,8 @@ fills the gaps. This is a PC number: the phone has not been measured.
 
 Quick check: SMOKE OK (0 failures), with a new block "c1warn" (sheet order, the pen, the dark core, the number
 ceiling, the flash, the outline). One older check was updated: it said the enemy shots sit UNDER the light
-sheet; they are above it now. Long check: see the hand-over note (MODES).
+sheet; they are above it now. Long check: MODES OK, 78 of 78 cases
+passed (in its own save folder).
 
 ## 4. For Luna (one small picture)
 
