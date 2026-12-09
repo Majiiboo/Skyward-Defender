@@ -144,3 +144,91 @@ there; hers drops in with no code change.
 - `06_grammar.png`: every hostile shot in a row, three circles, a lane, an explosion on the hero.
 - `raw/before/`, `raw/after/`: every frame taken (`raw/after/die/` = the softer boss flash).
 - The folder is git-excluded: the pictures stay in this working copy, they do not travel with the branch.
+
+## 9. Review (8 Dec 2026, an independent second pass)
+
+Everything above was checked again in the code and by running the fight: my own pictures of every state, plus the
+ones the builder had not seen. Short version: **the work does what it says.** I found four real things and fixed
+them; one of them is that the frame cost in section 3 was too kind (the table there is replaced by the one below).
+
+### What I confirmed (by picture and in the code)
+
+- The sheets are in the approved order: hero, your light, enemy shots, the enemy's painted light, warnings, HUD.
+  A Spotter circle under an explosion, a boss's target ring on the hero, lob rings, runner lanes, the Stinger's
+  green flick, the Dart's amber pod rim, the Lancet's red dashed line, Nimbus strike lines, each planet boss's
+  gathering rings (stages 30, 40, 50, 60): all sit on top now, each with its dark edge. The rush-warning cap still
+  counts at the same places.
+- Enemy shots carry the dark core in a bright rim. `fx/hostile_core.png` is still not there, so the code stand-in
+  is in use; the slot falls back cleanly (no error, no missing picture).
+- The hero keeps his shape under Ember's ability; the softer boss flash leaves the fight visible.
+- Damage numbers, counted live: in the busy stage-52 fight, in Ember's ability on a crowd and under the staged
+  explosion the most on screen at once was **exactly 20**, never more.
+- Settings: Reduce motion (no boss flash at all, lane arrows stand still), Battery saver, the x1.5 speed button:
+  all run and look right in pictures. A crash-resume in the middle of stage 20 came back at the same wave with the
+  same cards, the new sheets in place.
+- No new text on the fight screen (nothing added that writes words). Nothing from passes 2-4.
+- Old saves: the pass stores nothing new in the save.
+
+### What I found and fixed
+
+1. **The Thornwing's warnings had been left on the bottom sheet.** The faint lines where her spines will fly and
+   the dotted "wall to come" were still drawn under the bugs, the hero and all the light. They are on the warning
+   sheet now, with the dark edge, like every other tell.
+2. **The dark line on the Monolith Queen's crescent flew about 25 pixels ahead of the crescent.** It had been lined
+   up with the old code-drawn bow, not with Luna's painted one, so it read as a second thin black arc in front of
+   the shot (the builder had listed it as "not seen in a picture"). It now follows the middle of her bow; the
+   faint edge of the slash's ghost uses the same shape.
+3. **The frame cost was real, not zero.** Section 3 says "no measurable change". Measured with the same fight
+   replayed exactly (same random seed, 45 bugs, 900 frames), the pass as delivered cost about half a millisecond a
+   frame:
+
+   | 45-bug field, PC | middle frame | slowest 5% | draw calls |
+   |---|---|---|---|
+   | Before the pass | 6.7 - 7.1 ms | 9.1 - 9.5 ms | 501 - 509 |
+   | The pass as delivered | 7.4 - 7.6 ms | 10.2 - 10.5 ms | 558 |
+   | After my fix | 6.9 - 7.2 ms | 9.4 - 10.1 ms | 546 |
+
+   Nearly all of it was the dark edge under each ring. Each edge is now drawn as short straight lines, which the
+   graphics chip takes in one go, and a dashed warning (a Nimbus line was thirty separate lines, drawn twice) is
+   one stroke. The pictures look the same; what is left is about 0.1 to 0.2 ms and 40 draw calls, inside the
+   run-to-run noise. The hero's outline and the "light held back over the hero" each cost next to nothing.
+   Read the times as approximate: the PC was busy with other work, and the very same fight replayed later in the
+   evening came out anywhere from 6.9 to 8.2 ms (each row above was measured close together). The draw calls are
+   exact.
+4. **A hazard circle still had a faint filled glow** in the hazard's colour on the ground. It is a dark floor now,
+   the same as a Spotter circle's, so "danger is hollow, never a filled glow" holds there too.
+
+Quick check after the fixes: SMOKE OK, 0 failures (the "c1warn" block has a new check for each fix).
+Long check after the fixes, in its own save folder: MODES OK, 78 of 78 cases passed.
+
+### For you to judge (nothing here is broken)
+
+- **Rings over the hero.** Ground circles now cross over him and the bugs. They are thin, so he is not hidden,
+  but it is the most visible change of the pass.
+- **The dim floor inside a circle** (Spotter, hazard, lob) is still there, on the ground, under everything. On a
+  dark sky it reads as a dark tinted disc inside the ring. If you or Luna want circles fully empty, it is one
+  line each.
+- **Early warnings are faint.** The Lancet's dashed line and a shooter's aim ring start dim on purpose and
+  brighten; with the dark edge they look dark red at first. They were just as faint before, only hidden.
+- **The Hive mortar circle** keeps its small green blobs round the edge (filled, small, on the ground).
+
+### Not checked by me either
+
+- A phone. The frame numbers are from the PC; the phone must be measured before this is called done, and the
+  "light held back over the hero" has only run on the PC's graphics chip.
+- Luna's `fx/hostile_core.png` itself (it does not exist yet). Only the stand-in was seen.
+- The Sentinel firing line's lock line (stage 59) and the Magma meteor lanes: my staged runs ended before they
+  began. They use the same pen as everything that was seen.
+- The slash's ghost on the Monolith Queen in a live fight (the flying crescent was staged and seen; the ghost
+  shares its shape).
+- All 18 heroes' abilities one by one for a shape that closes inward: I searched the drawing code again (fight,
+  shots, backdrop, motion effects) and found none, but did not watch each ability.
+- The balance simulators were not re-run: the pass changes drawing and damage NUMBERS only, no damage, no timing.
+
+Added in the code by the review: `_w_dash` (a dashed warning in one stroke), `_c1_ring_pts` (the ring edge as
+lines), `_c1_cres_bow` (the crescent's middle line, Luna's bow or the code one).
+
+Pictures of this review: `captures_review/rv_c1warn/` (git-excluded, in the reviewer's working copy):
+`01`-`05` before/after of the same five states, `06_grammar.png`, `07_flash_before_after.png`,
+`08_thornwing_crescent_strike.png` (the three visible fixes), `09_settings.png` (Reduce motion, Battery saver,
+the softer flash under Reduce motion, x1.5), `raw/` every frame.
