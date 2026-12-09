@@ -286,6 +286,8 @@ func _initialize() -> void:
 	# ---- end C0BASE ----
 	# ---- C1BASE (COMBAT-PLAN Pass 1: the base, boss timing, trust; REVIEW-c1base.md) ----
 	_check_c1base()
+	# ---- FOLLOW3: the seven agreed fixes (REVIEW-follow3.md) ----
+	_check_follow3()
 	# ---- end C1BASE ----
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
@@ -15868,7 +15870,7 @@ func _check_heroes1_look() -> void:
 	var sc: Control = gp.get("_showcase")
 	_expect(sc != null and is_equal_approx(float(sc.max_w), float(gp.POSE_MAX_W)) and float(sc.max_w) <= 344.0 - 16.0 and is_equal_approx(float(sc.full_h), float(gp.HERO_VIEW_H)),
 		"heroes1 R2: a pose grown past full size is limited to %.0f px across (the gap between faces and rail is 344)" % float(sc.max_w))
-	_expect(gsrc.contains("var lim: float = maxf(max_w, cw * full_h / view.height)"), "heroes1 R2: the width limit never shrinks a pose under its full size")
+	_expect(gsrc.contains("\t\tif max_w > 0.0 and cw > max_w:\n\t\t\tvar lim: float = max_w\n"), "heroes1 R2 (follow3: the limit is a true cap now; Solstice and Berg stand a little under full size at 960 and taller): no pose is wider than max_w")
 	# the card keeps ONE height: ASCEND (Rook at his cap), LEVEL UP without parts (Sparks Lv.3), LEVEL UP with a part (Frost Lv.7)
 	var panel: Control = gp.get("_hero_panel")
 	var inner: Control = panel.get_child(0) as Control
@@ -18166,8 +18168,8 @@ func _check_marks2() -> void:
 		"marks2 C1: the Spotlight word pill is %.0f x %.0f (it was %.0f x 13), centred on the frame's top edge, at least 6 clear of the Lv tab" % [pill.size.x, pill.size.y, old_w])
 	# ---- C2: a pose is at most 300 across; the k <= 1 rule stands
 	var sc: Control = gp.get("_showcase")
-	_expect(is_equal_approx(float(gp.POSE_MAX_W), 300.0) and is_equal_approx(float(sc.max_w), 300.0) and gsrc.contains("var lim: float = maxf(max_w, cw * full_h / view.height)"),
-		"marks2 C2: a pose grown past full size stops at 300 across (was 320), and is still never narrower than at full size")
+	_expect(is_equal_approx(float(gp.POSE_MAX_W), 300.0) and is_equal_approx(float(sc.max_w), 300.0) and gsrc.contains("var lim: float = max_w"),
+		"marks2 C2: a pose stops at 300 across (was 320; follow3: a true cap, also a little under full size)")
 	# ---- C3: one loudness for the six elements: each element's light keeps its own hue and nothing else of its palette colour
 	var sl_ok := (gp.STAND_LIGHT as Dictionary).size() == 6
 	var k_lo := 9.0
@@ -18198,8 +18200,8 @@ func _check_marks2() -> void:
 	var w5: Array = gp.stand_light(Heroes.element_of("rook"), 1.0)
 	_expect(is_equal_approx(float(plat.get("glow")), 1.0) and (plat.get("glow_col") as Color).is_equal_approx(w5[0] as Color) and is_equal_approx(float(plat.get("light_k")), float(w5[1])),
 		"marks2 C3 (review): a five-star hero's platform takes the light fitted at five stars (glow %.2f, strength %.3f)" % [float(plat.get("glow")), float(plat.get("light_k"))])
-	_expect(sl_ok and k_lo >= 0.8 and k_hi <= 1.25 and frost_ok,
-		"marks2 C3: the platform's light takes each element's own hue with a measured saturation and strength (%.2f to %.2f), and the stage uses it" % [k_lo, k_hi])
+	_expect(sl_ok and k_lo >= 0.7 and k_hi <= 1.7 and frost_ok,
+		"marks2 C3 (follow3: the colour is the element's own, only the strength is measured): the platform's light takes each element's own hue with a measured strength (%.2f to %.2f), and the stage uses it" % [k_lo, k_hi])
 	gp.queue_free()
 	for i in 3:
 		await process_frame
@@ -18243,3 +18245,90 @@ func _check_marks2() -> void:
 	await process_frame
 	DevTools.on = dev0
 	Progress.write(keep)
+
+# ==== follow3 (REVIEW-follow3.md, 9 Dec): the seven agreed fixes after the team looked at Pass 1 and the Heroes page
+func _check_follow3() -> void:
+	var src := FileAccess.get_file_as_string("res://battle.gd")
+	var bsrc := FileAccess.get_file_as_string("res://backdrop.gd")
+	var gsrc := FileAccess.get_file_as_string("res://gear.gd")
+	# 1. the heavy cracks are cut at about 70% of their light, the junctions a touch brighter than the lines; the fine web is as it was
+	var lights: Array = []
+	for nm in ["dome_crack_1", "dome_crack_2"]:
+		var im := Image.load_from_file(ProjectSettings.globalize_path("res://base/%s.png" % nm))
+		im.convert(Image.FORMAT_RGBA8)
+		var sum := 0.0
+		var wsum := 0.0
+		var top := 0.0
+		for y in im.get_height():
+			for x in im.get_width():
+				var c := im.get_pixel(x, y)
+				if c.a > 0.5:
+					var v: float = maxf(c.r, maxf(c.g, c.b))
+					sum += v * c.a
+					wsum += c.a
+					top = maxf(top, v)
+		lights.append([sum / maxf(wsum, 1.0), top])
+	_expect(float(lights[0][0]) > 0.95, "follow3 1: the fine web keeps its full light (%.2f)" % float(lights[0][0]))
+	_expect(float(lights[1][0]) >= 0.62 and float(lights[1][0]) <= 0.78 and float(lights[1][1]) >= float(lights[1][0]) + 0.12 and float(lights[1][1]) <= 0.95,
+		"follow3 1: the heavy cracks are drawn at about 70%% of their light (%.2f), their junctions a touch brighter (%.2f)" % [float(lights[1][0]), float(lights[1][1])])
+	# 2. the runner lane: the flat light inside lowered, her arrows kept; the edges and arrowheads of the warning sheet untouched
+	var lq_ok := ResourceLoader.exists("res://fx/pack2/lane_quiet.png") and ResourceLoader.exists("res://fx/pack2/lane.png")
+	var l_all := [0.0, 0.0]
+	var l_top := [0.0, 0.0]
+	if lq_ok:
+		var li := 0
+		for nm in ["lane", "lane_quiet"]:
+			var im2 := Image.load_from_file(ProjectSettings.globalize_path("res://fx/pack2/%s.png" % nm))
+			im2.convert(Image.FORMAT_RGBA8)
+			for y in im2.get_height():
+				for x in im2.get_width():
+					var a: float = im2.get_pixel(x, y).a
+					l_all[li] += a
+					l_top[li] = maxf(float(l_top[li]), a)
+			li += 1
+	_expect(lq_ok and float(l_all[1]) < float(l_all[0]) * 0.65 and float(l_all[1]) > float(l_all[0]) * 0.35 and is_equal_approx(float(l_top[1]), float(l_top[0])),
+		"follow3 2: the lane's flat light is clearly lower (%.0f%% of it left), her arrows as bright as they were" % (100.0 * float(l_all[1]) / maxf(float(l_all[0]), 1.0)))
+	var B: GDScript = load("res://battle.gd")
+	var fb = B.new()
+	fb._p2["lane"] = load("res://fx/pack2/lane.png")
+	fb._c1_lane_quiet()
+	_expect(fb._p2.has("lane") and String((fb._p2["lane"] as Texture2D).resource_path).ends_with("lane_quiet.png"), "follow3 2: the fight draws the quiet lane")
+	# (fb is freed after check 3)
+	_expect(src.contains("_w_line(Vector2(x - 17.0, HUD_H), Vector2(x - 17.0, bot), Color(gold, a), 1.2)") and src.contains("Color(gold, 0.9), 2.5)"), "follow3 2: the lane's edges and arrowheads are as they were")
+	# 3. the critical hull arc: a dark keyline under a paler, hot band, drawn again OVER the red light behind the dome
+	var wash_at := bsrc.find("104.0 * kc, Color(CRIT_RED")
+	var over_at := bsrc.find("\t\thull_over_wash(c)")
+	var core_at := bsrc.find("c.draw_texture_rect(base_art(\"core\"), cr")
+	_expect(wash_at > 0 and over_at > wash_at and core_at > over_at, "follow3 3: what is left of the hull is drawn again over the critical red light (and under the core)")
+	var hot: Color = (Backdrop.hull_look(2).col as Color).lerp(Backdrop.HULL_HOT, Backdrop.HULL_HOT_K)
+	_expect(hot.get_luminance() > (Backdrop.hull_look(2).col as Color).get_luminance() + 0.12 and Backdrop.HULL_KEY.get_luminance() < 0.05 and float(Backdrop.HULL_KEY_A) >= 0.8 and float(Backdrop.HULL_KEY_W) >= 4.0,
+		"follow3 3: the critical band is paler and hotter than the warning token, on a dark keyline")
+	Backdrop._hull_again = []
+	_expect(not Backdrop.hull_over_wash(fb), "follow3 3: no critical arc this frame, nothing is drawn again")
+	fb.free()
+	# 4. the fall's one brightest moment is softer; its length and its steps are untouched
+	_expect(float(B.C1B_FALL_FLASH) < 0.42 and float(B.C1B_FALL_FLASH) >= 0.2 and float(B.C1B_FALL_RING) < 1.0 and float(B.C1B_FALL_RING) >= 0.7 and is_equal_approx(float(B.C1B_FALL_T), 1.25)
+		and src.contains("C1B_FALL_FLASH * fk") and src.contains("_mx.shatter(Vector2(FIELD_W * 0.5, BASE_Y), DOME_RX, DOME_RY, Color(1.0, 0.8, 0.55))"),
+		"follow3 4: the fall's first flash and ring are a little softer (%.2f, x%.2f); the fall is still %.2f s with its shards, pods and dying light" % [float(B.C1B_FALL_FLASH), float(B.C1B_FALL_RING), float(B.C1B_FALL_T)])
+	# 5. Luna's cracks are the LAST thing drawn on the core: over the red light and over a theme's glow, untinted outside the fall
+	var wounds_at := bsrc.find("\t\t_draw_wounds(c, cr, kc, w_hull, w_fall, crit)")
+	var pods_at := bsrc.find("\t# the pods\n", maxi(wounds_at, 0))
+	var last_red := bsrc.rfind("CRIT_RED", wounds_at)
+	_expect(wounds_at > 0 and bsrc.count("_draw_wounds(c, cr, kc, w_hull, w_fall, crit)") == 1 and last_red > 0 and bsrc.find("CRIT_RED", wounds_at) > pods_at
+		and wounds_at > bsrc.find("soft_glow(c, eye, 40.0 * kc, Color(theme") and pods_at > wounds_at,
+		"follow3 5: the cracks are drawn after every light of the core (the critical red, a theme's glow)")
+	_expect(bsrc.contains("var fk: float = lerpf(1.0, CRACK_FALL_DIM, smoothstep(0.15, 0.7, fall))") and bsrc.contains("c.draw_texture_rect(t2, cr, false, Color(fk, fk, fk, a2))"), "follow3 5: nothing tints her cracks but the fall")
+	# 6. the platform lights: the colour is the element's own, only the strength is fitted
+	var gp_cls: GDScript = load("res://gear.gd")
+	for el in ["void", "nightmare", "scavenger"]:
+		for sk: float in [0.0, 1.0]:
+			_expect((gp_cls.stand_light(el, sk)[0] as Color).is_equal_approx(Heroes.element_color(el)), "follow3 6: %s's platform light is its palette colour, untouched (stars %.0f)" % [Heroes.element_name(el), sk])
+	var ice: Color = gp_cls.stand_light("frost", 0.0)[0]
+	var las: Color = gp_cls.stand_light("ion", 0.0)[0]
+	var fire: Color = gp_cls.stand_light("solar", 0.0)[0]
+	_expect(ice.s <= 0.25 and las.s >= 0.85 and las.s - ice.s >= 0.5 and absf(ice.h - Heroes.element_color("frost").h) < 0.002 and absf(las.h - Heroes.element_color("ion").h) < 0.002,
+		"follow3 6: Ice is clearly paler than Laser (saturation %.2f against %.2f), each in its own hue" % [ice.s, las.s])
+	_expect(fire.s >= 0.85 and absf(fire.h - Heroes.element_color("solar").h) < 0.002, "follow3 6: Fire keeps its clear amber")
+	# 7. POSE_MAX_W is a true cap
+	_expect(is_equal_approx(float(gp_cls.POSE_MAX_W), 300.0) and gsrc.contains("\t\tif max_w > 0.0 and cw > max_w:\n\t\t\tvar lim: float = max_w\n") and not gsrc.contains("maxf(max_w, cw * full_h / view.height)"),
+		"follow3 7: no pose is drawn wider than 300, also where that is a little under its full size")

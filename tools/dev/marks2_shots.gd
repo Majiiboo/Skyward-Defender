@@ -196,7 +196,7 @@ func _run() -> void:
 		var z := img.get_region(Rect2i(0, 150, 480, 280))
 		z.resize(960, 560, Image.INTERPOLATE_NEAREST)
 		z.save_png(out.path_join("drawer_spotlight_x2_%d.png" % vh))
-	elif mode == "glow" or mode == "glowfit":
+	elif mode == "glow" or mode == "glowfit" or mode == "glowfit1":
 		_save(18, [], "rook")
 		var gp3: Control = await _open()
 		var plat: Control = gp3.get("_plat")
@@ -249,6 +249,42 @@ func _run() -> void:
 			lo_c = minf(lo_c, float(got[el][1]))
 			hi_c = maxf(hi_c, float(got[el][1]))
 		print("M2GLOW mean dL %.4f dC %.4f | loudest / faintest: lightness %.2f x, colour %.2f x" % [t_l, t_c, hi_l / lo_l, hi_c / lo_c])
+		# (follow3) the loudness itself: dE, lightness and colour together
+		var t_e := 0.0
+		var lo_e := 9.0
+		var hi_e := 0.0
+		for el in got.keys():
+			t_e += float(got[el][2]) / 6.0
+			lo_e = minf(lo_e, float(got[el][2]))
+			hi_e = maxf(hi_e, float(got[el][2]))
+		print("M2GLOW mean dE %.4f | loudest / faintest, both together: %.2f x" % [t_e, hi_e / lo_e])
+		if mode == "glowfit1":
+			# (follow3) THE STRENGTH ALONE: every element keeps the colour gear.gd gives it (its own hue AND its own
+			# saturation); only how strong its light is drawn is found, so that all six add the same dE (M2_TE = the target)
+			if OS.get_environment("M2_TE") != "":
+				t_e = float(OS.get_environment("M2_TE"))
+			print("M2FIT1 target dE %.4f" % t_e)
+			var line1 := ""
+			for el in heroes.keys():
+				gp3.call("_tap_hero", String(heroes[el]))
+				await _wait(20)
+				var gk: float = float(OS.get_environment("M2_GLOW")) if OS.get_environment("M2_GLOW") != "" else float(plat.get("glow"))
+				plat.set("glow", gk)
+				var sl3: Array = gp3.call("stand_light", el, gk)
+				plat.set("glow_col", sl3[0])
+				sc.visible = false
+				var gain1: float = float(sl3[1])
+				var m3: Array = []
+				for it in 7:
+					plat.set("light_k", gain1)
+					m3 = await _measure(plat, rr)
+					if it == 6:
+						break
+					gain1 = clampf(gain1 * pow(t_e / float(m3[2]), 0.9), 0.4, 2.2)
+				print("M2FIT1 %-10s strength %.3f -> dL %.4f dC %.4f dE %.4f" % [el, gain1, m3[0], m3[1], m3[2]])
+				line1 += "%s: %.3f, " % [el, gain1]
+				sc.visible = true
+			print("M2FIT1 strengths {", line1, "}")
 		if mode == "glowfit":
 			# find, for each element, the saturation and the strength of its light at which it adds the mean lightness and
 			# the mean colour (M2_TL / M2_TC = other targets). The hue is the element's own and is never changed.
