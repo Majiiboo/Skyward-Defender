@@ -222,7 +222,7 @@ static func _thorn_piece(c: CanvasItem, n: String, at: Vector2, s: float, pivot_
 	c.draw_texture_rect(tex, Rect2((cr.position - pivot_src) * s, cr.size * s), false, col)
 	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-static func draw_thornwing(c: CanvasItem, pos: Vector2, size: float, t: float, phase: float = 0.0, rear: float = 0.0, alpha: float = 1.0, bright: float = 1.0, wall: bool = false) -> void:
+static func draw_thornwing(c: CanvasItem, pos: Vector2, size: float, t: float, phase: float = 0.0, rear: float = 0.0, alpha: float = 1.0, bright: float = 1.0, wall: bool = false, lit: bool = false) -> void:
 	if not _has("thornwing_body"):
 		_draw_thornwing_stand_in(c, pos, size, t, phase, rear, alpha, bright, wall)
 		return
@@ -231,7 +231,7 @@ static func draw_thornwing(c: CanvasItem, pos: Vector2, size: float, t: float, p
 	var at: Vector2 = pos + Vector2(0.0, -10.0 * k)   # it draws itself up
 	var col := Color(bright * tint.r, bright * tint.g, bright * tint.b, alpha)
 	var venom := Color(0.55, 1.0, 0.35)
-	if k > 0.01:   # a haze of venom round it while it rears (wider for the wall)
+	if k > 0.01 and not lit:   # a haze of venom round it while it rears (wider for the wall). (shots2: `lit` = the fight shows Luna s gathering glow at the tip instead, battle.gd _thorn_draw; these flat discs are the fallback)
 		Backdrop.dot(c, at + Vector2(0.0, 200.0 * s), 520.0 * s * (0.5 + (0.35 if wall else 0.15) * k), Color(venom, 0.16 * k * alpha))
 	# the wings: fore and hind wing on their chain, beating round the hinge; each beat folds them a little
 	# across (the squash), faster and wider while it rears
@@ -255,9 +255,10 @@ static func draw_thornwing(c: CanvasItem, pos: Vector2, size: float, t: float, p
 	_thorn_piece(c, "glow", at, s, THORN_O, 0.0, Vector2.ONE, Color(gb, gb, gb, minf(glow_a, 1.0)))
 	var tip: Vector2 = at + Vector2(0.0, (THORN_TIP_Y - THORN_O.y) * s)
 	var pulse: float = 0.5 + 0.5 * sin(t * 18.0)
-	Backdrop.dot(c, tip, 4.0 + 12.0 * k, Color(venom, (0.25 + 0.45 * k) * alpha))
-	if k > 0.05:
-		Backdrop.dot(c, tip, 4.0 + 5.0 * k * pulse, Color(0.9, 1.0, 0.8, 0.8 * k * alpha))
+	var kt: float = 0.0 if lit else k
+	Backdrop.dot(c, tip, 4.0 + 12.0 * kt, Color(venom, (0.25 + 0.45 * kt) * alpha))
+	if kt > 0.05:
+		Backdrop.dot(c, tip, 4.0 + 5.0 * kt * pulse, Color(0.9, 1.0, 0.8, 0.8 * kt * alpha))
 
 # the big pieces that fly off when it dies as a planet's boss (battle.gd _boss_pieces): both wings, both claws
 # (her six chunks, thornwing_chunk_0..5, fly from every kill: battle.gd _spawn_shards);

@@ -3064,6 +3064,86 @@ func _check_thornwing() -> void:
 	for k in 300:
 		bn._thorn_tick(1.0 / 30.0)
 	_expect(is_equal_approx(bn.pilot_hp, hp1) and bn._poison_t <= 0.0 and bn._thorn_walls.is_empty(), "a wall left by a dead Thornwing fades and does no harm")
+	# shots2 (REVIEW-shots2.md): the wall is breathed out and its gap posts ride it: LOOKS ONLY. When and where it can
+	# first hurt is as it was: from its first tick, over its whole width, up to 10 px inside the gap's edge.
+	var tsrc := FileAccess.get_file_as_string("res://battle.gd")
+	var tk_at := tsrc.find("func _thorn_tick(delta: float) -> void:")
+	var tk := tsrc.substr(tk_at, tsrc.find("\nfunc ", tk_at + 10) - tk_at)
+	var th_at := tsrc.find("func _thorn_threat(p: Vector2, t: float) -> float:")
+	var th := tsrc.substr(th_at, tsrc.find("\nfunc ", th_at + 10) - th_at)
+	_expect(tk.contains("if not bool(w.hit) and float(w.fade) >= 1.0 and absf(soldier_pos.y - float(w.y)) < THORN_WALL_H * 0.5 + 8.0 and absf(soldier_pos.x - float(w.gap)) > THORN_GAP * 0.5 - 10.0:") and is_equal_approx(float(B.THORN_WALL_H), 28.0) and is_equal_approx(float(B.THORN_GAP), 96.0) and is_equal_approx(float(B.THORN_WALL_SPEED), 72.0) and is_equal_approx(float(B.THORN_WALL_REAR), 0.95),
+		"shots2: the wall's hit test, its thickness, gap, speed and rear time are unchanged")
+	for word: String in ["THORN_EXHALE", "_thorn_reach", "\"ox\"", ".ox", "born) /", "_c1b_still"]:
+		_expect(not tk.contains(word) and not th.contains(word), "shots2: the wall's hit and the autopilot's reading of it do not read the exhale (%s)" % word)
+	bn.enemies.append(e2)
+	bn.soldier_pos = Vector2(240.0, 600.0)
+	for far: float in [B.THORN_GAP * 0.5 - 9.0, B.THORN_GAP, 300.0]:   # just inside the mist, beside the gap, far out where the breath has not reached
+		bn._thorn_walls.clear()
+		bn._thorn_start(e2, "wall", false)
+		gap = float(e2.sig.gap)
+		e2.sig.t = 0.0
+		bn._thorn_sig(e2, e2.sig)
+		var w0: Dictionary = bn._thorn_walls[0]
+		var side: float = 1.0 if gap < 240.0 else -1.0
+		bn.soldier_pos = Vector2(gap + side * far, float(w0.y) + 1.0)
+		bn.inv_t = 0.0
+		bn._poison_t = 0.0
+		bn.pilot_hp = hp0
+		var hp2: float = bn.pilot_hp
+		_expect(is_equal_approx(float(w0.born), 0.0) and float(bn._thorn_reach(w0)) < 1.0 and w0.has("ox"), "shots2: a new wall's mist starts at the Thornwing (nothing breathed yet)")
+		bn._thorn_tick(1.0 / 60.0)
+		_expect(bn.pilot_hp < hp2 and bn._poison_t > 0.0 and bool(w0.hit), "shots2: a wall hurts on its FIRST tick %d px from its gap's middle, breathed out or not (as before)" % int(far))
+	bn._thorn_walls.clear()
+	bn._thorn_start(e2, "wall", false)
+	gap = float(e2.sig.gap)
+	e2.sig.t = 0.0
+	bn._thorn_sig(e2, e2.sig)
+	var w1: Dictionary = bn._thorn_walls[0]
+	bn.soldier_pos = Vector2(gap + B.THORN_GAP * 0.5 - 11.0, float(w1.y) + 1.0)
+	bn.inv_t = 0.0
+	bn.pilot_hp = hp0
+	var hp3: float = bn.pilot_hp
+	bn._thorn_tick(1.0 / 60.0)
+	_expect(is_equal_approx(bn.pilot_hp, hp3) and not bool(w1.hit), "shots2: 11 px inside the gap's edge is still safe (as before)")
+	var rlast := -1.0
+	var grows := true
+	for i in 11:
+		w1.born = float(B.THORN_EXHALE) * float(i) / 10.0
+		var rch: float = bn._thorn_reach(w1)
+		if rch < rlast:
+			grows = false
+		rlast = rch
+	_expect(grows and rlast >= 9000.0 and float(B.THORN_EXHALE) >= 0.3 and float(B.THORN_EXHALE) <= 0.6, "shots2: the mist spreads outward for about 0.45 s, then it is the whole sky")
+	# the gap posts are alive while a wall lives; the warning's dashes stay lit where the mist has not reached
+	var gl: float = gap - B.THORN_GAP * 0.5
+	var gr: float = gap + B.THORN_GAP * 0.5
+	(bn._wq as Array).clear()
+	bn._thorn_wall_marks(300.0, gl, gr, 200.0, 280.0, 1.0, 1.0)   # mid-exhale
+	var posts := 0
+	var dashes := 0
+	for it in bn._wq:
+		if int(it[0]) == 0 and (is_equal_approx(Vector2(it[1]).x, gl) or is_equal_approx(Vector2(it[1]).x, gr)) and float(Color(it[3]).a) > 0.8:
+			posts += 1
+		if int(it[0]) == 3:
+			dashes += (it[1] as PackedVector2Array).size() / 2
+			for pt: Vector2 in (it[1] as PackedVector2Array):
+				if pt.x > gl and pt.x < gr - 1.0:
+					dashes = -999
+	_expect(posts == 2 and dashes > 8, "shots2: mid-exhale the two gap posts are lit and dashes mark the wall the mist has not reached, never inside the gap (%d posts, %d dashes)" % [posts, dashes])
+	(bn._wq as Array).clear()
+	bn._thorn_wall_marks(300.0, gl, gr, -9999.0, 9999.0, 1.0, 1.0)   # breathed out
+	_expect((bn._wq as Array).size() == 2 and int(bn._wq[0][0]) == 0 and int(bn._wq[1][0]) == 0, "shots2: once breathed out only the two gap posts are left on the warning sheet")
+	(bn._wq as Array).clear()
+	bn._thorn_wall_marks(300.0, gl, gr, -9999.0, 9999.0, 1.0, 0.3)   # Reduce motion: fading in whole
+	_expect((bn._wq as Array).size() == 3 and int(bn._wq[2][0]) == 3, "shots2: under Reduce motion the dashes stay lit while the whole wall fades in")
+	var dw_at := tsrc.find("func _thorn_draw_walls() -> void:")
+	var dwb := tsrc.substr(dw_at, tsrc.find("\nfunc ", dw_at + 10) - dw_at)
+	_expect(dwb.find("_thorn_wall_marks(y, gl, gr,") > 0 and dwb.find("_thorn_wall_marks(y, gl, gr,") < dwb.find("if art:") and dwb.find("for w in _thorn_walls:") < dwb.find("_thorn_wall_marks(y, gl, gr,"), "shots2: every living wall draws its gap posts, whatever its pictures")
+	var aw_at := tsrc.find("func _thorn_draw_art_wall(")
+	var awb := tsrc.substr(aw_at, tsrc.find("\nfunc ", aw_at + 10) - aw_at)
+	_expect(awb.contains("if not Perf.lite():") and awb.count("_thorn_band(seg,") == 4 and awb.contains("THORN_CAP_GREEN") and awb.contains("0.0 if still else time_alive"), "shots2: the band is laid twice (once on battery saver), stands still under Reduce motion, and the end pieces get the lighter tint")
+	_expect(B.THORN_GREEN.g > B.THORN_GREEN.r * 1.8 and B.THORN_GREEN.g > B.THORN_GREEN.b * 1.8 and B.THORN_CAP_GREEN.get_luminance() > B.THORN_GREEN.get_luminance(), "shots2: the wall is tinted venom green, its gap's end pieces brighter")
+	bn.enemies.erase(e2)
 	bn.free()
 
 func _check_scrap() -> void:
@@ -17602,7 +17682,7 @@ func _check_c1warn() -> void:
 	var out_px: Color = ci.get_pixelv(Vector2i(2, ci.get_height() - 3))
 	if not ResourceLoader.exists("res://fx/hostile_core.png"):
 		_expect(core_px.get_luminance() < 0.12 and core_px.a > 0.85 and rim_px.get_luminance() > 0.9 and rim_px.a > 0.9 and tail_px.a > 0.15 and tail_px.a < 0.9 and out_px.a < 0.02, "c1warn: the hostile shot stand-in is a dark core in a bright rim with a fading tail (core %s, rim %s, tail %s)" % [str(core_px), str(rim_px), str(tail_px)])
-	_expect(not (bn.CORE_OF as Dictionary).has("msl") and (bn.CORE_OF as Dictionary).has("") and bsrc.contains("if kind == \"msl\" or p.x < -100.0:"), "c1warn: every hostile shot kind has a core (a homing missile is a little Dart: none)")
+	_expect(not (bn.CORE_OF as Dictionary).has("msl") and (bn.CORE_OF as Dictionary).has("") and bsrc.contains("if kind == \"msl\" or p.x < -100.0:"), "c1warn: every hostile shot kind has a ring size to fall back on (a homing missile is a little Dart: none)")
 	# 4. damage numbers: at most DMG_CAP on screen; a crowded screen sums per bug; a crit always shows
 	bn._dmg_numbers = true
 	bn.time_alive = 10.0
@@ -17669,6 +17749,41 @@ func _check_c1warn() -> void:
 	var tips1: float = 2.0 * float(bow1[1]) * sin(float(bow1[2]))
 	_expect(apex0 > 30.0 and apex1 >= 0.0 and apex1 <= 8.0 and tips1 > float(bn.CRES_W) * 0.9 and tips1 <= float(bn.CRES_W) + 0.5, "c1warn review: on Luna's bow the dark line's middle is at the shot (%.1f px ahead), not out with the code bow's (%.1f); its ends %.0f apart" % [apex1, apex0, tips1])
 	_expect(bsrc.contains("Backdrop.dot(self, s.pos, STRIKE_R, Color(col.darkened(0.55), 0.1 + 0.2 * k))") and not bsrc.contains("STRIKE_R, Color(col, 0.07 + 0.12 * k)"), "c1warn review: a hazard circle's floor is dark, not a filled glow in the hazard's colour")
+	# 10. shots2 (REVIEW-shots2.md): the ring only on the shots with NO painting; a painted shot keeps its painting
+	# uncovered and gets its own picture under it as a dark edge
+	bn._tex["goo"] = load("res://fx/goo.png")
+	for pn: String in ["shot_bossgoo", "shot_poison", "shot_lava", "shot_rivet"]:
+		bn._p2[pn] = load("res://fx/pack2/%s.png" % pn)
+	bn._bfx_load()
+	for pk: String in ["goo", "lob", "bossgoo", "poison", "lava", "rivet", "laser", "arc", "shard", "orb", "crescent"]:
+		_expect(bn._c1_shot_tex(pk, 0.0) != null, "shots2: a %s shot has its own painting, so no ring is stamped on it" % pk)
+	for ck: String in ["", "msl", "some_new_kind"]:
+		_expect(bn._c1_shot_tex(ck, 0.0) == null, "shots2: a '%s' shot has no painting of its own (drawn by code)" % ck)
+	bn._thorn_reset()
+	_expect((bn._thorn_spine != null) == ResourceLoader.exists(String(bn.THORN_SPINE_PIC)) and String(bn.THORN_SPINE_PIC) == "res://fx/boss/thorn_spine.png" and (bn._c1_shot_tex("spine", 0.0) != null) == ResourceLoader.exists(String(bn.THORN_SPINE_PIC)), "shots2: the spine keeps the ring until fx/boss/thorn_spine.png is painted; the slot loads it when it exists")
+	var keep_p: Texture2D = bn._p2["shot_poison"]
+	(bn._p2 as Dictionary).erase("shot_poison")
+	_expect(bn._c1_shot_tex("poison", 0.0) == null, "shots2: a painted kind whose picture is missing falls back to the ring")
+	bn._p2["shot_poison"] = keep_p
+	var cs_at := bsrc.find("func _c1_draw_cores(c: CanvasItem) -> void:")
+	var cs := bsrc.substr(cs_at, bsrc.find("\nfunc ", cs_at + 10) - cs_at)
+	_expect(cs.contains("if not SHOT_RING_ALL and _c1_shot_tex(kind, 0.0) != null:") and cs.find("_c1_shot_tex(kind, 0.0) != null:") < cs.find("if kind == \"crescent\":") and cs.find("_c1_shot_tex(kind, 0.0) != null:") < cs.find("c.draw_texture_rect(tx,"), "shots2: the ring (and the bow's dark line) is skipped for every painted shot, before anything is drawn over it")
+	_expect(not bool(bn.SHOT_RING_ALL), "shots2: the ring-on-everything test dial is off")
+	var ik_at := bsrc.find("func _c1_draw_ink() -> void:")
+	var ik := bsrc.substr(ik_at, bsrc.find("\nfunc ", ik_at + 10) - ik_at)
+	_expect(ik_at > 0 and ik.count("draw_texture_rect(") == 1 and ik.contains("r.grow(SHOT_INK_PX), false, SHOT_INK)") and not ik.contains("draw_circle") and not ik.contains("draw_arc"), "shots2: the dark edge is ONE picture a shot (the shot's own, tinted), nothing else")
+	_expect(Color(bn.SHOT_INK).get_luminance() < 0.05 and Color(bn.SHOT_INK).a >= 0.6 and float(bn.SHOT_INK_PX) >= 1.5 and float(bn.SHOT_INK_PX) <= 4.0, "shots2: the edge is near-black and a little larger than the painting")
+	var sh2 := bsrc.substr(bsrc.find("func _c1_sheets() -> void:"), 1100)
+	var rd2 := bsrc.substr(bsrc.find("func _c1_redraw() -> void:"), 600)
+	_expect(sh2.contains("_eb_ink.draw.connect(_c1_draw_ink)") and sh2.contains("move_child(_eb_ink, _eb_layer.get_index())") and rd2.find("_eb_ink.queue_redraw()") > 0 and rd2.find("_fx.queue_redraw()") < rd2.find("_eb_ink.queue_redraw()") and rd2.find("_eb_ink.queue_redraw()") < rd2.find("_eb_layer.queue_redraw()"), "shots2: the dark edges have their own sheet right under the shots (over the hero's light)")
+	# the dark copy is placed with the same numbers the painting is drawn with
+	for pk2: String in bn.INK_P2:
+		var sp: Array = bn.INK_P2[pk2]
+		var call := "_p2_shot(c, \"shot_%s\", eb, %s, %s" % [pk2, str(float(sp[0])), str(float(sp[1]))]
+		_expect(bsrc.contains(call + (", true)" if bool(sp[2]) else (", false, 0.0)" if float(sp[3]) == 0.0 else ")"))), "shots2: the %s edge uses the painting's own width and anchor (%s)" % [pk2, call])
+	_expect(bsrc.contains("var gh := 22.0\n\t\t\tvar gw: float = gh * gt.get_width() / gt.get_height()") and bsrc.contains("c.draw_texture_rect(gt, Rect2(-gw * 0.5, -gh * 0.3, gw, gh), false)") and bsrc.contains("c.draw_texture_rect(gt, Rect2(-gw * 0.5, -gh * 0.5, gw, gh), false)")
+		and bsrc.contains("var sh: float = float(it.len) * 1.12") and bsrc.contains("bl.draw_set_transform(Vector2(it.pos) + Vector2(it.dir) * 7.0,") and bsrc.contains("var os: float = float(it.r) * 4.2") and bsrc.contains("var cw: float = CRES_W / 0.88") and bsrc.contains("bl.draw_set_transform(Vector2(it.pos) + Vector2(it.dir) * 13.0,"),
+		"shots2: the goo, bolt, ball and bow paintings are still drawn where their dark edges expect them")
 	bn.free()
 	print("c1warn: checked (%d failures)" % (fails - f0))
 # ==== END c1warn ====
