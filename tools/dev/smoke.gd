@@ -17554,6 +17554,94 @@ func _check_c1base() -> void:
 	var cb: Button = bq._c1b_refresh_confirm(20)
 	_expect(cb.icon != null and cb.text.contains("20") and int(cb.get_meta("refresh_confirm")) == 20, "c1base refresh: the confirm state shows the crystal and the price")
 	cb.free()
+	# ---- the review's fixes (REVIEW-c1base.md "Review")
+	# a fast double tap on the paid Refresh is not the confirm: the confirm state takes a tap only after a moment
+	var cg: Button = bq._c1b_refresh_confirm(5)
+	cg.visible = true
+	cg.set_meta("armed_ms", Time.get_ticks_msec())
+	var live_now: bool = bq._c1b_refresh_live(cg)
+	cg.set_meta("armed_ms", Time.get_ticks_msec() - int(B.REFRESH_GUARD_MS) - 5)
+	_expect(not live_now and bq._c1b_refresh_live(cg) and int(B.REFRESH_GUARD_MS) >= 250 and src.contains("\t\tif not _c1b_refresh_live(confirm):\n\t\t\treturn"),
+		"c1base review: the confirm state ignores the second tap of a fast double tap (%d ms), then takes a tap" % int(B.REFRESH_GUARD_MS))
+	cg.free()
+	# a booster's aura never runs inside a launcher's wind-up (it cut the 0.45 s back to 0.2 s at x2)
+	_expect(is_equal_approx(bq._c1b_boost_dt({"fire_t": 0.2}, 0.05), 0.05) and is_zero_approx(bq._c1b_boost_dt({"msl": true, "fire_t": 0.2}, 0.05)) and bq._c1b_boost_dt({"msl": true, "fire_t": float(B.SPIT_WARN) + 0.01}, 0.05) < 0.0101,
+		"c1base review: a booster hurries an ordinary shooter as before, a launcher only up to its wind-up's start")
+	var bl2 := {"msl": true, "fire_t": 1.0}
+	var b_in := 0.0
+	var b_all := 0.0
+	while float(bl2.fire_t) > 0.0 and b_all < 6.0:
+		bq._c1b_raw = dt
+		var in_w: bool = float(bl2.fire_t) <= float(B.SPIT_WARN)
+		bl2.fire_t = float(bl2.fire_t) - bq._c1b_tele_dt(bl2, dt * 2.0)
+		bl2.fire_t = float(bl2.fire_t) - bq._c1b_boost_dt(bl2, dt * 2.0 * 0.5)
+		b_all += dt
+		b_in += dt if in_w else 0.0
+	_expect(b_in >= float(B.WARN_FLOOR) - dt * 1.5, "c1base review: a BOOSTED launcher still winds up %.2f s of real time at x2 (the aura made it 0.20)" % b_in)
+	_expect(src.contains("e.fire_t = float(e.fire_t) - _c1b_boost_dt(e, delta * 0.5)"), "c1base review: the aura's fire clock goes through the launcher's guard")
+	# a boss interrupted in her warning (hatching, frozen) plays the whole warning again afterwards
+	var br = B.new()
+	br.stage = 20
+	br.soldier_pos = Vector2(240.0, 600.0)
+	var rb: Dictionary = br._make_enemy("hive_mother", Vector2(240.0, 150.0))
+	rb.arrived = true
+	rb.atk_n = 1
+	rb.atk_w = true
+	rb.atk_t = 0.2
+	rb.laying = 1.0
+	br.enemies.append(rb)
+	br._c1b_raw = dt
+	br._boss_attack(rb, dt)
+	_expect(float(rb.atk_t) > float(B.HM_WARN) and bool(rb.atk_w) and br.enemy_bullets.is_empty(), "c1base review: a boss who starts hatching in her warning takes the warning back (nothing is drawn while she is busy)")
+	rb.laying = 0.0
+	var rw := 0.0
+	while br.enemy_bullets.is_empty() and rw < 3.0:
+		br._c1b_raw = dt
+		br._boss_attack(rb, dt * 1.5)
+		rw += dt
+	_expect(absf(rw - float(B.HM_WARN)) <= dt * 2.5, "c1base review: ... and warns its whole %.2f s again once she is free (x1.5)" % rw)
+	rb.atk_w = true
+	rb.atk_t = 0.1
+	rb.laying = 0.6
+	br._c1b_raw = dt
+	br._boss_attack(rb, dt * 2.0)
+	_expect(is_equal_approx(float(rb.atk_t), 0.3), "c1base review: the warning comes back for the last of her hatching, to end as she is free (0.6 s of hatching left at x2 = %.2f s of warning)" % float(rb.atk_t))
+	br.free()
+	# on the speed button she attacks as often as before: the warning starts earlier, the attack is not later
+	for spd2: float in [1.5, 2.0]:
+		var bv = B.new()
+		bv.stage = 20
+		bv.soldier_pos = Vector2(240.0, 600.0)
+		var vb: Dictionary = bv._make_enemy("hive_mother", Vector2(240.0, 150.0))
+		vb.arrived = true
+		vb.atk_t = 5.0
+		vb.atk_n = 1   # (the fan: warned by her mouth)
+		bv.enemies.append(vb)
+		var v_rate: float = float(B.BOSS_ATK) * bv._planet_boss(float(B.BOSS_PLANET_ATK), 0)
+		var v_s := 0.0
+		while bv.enemy_bullets.is_empty() and v_s < 9.0:
+			bv._c1b_raw = dt
+			bv._boss_attack(vb, dt * spd2)
+			v_s += dt
+		_expect(absf(v_s - 5.0 / (v_rate * spd2)) <= dt * 3.0, "c1base review: at x%s a mouth attack still lands %.2f s after the last (measured %.2f): the warning starts earlier" % [str(spd2), 5.0 / (v_rate * spd2), v_s])
+		# ... and a MARK (its own warning) is placed on the old clock
+		vb.erase("lock")
+		vb.atk_w = false
+		vb.atk_n = 0
+		vb.atk_t = 1.3
+		var m_s2 := 0.0
+		while not vb.has("lock") and m_s2 < 9.0:
+			bv._c1b_raw = dt
+			bv._boss_attack(vb, dt * spd2)
+			m_s2 += dt
+		_expect(absf(m_s2 - 1.3 / (v_rate * spd2)) <= dt * 3.0 and not bool(vb.get("atk_w", false)), "c1base review: at x%s her mark goes up %.2f s after the last attack, as before (measured %.2f)" % [str(spd2), 1.3 / (v_rate * spd2), m_s2])
+		bv.free()
+	# the hull band's pieces are kept between frames, and they are the same pieces
+	var hp := Backdrop._ell_pts(Vector2(240.0, 900.0), 200.0, 80.0, PI, TAU, int(Backdrop.HULL_N))
+	for hs: float in [1.0, 0.49, 0.2, 0.08]:
+		_expect(Backdrop._hull_segs(hp, Vector2(240.0, 900.0), 200.0, 80.0, hs).size() == Backdrop.hull_runs(hs).size() and Backdrop._hull_segs(hp, Vector2(240.0, 900.0), 200.0, 80.0, hs).size() >= 1,
+			"c1base review: the hull band at %d%% draws the pieces hull_runs names (%d)" % [int(hs * 100.0), Backdrop.hull_runs(hs).size()])
+	_expect(src.contains("var thin := Color(C1B_WARM, 0.1 * k)"), "c1base review: the base-hit pulse hugs the bottom edge (thin over the dome and the pods, so the hull band stays readable in it)")
 	bq.free()
 	print("c1base: checked (%d failures in all so far)" % fails)
 # ==== END C1BASE ====

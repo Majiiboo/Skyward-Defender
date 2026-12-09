@@ -4675,7 +4675,7 @@ func _update_enemies(delta: float) -> void:
 			e.boost_t = float(e.boost_t) - delta
 			e.pos = prev.lerp(e.pos, 1.3)
 			if def.has("fire_every") and float(e.get("freeze_t", 0.0)) <= 0.0 and not _hk_blind(e):
-				e.fire_t = float(e.fire_t) - delta * 0.5   # spits sooner
+				e.fire_t = float(e.fire_t) - _c1b_boost_dt(e, delta * 0.5)   # spits sooner (c1base review: never inside a launcher s wind-up)
 		# Afterburn (Ember card): a burning bug loses HP every frame and sheds embers (every fire is lit by _ignite;
 		# when its time is out, _fire_out at the end of this block puts it out or lets the cooler one under it carry on)
 		if float(e.get("burn_t", 0.0)) > 0.0:
@@ -6544,6 +6544,8 @@ func _open_cards() -> void:
 	confirm.size = refresh.size
 	confirm.visible = false
 	confirm.pressed.connect(func():
+		if not _c1b_refresh_live(confirm):
+			return   # (c1base review: a fast double tap on Refresh must not be the confirm)
 		if int(_read_save().get("crystals", 0)) >= coin_cost:
 			_write_save({"crystals": int(_read_save().get("crystals", 0)) - coin_cost})
 			_coin_refreshes += 1
@@ -13417,6 +13419,7 @@ func _boss_marks() -> Array:
 func _boss_attack(e: Dictionary, delta: float) -> void:
 	if float(e.get("laying", 0.0)) > 0.0 or float(e.get("freeze_t", 0.0)) > 0.0:
 		e.erase("lock")
+		_c1b_warn_rewind(e, delta)   # (c1base review: a warning she was interrupted in comes back, whole, to end as she is free again)
 		return   # busy hatching, or frozen
 	var mini: bool = e.get("mini", false)
 	var enraged: bool = e.hp < e.hp_max * 0.5
@@ -13509,14 +13512,30 @@ func _boss_attack(e: Dictionary, delta: float) -> void:
 	elif not bool(e.get("atk_w", false)):
 		var rate: float = BOSS_ATK * _planet_boss(BOSS_PLANET_ATK, 0)
 		var left: float = float(e.get("atk_t", 2.2)) - delta * rate
-		if left > HM_WARN * maxf(rate, 1.0):
+		# (review: on the speed button the wait runs out `ws` times as fast, so the warning must start that much
+		# EARLIER to end when the attack was due. Without this every attack came 0.2-0.3 s late at x1.5 / x2, and
+		# measured in a real stage-30 fight that pushed every second attack behind her next brood: 11 attacks in
+		# 40 s where there had been 16. Now she attacks as often as before at every speed; an attack is delayed only
+		# when her whole wait is shorter than the warning.)
+		if _c1b_mark_next(e):
+			# (review: her next attack is a MARK ("aim" / "base"). No mouth glow is drawn before a mark: the mark is
+			# its own warning, 1.1-1.45 s of real time. Holding the mark back for a glow nobody sees only made her
+			# slower at x2, so a mark is placed on the old clock, at the old pace.)
+			if float(e.get("atk_t", 2.2)) > HM_WARN and left <= HM_WARN:
+				Sfx.play("spit", 0.8)
 			e.atk_t = left
+			if left > 0.0:
+				return
+		else:
+			var ws: float = maxf(delta / _c1b_raw, 1.0) if _c1b_raw > 0.0 and _c1b_raw < 900.0 else 1.0
+			if left > HM_WARN * maxf(rate, 1.0) * ws:
+				e.atk_t = left
+				return
+			e.atk_w = true
+			e.atk_t = HM_WARN
+			_c1b_warn_log("boss", HM_WARN)
+			Sfx.play("spit", 0.8)   # the warning starts
 			return
-		e.atk_w = true
-		e.atk_t = HM_WARN
-		_c1b_warn_log("boss", HM_WARN)
-		Sfx.play("spit", 0.8)   # the warning starts
-		return
 	else:
 		e.atk_t = float(e.atk_t) - _c1b_wdt(delta)
 		if float(e.atk_t) > 0.0:
@@ -18925,6 +18944,25 @@ func _c1b_tele_dt(e: Dictionary, delta: float) -> float:
 		return minf(delta, ft - SPIT_WARN)   # it lands exactly on the wind-up's start
 	return _c1b_wdt(delta) * SPIT_WARN / MSL_TELE
 
+# (review) A boss that starts hatching (or is frozen) in the middle of her mouth warning stops her attack clock. The
+# warning is now 0.6 s of a 1 s cycle (it was 0.23 s), so this happens often: measured in a real stage-20 fight, two
+# warnings in nine hung half-charged for 3 s and then fired a fraction of a second after she was free. So an
+# interrupted warning is taken back (nothing is drawn while she is busy: _draw_boss_warn shows it only at or under
+# HM_WARN) and comes back whole for the LAST 0.6 s she is busy, so it ends, with the attack, as she is free again.
+# (Making her wait another 0.6 s after she was free cost her every second attack at x2: 14 in 40 s for 19.)
+func _c1b_warn_rewind(e: Dictionary, delta: float) -> void:
+	if not WARN_REAL or not bool(e.get("atk_w", false)):
+		return
+	var ws: float = maxf(delta / _c1b_raw, 1.0) if _c1b_raw > 0.0 and _c1b_raw < 900.0 else 1.0
+	var busy: float = maxf(float(e.get("laying", 0.0)), float(e.get("freeze_t", 0.0))) / ws   # real seconds until she is free
+	e.atk_t = busy if busy <= HM_WARN else HM_WARN + 0.001
+
+# (review) true = the boss's next attack is a mark on the hero or on the base, which is warned by the mark itself
+func _c1b_mark_next(e: Dictionary) -> bool:
+	var seq: Array = THORN_ROUND if e.type == "thornwing" else _boss_round(e)
+	var nxt: String = String(seq[int(e.get("atk_n", 0)) % seq.size()])
+	return nxt == "aim" or nxt == "base"
+
 func _c1b_warn_log(kind: String, secs: float) -> void:
 	if _c1b_warns.size() < 64:
 		_c1b_warns.append([kind, secs])
@@ -18972,10 +19010,16 @@ func _c1b_draw_hit() -> void:
 	var c := Vector2(FIELD_W * 0.5, BASE_Y)
 	if _c1b_edge_t > 0.0:
 		var k: float = smoothstep(0.0, C1B_EDGE_T, _c1b_edge_t) * _c1b_edge_k
-		var hot := Color(C1B_WARM, 0.72 * k)
+		# (review: one straight fade of 0.72 washed the whole installation sepia at its peak, the hull band and the pods'
+		# colours with it, in the very moment the player looks down. The light now hugs the bottom EDGE: thin over
+		# the dome and the pods, hot only in the last strip under them.)
+		var hot := Color(C1B_WARM, 0.6 * k)
+		var thin := Color(C1B_WARM, 0.1 * k)
 		var clear := Color(C1B_WARM, 0.0)
 		var h := 150.0
-		draw_polygon(PackedVector2Array([Vector2(0, FIELD_H - h), Vector2(FIELD_W, FIELD_H - h), Vector2(FIELD_W, FIELD_H), Vector2(0, FIELD_H)]), PackedColorArray([clear, clear, hot, hot]))
+		var h2 := 46.0
+		draw_polygon(PackedVector2Array([Vector2(0, FIELD_H - h), Vector2(FIELD_W, FIELD_H - h), Vector2(FIELD_W, FIELD_H - h2), Vector2(0, FIELD_H - h2)]), PackedColorArray([clear, clear, thin, thin]))
+		draw_polygon(PackedVector2Array([Vector2(0, FIELD_H - h2), Vector2(FIELD_W, FIELD_H - h2), Vector2(FIELD_W, FIELD_H), Vector2(0, FIELD_H)]), PackedColorArray([thin, thin, hot, hot]))
 		var pts := Backdrop._ell_pts(c, DOME_RX + 3.0, DOME_RY + 3.0, PI, TAU)
 		draw_polyline(pts, Color(C1B_WARM, 0.2 * k), 12.0, true)
 		draw_polyline(pts, Color(C1B_WARM.lerp(Color.WHITE, 0.45), 0.85 * k), 2.6, true)
@@ -19138,10 +19182,25 @@ func _c1b_refresh_confirm(cost: int) -> Button:
 	b.set_meta("refresh_confirm", cost)
 	return b
 
+# (review) the confirm state takes a tap only REFRESH_GUARD_MS after it appeared: it stands exactly where Refresh
+# stood, so the second tap of a fast double tap would otherwise have spent the crystals the confirm is there to guard
+const REFRESH_GUARD_MS := 350
+func _c1b_refresh_live(confirm: Button) -> bool:
+	return confirm.visible and Time.get_ticks_msec() - int(confirm.get_meta("armed_ms", -100000)) >= REFRESH_GUARD_MS
+
+# (review) a booster's aura makes a bug "spit sooner" on the game clock. For a LAUNCHER that would cut the wind-up
+# before a homing missile under the real-time floor again (0.45 s became 0.27 s at x1, 0.2 s at x2): the aura still
+# brings the wind-up's START forward, but never runs inside it.
+func _c1b_boost_dt(e: Dictionary, step: float) -> float:
+	if not e.has("msl"):
+		return step
+	return clampf(float(e.fire_t) - SPIT_WARN - 0.0001, 0.0, step)
+
 func _c1b_refresh_arm(refresh: Button, confirm: Button) -> void:
 	refresh.visible = false
 	confirm.visible = true
 	confirm.modulate.a = 1.0
+	confirm.set_meta("armed_ms", Time.get_ticks_msec())
 	Sfx.play("tap")
 	if not is_inside_tree():
 		return

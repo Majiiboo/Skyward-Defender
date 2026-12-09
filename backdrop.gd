@@ -611,16 +611,32 @@ static func draw_hull_arc(c: CanvasItem, centre: Vector2, rx: float, ry: float, 
 		var mo := UIKit.mo()
 		if not (mo != null and mo.reduced):
 			a = 0.78 + 0.2 * (0.5 + 0.5 * sin(t * 2.6))
+	# (review: the pieces are cut once for a hull step and kept, not sliced again every frame; the band is drawn once
+	# over its glow, not twice; on battery saver the glow and the lit spine are left out: the state is still told by
+	# the colour AND the broken band. Critical was 25 smoothed lines a frame, now 20, and 10 on battery saver.)
+	var lite: bool = Perf.lite()
+	for seg: PackedVector2Array in _hull_segs(pts, centre, rx, ry, hull):
+		c.draw_polyline(seg, Color(0.0, 0.01, 0.03, 0.55), float(lk.w) + 2.5, true)   # the dark bed
+		if st == 2 and not lite:   # critical: a red glow round each piece, so the thin broken band still carries
+			c.draw_polyline(seg, Color(1.0, 0.2, 0.22, 0.3 * a), float(lk.w) + 9.0, true)
+		c.draw_polyline(seg, Color(col, a), float(lk.w), true)
+		if not lite:
+			c.draw_polyline(seg, Color(col.lerp(Color.WHITE, 0.55 if st < 2 else 0.3), a * 0.75), 1.2, true)   # a lit spine, so the band is a band and not a smear
+
+static var _hull_seg_memo := {}
+static func _hull_segs(pts: PackedVector2Array, centre: Vector2, rx: float, ry: float, hull: float) -> Array:
+	var key := [centre, rx, ry, hull_state(hull), clampi(ceili((HULL_N / 2) * clampf(hull, 0.0, 1.0)), 1, HULL_N / 2)]
+	if _hull_seg_memo.has(key):
+		return _hull_seg_memo[key]
+	if _hull_seg_memo.size() >= 64:
+		_hull_seg_memo.clear()
+	var out: Array = []
 	for run in hull_runs(hull):
 		var seg := pts.slice(int(run[0]), int(run[1]) + 1)
-		if seg.size() < 2:
-			continue
-		c.draw_polyline(seg, Color(0.0, 0.01, 0.03, 0.55), float(lk.w) + 2.5, true)   # the dark bed
-		c.draw_polyline(seg, Color(col, a), float(lk.w), true)
-		if st == 2:   # critical: a red glow round each piece, so the thin broken band still carries
-			c.draw_polyline(seg, Color(1.0, 0.2, 0.22, 0.3 * a), float(lk.w) + 9.0, true)
-			c.draw_polyline(seg, Color(col, a), float(lk.w), true)
-		c.draw_polyline(seg, Color(col.lerp(Color.WHITE, 0.55 if st < 2 else 0.3), a * 0.75), 1.2, true)   # a lit spine, so the band is a band and not a smear
+		if seg.size() >= 2:
+			out.append(seg)
+	_hull_seg_memo[key] = out
+	return out
 
 # ---- THE CORE BASE (2026-11-10; Rudy picked "core and pods" over a skyline deck and a carrier hull).
 # One core at the bottom centre, four round pods on arms around it, all under the force field. It
@@ -884,6 +900,7 @@ static func _draw_core_art(c: CanvasItem, width: float, base_y: float, t: float,
 		var pk := ks * (1.0 + 0.12 * lift)   # the pod picked on the Base tab stands 12% bigger
 		var p_dark: float = pod_dark(i, w_hull, w_fall, float(pd.get("flash", 0.0))) if hurt else 0.0   # c1base: this pod s light has gone out
 		var dm := _dim_tint(float(pd.get("dim", 0.0))) * _dark_tint(p_dark)
+		var p_lit: float = 1.0 - 0.88 * p_dark   # (review: a dark pod's RIMS go out too. A whole theme's rim, an evolved building's rings and a base card's gold ring kept burning at full light on a pod that was meant to be out: on a themed base no pod ever looked dark, and all four stayed lit through the fall)
 		var d := POD_D * pk / POD_FILL
 		var rect := Rect2(p - Vector2(d, d) * 0.5, Vector2(d, d))
 		if not bool(pd.get("open", false)):   # a slot not opened yet: a dark, faded pod
@@ -916,19 +933,19 @@ static func _draw_core_art(c: CanvasItem, width: float, base_y: float, t: float,
 		var half := POD_D * pk * 0.31 * (1.0 + 0.12 * fl) * _fit_of(tx)
 		if theme.a > 0.0:   # a whole theme (Base.THEMES): a rim of its colour round every built pod, a soft glow under it
 			var tr := POD_D * pk * 0.5
-			c.draw_arc(p, tr + 1.0 * pk, 0.0, TAU, 48, Color(theme, 0.28), 6.0, true)
-			c.draw_arc(p, tr + 1.0 * pk, 0.0, TAU, 48, Color(theme.lerp(Color.WHITE, 0.25), 0.8 + 0.2 * sin(t * 2.0 + i)), 2.2, true)
+			c.draw_arc(p, tr + 1.0 * pk, 0.0, TAU, 48, Color(theme, 0.28 * p_lit), 6.0, true)
+			c.draw_arc(p, tr + 1.0 * pk, 0.0, TAU, 48, Color(theme.lerp(Color.WHITE, 0.25), (0.8 + 0.2 * sin(t * 2.0 + i)) * p_lit), 2.2, true)
 		if bool(pd.get("evo", false)):   # an EVOLVED building (Base.EVOS): a steady rim and slow rings of light breathing out from the pod, in its colour
 			var ecol: Color = Color(pd.col).lerp(Color.WHITE, 0.35)
 			var er := POD_D * pk * 0.5
-			c.draw_arc(p, er + 2.0 * pk, 0.0, TAU, 48, Color(ecol, 0.7 + 0.25 * sin(t * 1.6 + i)), 2.5, true)
+			c.draw_arc(p, er + 2.0 * pk, 0.0, TAU, 48, Color(ecol, (0.7 + 0.25 * sin(t * 1.6 + i)) * p_lit), 2.5, true)
 			for ei in 2:
 				var eu := fposmod(t * 0.33 + i * 0.21 + ei * 0.5, 1.0)
-				c.draw_arc(p, er + (2.0 + 17.0 * eu) * pk, 0.0, TAU, 48, Color(ecol, 0.9 * (1.0 - eu)), 3.6 * (1.0 - eu) + 0.8, true)
+				c.draw_arc(p, er + (2.0 + 17.0 * eu) * pk, 0.0, TAU, 48, Color(ecol, 0.9 * (1.0 - eu) * p_lit), 3.6 * (1.0 - eu) + 0.8, true)
 		if gold:   # a gold ring that turns round the pod
 			for gi in 3:
 				var ga: float = t * 1.4 + TAU * gi / 3.0
-				c.draw_arc(p, POD_D * pk * 0.54, ga, ga + 1.25, 14, Color(1.0, 0.85, 0.4, 0.85), 2.0, true)
+				c.draw_arc(p, POD_D * pk * 0.54, ga, ga + 1.25, 14, Color(1.0, 0.85, 0.4, 0.85 * p_lit), 2.0, true)
 		if lift > 0.0:   # picked = SELECTED (SETTLED 7 Dec, grammar addendum): a lit frame in COOL light round the rim, breathing (its own colour stays in the pool under it; warm reads as "in use")
 			c.draw_arc(p, POD_D * pk * 0.5 + 3.0 * pk, 0.0, TAU, 56, Color(0.82, 0.92, 1.0, lift * (0.75 + 0.2 * sin(t * 3.0))), 2.5, true)
 		c.draw_texture_rect(tx, Rect2(p - Vector2(half, half), Vector2(half, half) * 2.0), false, dm)
