@@ -1122,7 +1122,7 @@ func _start_wave(forced: bool = false) -> void:
 			wave_queue.insert(wave_queue.size() / 2, bid)
 		else:
 			wave_queue.append(bid)
-	wave_spawn_t = 0.6 if wave_index == _fz_from else (0.12 if forced else C2A_BREATH)   # c2a (COMBAT-PLAN Pass 2, approved 8 Dec): a breath after a CLEARED wave; a wave the timer pushed in still comes straight in (it was 0.12 for both: Rudy 2026-12-02, no pause between waves)
+	wave_spawn_t = 0.6 if wave_index == _fz_from else (0.12 if forced else _c2a_breath())   # c2a (COMBAT-PLAN Pass 2, approved 8 Dec): a breath after a CLEARED wave; a wave the timer pushed in still comes straight in (it was 0.12 for both: Rudy 2026-12-02, no pause between waves)
 	_vanguard = roundi(wave_queue.size() * VANGUARD * clampf((stage - 30) / 20.0, 0.0, 1.0)) if not (horde or (_is_trial() and bounty == "") or _preview) else 0
 	var wlines: Array = []   # the WAVE banner and the wave's kind are one announcement, two lines (_announce)
 	if not _preview and wave_index == _fz_from:   # only the first: later waves flow on with no banner (Rudy 2026-12-02)
@@ -19770,12 +19770,14 @@ func _c2a_open_stop(n: int) -> void:
 	var ahead: int = maxi(n - _c2a_bank, 0)
 	_c2a_lv0 = run_level - _c2a_bank + 1
 	_c2a_bank -= n - ahead
+	var down: bool = dragging   # (review) a finger steering the hero when the stop opens is still down: AUTO waits for it to lift, as for any other touch (_open_cards clears `dragging`, and no new press comes for a finger that never left)
 	_open_cards()
 	if not picking:   # nothing left to offer (every card he can be dealt is at its top): the picks go, as a lone one did before
 		_c2a_bank = 0
 		_c2a_left = 0
 		_c2a_in_stop = false
 		return
+	_c2a_finger = down
 	_c2a_debt += ahead
 	c2a_stops += 1
 	c2a_stop_t.append(time_alive)
@@ -19819,7 +19821,7 @@ func _c2a_held(delta: float) -> bool:
 func _c2a_frame(delta: float) -> void:
 	if not picking:
 		_c2a_finger = false
-	if not picking or _supply_open or paused or game_over or not auto_on or _preview or not _card_panel.visible or _c2a_finger or get_node_or_null("AdStandIn") != null:
+	if not picking or _supply_open or paused or game_over or not auto_on or _preview or not _card_panel.visible or _c2a_finger or _c2a_reading() or get_node_or_null("AdStandIn") != null:
 		_c2a_auto_t = 0.0   # (AdStandIn: an ad the player chose to watch is playing over the pick, ads.gd)
 		return
 	_c2a_auto_t += delta
@@ -19834,6 +19836,18 @@ func _c2a_frame(delta: float) -> void:
 	_pick_card(id)   # (a card only: never the refresh, so never crystals or an ad)
 	if not _card_panel.visible:
 		_undim()
+
+# (review) the player is busy with this pick: the "read more" panel is open (he held a card; it stays up after the
+# finger lifts, and AUTO took a card 3 s later while he was still reading), or the paid refresh is asking him to
+# confirm (that state lasts REFRESH_CONFIRM_S = AUTO's own 3 s, so AUTO took a card the moment it turned back). AUTO
+# waits; its count starts again when the confirm has turned back. A card he has read he picks himself.
+func _c2a_reading() -> bool:
+	for c in _card_panel.get_children():
+		if c.is_queued_for_deletion() or not (c is Control):
+			continue
+		if c.name == &"CardInfo" or (c.has_meta("refresh_confirm") and (c as Control).visible):
+			return true
+	return false
 
 func _c2a_touch(event: InputEvent) -> void:
 	_c2a_auto_t = 0.0
@@ -19933,6 +19947,12 @@ func _c2a_draw_bank(chip: Rect2) -> void:
 		var at := Vector2(chip.end.x - 7.0 - 8.0 * float(i), chip.end.y + 0.5)
 		_hc.draw_circle(at, 3.6, Color(0.03, 0.05, 0.12, 0.95))
 		_hc.draw_circle(at, 2.6, Color(1.0, 0.82, 0.32))
+
+# (review) THE BREATH is not for a fight against the clock: the Swift Strike bounty ("Win in under 3:00") counts the fight
+# clock, and a breath after each cleared wave put 7 to 20 seconds on it (stages 8-9 are won in about 165 s against a
+# limit of 180). There the next wave comes straight in, as it always did: the bounty is exactly as hard as it was.
+func _c2a_breath() -> float:
+	return 0.12 if bounty == "swift" else C2A_BREATH
 
 # THE WAVE'S SOUNDS: a cleared wave has its own small one; the next wave's call waits for its first bug (_c2a_wave_in).
 # A wave the timer pushed in was not cleared: its call sounds at once, as before.

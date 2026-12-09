@@ -10,7 +10,7 @@ extends SceneTree
 #   resume   a fight picked up from a crash note that holds two banked picks: they are offered, as one stop.
 #   godot --headless --fixed-fps 30 --path . --script res://tools/dev/c2a_check.gd
 const SAVE := "user://skybound_save.json"
-var cases: Array = ["auto", "manual", "cleared", "resume"]
+var cases: Array = ["auto", "manual", "cleared", "resume", "review"]
 var c := ""
 var b: Node = null
 var st := ""
@@ -66,7 +66,7 @@ func _next() -> void:
 	note = ""
 	var d: Dictionary = {}
 	match c:
-		"auto": d = _kit(12, 12, true)
+		"auto", "review": d = _kit(12, 12, true)
 		"manual": d = _kit(12, 12, false)
 		"cleared": d = _kit(12, 13, true)
 		"resume":
@@ -179,6 +179,13 @@ func _process(d: float) -> bool:
 				energy0 = int(_save().get("energy", -1))
 				_lose()
 				st = "down"
+				return false
+			if c == "review":
+				b.dragging = true   # (he steers the hero by hand with AUTO on; the finger stays down)
+				b.game_speed = 2.0
+				_bank(3)
+				w0 = wall
+				st = "rv_wait"
 				return false
 			_bank(3)
 			_expect(int(b._c2a_bank) == 3 and not b.picking and int(b.run_level) == 4, "three levels did not bank three picks without stopping (bank %d, picking %s, level %d)" % [int(b._c2a_bank), str(b.picking), int(b.run_level)])
@@ -302,6 +309,8 @@ func _process(d: float) -> bool:
 			_save()
 			_expect(s1 == before, "the save changed during the base's fall")
 			_done()
+		_:
+			return _review()
 	return false
 
 func _resume_stop() -> bool:
@@ -312,4 +321,77 @@ func _resume_stop() -> bool:
 		b._pick_card(String(_offer()[0]))
 	_expect(not b.picking and int(b.c2a_cards) == n, "the resumed stop did not end after its %d cards" % n)
 	_done()
+	return false
+
+# ---- (review) the case "review": what could take a card away from a player who is busy with the pick, and the safe
+# return on the x2 speed button. AUTO on; the hero is being steered by hand (a finger down) when the stop opens.
+func _review() -> bool:
+	match st:
+		"rv_wait":
+			if b.picking:
+				_expect(b._c2a_finger, "a finger that was steering the hero when the stop opened is not seen as down")
+				total0 = int(b._c2a_total)
+				w0 = wall
+				st = "rv_finger"
+			elif wall - w0 > 15.0:
+				_fail("the stop never opened")
+				_done()
+		"rv_finger":
+			if wall - w0 > 4.0:
+				_expect(b.picking and int(b._c2a_done) == 0, "AUTO took a card under a finger that had never lifted")
+				var up := InputEventScreenTouch.new()
+				up.pressed = false
+				up.position = Vector2(240, 700)
+				b._input(up)
+				_expect(not b._c2a_finger, "the finger's lift was not seen")
+				b._card_info(String(_offer()[0]))   # he held a card: "read more" is open, and stays open after the finger lifts
+				w0 = wall
+				st = "rv_read"
+		"rv_read":
+			if wall - w0 > 4.0:
+				_expect(b.picking and int(b._c2a_done) == 0, "AUTO took a card while the read-more panel was open")
+				var info: Node = b._card_panel.get_node_or_null("CardInfo")
+				_expect(info != null, "the read-more panel is not there")
+				if info != null:
+					info.free()
+				var cf: Control = null
+				for k in b._card_panel.get_children():
+					if k.has_meta("refresh_confirm") and not k.is_queued_for_deletion():
+						cf = k
+				_expect(cf != null, "the pick has no paid-refresh confirm button")
+				if cf != null:
+					cf.visible = true   # (the paid refresh is asking: "tap to confirm")
+				w0 = wall
+				st = "rv_confirm"
+		"rv_confirm":
+			if wall - w0 > 4.0:
+				_expect(b.picking and int(b._c2a_done) == 0, "AUTO took a card while the paid refresh was asking to confirm")
+				for k in b._card_panel.get_children():
+					if k.has_meta("refresh_confirm"):
+						(k as Control).visible = false   # (it turned back by itself)
+				w0 = wall
+				st = "rv_auto"
+		"rv_auto":
+			if int(b._c2a_done) >= 1:
+				var took: float = wall - w0
+				_expect(took >= 2.9 and took <= 3.3, "left alone again, AUTO took its card after %.2f s" % took)
+				note = "AUTO waited for the finger, the read-more panel and the confirm, then picked after %.2f s" % took
+				for i in total0 - 1:
+					b._pick_card(String(_offer()[0]))
+				_expect(not b.picking and is_equal_approx(b._c2a_hold, float(b.C2A_SAFE)), "the stop did not end with the safe return")
+				ta0 = b.time_alive
+				w0 = wall
+				st = "rv_held"
+			elif wall - w0 > 5.0:
+				_fail("AUTO never took a card once the player had let go")
+				_done()
+		"rv_held":
+			if b.time_alive > ta0:
+				var held: float = wall - w0
+				_expect(held >= 0.45 and held <= 0.62, "on the x2 speed button the safe return lasted %.2f s of real time" % held)
+				note += "; safe return at x2 speed %.2f s" % held
+				_done()
+			elif wall - w0 > 3.0:
+				_fail("the fight never came back after the safe return")
+				_done()
 	return false

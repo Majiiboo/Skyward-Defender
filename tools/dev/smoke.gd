@@ -18432,7 +18432,15 @@ func _check_c2a() -> void:
 	# ---- the safe return and the breath
 	_expect(is_equal_approx(float(B.C2A_SAFE), 0.5), "c2a: the safe return is half a second (%.2f)" % float(B.C2A_SAFE))
 	_expect(float(B.C2A_BREATH) >= 0.6 and float(B.C2A_BREATH) <= 1.0, "c2a: the breath after a cleared wave is 0.6 to 1.0 s (%.2f)" % float(B.C2A_BREATH))
-	_expect(src.contains("(0.12 if forced else C2A_BREATH)"), "c2a: a wave the timer pushed in still comes straight in (no breath for a wave that was not cleared)")
+	_expect(src.contains("(0.12 if forced else _c2a_breath())"), "c2a: a wave the timer pushed in still comes straight in (no breath for a wave that was not cleared)")
+	# (review) the Swift Strike bounty is a fight against the clock: no breath in it (the breath put 7-20 s on its clock)
+	var sw = B.new()
+	_expect(is_equal_approx(float(sw._c2a_breath()), float(B.C2A_BREATH)), "c2a review: a campaign fight has the breath")
+	sw.bounty = "no_refresh"
+	_expect(is_equal_approx(float(sw._c2a_breath()), float(B.C2A_BREATH)), "c2a review: so has a bounty that is not timed")
+	sw.bounty = "swift"
+	_expect(is_equal_approx(float(sw._c2a_breath()), 0.12) and Bounties.KINDS.has("swift"), "c2a review: the timed bounty (Swift Strike) has no breath: its clock runs as it always did")
+	sw.free()
 	var hd := src.find("func _c2a_held(")
 	var hd_src := src.substr(hd, src.find("\nfunc ", hd + 5) - hd)
 	_expect(hd > 0 and not hd_src.contains("game_speed") and not hd_src.contains("time_alive") and not hd_src.contains("inv_t"),
@@ -18509,6 +18517,27 @@ func _check_c2a() -> void:
 	# ---- a crash note keeps the picks still waiting
 	_expect(src.contains("\"bank\": _c2a_bank, \"debt\": _c2a_debt, \"abilities\"") and src.contains("_c2a_bank = clampi(int(rs.get(\"bank\", 0)), 0, 9)"), "c2a: a crash note keeps the picks earned and not yet offered; an old note has none")
 	_expect(src.contains("\trun_level = 1\n\t_c2a_reset()\n"), "c2a: a new stage starts with an empty bank")
+	# ---- (review) AUTO does not take a card away from a player who is busy with the pick
+	_expect(fr_src.contains("_c2a_finger or _c2a_reading() or"), "c2a review: AUTO's count does not run while the read-more panel is open or the paid refresh asks to confirm")
+	var os := src.find("func _c2a_open_stop(")
+	var os_src := src.substr(os, src.find("\nfunc ", os + 5) - os)
+	_expect(os > 0 and os_src.find("var down: bool = dragging") > 0 and os_src.find("var down: bool = dragging") < os_src.find("_open_cards()") and os_src.contains("\t_c2a_finger = down\n"),
+		"c2a review: a finger steering the hero when the stop opens counts as down (AUTO waits for it to lift)")
+	bn._card_panel = Control.new()
+	_expect(not bn._c2a_reading(), "c2a review: an untouched pick: AUTO's count runs")
+	var info := PanelContainer.new()
+	info.name = "CardInfo"
+	bn._card_panel.add_child(info)
+	_expect(bn._c2a_reading(), "c2a review: the read-more panel is open: AUTO waits")
+	info.free()
+	var cfm: Button = bn._c1b_refresh_confirm(40)
+	cfm.visible = false
+	bn._card_panel.add_child(cfm)
+	_expect(not bn._c2a_reading(), "c2a review: the paid refresh's confirm is not showing: AUTO's count runs")
+	cfm.visible = true
+	_expect(bn._c2a_reading(), "c2a review: the paid refresh asks to confirm: AUTO waits")
+	_expect(is_equal_approx(float(B.REFRESH_CONFIRM_S), float(B.C2A_AUTO_S)), "c2a review: (the confirm lasts as long as AUTO's count: without the wait AUTO took a card the moment it turned back; if these two ever differ this line may go)")
+	bn._card_panel.free()
 	bn.free()
 	fb.free()
 	B.C2A_ON = on0
