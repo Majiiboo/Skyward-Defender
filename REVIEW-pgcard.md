@@ -72,7 +72,7 @@ The pieces live in one place (`tab_kit.gd`, the last section), so the next page 
 ### 5. Forge (`after_forge_a`, `_short`, `_lens`, `_recipe`)
 
 - **When you cannot craft, it says exactly what is missing.** The dark button said "NOT ENOUGH PARTS". It now says
-  "NEED 3 FOCUS LENS". Under the machine, next to the thing being made, a small chip says "3 more" with the
+  "FOCUS LENS: 3 MORE" (the review reworded the first try, "NEED 3 FOCUS LENS"). Under the machine, next to the thing being made, a small chip says "3 more" with the
   material's picture. A tap on the chip, or on the dark button, opens "Where to find it" for that material.
 - **A recipe's "i" sheet**: the thing made is bigger at the top, and under it every ingredient is a chip with owned /
   needed (it was "3 + 1 + 800 → 1" with no sign of what you have).
@@ -141,3 +141,77 @@ Battery saver. Under Reduce motion the "+14%" shows still and fades.
 **MODES OK: 78 of 78 cases passed**, in its own save folder. It ran before one last three-line safety edit in the
 Research page (a done node is no longer asked for the price of a level it does not have). That page is a menu and no
 fight reads it; the quick check was run again after the edit and is OK.
+
+## Review (a second pair of eyes, 9 Dec, before merging)
+
+A separate check of the builder's work on its own copy of the game. I read every changed line, took my own BEFORE
+pictures (the five changed files put back to how they were) and AFTER pictures of the same 22 states at 480 x 800,
+960 and 1100, and looked at the pairs.
+
+**The pictures for you:** `captures_review/pgcard_final/<state>_<height>_before_after.png` (66 pictures, before on
+the left, after on the right; the folder is not in git). Good ones to open first: `base_a_800`, `base_picker_1100`,
+`drone_level_800`, `drone_part_800`, `forge_short_800`, `forge_recipe_800`, `research_a_800`, `research_locked_800`.
+
+### Your rule for the night: kept
+
+Nothing in the change touches a price, a cost, an unlock, a reward, a wait, a difficulty number or a rule. Every
+number on the new card is read from where the game already kept it (the building, drone, research and recipe
+prices). No button does something else than yesterday, and nothing was removed:
+
+- LEVEL UP, ASCEND, START, PLACE and CRAFT: the same conditions for gold or dark, the same payment.
+- The Drone drawer: EQUIP is yesterday's USE with a new word. Tapping a part only previews, as before.
+- Taps were ADDED, none changed: a material chip opens "Where to find it"; the Forge's dark button does the same; a
+  not-built building in the picker opens its Details (it was not shown in the picker at all before).
+- The one new sentence with a number in it, the Drone's "Lv.8 gives Pulse wait -0.5%" (shown for a drone without a
+  gun), is true: a drone level has always cut the pulse wait by 0.5%.
+- Nothing new is saved, so old saves are untouched.
+
+### What I changed
+
+- **Forge, the dark button's words.** The builder's "NEED 3 FOCUS LENS" / "NEED 3 SCRAP BARREL" read wrong for more
+  than one. It now says **"FOCUS LENS: 3 MORE"** (and "COINS: 800 MORE"), the same words as the small "3 more" chip
+  under the machine. Words only.
+
+Nothing needed reverting.
+
+### Is it better? Page by page
+
+- **Base: better.** The parts moved out of the gold button into "Needs 46/40  3/2", so you see what you have. The
+  milestone box is calmer (no pulsing frame). The picker's "Build first" cards show what else exists.
+- **Drone: better, a little fuller.** The card has two lines where it had one, so on 960 and 1100 the drone's stage
+  is about 40 shorter. The real win is the short phone: before, ASCEND and its parts were under the bottom bar and
+  the drawer's gold button was cut; now everything is on screen.
+- **Research: better.** The bench says what the next level gives and what START costs without pulling it up. A done
+  node is quieter but still plainly green with its tick.
+- **Forge: better.** It names what is missing and lets you tap to find it.
+
+### Small things I saw and left
+
+- **Base Details on a 480 x 800 phone**: the new "Needs" row above LEVEL UP takes about 30 of height, so the fifth
+  line of the list ("+ Long Wall") is half hidden until you scroll. On 960 and 1100 everything shows.
+- **Drone on 480 x 800**: to make room the drone is drawn smaller and the three round sockets sit closer on its
+  rotors. No word or button is covered.
+- **Research bench pulled up on a long keystone** (Spiked Dome): the long sentence is on the strip (cut after two
+  lines with "...") and again whole underneath, so it reads twice for the few nodes with a long sentence.
+- The small green "+14%" that rises after a level-up sits just under the level bar for its second on screen.
+- In the picker, "Build first" wears a padlock although the building is open to build. It reads as "cannot go on a
+  pod yet", which is true, but elsewhere a padlock means "not unlocked yet".
+- The Drone's line at its cap ("Lv.8 is its cap at 4 stars") is in the green that elsewhere means "you gain this".
+
+### Checks I ran myself
+
+- Quick check: **SMOKE OK (0 failures)** after my change (one check's words updated for the new Forge wording).
+- Long check, run again at the very end on the final code, in its own save folder: **MODES OK: 78 of 78**.
+- Touch sizes: the picture tool measured every control in all 66 states: **0 under 50**. The touch audit over the
+  whole game at 800, 960 and 1100: nothing small on these pages (at 800 it lists one Settings button at 186 x 50,
+  a rounding case, not part of this work).
+- One gold button a screen on all four pages; nothing under the bottom bar at 800; Back and Close as before.
+- Motion: the completion effect runs on the Motion autoload, plays nothing under Battery saver and shows still
+  under Reduce motion (read in code; a smoke check covers it). No new loop; one old loop (the milestone box's
+  pulsing frame) is gone.
+- None of Luna's pictures was redrawn.
+
+### Not checked by me either
+
+A real phone, a finger, sound; the effect moving (stills only); a Research node gone dark after a pick of two; a
+drone with a wingman; drone bodies other than Striker and Scout.

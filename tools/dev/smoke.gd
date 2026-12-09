@@ -16342,7 +16342,7 @@ func _check_pgcard() -> void:
 	_expect(miss.size() == 1 and String(miss[0][0]) == "lens" and int(miss[0][1]) == 3, "pgcard forge: a Prime Coil with no lenses is short of exactly 3 (%s)" % str(miss))
 	var title: Label = fg.get("_go_title")
 	var gob: Button = fg.get("_go_btn")
-	_expect(gob.disabled and title.text.begins_with("NEED 3 ") and not title.text.contains("NOT ENOUGH"), "pgcard forge: the dark button names what is missing (%s)" % title.text)
+	_expect(gob.disabled and title.text.ends_with(": 3 MORE") and not title.text.contains("NOT ENOUGH"), "pgcard forge: the dark button names what is missing (%s)" % title.text)
 	var mc: Node = fg.find_child("Missing_lens", true, false)
 	_expect(mc != null and _pgcard_labels(mc).has("3 more") and mc.get_script() == TouchPad, "pgcard forge: under the machine a chip says '3 more' with its picture, a finger tall")
 	fg.call("_where", "coil")   # the recipe's "i": the thing made is the head, its ingredients chips with owned / needed

@@ -1595,14 +1595,14 @@ func _paint_button() -> void:
 			cost = int(Materials.recipe(_recipe).get("coins", 0)) * _qty
 			can = true
 		else:
-			# (pgcard) it says EXACTLY what is missing ("NEED 3 FOCUS LENSES"), not "NOT ENOUGH PARTS"
+			# (pgcard) it says EXACTLY what is missing ("FOCUS LENS: 3 MORE", the words of the chip under the machine; no plural to get wrong), not "NOT ENOUGH PARTS"
 			var miss := _missing_list(Materials.recipe(_recipe), _qty)
 			if miss.is_empty():
 				title = why.to_upper()
 			elif String(miss[0][0]) == COIN:
-				title = "NEED %s COINS" % UIKit.num(int(miss[0][1]))
+				title = "COINS: %s MORE" % UIKit.num(int(miss[0][1]))
 			else:
-				title = "NEED " + _n_name(String(miss[0][0]), int(miss[0][1])).to_upper()
+				title = "%s: %s MORE" % [Sources.name_of(String(miss[0][0])).to_upper(), UIKit.num(int(miss[0][1]))]
 	if _busy:   # the moment is playing: a tap anywhere jumps to its end
 		title = "TAP TO SKIP"
 		can = false
