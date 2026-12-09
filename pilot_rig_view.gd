@@ -26,12 +26,29 @@ var face_override := 2.0    # Heroes page swivel (Rudy, dev172): -1..1 sets the 
 var spin_override := -1.0   # the full circle (dev188): 0..1 round the figure (0 left side, .25 camera, .5 right, .75 back); -1 = off
 var fight := false            # the fight and the Home battle set this: a hero with fight pieces (HeroFight) is drawn from them
 var fstate := HeroFight.State.new()
-var _muz := Vector2.ZERO      # the muzzle point remembered (muzzle())
+var ink := false              # the fight sets this: a thin dark outline round him (c1warn)
+const INK_COL := Color(0.02, 0.02, 0.06, 0.9)
+const INK_PX := 1.4           # how far the ink reaches past the rim
+var _ink: Node2D
+var _muz := Vector2.ZERO     # the muzzle point remembered (muzzle())
 var _muz_pos := Vector2.INF
 var _muz_h := -1.0
 var _muz_ok := false
 
 func _init() -> void:
+	# c1warn (COMBAT-PLAN pass 1): the ink, a thin DARK outline outside the rim, behind everything of his: he reads
+	# inside his own light and on a bright sky. Only where `ink` is set (the fight); the same flat-colour shader as the rim
+	_ink = Node2D.new()
+	var im := ShaderMaterial.new()
+	im.shader = Shader.new()
+	im.shader.code = "shader_type canvas_item;
+uniform vec4 rim : source_color;
+void fragment() { COLOR = vec4(rim.rgb, texture(TEXTURE, UV).a * rim.a * COLOR.a); }"
+	im.set_shader_parameter("rim", INK_COL)
+	_ink.material = im
+	_ink.show_behind_parent = true
+	_ink.draw.connect(_draw_ink)
+	add_child(_ink)
 	# rim: his whole outline in one flat cool colour, nudged a pixel each way, behind him
 	_rim = Node2D.new()
 	var sm := ShaderMaterial.new()
@@ -99,6 +116,8 @@ func update(delta: float, at: Vector2, aim: float, lean: float, hover: float, vy
 	if X.is_empty() or not _fight():
 		X = PilotRig.solve(rig)
 	queue_redraw()
+	if ink:
+		_ink.queue_redraw()
 	_rim.queue_redraw()
 	_shield.queue_redraw()
 	_behind.queue_redraw()
@@ -211,13 +230,21 @@ func _draw_rim() -> void:
 	for o in [Vector2(0, -d), Vector2(-d, 0), Vector2(d, 0), Vector2(0, d * 0.6)]:
 		_draw_figure(_rim, pos + o, Color(1, 1, 1))
 
+func _draw_ink() -> void:
+	if X.is_empty() or not ink:
+		return
+	var d := maxf(1.0, height * PilotRig.SIZE / 60.0) + INK_PX
+	var n := 4   # (four copies on the diagonals; the rim s four fill the gaps between them. Eight cost about 80 more draw calls a frame, a millisecond on the PC: measured)
+	for k in n:
+		_draw_figure(_ink, pos + Vector2.from_angle(TAU * (float(k) + 0.5) / float(n)) * d, Color(1, 1, 1))
+
 func _draw_shield() -> void:
 	if X.is_empty() or shield <= 0.01:
 		return
 	var h := height * PilotRig.SIZE
 	var f := smoothstep(0.0, 1.0, shield_form)
-	# the band starts wide and faint, then tightens onto his outline
-	var d := lerpf(h * 0.22, maxf(2.0, h / 24.0), f)
+	# the band fades in on his outline (c1warn: it used to start wide and tighten onto him; only danger closes inward now)
+	var d := maxf(2.0, h / 24.0)
 	var a := shield * lerpf(0.25, 1.0, f) * (0.75 + 0.25 * sin(rig.t * 3.0))
 	(_shield.material as ShaderMaterial).set_shader_parameter("col", Color(shield_col, 0.32 * a))
 	for k in 8:
