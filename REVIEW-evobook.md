@@ -86,3 +86,27 @@ hero_tab, card_evolves).
    brief for Luna (6 emblems, pic_sig_<hero>), not something to fake in code.
 4. A first-discovery moment (after the fight, on the result screen rather than in the fight) would make a new
    discovery feel like one. Not built: outside this job.
+
+## Review (9 Dec, night: the last check before the merge; full text in REVIEW-rv_evobook.md)
+
+An independent pass on this work. Result: **no bug found; one small change; SMOKE OK; MODES OK: 78 of 78.**
+
+- **Nothing is granted:** confirmed twice (the save compared before and after; and an evolution taken through the
+  real pick in a real fight scene: only "evo_found" appears, coins and crystals do not move, nothing new on the
+  fight screen).
+- **Counted once:** a pick counts; a crash resume, an Expedition carrying its cards on, the "take it twice" offer
+  and the Try window do not count again.
+- **Old saves:** I looked again for anything that names the evolutions taken (the Collection book's "cards_seen"
+  refuses evolutions; achievements and hero quests only count). Nothing can be inferred: "0 of 27" is honest.
+- **Saves built for the test** (none, dev481-shaped, mid-game, end-game with junk in the record, a broken record):
+  the book opens on all of them and counts right. Now in smoke (block RV_EVOBOOK).
+- **Changed:** the total of "n of 27 discovered" now counts only evolutions a player can meet (the 9 shared ones
+  and the signature of each released hero). Same number today; it stops a future unreleased hero from making the
+  collection impossible to finish.
+- **Touch:** measured in smoke at 480 x 800 on all seven sub-tabs, both evolution sheets and a plain card's
+  sheet: nothing under 50 x 50. (This closes the builder's "other sub-tabs and the discovered sheet not measured".)
+- **Back:** the phone's Back closes the evolution's sheet and leaves the book on Evolutions (in smoke).
+- **Pictures:** every capture read at 800 / 960 / 1100; nothing under the bottom bar; the dark shapes are clean
+  tints of Luna's emblems. Final set for Rudy: `captures_review/evobook_final/`.
+- **Still not checked:** a phone (the dark shape on a dimmed locked row is faint; the save write at the moment of
+  an evolution is about 10 ms on this PC), Reduce motion by eye, a fight played by hand.
