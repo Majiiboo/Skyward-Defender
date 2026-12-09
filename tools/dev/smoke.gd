@@ -225,6 +225,9 @@ func _initialize() -> void:
 	# ---- COLUMN: the Heroes page's left column, one right rail, the All heroes drawer (REVIEW-column.md) ----
 	await _check_heroes_column()
 	# ---- end COLUMN ----
+	# ---- HEROES1: viewed vs equipped and the Heroes refinement pass (DESIGN-DECISIONS.md 0.1 R1-R7, REVIEW-heroes1.md) ----
+	await _check_heroes1()
+	# ---- end HEROES1 ----
 	# ---- FORGE 7 DEC: one page, READY NOW / REFINE / CRAFT, the short wide stage (REVIEW-forge.md) ----
 	await _check_forge_7dec()
 	# ---- end FORGE 7 DEC ----
@@ -6966,7 +6969,7 @@ func _check_sweep_heroes() -> void:
 	var ou_at := gsrc.find("func _on_unlock(")
 	var ou_end := gsrc.find("\nfunc ", ou_at + 10)
 	var ou := gsrc.substr(ou_at, (ou_end if ou_end > ou_at else gsrc.length()) - ou_at)
-	_expect(ou.contains("\t_select_hero(id)\n") and not ou.contains("PilotRig.set_gear(data)"), "unlocking a hero puts the page on him (weapon view, lit showcase, Weapon tile)")
+	_expect(ou.contains("\t_view_hero(id)\n") and ou.contains("Heroes.unlock(data, hero, id, false)") and ou.contains("\"go_text\": \"EQUIP\"") and not ou.contains("PilotRig.set_gear(data)"), "unlocking a hero puts the page on him in VIEW (weapon view, lit showcase, Weapon tile) and offers Equip, never auto-equips (R1)")
 	# the card book: what is open at the first look is not NEW; a card a level opens is NEW until tapped
 	var cs := {"stage_unlocked": 30, "pilot_xp": 0, "hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 5}}}
 	_expect(HeroCards.news(cs, "rook").is_empty() and Dictionary(cs.get("new_seen", {})).has(HeroCards.NEW_CAT + "rook"), "card book: the first look takes what is open as seen (no flood)")
@@ -13826,7 +13829,10 @@ func _check_heroes_column() -> void:
 	await process_frame
 	var st1: Dictionary = gp._face_state("sparks")
 	var st2: Dictionary = gp._face_state("rook")
-	_expect(bool(st1.selected) and bool(st1.in_use) and not bool(st2.selected) and not bool(st2.in_use), "column: a tap on a face selects him and puts him on duty")
+	_expect(bool(st1.selected) and not bool(st1.in_use) and not bool(st2.selected) and bool(st2.in_use) and Heroes.selected(Heroes.read(Progress.read())) == "rook", "column: a tap on a face only VIEWS him: Sparks SELECTED, Rook still IN USE and on duty in the save (R1)")
+	gp._equip_hero("sparks")
+	await process_frame
+	_expect(bool(gp._face_state("sparks").selected) and bool(gp._face_state("sparks").in_use) and Heroes.selected(Heroes.read(Progress.read())) == "sparks", "column: Equip puts the hero in view on duty (R1)")
 	gp._all_heroes()
 	await process_frame
 	var lay := gp.find_child("HeroCollection", true, false) as Control
@@ -13851,7 +13857,7 @@ func _check_heroes_column() -> void:
 	_expect(colv != null and colv.is_visible_in_tree() and not (stage.find_child("WeaponRail", true, false) as Control).visible, "column: a hero you do not own: the rail goes, the column stays (the way back)")
 	gp._tap_hero("frost")
 	await process_frame
-	_expect(bool(gp._face_state("frost").selected) and Heroes.selected(Heroes.read(Progress.read())) == "frost", "column: back in the column, a face puts its hero on duty again")
+	_expect(bool(gp._face_state("frost").selected) and not bool(gp._face_state("frost").in_use) and Heroes.selected(Heroes.read(Progress.read())) == "sparks", "column: back in the column, a face is viewed again and Sparks stays on duty (R1)")
 	# 4. the page fits the screen: nothing left to scroll on the Hero tab (this screen is 480 x 800 without the bar)
 	var ps: KineticScroll = gp.get("_page_scroll")
 	await process_frame
@@ -15068,3 +15074,165 @@ func _check_home_v4() -> void:
 	DevTools.on = was_dev
 	print("home v4: checked (%d failures in all so far)" % fails)
 # ==== END HOME V4 ====
+
+# ==== HEROES1 (DESIGN-DECISIONS.md 0.1, R1-R7; REVIEW-heroes1.md) ====
+# R1: VIEWED and EQUIPPED are two things. A tap on an owned face only views him; Equip puts him on duty; every write
+# reached from the page names its hero; the save's hero.selected changes only by Equip or a saved kit.
+func _h1_wlv(sv: Dictionary, hid: String) -> int:
+	return Arsenal.level(Arsenal.read(sv), hid, Arsenal.first(hid))
+
+func _h1_page() -> Control:
+	var gp: Control = load("res://gear.tscn").instantiate()
+	root.add_child(gp)
+	for i in 4:
+		await process_frame
+	return gp
+
+func _check_heroes1() -> void:
+	var keep := Progress.read()
+	var dev0 := DevTools.on
+	DevTools.on = false
+	var s := {"hints_on": false, "stage_unlocked": 30, "selected_stage": 25, "coins": 50000, "crystals": 0, "pilot_xp": 0,
+		"hero": {"selected": "rook", "owned": ["rook", "sparks", "frost"], "levels": {"rook": 3, "sparks": 3, "frost": 2}, "tiers": {"rook": 1}, "shards": {"nyx": 500}}}
+	Progress.write(s)
+	var gp: Control = await _h1_page()
+	var sv0 := Progress.read()
+	var a_lv0 := Heroes.level(Heroes.read(sv0), "sparks")
+	var b_lv0 := Heroes.level(Heroes.read(sv0), "rook")
+	var a_w0 := _h1_wlv(sv0, "sparks")
+	var b_w0 := _h1_wlv(sv0, "rook")
+	_expect(String(gp._hero_id()) == "rook" and String(gp._duty_id()) == "rook" and PilotRig.hero == "rook", "heroes1 R1: the page opens on the equipped hero")
+	_expect(gp.find_child("OnDuty", true, false) != null and gp.find_child("EquipHero", true, false) == null, "heroes1 R1: the equipped hero in view shows the On duty mark, no Equip button")
+	# 1. browse A (Sparks) while B (Rook) is equipped
+	gp._tap_hero("sparks")
+	await process_frame
+	await process_frame
+	var eqb := gp.find_child("EquipHero", true, false) as Button
+	_expect(String(gp._hero_id()) == "sparks" and String(gp._duty_id()) == "rook" and Heroes.selected(Heroes.read(Progress.read())) == "rook", "heroes1 R1: a tap on an owned face views him; Rook stays equipped in the save")
+	_expect(PilotRig.hero == "sparks" and String(gp.gear.equipped["Weapon"]) == String(GearData.CLASS_ITEM[Arsenal.first("sparks")]), "heroes1 R1: the showcase and the Weapon tile follow the viewed hero (%s, %s)" % [PilotRig.hero, String(gp.gear.equipped["Weapon"])])
+	_expect(eqb != null and eqb.is_visible_in_tree() and gp.find_child("OnDuty", true, false) == null, "heroes1 R1: a viewed hero who is not on duty shows the Equip button, not the On duty mark")
+	if eqb != null:
+		var er: Rect2 = TouchPad.grown(eqb)
+		_expect(er.size.x >= 50.0 and er.size.y >= 49.5 and (eqb.get_theme_stylebox("normal") as StyleBoxFlat).bg_color != UIKit.GOLD, "heroes1 R1: Equip is a secondary button (never gold); its touch area is at least 50 x 50 (%s)" % str(er.size))
+	var fs_a: Dictionary = gp._face_state("sparks")
+	var fs_b: Dictionary = gp._face_state("rook")
+	_expect(bool(fs_a.selected) and not bool(fs_a.in_use) and bool(fs_b.in_use) and not bool(fs_b.selected), "heroes1 R1: SELECTED (viewed) and IN USE (equipped) sit on two faces at once")
+	# 2. upgrade A's level and A's weapon while B is equipped: A gets them, B untouched, each paid once
+	var c0 := int(Progress.read().get("coins", 0))
+	var lp := Heroes.level_price(gp.hero, "sparks")
+	var lv_ok: bool = gp._on_level_up()
+	var sv1 := Progress.read()
+	_expect(lv_ok and Heroes.level(Heroes.read(sv1), "sparks") == a_lv0 + 1 and Heroes.level(Heroes.read(sv1), "rook") == b_lv0 and int(sv1.get("coins", 0)) == c0 - lp and Heroes.selected(Heroes.read(sv1)) == "rook",
+		"heroes1 R1: LEVEL UP on the viewed hero levels HIM, once (Sparks %d, Rook %d, coins %d of %d - %d)" % [Heroes.level(Heroes.read(sv1), "sparks"), Heroes.level(Heroes.read(sv1), "rook"), int(sv1.get("coins", 0)), c0, lp])
+	var wp: int = gp._wpn_price(a_w0)
+	await gp._on_upgrade_pressed()
+	var sv2 := Progress.read()
+	_expect(_h1_wlv(sv2, "sparks") == a_w0 + 1 and _h1_wlv(sv2, "rook") == b_w0 and int(sv2.get("coins", 0)) == c0 - lp - wp and Heroes.selected(Heroes.read(sv2)) == "rook",
+		"heroes1 R1: UPGRADE on the viewed hero's weapon levels HIS weapon, once (Sparks %d, Rook %d, coins %d)" % [_h1_wlv(sv2, "sparks"), _h1_wlv(sv2, "rook"), int(sv2.get("coins", 0))])
+	_expect(String(GearData.read(sv2).equipped["Weapon"]) == String(GearData.CLASS_ITEM[Arsenal.first("rook")]) and int(Heroes.stats(sv2).weapon_level) == b_w0 and not sv2.has("__view_only"),
+		"heroes1 R1: the save's weapon view is still the equipped hero's, and no view copy was written")
+	# 3. not enough coins on a viewed hero: nothing is bought, nobody changes
+	var poor := Progress.read()
+	poor["coins"] = 0
+	Progress.write(poor)
+	gp._load()
+	var no_lv: bool = gp._on_level_up()
+	await gp._on_upgrade_pressed()
+	var sv3 := Progress.read()
+	_expect(not no_lv and bool(gp._upgrade_off()) and Heroes.level(Heroes.read(sv3), "sparks") == a_lv0 + 1 and _h1_wlv(sv3, "sparks") == a_w0 + 1 and int(sv3.get("coins", 0)) == 0 and Heroes.selected(Heroes.read(sv3)) == "rook" and String(gp._hero_id()) == "sparks",
+		"heroes1 R1: short of coins on a viewed hero: no level, no weapon level, he stays in view, Rook stays equipped")
+	poor = Progress.read()
+	poor["coins"] = 50000
+	Progress.write(poor)
+	gp._load()
+	# 4. every sub-page opens for the viewed hero and coming back keeps him
+	var subs: Array = [["Weapon", func(): gp._weapons_screen()], ["Stats", func(): gp._show_stats()], ["Ability", func(): gp._ability_sheet(false)],
+		["Loadout", func(): gp._hero_chip_sheet()], ["Cards", func(): gp._cards_book()], ["Looks", func(): gp._looks_sheet()], ["Level", func(): gp._level_sheet()]]
+	for sub in subs:
+		var n0: int = gp.get_child_count()
+		(sub[1] as Callable).call()
+		for i in 6:
+			await process_frame
+		var named := false
+		for ci in range(n0, gp.get_child_count()):
+			for l in gp.get_child(ci).find_children("*", "Label", true, false):
+				named = named or String((l as Label).text).contains(String(Heroes.ROSTER.sparks.name))
+		if String(sub[0]) == "Stats" or String(sub[0]) == "Looks":
+			_expect(named, "heroes1 R1: the %s sheet names the viewed hero" % String(sub[0]))
+		_expect(gp.get_child_count() > n0 and String(gp._hero_id()) == "sparks" and PilotRig.hero == "sparks", "heroes1 R1: %s opens for the viewed hero" % String(sub[0]))
+		if String(sub[0]) == "Looks":
+			gp._looks_closed()
+		for ci in range(gp.get_child_count() - 1, n0 - 1, -1):
+			gp.get_child(ci).queue_free()
+		for i in 3:
+			await process_frame
+		_expect(String(gp._hero_id()) == "sparks" and String(gp.get("_view_id")) == "sparks" and PilotRig.hero == "sparks" and Heroes.selected(Heroes.read(Progress.read())) == "rook",
+			"heroes1 R1: back from %s the viewed hero is still Sparks and Rook is still equipped" % String(sub[0]))
+	# the view context is a copy that can never be saved
+	var vc: Dictionary = gp._vread()
+	var gsrc := FileAccess.get_file_as_string("res://gear.gd")
+	_expect(vc.has("__view_only") and String(vc.hero.selected) == "sparks" and String(Progress.read().hero.selected) == "rook" and gsrc.contains("if data.has(VIEW_MARK):"),
+		"heroes1 R1: the view context is a marked copy (the save itself is untouched) and _write_data refuses it")
+	_expect(not gsrc.contains("_select_hero(") and gsrc.count("hero.selected = id") == 1, "heroes1 R1: one place on the page puts a hero on duty (_equip_hero)")
+	# unlocking a hero: he joins and is offered, never auto-equipped
+	gp._tap_hero("nyx")
+	await process_frame
+	_expect(String(gp._hero_id()) == "rook" and String(gp.get("_view_id")) == "nyx" and String(gp.gear.equipped["Weapon"]) == String(GearData.CLASS_ITEM[Arsenal.first("rook")]), "heroes1 R1: a locked hero in view: the page's writes fall back to the equipped hero's weapon view")
+	gp._on_unlock()
+	for i in 4:
+		await process_frame
+	var mo := gp.find_child("Moment", true, false) as Control
+	var offer := false
+	if mo != null:
+		for bb in mo.find_children("*", "Button", true, false):
+			offer = offer or String((bb as Button).text) == "EQUIP"
+	var sv4 := Progress.read()
+	_expect(Heroes.owned(Heroes.read(sv4), "nyx") and Heroes.selected(Heroes.read(sv4)) == "rook" and String(gp._hero_id()) == "nyx" and offer, "heroes1 R1: unlocking a hero celebrates and offers Equip; Rook stays equipped (offer %s)" % str(offer))
+	if mo != null:
+		mo.queue_free()
+	# 5. leave the page while viewing A: B is still equipped; a restart opens on B with A's upgrades kept
+	gp._tap_hero("sparks")
+	await process_frame
+	gp.queue_free()
+	for i in 3:
+		await process_frame
+	var sv5 := Progress.read()
+	_expect(Heroes.selected(Heroes.read(sv5)) == "rook" and PilotRig.hero == "rook", "heroes1 R1: leaving the page after browsing leaves Rook equipped (save %s, figure %s)" % [Heroes.selected(Heroes.read(sv5)), PilotRig.hero])
+	var gp2: Control = await _h1_page()
+	var fr2: Dictionary = gp2._face_state("rook")
+	_expect(String(gp2._hero_id()) == "rook" and bool(fr2.selected) and bool(fr2.in_use) and Heroes.level(Heroes.read(Progress.read()), "sparks") == a_lv0 + 1 and _h1_wlv(Progress.read(), "sparks") == a_w0 + 1,
+		"heroes1 R1: after a restart the page opens on equipped Rook and Sparks kept his level and weapon level")
+	# 6. a saved kit equips its hero
+	var kd := Progress.read()
+	kd.hero["selected"] = "sparks"
+	Loadouts.save_slot(kd, 0, "A")
+	kd.hero["selected"] = "rook"
+	kd["loadout_active"] = -1
+	Progress.write(kd)
+	gp2._load()
+	gp2._tap_hero("frost")
+	await process_frame
+	gp2._on_loadout(0)
+	await process_frame
+	_expect(Heroes.selected(Heroes.read(Progress.read())) == "sparks" and String(gp2._hero_id()) == "sparks" and String(gp2._duty_id()) == "sparks" and PilotRig.hero == "sparks", "heroes1 R1: applying a saved kit equips its hero and the page shows him")
+	# 7. Equip, browse again, leave: Home and a fight see only the equipped hero
+	gp2._tap_hero("rook")
+	await process_frame
+	gp2._on_equip_pressed()
+	await process_frame
+	_expect(Heroes.selected(Heroes.read(Progress.read())) == "rook" and gp2.find_child("OnDuty", true, false) != null, "heroes1 R1: the Equip button puts the viewed hero on duty, free, at once")
+	gp2._tap_hero("sparks")
+	await process_frame
+	gp2.queue_free()
+	for i in 3:
+		await process_frame
+	var sv7 := Progress.read()
+	var fst := Heroes.stats(sv7)
+	var bsrc := FileAccess.get_file_as_string("res://battle.gd")
+	_expect(String(fst.hero) == "rook" and int(fst.weapon_level) == b_w0 and PilotRig.hero == "rook" and bsrc.contains("var gs := Heroes.stats(sv)") and bsrc.contains("_hero_id = String(gs.get(\"hero\", \"rook\"))"),
+		"heroes1 R1: a fight started from Home flies equipped Rook with Rook's weapon (%s, weapon Lv.%d)" % [String(fst.hero), int(fst.weapon_level)])
+	Progress.write(keep)
+	PilotRig.set_gear(keep)
+	DevTools.on = dev0
+	print("heroes1: checked (%d failures in all so far)" % fails)
+# ==== END HEROES1 ====

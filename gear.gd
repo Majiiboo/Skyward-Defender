@@ -66,9 +66,14 @@ func _ready() -> void:
 		if get_tree().root.has_meta("gear_look"):   # a Store Looks tile: open his Looks drawer on that look
 			gl = String(get_tree().root.get_meta("gear_look"))
 			get_tree().root.remove_meta("gear_look")
+		var g_equip: bool = get_tree().root.has_meta("gear_equip")   # Home's "FLY WITH HIM": the player asked for him on duty
+		if g_equip:
+			get_tree().root.remove_meta("gear_equip")
 		get_tree().create_timer(0.35).timeout.connect(func():
 			if is_inside_tree() and Heroes.ROSTER.has(gh):
-				_tap_hero(gh)
+				_tap_hero(gh)   # (R1: a link only VIEWS him; the Equip button is beside him)
+				if g_equip:
+					_equip_hero(gh)
 				if gl != "" and Heroes.owned(hero, gh):
 					_looks_sheet()
 					_looks_pick(gl))
@@ -116,20 +121,36 @@ func _load() -> void:
 	coins = int(data.get("coins", 0))
 	pilot_level = Turrets.pilot_level(int(data.get("pilot_xp", 0)))
 	t_unlocked = int(data.get("stage_unlocked", 1))
-	gear = GearData.read(data)
 	hero = Heroes.read(data)   # heroes (dev172)
+	gear = GearData.read(_vread(data))   # the VIEWED hero's weapons (R1: the hero on duty's until another face is tapped)
 	drone = DroneData.read(data)
-	PilotRig.set_gear(data)
+	PilotRig.set_gear(_vread(data))
 
 func _save() -> void:
 	var data := _read()
-	Arsenal.take_view(data, gear)   # the weapon (which one, its level) lives in the hero's arsenal
-	data["gear"] = GearData.write(gear)
+	Arsenal.take_view(data, gear, _hero_id())   # the weapon (which one, its level) lives in the hero's arsenal
+	if _hero_id() == _duty_id():
+		data["gear"] = GearData.write(gear)
+	else:
+		# (R1) a hero in VIEW, not on duty: his weapon went into HIS arsenal row above; the save's gear block keeps the
+		# duty hero's weapon view (GearData.read of the real save), with whatever else of `gear` the page changed
+		var out := GearData.read(data)
+		for s in gear.equipped:
+			if String(s) != "Weapon":
+				out.equipped[s] = gear.equipped[s]
+		for gid in gear.levels:
+			if String(GearData.ITEMS[gid].slot) != "Weapon":
+				out.levels[gid] = gear.levels[gid]
+		for gid in gear.copies:
+			if String(GearData.ITEMS[gid].slot) != "Weapon":
+				out.copies[gid] = gear.copies[gid]
+		out.recent = gear.recent
+		data["gear"] = GearData.write(out)
 	data["coins"] = coins
 	# the jetpack sets the thruster style (the Home wallpaper reads "thruster")
 	data["thruster"] = GearData.SETS[GearData.ITEMS[gear.equipped["Jetpack"]].set].thruster
 	SaveIO.write(data)   # the safe write (save_io.gd)
-	PilotRig.set_gear(data)   # the showcase pilot holds the new weapon at once
+	PilotRig.set_gear(_vread(data))   # the showcase pilot holds the new weapon at once
 
 func _lvl(id: String) -> int:
 	return GearData.level(gear, id)
@@ -729,7 +750,7 @@ func _toggle_suit() -> void:
 	var data := _read()
 	data["suit"] = "starter" if PilotRig.suit_for(data) == "commander" else "commander"
 	SaveIO.write(data)   # the safe write (save_io.gd)
-	PilotRig.set_gear(data)
+	PilotRig.set_gear(_vread(data))
 	_paint_suit()
 	if _plat:
 		_plat.flash()
@@ -833,7 +854,7 @@ to raise it" % cap   # the cap follows the hero s step (Arsenal)
 		_abl_btn.queue_redraw()   # (no faded button any more: one rail style; the red dot says when an upgrade can be paid)
 		UIKit.dot(_abl_btn, Heroes.owned(hero, _view_id) and Heroes.ability_ups(hero, _view_id) < 3 and Heroes.why_not_ability_up(hero, _view_id) == "")
 	_place_rail()
-	_power_label.text = "POWER %d" % Heroes.power(_read())
+	_power_label.text = "POWER %d" % Heroes.power(_vread())
 	if _talent_btn:
 		UIKit.dot(_talent_btn, Talents.ready_dot(_read()))   # a star can be charted now, once the Star Chart is open (first-hour fixes (h))
 	_paint_wallet()
@@ -894,7 +915,17 @@ func _on_upgrade_pressed() -> void:
 	if lv >= GearData.cap_of(gear, id) or coins < cost:
 		return
 	Sfx.play("upgrade")
+	var up_hid := _hero_id()   # (R1) the hero whose weapon this press upgrades: named before the question, checked after it
 	if not await _pay_upgrade(cost, Materials.weapon_need(lv, _hero_el())):
+		return
+	if up_hid != _hero_id():   # (never: the question is a modal sheet; the paid level is put on HIS weapon all the same)
+		var ud := _read()
+		var ua := Arsenal.read(ud)
+		var ucls := GearData.weapon_class(id)
+		if Array(ua[up_hid].owned).has(ucls):
+			ua[up_hid].levels[ucls] = clampi(lv + 1, 1, GearData.MAX_LEVEL)
+			Arsenal.write(ud, ua)
+			_write_data(ud)
 		return
 	gear.levels[id] = lv + 1
 	_save()
@@ -960,7 +991,7 @@ func _show_page(i: int) -> void:
 	Hints.close_card(self)   # a hint card is about the tab it came on: another tab closes it (FIRST-HOUR FIXES (g); unseen, it comes back)
 	# (phase 2) the pager has slid to the page and filled it if it was new or out of date (_prep_page); this is
 	# what opening a tab MEANS: its word in the title row, its tips
-	_power_label.text = ("POWER %d" % Heroes.power(_read())) if i == 0 else ""
+	_power_label.text = ("POWER %d" % Heroes.power(_vread())) if i == 0 else ""
 	_wallet_page = i   # (the title row shows the one currency this page spends)
 	_paint_wallet()
 	if i == 0:
@@ -987,7 +1018,7 @@ func _prep_page(i: int, first: bool) -> void:
 		3:
 			_refresh_forge(first)
 	# (a neighbour filled for a swipe must not take the title row's word from the page on show)
-	_power_label.text = ("POWER %d" % Heroes.power(_read())) if (_tabs_row as TabStrip).current == 0 else ""
+	_power_label.text = ("POWER %d" % Heroes.power(_vread())) if (_tabs_row as TabStrip).current == 0 else ""
 
 
 # ------------------------------------------------------------------ stats panel
@@ -996,7 +1027,7 @@ func _prep_page(i: int, first: bool) -> void:
 const BATTLE := preload("res://battle.gd")
 
 func _show_stats() -> void:
-	var data := _read()
+	var data := _vread()   # (R1: the hero in view; read only)
 	var gs := Heroes.stats(data)
 	# his weapon as the fight builds it (night round 5): his own version of the class, its shape chip, the level's
 	# pace, the level steps and the mastery (the sheet used to read the plain class row: wrong for 11 of the 12)
@@ -1252,7 +1283,7 @@ func _refresh_ws_gear() -> void:
 	if UIKit.CLEAN:
 		_refresh_ws_gear_clean()
 		return
-	gear = GearData.read(_read())
+	gear = GearData.read(_vread())
 	var total := 0
 	for id in gear.copies:
 		total += GearData.total_copies(gear, id)
@@ -1479,9 +1510,10 @@ func _on_loadout(i: int) -> void:
 		return
 	if Loadouts.apply(data, i):
 		_write_data(data)
+		_view_id = ""   # (R1) a kit equips its hero (Loadouts.apply): the page goes to the hero now on duty
 		_load()
 		_paint_loadouts()
-		_select_hero(_hero_id())   # the kit's hero is on duty now: the showcase, roster, panel and Weapon tile show him
+		_view_hero(_duty_id())   # the kit's hero is on duty now: the showcase, roster, panel and Weapon tile show him
 		if _plat:
 			_plat.flash()
 
@@ -1561,6 +1593,9 @@ func _wallet_kinds(_page: int) -> Array:
 	return ["coins"]
 
 func _write_data(data: Dictionary) -> void:
+	if data.has(VIEW_MARK):   # (R1) a view copy is never saved: a hero in view would go on duty by the back door
+		push_error("gear: a view copy of the save was handed to _write_data; nothing written")
+		return
 	SaveIO.write(data)   # the safe write (save_io.gd)
 	# the write may have turned a red-5 hero's spare shards into Star Dust (Beacons.settle_spare): the page's own hero
 	# block takes the shards as saved, or the next write of `hero` would put them back and they would be paid twice
@@ -1610,6 +1645,30 @@ func _refresh_forge(first: bool) -> void:
 
 # capture hook (CAP_CALL="_dbg_roster_taps|3"): n locked heroes tapped one after the other, as a finger would (the
 # pressed face redraws itself), so a picture shows how many white edges are left
+# capture hook (CAP_CALL="_dbg_real_tap|ColFace_sparks"): a REAL tap, a press and a release sent through the window
+# as a finger would, on the named control; `then` = a method called after it (a sheet to open on the hero now in view)
+func _dbg_real_tap(nm: String = "ColFace_sparks", then: String = "", arg: String = "") -> void:
+	var c := find_child(nm, true, false) as Control
+	if c == null:
+		print("_dbg_real_tap: no control named ", nm)
+		return
+	var p := c.get_global_rect().get_center()
+	for down in [true, false]:
+		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.pressed = down
+		e.position = p
+		e.global_position = p
+		get_viewport().push_input(e)
+		await get_tree().process_frame
+		await get_tree().process_frame
+	print("_dbg_real_tap: ", nm, " -> view ", _view_id, ", on duty ", _duty_id())
+	if then != "":
+		if arg != "":
+			call(then, arg)
+		else:
+			call(then)
+
 func _dbg_roster_taps(n: String = "3") -> void:
 	var k := 0
 	for hid in Heroes.list():
@@ -2349,8 +2408,33 @@ var _recruit_btn: Button      # a locked hero: to the Beacon Platform (beacon_pa
 var _crystal_btn: Button
 var _def_btn: Button           # the DEF track (HP instead of hearts, dev172)
 
+# VIEWED AND EQUIPPED ARE TWO THINGS (DESIGN-DECISIONS.md 0.1, R1). `_duty_id()` = the hero ON DUTY (the save's
+# hero.selected: Home, fights and every other page see only him). `_hero_id()` = the hero the page TALKS ABOUT: the
+# owned hero in view (a tap on a face), else the hero on duty (a locked hero in view keeps `_view_id` alone). Weapon,
+# Stats, Ability, Loadout, Cards and Looks follow `_hero_id()`; only `_equip_hero` changes who is on duty.
 func _hero_id() -> String:
+	if _view_id != "" and Heroes.ROSTER.has(_view_id) and Heroes.owned(hero, _view_id):
+		return _view_id
 	return Heroes.selected(hero)
+
+func _duty_id() -> String:
+	return Heroes.selected(hero)
+
+# THE VIEW CONTEXT (R1): the save as the calculations want it for the hero in view: the real save when he is on duty,
+# else a COPY with hero.selected swapped (Heroes.stats, Heroes.power, GearData.read and PilotRig all read "the hero
+# on duty" from the save they are handed). Presentation and sums only: a copy carries VIEW_MARK and `_write_data`
+# refuses it, so it can never become a second source of saved data.
+const VIEW_MARK := "__view_only"
+func _vread(data: Dictionary = {}) -> Dictionary:
+	var d: Dictionary = data if not data.is_empty() else _read()
+	var id := _hero_id()
+	var hb = d.get("hero", null)
+	if typeof(hb) != TYPE_DICTIONARY or String((hb as Dictionary).get("selected", "")) == id or id == _duty_id():
+		return d
+	var copy: Dictionary = d.duplicate(true)
+	(copy["hero"] as Dictionary)["selected"] = id
+	copy[VIEW_MARK] = true
+	return copy
 
 var _roster_faces: Array = []   # the round portraits of the clean roster, kept (see _paint_roster)
 
@@ -2700,7 +2784,7 @@ func _face_rect(b: Control) -> Rect2:
 # a face's state: SELECTED (you look at him), IN USE (he is on duty), both, or neither (smoke reads it too)
 func _face_state(id: String) -> Dictionary:
 	var own: bool = Heroes.owned(hero, id)
-	return {"own": own, "in_use": own and id == _hero_id(), "selected": id == _view_id}
+	return {"own": own, "in_use": own and id == _duty_id(), "selected": id == _view_id}   # (R1: both true together on the equipped hero in view)
 
 func _draw_framed_face(b: Button, id: String) -> void:
 	var fs0 := _face_state(id)
@@ -2846,10 +2930,12 @@ func _tap_hero(id: String) -> void:
 			if is_instance_valid(fb) and String(fb.tooltip_text) == String(Heroes.ROSTER[id].name):
 				UIKit.unpin_new(fb)
 	if Heroes.owned(hero, id):
-		_select_hero(id)
+		_view_hero(id)   # (R1) a tap only VIEWS him: the Equip button beside him puts him on duty
 	else:
 		_view_id = id
+		gear = GearData.read(_vread())   # (the weapon view goes back to the hero on duty: `_hero_id()` is him while a locked hero is in view)
 		_show_locked(id)
+		_select(selected_slot)
 		# every face draws again (Rudy's phone, 2026-12-04: the white "looking at" edge stayed on each locked hero he
 		# tapped, because only the tapped face redrew; only putting a hero on duty redrew the row). One redraw a face.
 		_paint_roster()
@@ -2884,15 +2970,37 @@ func _exit_tree() -> void:
 		_bag_grid.free()   # never in the page's tree, so the page's end did not take it (a grid lost on every visit)
 		_bag_grid = null
 
-func _select_hero(id: String) -> void:
-	hero.selected = id
+# EQUIP (R1): the ONE place the Heroes page changes who is on duty (the Equip button beside the hero, a saved kit, the
+# "Equip" of a new hero's moment). Free, no dialog. Then the page shows him.
+func _equip_hero(id: String) -> void:
+	if not Heroes.ROSTER.has(id) or not Heroes.owned(hero, id):
+		return
+	if id != _duty_id():
+		hero.selected = id
+		var data := _read()
+		data["hero"] = Heroes.write(hero)
+		Promotion.etrial_keep(data)   # he chose this hero: a trial's borrowed hero no longer goes back over him
+		_write_data(data)
+	_view_hero(id)
+
+func _on_equip_pressed() -> void:
+	var id := _view_id
+	if not Heroes.ROSTER.has(id) or not Heroes.owned(hero, id) or id == _duty_id():
+		return
+	Sfx.play("tap")
+	_equip_hero(id)
+	if _plat:
+		_plat.flash()
+
+# VIEW (R1): the page talks about this owned hero (the stage, the card, the Weapon tile and every sheet), and nothing
+# is saved: the showcase and the weapon view read a copy of the save with him in the duty seat (_vread).
+func _view_hero(id: String) -> void:
+	if not Heroes.ROSTER.has(id) or not Heroes.owned(hero, id):
+		return
 	_view_id = id
 	var data := _read()
-	data["hero"] = Heroes.write(hero)
-	Promotion.etrial_keep(data)   # he chose this hero: a trial's borrowed hero no longer goes back over him
-	_write_data(data)
-	gear = GearData.read(data)   # his own weapons (the Weapon slot is a view of his arsenal)
-	PilotRig.set_gear(data)   # the showcase swaps to him at once
+	gear = GearData.read(_vread(data))   # his own weapons (the Weapon slot is a view of his arsenal)
+	PilotRig.set_gear(_vread(data))   # the showcase swaps to him at once
 	_shade_showcase(false)
 	_select(selected_slot)   # the Weapon tile shows HIS weapon now (Rudy 2026-12-02: it kept Rook's after a switch)
 	_paint_roster()
@@ -2932,7 +3040,7 @@ func _paint_hero() -> void:
 		var next_ms := ("next Lv.%d: %s" % [next_lv, ms.text]) if not ms.is_empty() else ""
 		var gm: float = 1.0 + Heroes.edge(id, Heroes.tier(hero, id))   # his rarity edge
 		var atk := roundi(((gm * (1.0 + float(Heroes.PER_LEVEL.atk) * (lv - 1)) * Gates.power_mult(t)) - 1.0) * 100.0)
-		var st := Heroes.stats(data) if id == _hero_id() else {}
+		var st := Heroes.stats(_vread(data)) if id == _hero_id() else {}
 		var hp_txt := ("HP %d  ·  DEF %d%%" % [roundi(float(st.get("hp", 0.0))), roundi(float(st.get("def", 0.0)) * 100.0)]) if not st.is_empty() else ""
 		# short (Rudy, dev186): one line of numbers, one line for the next perk
 		_hero_line.text = "Lv.%d  ·  ATK +%d%%  ·  %s\n%s" % [lv, atk, hp_txt, next_ms]
@@ -2960,7 +3068,7 @@ func _paint_hero() -> void:
 		_unlock_btn.disabled = not Heroes.can_afford(data, id)
 	if UIKit.CLEAN:
 		_paint_hero_clean(id, own)
-	_power_label.text = "POWER %d" % Heroes.power(_read())
+	_power_label.text = "POWER %d" % Heroes.power(_vread())
 	if _talent_btn:
 		UIKit.dot(_talent_btn, Talents.ready_dot(_read()))   # a star can be charted now, once the Star Chart is open (first-hour fixes (h))
 	_paint_wallet()
@@ -3038,6 +3146,8 @@ func _paint_hero_clean(id: String, own: bool) -> void:
 	stl.name = "HeroStars"
 	stl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hero_tags.add_child(stl)
+	if own:   # (R1) EQUIP beside his name, or the "On duty" mark when he is the one who fights
+		_hero_tags.add_child(_duty_ctl(id))
 	if Heroes.art_pending(id):   # a picture of his is borrowed until Luna paints him: say so
 		_hero_tags.add_child(UIKit.chip("ART COMING", UIKit.SOFT))
 	for tc in _hero_tags.get_children():   # (the row is 44 tall for the element chip's finger area: the chips keep their own height)
@@ -3119,6 +3229,46 @@ func _paint_hero_clean(id: String, own: bool) -> void:
 	UIStates.action_gets(_level_btn, ag_have, ag_gets)
 	UIKit.dot(_level_btn, can_ascend)
 	_spare_btn.visible = false   # (the old turn-in button: spare shards are no longer turned in by hand)
+
+# EQUIP / ON DUTY (R1), beside his element chip and stars. A hero in view who is not on duty: a quiet outline pill
+# "Equip" (a secondary action: dark, never gold; free, no dialog; a 50 px finger area round a 30 px pill). The hero on
+# duty: the gold tick of his face (UIStates.equip_mark) and "On duty", not a button.
+func _duty_ctl(id: String) -> Control:
+	if id == _duty_id():
+		var row := HBoxContainer.new()
+		row.name = "OnDuty"
+		row.add_theme_constant_override("separation", 5)
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var tick := Control.new()
+		tick.custom_minimum_size = Vector2(18, 18)
+		tick.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		tick.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tick.draw.connect(func(): UIStates.equip_mark(tick, tick.size * 0.5, 8.0))
+		row.add_child(tick)
+		var ol := UIKit.label("On duty", 12, UIKit.TEXT)
+		ol.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(ol)
+		return row
+	var b := Button.new()
+	b.name = "EquipHero"
+	b.text = "Equip"
+	b.focus_mode = Control.FOCUS_NONE
+	TouchPad.pad(b)
+	b.add_theme_font_size_override("font_size", 13)
+	b.custom_minimum_size = Vector2(72, 30)
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var sb := UIKit.pill(UIKit.T_RAISED, 15, Vector2(14, 2))
+	sb.border_color = UIStates.OPEN_EDGE
+	sb.set_border_width_all(1)
+	for st in ["normal", "hover", "pressed"]:
+		b.add_theme_stylebox_override(st, sb)
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	for cn in ["font_color", "font_hover_color", "font_pressed_color"]:
+		b.add_theme_color_override(cn, UIKit.TEXT)
+	b.pressed.connect(_on_equip_pressed)
+	UIKit.tap_tall(b, 44.0, 30.0)
+	UIKit.press_fx(b)
+	return b
 
 # THE SHARD BAR (HERO-PROGRESSION-PLAN.md section 7, build step 4): a hero you do not own, in the level bar's place:
 # his shard picture, a bar in gold, "32 / 75". Not for the hero the first boss gives (his line says so).
@@ -3833,22 +3983,22 @@ func _on_unlock(_with_crystals: bool = false) -> void:
 		return
 	var h: Dictionary = Heroes.ROSTER[id]
 	var data := _read()
-	var why := Heroes.unlock(data, hero, id)
+	var why := Heroes.unlock(data, hero, id, false)   # (R1) he joins; he is NOT put on duty: the moment offers it
 	if why != "":
 		_toast(why)
 		return
 	data["hero"] = Heroes.write(hero)
-	Promotion.etrial_keep(data)   # a new hero goes on duty: no trial hero comes back over him
 	_write_data(data)
 	coins = int(data.get("coins", 0))
 	Sfx.play("buy")
 	Progress.bump("upgrades")
 	Moment.show(self, {"title": String(h.name), "chip": "A NEW HERO JOINS YOU", "col": Heroes.element_color(String(h.get("element", ""))), "big": true,
-		"tex": Rewards.hero_face(id), "text": String(h.get("blurb", ""))})
-	# he is on duty now (Heroes.unlock): the page takes HIM, as a tap on an owned face does: his weapon view
-	# (the old hero's stayed loaded, so an UPGRADE went to the wrong weapon), the lit showcase (it stayed a
-	# dark shape), the Weapon tile, roster, panel and suit
-	_select_hero(id)
+		"tex": Rewards.hero_face(id), "text": String(h.get("blurb", "")), "go_text": "EQUIP", "go": func():
+			if is_inside_tree():
+				_equip_hero(id)})
+	# the page takes HIM in view, as a tap on an owned face does: his weapon view (the old hero's stayed loaded, so
+	# an UPGRADE went to the wrong weapon), the lit showcase (it stayed a dark shape), the Weapon tile, roster, panel
+	_view_hero(id)
 	if _plat:
 		_plat.flash()
 
@@ -5236,7 +5386,7 @@ func _weapon_info(wlayer: Control, hid: String, eq: String) -> void:
 			var d := _read()
 			if Arsenal.reset(d, hid, eq_cls):
 				_write_data(d)
-				gear = GearData.read(d)
+				gear = GearData.read(_vread(d))
 				coins = int(d.get("coins", 0))
 				Sfx.play("claim")
 			_select(selected_slot)
@@ -6008,7 +6158,7 @@ func _num_badge(parent: Control, col: Color, text: String) -> void:
 # recipe is one square you tap (picture, what it takes as have / need, the coin price), instead
 # of a long list of cards with a gold button each.
 func _refresh_ws_gear_clean() -> void:
-	gear = GearData.read(_read())
+	gear = GearData.read(_vread())
 	var total := 0
 	for id in gear.copies:
 		total += GearData.total_copies(gear, id)
@@ -7750,7 +7900,7 @@ func _looks_sheet() -> void:
 
 func _looks_closed() -> void:
 	PilotRig._gear_sig = ""
-	PilotRig.set_gear(_read())   # the preview ends: he wears what is equipped
+	PilotRig.set_gear(_vread())   # the preview ends: he wears what is equipped
 	_paint_roster()
 	if _looks_btn != null and is_instance_valid(_looks_btn):
 		_looks_btn.queue_redraw()
@@ -8104,9 +8254,9 @@ func _dbg_looks(id: String = "rook", key: String = "", open: String = "1", pick:
 		Skins.equip(data, id, key)
 		_write_data(data)
 	if Heroes.owned(Heroes.read(data), id) and _view_id != id:
-		_select_hero(id)
+		_view_hero(id)   # (R1: a look never puts its hero on duty)
 	PilotRig._gear_sig = ""
-	PilotRig.set_gear(data)
+	PilotRig.set_gear(_vread(data))
 	if open == "1":
 		_looks_sheet()
 		if pick != "":
