@@ -1,7 +1,7 @@
 # Skybound Defender — source package for Rudy
 
 This is the full Godot project for the game you have been playtesting.
-Build 1.0-dev484 (version/code=484 and version/name="1.0-dev484" in export_presets.cfg). The phone installs over an existing app only if the version code is HIGHER than the installed one and the APK is signed with the same key. Each push raises the build by the number of updates it carries (dev167 + 4 updates = dev171).
+Build 1.0-dev485 (version/code=485 and version/name="1.0-dev485" in export_presets.cfg). The phone installs over an existing app only if the version code is HIGHER than the installed one and the APK is signed with the same key. Each push raises the build by the number of updates it carries (dev167 + 4 updates = dev171).
 Package name: com.skybound.defender. Main scene: hub.tscn (the Home screen).
 
 ## What you need to open it
@@ -2188,6 +2188,17 @@ Other useful files:
 - menu_style.gd / menu_anim.gd — shared button look and press animation.
 - export_presets.cfg — the Android export settings. Do not change the
   version code to a lower number; the next build must be 54 or higher.
+
+## dev485: Luna's clean vines in the Thornwing wall (1 update since dev484)
+
+Built on 9 Dec. Built, then checked by a second reviewer; quick check and long check (78 of 78) passed on the PC.
+Not yet seen on a phone.
+
+- The Thornwing's wall (stage 5): the yellow-green ribbon is gone. Luna painted a clean strand of dark thorned vines;
+  it now lies on the green mist, all one green, and the knot at each side of the gap is the brightest thing, so the
+  eye finds the gap first. Looks only: where the wall hurts and how it moves did not change.
+- To look at on the phone: are the dark vines clear enough at phone size, and does the place where the thin vines meet
+  the thicker knot bother you? If it does, that is a small repaint for Luna.
 
 ## dev484: combat feels calmer and clearer, Luna's Thornwing, your stand-in audit (1 update since dev483)
 

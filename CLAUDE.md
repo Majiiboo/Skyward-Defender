@@ -5,7 +5,10 @@ detail, word for word) are in HISTORY.md: do not read it whole, Grep it for a na
 need how something was built. The long-term plan is in ROADMAP.md. Findings of measured
 reviews are in the REVIEW-*.md files.
 
-## LATEST OF ALL (2026-12-09, afternoon): dev484 PUSHED (APK on the Desktop; install when Rudy plugs in his phone)
+## LATEST OF ALL (2026-12-09, evening): dev485 PUSHED and on Rudy's phone (dev484 + Luna's vine strand in the Thornwing wall)
+- dev485 = dev484 + the vine strand (fx/boss/thorn_vine_strand.png, `_thorn_draw_strand` in battle.gd, old band kept as
+  fallback; REVIEW-thorn3.md "Vine strand (9 Dec)"). Open: the joint where thin strand vines meet the thicker knot (Luna's
+  to fix if Rudy minds it). Rudy is playing dev484/485 on his phone; wait for his notes before Pass 3.
 - In dev484 on top of dev483 (each built + second-reviewed, SMOKE OK, MODES OK 78/78; NOTHING played by hand or seen
   on a phone): combat Pass 0, 1, 2a (pick bank: `# ==== C2A` block in battle.gd, Energy.LOSS_BACK; REVIEW-c2a.md,
   REVIEW-rv_c2a.md) and 2b (deaths, boss phase marks, pod sparks, strict buzz list: `_c2b_*`, C2B_STRICT;
@@ -241,7 +244,7 @@ of each REVIEW file. Decided 2026-12-01: healing from a building, drone or card 
 
 ## Rules that matter
 - Build number: export_presets.cfg version/code and version/name ("1.0-devNN") must go UP
-  every package. Current: dev484 (code 484). Commit every finished item locally; push ONLY when Rudy
+  every package. Current: dev485 (code 485). Commit every finished item locally; push ONLY when Rudy
   asks, then `bash tools/dev/bump_build.sh N` (N = updates since the last push), one
   README-RUDY.md block in plain English, WhatsNew.NOTES (at most 8 lines).
 - Never commit `a.tmp` (`git add -A . ':!a.tmp'`). Never leave `override.cfg` behind.

@@ -17,7 +17,7 @@ const NOTES := [
 	["Fuel", "Lose a new stage and 2 Fuel come back."],
 	["Bosses", "Clear marks at half and a quarter health."],
 	["The base", "The dome cracks and smokes as it is hurt."],
-	["Thornwing", "Painted spines and a green wall with a lit gap."],
+	["Thornwing", "Painted spines; the wall is now clean thorned vines."],
 	["Enemy shots", "Painted shots, no more rings."],
 	["Quests", "Trophies tab is now Milestones."],
 ]
