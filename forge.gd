@@ -230,6 +230,7 @@ func _ready() -> void:
 	gh.add_child(_go_cost)
 	_go_btn.add_child(gh)
 	_go_btn.pressed.connect(_go)
+	_go_btn.gui_input.connect(_go_short_tap)   # (pgcard: while it is dark for want of a part, a tap says where to find it)
 	bot.add_child(_go_btn)
 	_plus = _step_btn(true)
 	_plus.button_down.connect(func():
@@ -692,6 +693,48 @@ func _missing(r: Dictionary) -> String:
 	if cs > 0:
 		return "Need %s coins" % UIKit.num(cs)
 	return ""
+
+# (pgcard) EXACTLY what the loaded recipe is short of for the count asked for: [[key, how many more], ...], the coins
+# last (COIN); empty = nothing is missing (or it is the daily limit, which no material fixes)
+func _missing_list(r: Dictionary, qty: int) -> Array:
+	var out: Array = []
+	if r.is_empty() or Materials.daily_left(d, r) == 0:
+		return out
+	var nd: Dictionary = r.needs
+	for k in nd:
+		var short := int(nd[k]) * maxi(qty, 1) - int(_disp.get(k, 0))
+		if short > 0:
+			out.append([String(k), short])
+	var cs := int(r.get("coins", 0)) * maxi(qty, 1) - _coins_shown
+	if cs > 0:
+		out.append([COIN, cs])
+	return out
+
+# a small chip under the machine for one missing thing: its picture and "3 more" in warning red; a tap: where to find it
+func _missing_chip(k: String, n: int) -> Control:
+	var p := PanelContainer.new()
+	p.name = "Missing_" + k
+	p.add_theme_stylebox_override("panel", UIKit.pill(UIKit.T_INSET, 13, Vector2(9, 5)))   # (27 tall: with the 12 a side a touch area grows, a finger's 50)
+	var row := UIKit.iconed(_tex(k), "%s more" % UIKit.num(n), 12, UIKit.T_WARN_TEXT, 17.0)
+	for c in row.get_children():
+		(c as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_child(row)
+	p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	p.mouse_filter = Control.MOUSE_FILTER_STOP
+	Sources.tap(p, "coins" if k == COIN else k)
+	TouchPad.pad(p)
+	return p
+
+# the dark gold button names what is missing: a tap on it opens "Where to find it" for that thing
+func _go_short_tap(ev: InputEvent) -> void:
+	if not _go_btn.disabled or _busy or _tab != 1 or _recipe == "":
+		return
+	if ev is InputEventMouseButton and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT and not (ev as InputEventMouseButton).pressed:
+		var miss := _missing_list(Materials.recipe(_recipe), _qty)
+		if not miss.is_empty():
+			Sfx.play("tap", 0.9)
+			Sources.show(_ui(), "coins" if String(miss[0][0]) == COIN else String(miss[0][0]))
 
 # ------------------------------------------------------------------ what the machine is loaded with
 
@@ -1314,14 +1357,14 @@ func _recipe_info(r: Dictionary) -> void:
 	v.add_theme_constant_override("separation", 12)
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 12)
-	var pic := _pic(56.0)
+	var pic := _pic(76.0)   # (pgcard) the thing made is the star of its recipe: bigger, its ingredients under it
 	pic.texture = _tex(pk)
 	head.add_child(pic)
 	var hv := VBoxContainer.new()
 	hv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	hv.add_theme_constant_override("separation", 0)
-	var nm := UIKit.title(Materials.name_of(pk), 22, UIKit.TEXT)
+	var nm := UIKit.title(Materials.name_of(pk) + (" x%d" % int(mk[pk]) if int(mk[pk]) > 1 else ""), 22, UIKit.TEXT)
 	nm.clip_text = true
 	hv.add_child(nm)
 	hv.add_child(UIKit.label("You have %s" % UIKit.num(int(_disp.get(pk, 0))), 13, UIKit.CYAN))
@@ -1330,15 +1373,11 @@ func _recipe_info(r: Dictionary) -> void:
 	var ds := UIKit.label(String(r.get("desc", "")), 14, UIKit.TEXT)
 	ds.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(ds)
-	var ins: Array = []
-	var nd: Dictionary = r.needs
-	for k in nd:
-		ins.append([String(k), int(nd[k])])
-	if int(r.get("coins", 0)) > 0:
-		ins.append([COIN, int(r.coins)])
-	var row := _recipe_row(ins, [[pk, int(mk[pk])]], 24.0)
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	v.add_child(row)
+	# (pgcard) THE INGREDIENTS, each a chip with owned / needed (the shared card's chips, tab_kit.gd): green when there
+	# is enough, warning red when not; a tap on one says where to find it. (It was "3 + 1 + 800 -> 1" with no owned.)
+	var ings := TabKit.need_chips(d, Dictionary(r.needs), int(r.get("coins", 0)), DevTools.on)
+	ings.name = "Ingredients"
+	v.add_child(TabKit.gives_row("", ings))
 	var foot: VBoxContainer = fr.foot
 	var wb := UIKit.ghost_button("Where to find it", 13)
 	wb.focus_mode = Control.FOCUS_NONE
@@ -1556,7 +1595,14 @@ func _paint_button() -> void:
 			cost = int(Materials.recipe(_recipe).get("coins", 0)) * _qty
 			can = true
 		else:
-			title = why.to_upper()
+			# (pgcard) it says EXACTLY what is missing ("FOCUS LENS: 3 MORE", the words of the chip under the machine; no plural to get wrong), not "NOT ENOUGH PARTS"
+			var miss := _missing_list(Materials.recipe(_recipe), _qty)
+			if miss.is_empty():
+				title = why.to_upper()
+			elif String(miss[0][0]) == COIN:
+				title = "COINS: %s MORE" % UIKit.num(int(miss[0][1]))
+			else:
+				title = "%s: %s MORE" % [Sources.name_of(String(miss[0][0])).to_upper(), UIKit.num(int(miss[0][1]))]
 	if _busy:   # the moment is playing: a tap anywhere jumps to its end
 		title = "TAP TO SKIP"
 		can = false
@@ -1669,6 +1715,9 @@ func _foot_craft() -> Control:
 		var dl := UIKit.label("· %d left today" % left if left > 0 else "· Back tomorrow", 11, UIKit.SOFT if left > 0 else UIKit.RED)
 		dl.name = "DailyLeft"
 		h.add_child(dl)
+	if not bool(r.get("pick", false)):   # (pgcard) what is missing, each a chip: "3 more" with its picture; a tap: where to find it
+		for m in _missing_list(r, _qty):   # (the Essence line is full of its element buttons: its gold button says it)
+			h.add_child(_missing_chip(String(m[0]), int(m[1])))
 	if bool(r.get("pick", false)):
 		nm.text = Materials.name_of(pk).get_slice(" ", 0)   # "Laser": the pictures beside it say the rest
 		for el in Heroes.ELEMENTS:

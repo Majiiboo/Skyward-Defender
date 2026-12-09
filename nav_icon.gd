@@ -600,7 +600,7 @@ func _draw4_battle(m: float, i: float, amp: float) -> void:
 	if m >= 0.4 and m < 1.05:
 		var t := (m - 0.4) / 0.65
 		draw_set_transform_matrix(_base)
-		draw_arc(mid * _side, _side * 0.5 * lerpf(0.4, 1.35, t), 0.0, TAU, 48, Color(TARGET_RING, 0.85 * (1.0 - t) * _alpha), 2.0, true)
+		draw_arc(mid * _side, _side * 0.5 * lerpf(0.4, 1.35, t), 0.0, TAU, 48, Color(UIKit.T_SELECT if NavDock.matte() else TARGET_RING, 0.85 * (1.0 - t) * _alpha), 2.0, true)
 
 # the ring swings open round the planet, its light runs one way along the back and the other way along
 # the front (it reads as turning); the planet bobs

@@ -583,3 +583,50 @@ static func hero_card(hero: String) -> String:
 		if String(CARDS[id].get("hero", "")) == hero:
 			return id
 	return ""
+
+# ------------------------------------------------------------------ THE EVOLUTION COLLECTION (key evobook, 9 Dec;
+# DESIGN-DECISIONS N1, REVIEW-evobook.md). A RECORD only: which evolutions the player has taken in a fight, how
+# often, and with which hero. Save "evo_found": {<evolution id>: {<hero id>: times}}. No reward, no currency, no
+# unlock hangs on it; the card book (hero_cards.gd) shows it. An old save has no such record (it only ever counted
+# evolutions, stats.evolutions, never which ones), so its collection starts empty.
+const EVO_FOUND := "evo_found"
+
+# the record as it stands in a save (a copy, safe to change)
+static func evo_found(save: Dictionary) -> Dictionary:
+	var v = save.get(EVO_FOUND, {})
+	return (v as Dictionary).duplicate(true) if typeof(v) == TYPE_DICTIONARY else {}
+
+# the fight took evolution `id` with `hero`: the record with that take added, for the caller to write back
+static func evo_note(save: Dictionary, id: String, hero: String) -> Dictionary:
+	var rec := evo_found(save)
+	if not FUSIONS.has(id):
+		return rec
+	var by: Dictionary = {}
+	if typeof(rec.get(id)) == TYPE_DICTIONARY:
+		by = rec[id]
+	var who := hero if hero != "" else "?"
+	by[who] = int(by.get(who, 0)) + 1
+	rec[id] = by
+	return rec
+
+# how many times `id` was taken: by anyone (hero ""), or by that hero
+static func evo_times(rec: Dictionary, id: String, hero: String = "") -> int:
+	var by = rec.get(id)
+	if typeof(by) != TYPE_DICTIONARY:
+		return 0
+	var d: Dictionary = by
+	if hero != "":
+		return int(d.get(hero, 0))
+	var n := 0
+	for k in d:
+		n += int(d[k])
+	return n
+
+# how many of `ids` (none given = every evolution in the game) are discovered: by anyone, or by that hero
+static func evo_count(rec: Dictionary, ids: Array = [], hero: String = "") -> int:
+	var all: Array = ids if not ids.is_empty() else FUSIONS.keys()
+	var n := 0
+	for id in all:
+		if FUSIONS.has(String(id)) and evo_times(rec, String(id), hero) > 0:
+			n += 1
+	return n

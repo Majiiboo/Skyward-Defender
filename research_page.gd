@@ -87,6 +87,9 @@ var _b_pic: TextureRect
 var _b_name: Label
 var _b_line: Label
 var _b_slot: Control              # the button's place
+var _b_req: HBoxContainer         # the requirement row under the strip (pgcard)
+const REQ_H := 30.0
+const LINE_FITS := 54             # a benefit this long (characters) fits the strip's two lines whole
 var _rush: Button = null
 var _rush_armed := false
 var _b_drag := false
@@ -337,13 +340,22 @@ func _make_bench() -> Control:
 	_b_name.clip_text = true
 	words.add_child(_b_name)
 	_b_line = UIKit.label("", 12, UIKit.SOFT)
-	_b_line.clip_text = true
+	_b_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # (pgcard: two lines at most, never cut in the middle of the benefit)
+	_b_line.max_lines_visible = 2
+	_b_line.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_b_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	words.add_child(_b_line)
 	_b_slot = HBoxContainer.new()
 	_b_slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_b_slot.custom_minimum_size = Vector2(150, 50)
 	_b_slot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	strip.add_child(_b_slot)
+	_b_req = HBoxContainer.new()   # (pgcard) the requirement row: on the strip, always the same height (_paint_bench)
+	_b_req.name = "Requirement"
+	_b_req.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_b_req.custom_minimum_size = Vector2(0, REQ_H)
+	_b_req.add_theme_constant_override("separation", 10)
+	v.add_child(_b_req)
 	_bench_more = VBoxContainer.new()
 	_bench_more.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_bench_more.add_theme_constant_override("separation", 8)
@@ -474,6 +486,8 @@ func _paint_bench() -> void:
 	_b_name.text = Research.node_name(id)
 	var n := Research.node_levels(id)
 	var k := Research.next_level(_r, id)   # the level a START begins (or the one running)
+	# THE ONE BENEFIT LINE (pgcard: the progression card's "this level gives", tab_kit.gd): what the node gives, or what
+	# its NEXT level gives ("Lv.2 of 3 gives Hero damage +0.5%"), in upgrade green while it can be researched
 	var line := Research.node_text(id)
 	if st == "running":
 		line = "%s left" % Research.time_text(Research.left_s(_r))
@@ -483,10 +497,10 @@ func _paint_bench() -> void:
 		line = "Ready: collect it"
 	elif st == "done":
 		line = "Done  ·  " + Research.node_text(id)
-	elif st == "open" and n > 1:   # the next level: its own gain
-		line = "Level %d of %d  ·  %s" % [k, n, Research.gain_pct(Research.level_gain(id, k))]
+	elif st == "open" and n > 1:   # the next level: its own gain, named
+		line = "Lv.%d of %d gives %s" % [k, n, Research.level_text(id, k)]
 	_b_line.text = line
-	_b_line.add_theme_color_override("font_color", UIKit.GOLD if st == "ready" else (UIKit.CYAN if st == "running" else (DONE_GREEN if st == "done" else UIKit.SOFT)))
+	_b_line.add_theme_color_override("font_color", UIKit.GOLD if st == "ready" else (UIKit.CYAN if st == "running" else (TabKit.GOOD if st == "open" else UIKit.SOFT)))
 	# the button
 	UIKit.clear(_b_slot)
 	_rush = null
@@ -520,38 +534,91 @@ func _paint_bench() -> void:
 	b.custom_minimum_size = Vector2(150, 48)
 	b.clip_text = true
 	_b_slot.add_child(b)
+	# THE REQUIREMENT ROW (pgcard): always on the strip, always the same height, one thing by state:
+	#   open     what START takes: the coins and parts as chips with owned / needed (a tap: where to find it), and the wait
+	#   locked   the padlock and the nodes it needs first
+	#   running  what is being researched;  ready: what you collect;  done: a tick, "Researched";  dark: what you picked
+	UIKit.clear(_b_req)
+	var lc := 0   # (asked only for a node that still has a level to start: a done node has no next level to price)
+	var need := {}
+	if st == "open" or st == "locked":
+		lc = Research.level_cost(id, k)
+		need = Research.level_parts(id, k)
+	if st == "open":
+		var chips := TabKit.need_chips(d, need, lc, DevTools.on)
+		chips.alignment = BoxContainer.ALIGNMENT_BEGIN
+		_b_req.add_child(chips)
+		var tl := UIKit.label("Takes %s" % Research.time_text(Research.level_time(id, k)), 12, UIKit.SOFT)
+		tl.name = "Takes"
+		tl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		tl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_b_req.add_child(tl)
+	elif st == "locked":
+		var nt := _needs_text(id)
+		var lk := UIStates.lock_line(("Needs " + nt) if nt != "" else Research.why_not_start(d, _r, id), 12)
+		lk.name = "NeedsFirst"
+		lk.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		lk.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		lk.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		lk.alignment = BoxContainer.ALIGNMENT_BEGIN
+		for c in lk.get_children():
+			if c is Label:
+				(c as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+				(c as Label).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				(c as Label).autowrap_mode = TextServer.AUTOWRAP_OFF
+				(c as Label).clip_text = true
+		_b_req.add_child(lk)
+	else:
+		var words := ""
+		var ink := UIKit.SOFT
+		match st:
+			"running":
+				words = "Researching: " + (Research.level_text(id, k) if n > 1 else Research.node_text(id))
+			"ready":
+				words = Research.level_text(id, k) if n > 1 else Research.node_text(id)
+				ink = TabKit.GOOD
+			"done":
+				words = "Researched" if n <= 1 else "All %d levels researched" % n
+				var tk := TabKit.tick(DONE_GREEN, 14.0)
+				tk.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+				_b_req.add_child(tk)
+			"dark":
+				var had0 := Research.pick_taken(_r, id)
+				words = ("You picked %s" % Research.node_name(had0)) if had0 != "" else ""
+		var wl := UIKit.label(words, 12, ink)
+		wl.name = "State"
+		wl.clip_text = true
+		wl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		wl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		wl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_b_req.add_child(wl)
 	# pulled up: what it gives, its price, what it needs, the swap
 	UIKit.clear(_bench_more)
 	var desc := UIKit.label(Research.node_text(id) + ("  ·  %d levels" % n if n > 1 else ""), 14, UIKit.TEXT)
 	desc.name = "Desc"
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	if desc.text == _b_line.text:   # (the strip's own line says it already: not twice, overnight UI review 2026-12-05)
+	if desc.text == _b_line.text and desc.text.length() <= LINE_FITS:   # (the strip's own line says it already: not twice, overnight UI review 2026-12-05; a long one is cut after two lines on the strip, so the drawer keeps it whole: pgcard)
 		desc.free()
 	else:
 		_bench_more.add_child(desc)
 	if n > 1:   # each level's own gain: done green, the next (or running) bright, the rest soft
 		_bench_more.add_child(_level_row(id, n, Research.levels_done(_r, id)))
-	if st != "done" and st != "dark" and st != "running" and st != "ready":   # (a running level is paid for: no price)
-		var pr := HBoxContainer.new()   # THE NEXT LEVEL's price and wait (what START takes)
+	if st == "locked":   # (an open node's price is on the strip now, as chips) a locked one: what its first START will take
+		var pr := HBoxContainer.new()
+		pr.name = "Price"
 		pr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		pr.add_theme_constant_override("separation", 12)
-		var lc := Research.level_cost(id, k)
 		var poor: bool = not DevTools.on and int(d.get("coins", 0)) < lc
 		pr.add_child(UIKit.iconed(UIKit.ic("ic_coin"), UIKit.num(lc), 13, RED if poor else UIKit.TEXT, 17.0))
-		var need := Research.level_parts(id, k)
 		var short := Research.node_short(d, _r, id) if not DevTools.on else {}
 		for pk in ["alloy", "cell", "core"]:   # only the parts this level takes, red when short
 			if need.has(pk):
 				pr.add_child(UIKit.iconed(Parts.icon(pk), UIKit.num(int(need[pk])), 13, RED if short.has(pk) else UIKit.TEXT, 17.0))
-		var tl := UIKit.label(Research.time_text(Research.level_time(id, k)), 13, UIKit.SOFT)
-		pr.add_child(tl)
+		var tl2 := UIKit.label(Research.time_text(Research.level_time(id, k)), 13, UIKit.SOFT)
+		pr.add_child(tl2)
 		for c in pr.get_children():
 			(c as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_bench_more.add_child(pr)
-	if (node_needs(id)).size() > 0 and st == "locked":
-		var nl := UIKit.label("Needs: " + _needs_text(id), 12, UIKit.SOFT)
-		nl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		_bench_more.add_child(nl)
 	if st == "dark":
 		var had := Research.pick_taken(_r, id)
 		if not is_done_pick(had):   # (tree review) the other one is only running: nothing picked yet, nothing to swap
@@ -756,6 +823,10 @@ func _on_collect() -> void:
 	Haptic.confirm()
 	_paint_all()
 	_select(id, false)
+	# (pgcard) the short completion effect on the bench: its name answers and the gain just collected rises off it in green
+	var g_done := Research.node_gain(id)
+	var lv_got := Research.node_levels(id) if Research.is_done(_r, id) else maxi(Research.levels_done(_r, id), 1)
+	TabKit.upgrade_fx(_b_name, Research.gain_pct(Research.level_gain(id, lv_got)) if g_done.has("amt") else "")
 	# the node pops; once ALL its levels are done its links light one after another, the nodes it opened fade in
 	_pop(id)
 	if not Research.is_done(_r, id):   # a level of it: the pop and the next pip are the news
@@ -1030,9 +1101,7 @@ func _draw_node(id: String, p: Vector2, z: float, breathe: float) -> void:
 	if st == "ready":
 		for i in 3:
 			_canvas.draw_circle(p, r * (1.5 - i * 0.15) + 4.0 * z * breathe, Color(UIKit.GOLD, 0.07 + 0.05 * breathe))
-	elif st == "done":
-		_canvas.draw_circle(p, r * 1.35, Color(DONE_GREEN, 0.12))
-	elif can_pay:
+	elif can_pay:   # (pgcard: a DONE node has no glow any more; the glow belongs to what can be collected or started)
 		_canvas.draw_circle(p, r * 1.3 + 3.0 * z * breathe, Color(col, 0.05 + 0.07 * breathe))
 	# the body
 	var fill := Color(0.03, 0.05, 0.10, 0.96)
@@ -1040,12 +1109,18 @@ func _draw_node(id: String, p: Vector2, z: float, breathe: float) -> void:
 		fill = Color(DONE_FILL.darkened(0.62), 0.97)
 	elif st == "dark":
 		fill = Color(0.02, 0.03, 0.06, 0.95)
-	var rim := Color(0.45, 0.5, 0.6, 0.4)
+	# (pgcard) THE STATE LANGUAGE ON A NODE (ui_states.gd part 1), never by colour alone:
+	#   DONE    quiet: one calm green rim on its green body, no glow, no second ring; its sign is the badge with the tick
+	#   NEXT    what you can start NOW: the branch colour as a strong outline, breathing softly (the glow above)
+	#   OPEN    reachable but not payable yet (short of something, or the lab is busy): the same outline, fainter
+	#   LOCKED  dark but readable: its picture and name lifted, the padlock its sign
+	#   SELECTED the selection blue (a soft band and a ring), never white, never warm
+	var rim := Color(0.5, 0.56, 0.66, 0.5)
 	var rw := 2.0 * z
 	match st:
 		"open":
-			rim = Color(col, 0.95)
-			rw = 3.0 * z
+			rim = Color(col, 0.95 if can_pay else 0.55)
+			rw = (3.0 if can_pay else 2.0) * z
 		"running":
 			rim = Color(1, 1, 1, 0.12)
 			rw = 5.0 * z
@@ -1053,8 +1128,8 @@ func _draw_node(id: String, p: Vector2, z: float, breathe: float) -> void:
 			rim = UIKit.GOLD
 			rw = 4.0 * z
 		"done":
-			rim = DONE_GREEN
-			rw = 3.5 * z
+			rim = Color(DONE_GREEN, 0.7)
+			rw = 2.5 * z
 		"dark":
 			rim = Color(0.4, 0.45, 0.55, 0.22)
 	rim.a *= fade
@@ -1068,13 +1143,11 @@ func _draw_node(id: String, p: Vector2, z: float, breathe: float) -> void:
 			_canvas.draw_polyline(right, Color(col2, rim.a), rw, true)
 		else:
 			_canvas.draw_polyline(hx, rim, rw, true)
-		if st == "done" or st == "ready":   # a crown of light
-			_canvas.draw_polyline(_hex(p, r + 5.0 * z), Color(rim, 0.6 if st == "done" else 0.35), (1.8 if st == "done" else 1.5) * z, true)
+		if st == "ready":   # a crown of light (a done keystone wears none: done is quiet)
+			_canvas.draw_polyline(_hex(p, r + 5.0 * z), Color(rim, 0.35), 1.5 * z, true)
 	else:
 		_canvas.draw_circle(p, r, fill)
 		_canvas.draw_arc(p, r, 0.0, TAU, 48, rim, rw, true)
-		if st == "done":   # a second ring outside: done is a double ring on a green body, open a single ring on a dark one
-			_canvas.draw_arc(p, r + 5.0 * z, 0.0, TAU, 48, Color(DONE_GREEN, 0.6 * fade), maxf(1.8 * z, 1.0), true)
 	if st == "running":
 		var s := Research.share(_r)
 		_canvas.draw_arc(p, r, -PI * 0.5, -PI * 0.5 + TAU * s, maxi(int(48.0 * s), 3), col, 4.0 * z, true)
@@ -1085,7 +1158,7 @@ func _draw_node(id: String, p: Vector2, z: float, breathe: float) -> void:
 		var mod := Color.WHITE
 		match st:
 			"locked":
-				mod = Color(UIKit.LOCKED_TINT, 0.75) if key else Color(UIKit.LOCKED_TINT, 0.55)
+				mod = Color(UIKit.LOCKED_TINT, 0.9) if key else Color(UIKit.LOCKED_TINT, 0.75)
 			"dark":
 				mod = Color(1, 1, 1, 0.16)
 			"open":
@@ -1099,16 +1172,18 @@ func _draw_node(id: String, p: Vector2, z: float, breathe: float) -> void:
 	var pips := Research.node_levels(id) > 1 and st != "locked" and st != "dark"   # at every zoom (review: hidden on the overview, a part-way node looked untouched)
 	if pips:
 		_pips(id, st, p + Vector2(0.0, r), z, col, fade)
-	# selected: a white ring
+	# SELECTED: the selection blue, a soft band and a ring outside the node (its own state stays readable)
 	if id == _sel:
 		if key:
-			_canvas.draw_polyline(_hex(p, r + 7.0 * z), Color(1, 1, 1, 0.85), 2.0 * z, true)
+			_canvas.draw_polyline(_hex(p, r + 6.0 * z), Color(UIStates.SEL, 0.22), 7.0 * z, true)
+			_canvas.draw_polyline(_hex(p, r + 7.0 * z), Color(UIStates.SEL, 0.95), 2.0 * z, true)
 		else:
-			_canvas.draw_arc(p, r + 7.0 * z, 0.0, TAU, 48, Color(1, 1, 1, 0.85), 2.0 * z, true)
+			_canvas.draw_arc(p, r + 6.0 * z, 0.0, TAU, 48, Color(UIStates.SEL, 0.22), 7.0 * z, true)
+			_canvas.draw_arc(p, r + 7.0 * z, 0.0, TAU, 48, Color(UIStates.SEL, 0.95), 2.0 * z, true)
 	# the words under it (readable from 0.75x; keystones' names always when big enough to read)
 	var fs := roundi((12.0 if key else 11.0) * z)
 	if fs >= 8:
-		var name_ink := Color(UIKit.TEXT, 0.9 if st != "locked" else 0.55)
+		var name_ink := Color(UIKit.TEXT, 0.9 if st != "locked" else 0.72)
 		if st == "dark":
 			name_ink = Color(UIKit.SOFT, 0.5)
 		var ty := p.y + r + (8.0 if key else (9.0 if pips else 6.0)) * z + fs   # (under the pips)

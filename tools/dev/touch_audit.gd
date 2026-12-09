@@ -269,7 +269,8 @@ func _run() -> void:
 	var get_cur := func() -> Node: return current_scene
 	for pair in [["campaign", "res://stage_map.tscn"], ["settings", "res://settings.tscn"], ["research", "res://research_page.tscn"],
 			["season", "res://season_page.tscn"], ["star", "res://star_chart.tscn"], ["forge", "res://forge.tscn"],
-			["patrol", "res://patrol_page.tscn"], ["beacon", "res://beacon_page.tscn"], ["expedition", "res://run_map.tscn"]]:
+			["patrol", "res://patrol_page.tscn"], ["beacon", "res://beacon_page.tscn"], ["expedition", "res://run_map.tscn"],
+			["trophy", "res://trophy_wall.tscn"]]:
 		if not _want(String(pair[0])) or not ResourceLoader.exists(String(pair[1])):
 			continue
 		change_scene_to_file(String(pair[1]))
