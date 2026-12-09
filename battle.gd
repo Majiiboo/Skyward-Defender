@@ -1317,8 +1317,10 @@ func _process(delta: float) -> void:
 		_safe_bot = bot
 		BASE_Y = FIELD_H - 14.0 - _safe_bot
 	_hurt_edge_t = maxf(_hurt_edge_t - delta, 0.0)   # (in real time, so the killing hit's flash fades under the end card too)
+	_c1b_frame(delta)   # c1base: the frame's real length (warnings run on it), the base's edge pulse, the base's own clock
 	if paused or picking or game_over or stage_cleared:
 		position = Vector2(0, _safe_top)
+		_c1b_fall_step(delta)   # c1base: THE BASE FALL plays over the decided loss (it moves `position` for its shake)
 		queue_redraw()
 		return
 	_hud_bars_step(delta)
@@ -2260,7 +2262,7 @@ func _spots_step(delta: float) -> void:
 		return
 	var live: Array = []
 	for s in _spots:
-		s.t = float(s.t) + delta
+		s.t = float(s.t) + _c1b_wdt(delta)   # (c1base: a circle closes in REAL time: its full warning on the speed button)
 		if float(s.t) < float(s.T):
 			live.append(s)
 			continue
@@ -2279,7 +2281,7 @@ func _spots_step(delta: float) -> void:
 func _spot_threat(p: Vector2, k: int) -> float:
 	var worst := 9999.0
 	for s in _spots:
-		var land_in: float = float(s.T) - float(s.t)
+		var land_in: float = (float(s.T) - float(s.t)) * _c1b_ws   # (c1base: in the autopilot s own seconds: a circle closes in real time)
 		if k != mini(roundi(land_in / 0.05), 14):
 			continue
 		worst = minf(worst, p.distance_to(s.pos) - SPOT_R - 6.0 + 24.0)
@@ -2644,8 +2646,11 @@ func _lob_dome_spot(x: float) -> Vector2:
 func _lob_step(b: Dictionary, delta: float) -> bool:
 	if float(b.pos.x) < -400.0:
 		return false   # taken by the Guard drone
-	b.lt = float(b.lt) + delta
+	# c1base: a lob flies in REAL time (its shadow is its warning: the full 0.9-2.6 s on the speed button too). Its
+	# flight clock runs on _c1b_wdt, and the glob is put where that clock says (it had already moved at game speed)
+	b.lt = float(b.lt) + _c1b_wdt(delta)
 	if float(b.lt) < float(b.lT):
+		b.pos = Vector2(b.to) - Vector2(b.vel) * (float(b.lT) - float(b.lt))
 		return true
 	var at: Vector2 = b.to
 	_burst(at, LOB_R * 0.7, Color(0.75, 0.4, 1.0), 8)
@@ -3595,7 +3600,7 @@ func _ai_threat(p0: Vector2, target_x: float) -> float:
 		for eb in enemy_bullets:
 			if String(eb.get("kind", "")) == "lob":   # ENEMY STYLES: a lob is a mark where it lands, never a straight shot
 				_ai_lob_at.append(eb.to)
-				_ai_lob_in.append(float(eb.lT) - float(eb.lt))
+				_ai_lob_in.append((float(eb.lT) - float(eb.lt)) * _c1b_ws)   # (c1base: in the autopilot s own seconds: a lob flies in real time)
 				continue
 			if String(eb.get("kind", "")) == "msl" and float(eb.get("fuel", 0.0)) <= 0.0:
 				continue   # HOMING MISSILES: a tumbling one is harmless
@@ -4484,7 +4489,7 @@ func _update_enemies(delta: float) -> void:
 				if e.fire_t > SPIT_WARN and e.fire_t - delta <= SPIT_WARN and e.pos.y > 40.0 and not sliding:
 					Sfx.play("spit")   # the telegraph starts (drawn in _draw_enemy)
 				if float(e.get("freeze_t", 0.0)) <= 0.0 and not _hk_blind(e):   # frozen bugs hold their fire; so do bugs in an Ink Cloud or coated in blinding ink
-					e.fire_t -= delta
+					e.fire_t -= _c1b_tele_dt(e, delta)   # (c1base: a launcher s wind-up before a homing missile lasts MSL_TELE s of real time)
 					if sliding:
 						e.fire_t = maxf(float(e.fire_t), SPIT_WARN + 0.05)   # its pod fills on the way, the last of it once it has stopped
 				if e.fire_t <= 0.0 and e.pos.y > 40.0 and float(e.get("freeze_t", 0.0)) <= 0.0 and not _hk_blind(e):   # (a booster's aura kept counting down a frozen or blinded spitter: it fired anyway)
@@ -4663,7 +4668,7 @@ func _update_enemies(delta: float) -> void:
 			e.boost_t = float(e.boost_t) - delta
 			e.pos = prev.lerp(e.pos, 1.3)
 			if def.has("fire_every") and float(e.get("freeze_t", 0.0)) <= 0.0 and not _hk_blind(e):
-				e.fire_t = float(e.fire_t) - delta * 0.5   # spits sooner
+				e.fire_t = float(e.fire_t) - _c1b_boost_dt(e, delta * 0.5)   # spits sooner (c1base review: never inside a launcher s wind-up)
 		# Afterburn (Ember card): a burning bug loses HP every frame and sheds embers (every fire is lit by _ignite;
 		# when its time is out, _fire_out at the end of this block puts it out or lets the cooler one under it carry on)
 		if float(e.get("burn_t", 0.0)) > 0.0:
@@ -5107,7 +5112,9 @@ func _hurt_base(amount: float, soft: bool = false) -> void:   # soft = a small s
 			hit_t = 0.0
 			_shield_broke()
 		else:
+			var c1b_soft_was: float = hull
 			hull = maxf(hull - amount, 0.0)
+			_c1b_nibble(c1b_soft_was)   # c1base: a nibble on the bare hull still answers, at most once every NIBBLE_GAP s
 			_ks_stand()
 		return
 	if _pulse_live > 0.0:   # the Core Pulse stands: nothing gets through
@@ -5122,7 +5129,7 @@ func _hurt_base(amount: float, soft: bool = false) -> void:   # soft = a small s
 	hit_t = 0.0
 	_took_damage = true
 	shake = maxf(shake, 0.45 if shield <= 0.0 else 0.3)
-	_buzz(25)
+	_c1b_base_hit(shield <= 0.0)   # c1base: the hit answers at the BOTTOM (edge pulse, a rate-limited buzz; the buzz was one a hit)
 	if shield > 0.0 and _shield_dr > 0.0:
 		amount *= 1.0 - _shield_dr
 	if shield > 0.0:
@@ -5132,7 +5139,9 @@ func _hurt_base(amount: float, soft: bool = false) -> void:   # soft = a small s
 			_shield_broke()
 	else:
 		Sfx.play("hull")
+		var c1b_was: float = hull
 		hull = maxf(hull - amount, 0.0)
+		_c1b_hull_cue(c1b_was)   # c1base: the low-hull cue under a quarter (its own sound, rate-limited)
 		_ks_stand()   # the Research Tree: Last Stand
 
 # the shield has just gone down (a crash, or the peck that finishes it): its own moments
@@ -5928,6 +5937,7 @@ func _end_run(won: bool) -> void:
 		"cards": ncards, "seconds": time_alive, "coins": coins_earned, "mode": horde or elite or _is_trial(),
 		"tw": {"hero": _hero_id, "kit": _kit_on, "abil": tw_abil, "hp": pilot_hp / maxf(pilot_hp_max, 1.0), "hull": hull / maxf(hull_max, 1.0), "cards": card_levels.keys()}})   # (for the Trophy Wall only)
 	_show_end(won)
+	_c1b_fall_begin(won)   # c1base: a base that fell is SEEN falling before its card (everything above is already decided, paid and saved)
 
 # the end of the fight's one write: the save as on disk, every change _end_run made laid over it in order,
 # then the run's stats (what Progress.record_run did with its own read and write)
@@ -6529,18 +6539,32 @@ func _open_cards() -> void:
 	refresh.disabled = (refreshes <= 0 and coins_now < coin_cost) or bounty == "no_refresh"
 	if bounty == "no_refresh":
 		refresh.text = "No refresh  ·  bounty"
+	# c1base, THE PAID REFRESH ASKS FIRST (COMBAT-PLAN F12: it spent crystals on one tap). A free refresh is still one
+	# tap. A crystal-priced one turns the button into its CONFIRM state (the screen's gold button, the crystal icon
+	# and the price on it); only a tap on THAT spends. It turns back by itself after REFRESH_CONFIRM_S. The ad
+	# refresh beside it is untouched.
+	var confirm := _c1b_refresh_confirm(coin_cost)
+	confirm.position = refresh.position
+	confirm.size = refresh.size
+	confirm.visible = false
+	confirm.pressed.connect(func():
+		if not _c1b_refresh_live(confirm):
+			return   # (c1base review: a fast double tap on Refresh must not be the confirm)
+		if int(_read_save().get("crystals", 0)) >= coin_cost:
+			_write_save({"crystals": int(_read_save().get("crystals", 0)) - coin_cost})
+			_coin_refreshes += 1
+			Sfx.play("coin")
+			_open_cards())
 	refresh.pressed.connect(func():
 		if refreshes > 0:
 			refreshes -= 1
 			_open_cards()
 		elif int(_read_save().get("crystals", 0)) >= coin_cost:
-			_write_save({"crystals": int(_read_save().get("crystals", 0)) - coin_cost})
-			_coin_refreshes += 1
-			Sfx.play("coin")
-			_open_cards())
+			_c1b_refresh_arm(refresh, confirm))
 	if _card_panel.get_child_count() > 3:
 		Tips.first(get_tree(), [["cards", _card_panel.get_child(3)]])   # the first card
 	_card_panel.add_child(refresh)
+	_card_panel.add_child(confirm)
 	# the words and buttons arrive too (motion pass 2026-12-02; they used to appear in one frame): the title and
 	# its line drop 6 px into place as they fade, the buttons and the hint fade in after the third card
 	if not _card_panel.visible and not Perf.lite() and DisplayServer.get_name() != "headless":
@@ -12184,7 +12208,10 @@ func _draw_core_base() -> void:
 			pd["col"] = Color(1.0, 0.35, 0.3) if _pod_held(i) else Base.BUILDINGS[id].col
 			pd["tex"] = _tex.get("bld_" + id)
 		pods.append(pd)
+	Backdrop.wound = _c1b_wound()   # c1base: the base shows its wounds (cracks, smoke, lights going out; Backdrop "THE BASE'S WOUNDS")
 	Backdrop.draw_core_base(self, FIELD_W, BASE_Y, FIELD_H, time_alive, pods, shield / maxf(shield_max, 1.0), _theme_col)
+	Backdrop.wound = {}
+	_c1b_draw_hit()   # c1base: a base hit answers along the bottom edge and round the installation
 	if _bcards.has("arc_tether") and _near_base():   # Arc Tether: a thin gold line from the core to the hero while it is live
 		draw_line(Vector2(FIELD_W * 0.5, BASE_Y - 34.0), soldier_pos, Color(1.0, 0.85, 0.4, 0.3 + 0.15 * sin(time_alive * 9.0)), 1.5, true)
 	if _bcards.has("coolant_vent"):   # Coolant Vent: a cold line marks where bugs slow down, with specks of frost drifting down from it
@@ -12656,6 +12683,7 @@ func _draw_core_rings() -> void:
 	if hero_on:
 		_core_ring(eye, CORE_RING_IN, hcol, 1.0 - _ult_t / maxf(_ult_cd, 1.0), h_full, _ult_pop / CORE_POP_T, breath)
 	if base_on:
+		_c1b_pulse_state(eye, b_full)   # c1base: CHARGING / READY / FIRED told apart at the core (READY steady, also on battery saver)
 		_core_ring(eye, CORE_RING_OUT, CORE_GOLD if b_full else bcol, 1.0 - _pulse_t / maxf(_pulse_wait(), 1.0), b_full, _pulse_pop / 0.3, breath)
 	if _ult_flash > 0.0:   # he fired: a ring in his colour breaks off the inner ring (the pulse's own wave is _pulse_flash)
 		draw_arc(eye, CORE_RING_IN + 46.0 * (1.0 - pow(_ult_flash, 3.0)), 0.0, TAU, 48, Color(hcol, _ult_flash), 3.0, true)
@@ -13000,6 +13028,8 @@ var _ai_pulse := 1.0
 func _update_pulse(delta: float) -> void:
 	var was_t: float = _pulse_t
 	_pulse_t = maxf(_pulse_t - delta, 0.0)
+	if was_t > 0.0 and _pulse_t <= 0.0:
+		_c1b_pulse_ready()   # c1base: READY has a sound and one tick of the phone, on every phone (battery saver too)
 	if was_t > 0.0 and _pulse_t <= 0.0 and not Perf.lite():
 		_pulse_pop = 0.3
 		_mx.flare()   # Luna s twinkle on the core
@@ -13031,6 +13061,8 @@ func _update_pulse(delta: float) -> void:
 func _draw_pulse() -> void:
 	if _preview:
 		return
+	if _c1b_fall >= 0.0:
+		return   # c1base: the base has fallen: its core is dark (no ring says "ready" over a dead base)
 	_draw_core_rings()   # CORE TAP: the hero's ring, the base's ring, the glow, the picture in the middle
 	if not _pulse_open():
 		return
@@ -13394,6 +13426,7 @@ func _boss_marks() -> Array:
 func _boss_attack(e: Dictionary, delta: float) -> void:
 	if float(e.get("laying", 0.0)) > 0.0 or float(e.get("freeze_t", 0.0)) > 0.0:
 		e.erase("lock")
+		_c1b_warn_rewind(e, delta)   # (c1base review: a warning she was interrupted in comes back, whole, to end as she is free again)
 		return   # busy hatching, or frozen
 	var mini: bool = e.get("mini", false)
 	var enraged: bool = e.hp < e.hp_max * 0.5
@@ -13403,7 +13436,7 @@ func _boss_attack(e: Dictionary, delta: float) -> void:
 		return
 	if e.has("charge"):   # THE STORMHEART'S THROW: the balls grow in his claws, then leave one by one
 		var ch: Dictionary = e.charge
-		ch.t = float(ch.t) - delta
+		ch.t = float(ch.t) - _c1b_wdt(delta)   # (c1base: a wind-up keeps its real time on the speed button)
 		if float(ch.t) > 0.0:
 			return
 		var hs := _boss_hands(e)
@@ -13426,7 +13459,7 @@ func _boss_attack(e: Dictionary, delta: float) -> void:
 	if e.has("lock"):
 		var lk: Dictionary = e.lock
 		if float(lk.t) > 0.0:
-			lk.t = float(lk.t) - delta
+			lk.t = float(lk.t) - _c1b_wdt(delta)   # (c1base: the mark keeps its real time on the speed button)
 			if not bool(lk.base):
 				lk.vel = Vector2(lk.vel).lerp((soldier_pos - Vector2(lk.last)) / maxf(delta, 0.001), minf(1.0, delta * 8.0))
 				lk.last = soldier_pos
@@ -13437,7 +13470,7 @@ func _boss_attack(e: Dictionary, delta: float) -> void:
 			if float(lk.t) <= 0.0:
 				Sfx.play("spit", 1.6)
 			return
-		lk.hold = float(lk.hold) - delta
+		lk.hold = float(lk.hold) - _c1b_wdt(delta)
 		if float(lk.hold) > 0.0:
 			return
 		var to: Vector2 = (Vector2(lk.at) - _boss_mouth(e)).normalized()
@@ -13470,12 +13503,51 @@ func _boss_attack(e: Dictionary, delta: float) -> void:
 	e.erase("atk_at")
 	e.erase("atk_v")
 	e.erase("atk_bid")
-	var before: float = float(e.get("atk_t", 2.2))
-	e.atk_t = before - delta * BOSS_ATK * _planet_boss(BOSS_PLANET_ATK, 0)
-	if before > HM_WARN and float(e.atk_t) <= HM_WARN:
-		Sfx.play("spit", 0.8)   # the warning starts
-	if float(e.atk_t) > 0.0:
-		return
+	# c1base, BOSS WARNINGS IN REAL TIME (COMBAT-PLAN F7): the wait between attacks runs on the boss's own fast clock
+	# (a planet boss attacks 2-3 times as often, and the speed button on top), and the warning was counted on that
+	# clock too: 0.2-0.3 s of it, 0.13-0.2 s at x1.5. Now the wait still runs on the fast clock, but once what is
+	# left of it is the warning's length the clock is set to exactly HM_WARN and from there counts REAL seconds
+	# (_c1b_wdt): the warning always lasts HM_WARN, and it ends on the frame the attack starts (the attack waits
+	# for the warning, never the other way round). e.atk_w = the warning is running.
+	if not WARN_REAL:   # (the simulator's dial SIM_WARN_REAL=0: the old clock, to weigh what the longer warnings changed)
+		var before: float = float(e.get("atk_t", 2.2))
+		e.atk_t = before - delta * BOSS_ATK * _planet_boss(BOSS_PLANET_ATK, 0)
+		if before > HM_WARN and float(e.atk_t) <= HM_WARN:
+			Sfx.play("spit", 0.8)
+		if float(e.atk_t) > 0.0:
+			return
+	elif not bool(e.get("atk_w", false)):
+		var rate: float = BOSS_ATK * _planet_boss(BOSS_PLANET_ATK, 0)
+		var left: float = float(e.get("atk_t", 2.2)) - delta * rate
+		# (review: on the speed button the wait runs out `ws` times as fast, so the warning must start that much
+		# EARLIER to end when the attack was due. Without this every attack came 0.2-0.3 s late at x1.5 / x2, and
+		# measured in a real stage-30 fight that pushed every second attack behind her next brood: 11 attacks in
+		# 40 s where there had been 16. Now she attacks as often as before at every speed; an attack is delayed only
+		# when her whole wait is shorter than the warning.)
+		if _c1b_mark_next(e):
+			# (review: her next attack is a MARK ("aim" / "base"). No mouth glow is drawn before a mark: the mark is
+			# its own warning, 1.1-1.45 s of real time. Holding the mark back for a glow nobody sees only made her
+			# slower at x2, so a mark is placed on the old clock, at the old pace.)
+			if float(e.get("atk_t", 2.2)) > HM_WARN and left <= HM_WARN:
+				Sfx.play("spit", 0.8)
+			e.atk_t = left
+			if left > 0.0:
+				return
+		else:
+			var ws: float = maxf(delta / _c1b_raw, 1.0) if _c1b_raw > 0.0 and _c1b_raw < 900.0 else 1.0
+			if left > HM_WARN * maxf(rate, 1.0) * ws:
+				e.atk_t = left
+				return
+			e.atk_w = true
+			e.atk_t = HM_WARN
+			_c1b_warn_log("boss", HM_WARN)
+			Sfx.play("spit", 0.8)   # the warning starts
+			return
+	else:
+		e.atk_t = float(e.atk_t) - _c1b_wdt(delta)
+		if float(e.atk_t) > 0.0:
+			return
+	e.atk_w = false
 	e.atk_t = HM_EVERY * (1.3 if mini else 1.0) * (0.72 if enraged else 1.0)
 	var seq: Array = THORN_ROUND if e.type == "thornwing" else _boss_round(e)   # (the Thornwing: its own round, THORNWING block; ENEMY STYLES: the crane Queen hers, QUEEN_ROUND)
 	var kind: String = seq[int(e.get("atk_n", 0)) % seq.size()]
@@ -13484,6 +13556,7 @@ func _boss_attack(e: Dictionary, delta: float) -> void:
 		"aim", "base":
 			if _spots.size() + _boss_marks_live() >= SPOT_BUDGET:   # SPOTTERS: at most SPOT_BUDGET circles and marks at once: she waits a breath
 				e.atk_t = 0.25
+				e.atk_w = true   # (c1base: a breath of real time, as it was meant; her mark is this attack's warning)
 				e.atk_n = int(e.atk_n) - 1
 				_spot_boss_due = time_alive + 0.6   # (no new circle meanwhile: she is next)
 				return
@@ -13587,7 +13660,7 @@ func _boss_sig(e: Dictionary, delta: float, shot: String) -> bool:
 	if not e.has("sig"):
 		return false
 	var sg: Dictionary = e.sig
-	sg.t = float(sg.t) - delta
+	sg.t = float(sg.t) - _c1b_wdt(delta)   # (c1base: a signature move s wind-up keeps its real time on the speed button)
 	if String(sg.kind) == "spines" or String(sg.kind) == "wall":   # the Thornwing (THORNWING block)
 		return _thorn_sig(e, sg)
 	var hs := _boss_hands(e)
@@ -19181,3 +19254,334 @@ func _dbg_c1warn() -> void:
 	enemy_bullets.append({"pos": soldier_pos + Vector2(26.0, -30.0), "vel": Vector2(-0.3, 1.0), "kind": "shard", "ph": 0.0, "boss": false})
 	_fx_add("nova", soldier_pos + Vector2(-40.0, -60.0), 120.0, 0.6, 0.0, 1.5, Color(1.0, 0.8, 0.5))
 	_fx_add("impact", soldier_pos, 150.0, 0.5)
+
+# ======================================================================================================================
+# ==== C1BASE (COMBAT-PLAN.md Pass 1, the BASE, BOSS-TIMING and TRUST half; REVIEW-c1base.md) ==========================
+# Everything this pass added to the fight lives in this block; the functions it is called from carry one line each,
+# marked "c1base". The drawing of the base's wounds and of the hull arc is in backdrop.gd ("THE HULL ARC", "THE
+# BASE'S WOUNDS"); the sounds are in sfx.gd (role "base"; base_low, base_fall, pulse_ready).
+#   (b) a base hit answers at the BOTTOM: _c1b_base_hit, _c1b_draw_hit, _c1b_hull_cue, _c1b_nibble
+#   (c) the wounds: _c1b_wound (handed to Backdrop.wound)
+#   (d) THE BASE FALL: _c1b_fall_begin / _c1b_fall_step / _c1b_fall_done (the loss is decided, paid and saved BEFORE it)
+#   (e) warnings in real time: _c1b_wdt (and _boss_attack's clock, _spots_step, _lob_step, _c1b_tele_dt)
+#   (f) the Core Pulse's three states: _c1b_pulse_state, _c1b_pulse_ready
+#   (g) the paid refresh's confirm: _c1b_refresh_confirm, _c1b_refresh_arm
+const C1B_EDGE_T := 0.38          # s the warm pulse along the bottom edge lasts (real time)
+const C1B_EDGE_GAP := 0.55        # a new pulse at most this often: an EVENT each time, never a frame that stays lit
+const C1B_BUZZ_GAP := 0.3         # the phone buzzes for a base hit at most this often (it was once a hit: a hum under a swarm)
+const C1B_NIBBLE_GAP := 1.6       # a steady nibble on the bare hull answers at most this often
+const C1B_FALL_T := 1.25          # THE BASE FALL: seconds from the hull's end to the BASE LOST card
+const C1B_FALL_SLOW := 0.18       # the world drifts on at this share of its speed meanwhile (nothing in it can act)
+const C1B_FALL_SHAKE := 7.0       # px (none under "Reduce motion"; times the Settings shake dial)
+const MSL_TELE := 0.45            # a launcher's wind-up before a homing missile: this long in REAL time (it was SPIT_WARN of game time: 0.23 s at x1.5)
+const WARN_FLOOR := 0.45          # no warning this pass touched may last less than this, at any stage or speed (smoke checks it)
+const REFRESH_CONFIRM_S := 3.0    # the paid refresh's confirm state turns back after this long
+const C1B_WARM := Color(1.0, 0.6, 0.22)
+static var WARN_REAL: bool = OS.get_environment("SIM_WARN_REAL") != "0"   # the simulator s dial: 0 = boss warnings on the old fast clock (before / after)
+var _c1b_raw := 999.0             # the last frame's REAL length (999 = no frame yet: a test that steps one function gets its own delta back)
+var _c1b_ws := 1.0                # world seconds per warning second this frame (1.5 on the x1.5 button): the autopilot reads lead times in its own seconds
+var _c1b_clock := 0.0             # real seconds of this fight, not counting pauses and picks (the base's lights breathe on it; it runs on in the fall)
+var _c1b_edge_t := 0.0
+var _c1b_edge_k := 0.0
+var _c1b_edge_at := -9.0
+var _c1b_buzz_at := -9.0
+var _c1b_nib_at := -9.0
+var _c1b_fall := -1.0             # seconds into the base fall (-1 = none)
+var _c1b_fall_over := false
+var _c1b_fall_pods := 0           # pods that have popped in this fall
+var _c1b_cover: Control = null   # the see-through sheet over the fall: a tap on it skips to the card
+var _c1b_n := {"edge": 0, "buzz": 0, "low": 0, "ready": 0, "fall": 0, "skip": 0}   # counts, for tests
+var _c1b_warns: Array = []        # [kind, seconds] of each boss warning started (tests and the lead-time report)
+
+# once a frame, before anything else (also while paused, picking or over): delta is the frame's real length
+func _c1b_frame(delta: float) -> void:
+	_c1b_raw = delta
+	if not (paused or picking):
+		_c1b_clock += delta
+	_c1b_edge_t = maxf(_c1b_edge_t - delta, 0.0)
+	if _c1b_fall >= 0.0 and not game_over:   # Retry: the base stands again
+		_c1b_fall_reset()
+
+# the step a WARNING's clock takes this frame: real time. The world's step is longer on the speed button (x1.5, x2),
+# so a warning counted on it was cut short; where the world runs slower than real time (a hit-stop, the stage-1
+# lesson) the warning slows with it.
+func _c1b_wdt(delta: float) -> float:
+	var w: float = minf(delta, _c1b_raw)
+	_c1b_ws = delta / w if w > 0.0 else 1.0
+	return w
+
+# the step a shooter's own fire clock takes: a LAUNCHER (it fires homing missiles) winds up for MSL_TELE s of real
+# time, shown by the same closing ring (the ring's share stays fire_t / SPIT_WARN)
+func _c1b_tele_dt(e: Dictionary, delta: float) -> float:
+	if not e.has("msl"):
+		return delta
+	var ft: float = float(e.fire_t)
+	if ft > SPIT_WARN:
+		return minf(delta, ft - SPIT_WARN)   # it lands exactly on the wind-up's start
+	return _c1b_wdt(delta) * SPIT_WARN / MSL_TELE
+
+# (review) A boss that starts hatching (or is frozen) in the middle of her mouth warning stops her attack clock. The
+# warning is now 0.6 s of a 1 s cycle (it was 0.23 s), so this happens often: measured in a real stage-20 fight, two
+# warnings in nine hung half-charged for 3 s and then fired a fraction of a second after she was free. So an
+# interrupted warning is taken back (nothing is drawn while she is busy: _draw_boss_warn shows it only at or under
+# HM_WARN) and comes back whole for the LAST 0.6 s she is busy, so it ends, with the attack, as she is free again.
+# (Making her wait another 0.6 s after she was free cost her every second attack at x2: 14 in 40 s for 19.)
+func _c1b_warn_rewind(e: Dictionary, delta: float) -> void:
+	if not WARN_REAL or not bool(e.get("atk_w", false)):
+		return
+	var ws: float = maxf(delta / _c1b_raw, 1.0) if _c1b_raw > 0.0 and _c1b_raw < 900.0 else 1.0
+	var busy: float = maxf(float(e.get("laying", 0.0)), float(e.get("freeze_t", 0.0))) / ws   # real seconds until she is free
+	e.atk_t = busy if busy <= HM_WARN else HM_WARN + 0.001
+
+# (review) true = the boss's next attack is a mark on the hero or on the base, which is warned by the mark itself
+func _c1b_mark_next(e: Dictionary) -> bool:
+	var seq: Array = THORN_ROUND if e.type == "thornwing" else _boss_round(e)
+	var nxt: String = String(seq[int(e.get("atk_n", 0)) % seq.size()])
+	return nxt == "aim" or nxt == "base"
+
+func _c1b_warn_log(kind: String, secs: float) -> void:
+	if _c1b_warns.size() < 64:
+		_c1b_warns.append([kind, secs])
+
+func _c1b_still() -> bool:
+	var mo := UIKit.mo()
+	return mo != null and mo.reduced
+
+# ---- (b) a base hit answers at the BOTTOM of the screen (a hero hit answers round the hero: _hurt_pilot)
+func _c1b_base_hit(on_hull: bool) -> void:
+	if _c1b_clock - _c1b_buzz_at >= C1B_BUZZ_GAP:
+		_c1b_buzz_at = _c1b_clock
+		_c1b_n.buzz = int(_c1b_n.buzz) + 1
+		if _haptics and not _preview:
+			if Haptic.available():
+				Haptic.heavy()   # the phone's own thud, through the Native bridge (addons/starhold_native, or Godot's own way in)
+			else:
+				_buzz(25)        # without it: the raw motor, as before
+	if _c1b_clock - _c1b_edge_at >= C1B_EDGE_GAP:
+		_c1b_edge_at = _c1b_clock
+		_c1b_edge_t = C1B_EDGE_T
+		_c1b_edge_k = 1.0 if on_hull else 0.6   # (a hit the shield took is the quieter of the two)
+		_c1b_n.edge = int(_c1b_n.edge) + 1
+
+# the hull has just been hit: under a quarter it has its own cue (Sfx "base_low": at most every 4 s, and only on a hit)
+func _c1b_hull_cue(was: float) -> void:
+	var q: float = hull_max * Backdrop.HULL_CRIT
+	if hull < q and hull > 0.0:
+		if was >= q:
+			_c1b_n.low = int(_c1b_n.low) + 1
+		Sfx.play("base_low")
+
+# a soft nibble (a Hive picker) on the bare hull: it was silent and unseen; now it answers, rarely
+func _c1b_nibble(was: float) -> void:
+	if hull >= was or _c1b_clock - _c1b_nib_at < C1B_NIBBLE_GAP:
+		return
+	_c1b_nib_at = _c1b_clock
+	Sfx.play("hull")
+	_c1b_base_hit(true)
+	_c1b_hull_cue(was)
+
+# drawn right after the base (on the field, under the HUD): the warm pulse along the bottom edge and round the
+# installation, and the fall's first flash. It fades; nothing here stays on screen.
+func _c1b_draw_hit() -> void:
+	var c := Vector2(FIELD_W * 0.5, BASE_Y)
+	if _c1b_edge_t > 0.0:
+		var k: float = smoothstep(0.0, C1B_EDGE_T, _c1b_edge_t) * _c1b_edge_k
+		# (review: one straight fade of 0.72 washed the whole installation sepia at its peak, the hull band and the pods'
+		# colours with it, in the very moment the player looks down. The light now hugs the bottom EDGE: thin over
+		# the dome and the pods, hot only in the last strip under them.)
+		var hot := Color(C1B_WARM, 0.6 * k)
+		var thin := Color(C1B_WARM, 0.1 * k)
+		var clear := Color(C1B_WARM, 0.0)
+		var h := 150.0
+		var h2 := 46.0
+		draw_polygon(PackedVector2Array([Vector2(0, FIELD_H - h), Vector2(FIELD_W, FIELD_H - h), Vector2(FIELD_W, FIELD_H - h2), Vector2(0, FIELD_H - h2)]), PackedColorArray([clear, clear, thin, thin]))
+		draw_polygon(PackedVector2Array([Vector2(0, FIELD_H - h2), Vector2(FIELD_W, FIELD_H - h2), Vector2(FIELD_W, FIELD_H), Vector2(0, FIELD_H)]), PackedColorArray([thin, thin, hot, hot]))
+		var pts := Backdrop._ell_pts(c, DOME_RX + 3.0, DOME_RY + 3.0, PI, TAU)
+		draw_polyline(pts, Color(C1B_WARM, 0.2 * k), 12.0, true)
+		draw_polyline(pts, Color(C1B_WARM.lerp(Color.WHITE, 0.45), 0.85 * k), 2.6, true)
+	if _c1b_fall >= 0.0 and _c1b_fall < 0.22 and not _c1b_still():   # the dome gives way: one warm-white flash inside it
+		var fk: float = 1.0 - _c1b_fall / 0.22
+		draw_colored_polygon(Backdrop._ell_pts(c, DOME_RX, DOME_RY, PI, TAU), Color(1.0, 0.9, 0.75, 0.42 * fk))
+
+# ---- (c) what the base shows of its wounds (Backdrop.wound)
+func _c1b_wound() -> Dictionary:
+	if _preview:
+		return {}
+	return {"hull": clampf(hull / maxf(hull_max, 1.0), 0.0, 1.0), "fall": _c1b_fall_k(), "still": _c1b_still(), "lite": Perf.lite(), "t": _c1b_clock}
+
+func _c1b_fall_k() -> float:
+	return clampf(_c1b_fall / C1B_FALL_T, 0.0, 1.0) if _c1b_fall >= 0.0 else 0.0
+
+# ---- (d) THE BASE FALL. Called at the very end of _end_run: the loss is already decided, every reward and save
+# change is written, the crash-resume note is cleared and the BASE LOST card is BUILT (so every mode's own lose path
+# ran exactly as before). The fall only holds the card back for C1B_FALL_T seconds: the dome shatters (the shield's
+# own shards, warm), the pods and windows go out one after the other, the world drifts on in slow motion, the screen
+# shakes (not under "Reduce motion"). Nothing can be lost in it: game_over is already true. A tap skips it.
+func _c1b_fall_begin(won: bool) -> void:
+	if won or _preview or not game_over or hull > 0.0 or _end_panel == null:   # (the hero fell, or the run was ended from the pause menu: no base fall)
+		return
+	_c1b_fall = 0.0
+	_c1b_fall_over = false
+	_c1b_n.fall = int(_c1b_n.fall) + 1
+	_dmg_acc.clear()   # (a damage number still waiting would pop up behind the card)
+	_end_panel.modulate.a = 0.0
+	if _c1b_cover != null and is_instance_valid(_c1b_cover):
+		_c1b_cover.queue_free()
+	_c1b_cover = Control.new()
+	_c1b_cover.position = Vector2(0, -_safe_top)
+	_c1b_cover.size = get_viewport_rect().size if is_inside_tree() else Vector2(FIELD_W, FIELD_H)
+	_c1b_cover.mouse_filter = Control.MOUSE_FILTER_STOP   # the card's buttons cannot be pressed while it is unseen
+	_c1b_cover.gui_input.connect(func(ev: InputEvent):
+		if (ev is InputEventScreenTouch or ev is InputEventMouseButton) and ev.pressed:
+			_c1b_fall_skip())
+	add_child(_c1b_cover)
+	Sfx.play("base_fall")
+	_c1b_fall_pods = 0
+	if not _c1b_still():
+		_mx.shatter(Vector2(FIELD_W * 0.5, BASE_Y), DOME_RX, DOME_RY, Color(1.0, 0.8, 0.55))   # the shield-break shards, in the hull's warm light
+		_fx_add("nova", Vector2(FIELD_W * 0.5, BASE_Y - DOME_RY * 0.4), 240.0, 0.5, 0.0, 2.4, Color(1.0, 0.78, 0.5))   # one warm ring going OUT from the dome (the pulses' own picture)
+	if _haptics:
+		_buzz(60)
+
+func _c1b_fall_skip() -> void:
+	if _c1b_fall >= 0.0 and not _c1b_fall_over:
+		_c1b_n.skip = int(_c1b_n.skip) + 1
+		_c1b_fall = C1B_FALL_T
+		_c1b_fall_done(true)
+
+# once a frame while the fight is over (from _process, after it has set `position`): delta is real time
+func _c1b_fall_step(delta: float) -> void:
+	if _c1b_fall < 0.0 or _c1b_fall_over or not game_over:
+		return
+	_c1b_fall += delta
+	var still: bool = _c1b_still()
+	var d: float = delta * C1B_FALL_SLOW
+	if not still and not Perf.lite():   # slow motion: what was in the air drifts on (it can do nothing: the fight is over)
+		for e in enemies:
+			if e.has("vel") and e.vel is Vector2:
+				e.pos += Vector2(e.vel) * d
+		for b in enemy_bullets:
+			if b.has("vel") and b.vel is Vector2:
+				b.pos += Vector2(b.vel) * d
+		for b in bullets:
+			if b.has("vel") and b.vel is Vector2:
+				b.pos += Vector2(b.vel) * d
+		time_alive += d
+	var fx_d: float = delta * 0.5 if not still else d   # (the fall's own bursts play at half speed: slow, but over before the card)
+	_step_effects(fx_d)
+	_mx.step(maxf(delta * 0.8 - fx_d, 0.0))   # (the shards fly a little slower than at a shield break, and are gone before the card)
+	if not still:
+		# each pod pops as its light goes out (Backdrop.pod_dark: one after the other over the fall's first two thirds)
+		var gone: int = clampi(int(_c1b_fall_k() * 6.0), 0, Backdrop.POD_FALL_ORDER.size())
+		while _c1b_fall_pods < gone:
+			var slot: int = int(Backdrop.POD_FALL_ORDER[_c1b_fall_pods])
+			_c1b_fall_pods += 1
+			if slot < _base_slots.size() and String(_base_slots[slot]) != "":
+				_burst(Backdrop.pod_pos(slot, FIELD_W, BASE_Y), 15.0, Color(1.0, 0.72, 0.4), 4 if Perf.lite() else 9)
+		var k: float = 1.0 - _c1b_fall_k()
+		position += Vector2(sin(_c1b_fall * 93.0), cos(_c1b_fall * 71.0)) * k * k * C1B_FALL_SHAKE * _shake_mult
+	if _c1b_fall >= C1B_FALL_T:
+		_c1b_fall_done(false)
+
+func _c1b_fall_done(skipped: bool) -> void:
+	_c1b_fall_over = true
+	position = Vector2(0, _safe_top)
+	if _c1b_cover != null and is_instance_valid(_c1b_cover):
+		_c1b_cover.queue_free()
+	_c1b_cover = null
+	if _end_panel == null:
+		return
+	if skipped or Perf.lite() or _c1b_still() or DisplayServer.get_name() == "headless" or not is_inside_tree():
+		_end_panel.modulate.a = 1.0
+	else:
+		_end_panel.create_tween().tween_property(_end_panel, "modulate:a", 1.0, 0.22)
+
+func _c1b_fall_reset() -> void:
+	_c1b_fall = -1.0
+	_c1b_fall_over = false
+	if _c1b_cover != null and is_instance_valid(_c1b_cover):
+		_c1b_cover.queue_free()
+	_c1b_cover = null
+	if _end_panel != null:
+		_end_panel.modulate.a = 1.0
+
+# capture / test hooks: the hull at a share (shield down), and the base falling now
+func _dbg_hull(share: String = "0.24") -> void:
+	shield = 0.0
+	hull = hull_max * clampf(float(share), 0.0, 1.0)
+
+func _dbg_fall() -> void:
+	shield = 0.0
+	hull = 0.0
+	_end_run(false)
+
+# ---- (f) THE CORE PULSE'S THREE STATES, told at the core and nowhere else (drawn under the base's ring):
+#   CHARGING  the dim-gold arc fills clockwise, a small bright bead at its head (a gauge: progress);
+#   READY     steady and unmistakable, with no motion needed (so battery saver and "Reduce motion" show it too): the
+#             ring's inside lit gold, a wide gold band behind the ring, four gold pips outside it;
+#   FIRED     the core flashes white as the wave leaves (the wave itself: _draw_pulse), then the ring is empty.
+# Everything here is filled light that stands still or moves OUTWARD: it can never read as a closing danger ring.
+func _c1b_pulse_state(eye: Vector2, full: bool) -> void:
+	if _pulse_flash > 0.0:
+		Backdrop.dot(self, eye, CORE_RING_OUT - 1.0, Color(1.0, 1.0, 1.0, 0.6 * _pulse_flash * _pulse_flash))
+	if full:
+		Backdrop.dot(self, eye, CORE_RING_OUT, Color(CORE_GOLD, 0.26))
+		draw_arc(eye, CORE_RING_OUT, 0.0, TAU, 48, Color(CORE_GOLD, 0.34), 7.0, true)
+		for i in 4:
+			var d := Vector2.RIGHT.rotated(PI * 0.25 + PI * 0.5 * i)
+			var tip: Vector2 = eye + d * (CORE_RING_OUT + 11.0)
+			var side := Vector2(-d.y, d.x) * 3.4
+			draw_colored_polygon(PackedVector2Array([tip, eye + d * (CORE_RING_OUT + 5.0) + side, eye + d * (CORE_RING_OUT + 5.0) - side]), CORE_GOLD.lerp(Color.WHITE, 0.25))
+		return
+	var k: float = clampf(1.0 - _pulse_t / maxf(_pulse_wait(), 1.0), 0.0, 1.0)
+	if k > 0.01:
+		Backdrop.dot(self, eye + Vector2.UP.rotated(TAU * k) * CORE_RING_OUT, 2.6, CORE_GOLD.lerp(Color.WHITE, 0.3))
+
+# the charge has just turned READY: a sound of its own and ONE tick of the phone (also on battery saver)
+func _c1b_pulse_ready() -> void:
+	if _preview or not _pulse_open() or game_over or stage_cleared:
+		return
+	_c1b_n.ready = int(_c1b_n.ready) + 1
+	Sfx.play("pulse_ready")
+	if _haptics:
+		if Haptic.available():
+			Haptic.tick()
+		else:
+			_buzz(15)
+
+# ---- (g) THE PAID REFRESH'S CONFIRM (the pick screen, _open_cards): the button's second state
+func _c1b_refresh_confirm(cost: int) -> Button:
+	var b := UIKit.gold_button("%d  ·  tap to confirm" % cost, 13)
+	b.icon = Icons.get_icon("crystal")
+	b.expand_icon = true
+	b.add_theme_constant_override("icon_max_width", 20)
+	b.set_meta("refresh_confirm", cost)
+	return b
+
+# (review) the confirm state takes a tap only REFRESH_GUARD_MS after it appeared: it stands exactly where Refresh
+# stood, so the second tap of a fast double tap would otherwise have spent the crystals the confirm is there to guard
+const REFRESH_GUARD_MS := 350
+func _c1b_refresh_live(confirm: Button) -> bool:
+	return confirm.visible and Time.get_ticks_msec() - int(confirm.get_meta("armed_ms", -100000)) >= REFRESH_GUARD_MS
+
+# (review) a booster's aura makes a bug "spit sooner" on the game clock. For a LAUNCHER that would cut the wind-up
+# before a homing missile under the real-time floor again (0.45 s became 0.27 s at x1, 0.2 s at x2): the aura still
+# brings the wind-up's START forward, but never runs inside it.
+func _c1b_boost_dt(e: Dictionary, step: float) -> float:
+	if not e.has("msl"):
+		return step
+	return clampf(float(e.fire_t) - SPIT_WARN - 0.0001, 0.0, step)
+
+func _c1b_refresh_arm(refresh: Button, confirm: Button) -> void:
+	refresh.visible = false
+	confirm.visible = true
+	confirm.modulate.a = 1.0
+	confirm.set_meta("armed_ms", Time.get_ticks_msec())
+	Sfx.play("tap")
+	if not is_inside_tree():
+		return
+	get_tree().create_timer(REFRESH_CONFIRM_S).timeout.connect(func():
+		if is_instance_valid(confirm) and is_instance_valid(refresh) and not confirm.is_queued_for_deletion():
+			confirm.visible = false
+			refresh.visible = true)
+# ==== END C1BASE ====

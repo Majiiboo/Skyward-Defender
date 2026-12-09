@@ -47,7 +47,8 @@ const ROLE_DB := {
 	"enemy":  [-20.0, 2, 0.04],   # a bug or a hazard winding up: a warning to hear
 	"heavy":  [-17.0, 2, 0.03],   # the launcher, a blast, a hit on a boss
 	"ui":     [-15.0, 3, 0.0],    # a confirmation: bought, claimed, upgraded, a card
-	"alert":  [-13.0, 3, 0.0],    # the hero or the base is hurt
+	"alert":  [-13.0, 3, 0.0],    # the HERO is hurt
+	"base":   [-13.0, 3, 0.0],    # the BASE is hurt (c1base, COMBAT-PLAN Pass 1: its own role, so the base's voice is told from the hero's and tuned apart)
 	"big":    [-10.5, 4, 0.0],    # rare moments: a boss, a win, an ascend
 }
 
@@ -183,20 +184,31 @@ const DEFS := {
 		{"wave": "sine", "f": 1175, "f2": 1175, "t": 1.0, "a": 0.005, "dec": 1.6, "h2": 0.2, "vol": 0.3, "delay": 0.42},
 		{"wave": "sine", "f": 2349, "f2": 2349, "t": 0.7, "a": 0.05, "vib": 7.0, "vibd": 0.004, "vol": 0.12, "delay": 0.5}]},
 	# ---------------------------------------------------------------- the hero and the base in trouble
-	"shield": {"role": "alert", "trim": -4.0, "gap": 80, "layers": [
+	"shield": {"role": "base", "trim": -4.0, "gap": 80, "layers": [
 		{"wave": "sine", "f": 520, "f2": 300, "t": 0.14, "a": 0.003, "h2": 0.3, "vol": 0.5},
 		{"wave": "sine", "f": 1400, "f2": 900, "t": 0.06, "a": 0.002, "vol": 0.2},
 		{"wave": "noise", "hp": true, "t": 0.04, "a": 0.0, "vol": 0.22}]},
-	"shield_break": {"role": "alert", "trim": 1.0, "duck": 4.0, "layers": [   # glass giving way
+	"shield_break": {"role": "base", "trim": 1.0, "duck": 4.0, "layers": [   # glass giving way
 		{"wave": "noise", "hp": true, "t": 0.25, "a": 0.001, "dec": 1.5, "vol": 0.5},
 		{"wave": "sine", "f": 2100, "f2": 700, "bend": 2.0, "t": 0.3, "vol": 0.4},
 		{"wave": "sine", "f": 2800, "f2": 1100, "t": 0.22, "vol": 0.25, "delay": 0.03},
 		{"wave": "tri", "f": 300, "f2": 80, "bend": 2.0, "t": 0.3, "vol": 0.5}]},
-	"hull": {"role": "alert", "gap": 80, "layers": [          # a hit on bare metal
-		{"wave": "sine", "f": 120, "f2": 50, "bend": 2.0, "t": 0.24, "a": 0.003, "vol": 0.4},
-		{"wave": "tri", "f": 420, "f2": 180, "bend": 2.0, "t": 0.16, "a": 0.002, "vol": 0.7},
-		{"wave": "noise", "lp": 0.3, "t": 0.12, "a": 0.0, "vol": 0.5},
-		{"wave": "square", "f": 840, "f2": 420, "t": 0.06, "lp": 0.3, "vol": 0.25}]},
+	"hull": {"role": "base", "gap": 80, "layers": [          # a hit on bare metal: a low thud under a dull clank (the hero s "hurt" is a falling buzz an octave up)
+		{"wave": "sine", "f": 110, "f2": 46, "bend": 2.0, "t": 0.28, "a": 0.003, "h2": 0.35, "h3": 0.2, "vol": 0.6},
+		{"wave": "tri", "f": 330, "f2": 150, "bend": 2.0, "t": 0.16, "a": 0.002, "vol": 0.55},
+		{"wave": "noise", "lp": 0.22, "t": 0.14, "a": 0.0, "vol": 0.5},
+		{"wave": "square", "f": 660, "f2": 330, "t": 0.05, "lp": 0.25, "vol": 0.2}]},
+	"base_low": {"role": "base", "trim": -2.0, "gap": 4000, "layers": [   # the hull is under a quarter: two low notes falling (the hero s low_hp is two high beeps on one note); at most every 4 s, and only on a hit
+		{"wave": "tri", "f": 294, "f2": 294, "t": 0.2, "a": 0.01, "dec": 1.2, "h2": 0.3, "vol": 0.5},
+		{"wave": "sine", "f": 588, "f2": 588, "t": 0.16, "a": 0.01, "dec": 1.5, "vol": 0.18},
+		{"wave": "tri", "f": 208, "f2": 196, "t": 0.34, "a": 0.01, "dec": 1.2, "h2": 0.3, "vol": 0.55, "delay": 0.22},
+		{"wave": "sine", "f": 416, "f2": 392, "t": 0.26, "a": 0.01, "dec": 1.5, "vol": 0.18, "delay": 0.22}]},
+	"base_fall": {"role": "big", "trim": -1.0, "duck": 6.0, "layers": [   # THE BASE FALL: the dome gives way (glass), then a long low rumble dying out
+		{"wave": "noise", "hp": true, "t": 0.3, "a": 0.001, "dec": 1.5, "vol": 0.45},
+		{"wave": "sine", "f": 1800, "f2": 500, "bend": 2.0, "t": 0.35, "vol": 0.3},
+		{"wave": "noise", "lp": 0.3, "lp2": 0.05, "t": 1.1, "a": 0.01, "dec": 1.3, "vol": 0.6, "delay": 0.05},
+		{"wave": "sine", "f": 150, "f2": 40, "bend": 1.5, "t": 1.1, "a": 0.005, "h2": 0.4, "h3": 0.25, "vol": 0.8, "delay": 0.05},
+		{"wave": "tri", "f": 300, "f2": 110, "bend": 1.5, "t": 0.8, "a": 0.005, "vol": 0.3, "delay": 0.05}]},
 	"hurt": {"role": "alert", "gap": 120, "layers": [
 		{"wave": "saw", "f": 520, "f2": 160, "bend": 1.5, "t": 0.2, "a": 0.003, "lp": 0.4, "vol": 0.5},
 		{"wave": "sine", "f": 260, "f2": 130, "t": 0.16, "a": 0.003, "vol": 0.3},
@@ -227,6 +239,10 @@ const DEFS := {
 		{"wave": "tri", "f": 196, "f2": 185, "t": 2.8, "a": 0.9, "dec": 0.8, "vib": 2.0, "vibd": 0.01, "vol": 0.3},
 		{"wave": "noise", "lp": 0.06, "t": 2.8, "a": 1.0, "dec": 1.0, "vol": 0.2}]},
 	# ---------------------------------------------------------------- the base and the hero s moves
+	"pulse_ready": {"role": "ui", "trim": -3.0, "gap": 1500, "layers": [   # the Core Pulse is READY (c1base): two soft bell notes rising, once
+		{"wave": "sine", "f": 659, "f2": 659, "t": 0.22, "a": 0.004, "dec": 1.6, "h2": 0.25, "vol": 0.4},
+		{"wave": "sine", "f": 988, "f2": 988, "t": 0.42, "a": 0.004, "dec": 1.6, "h2": 0.25, "vol": 0.45, "delay": 0.11},
+		{"wave": "sine", "f": 1976, "f2": 1976, "t": 0.3, "a": 0.01, "dec": 2.0, "vol": 0.1, "delay": 0.11}]},
 	"pulse": {"role": "big", "trim": -1.0, "duck": 5.0, "layers": [   # Core Pulse: a quick charge, then the wall goes out
 		{"wave": "sine", "f": 200, "f2": 800, "bend": 0.5, "t": 0.18, "a": 0.02, "dec": 1.0, "vol": 0.4},
 		{"wave": "noise", "lp": 0.6, "lp2": 0.1, "t": 0.6, "a": 0.004, "dec": 1.6, "vol": 0.5, "delay": 0.16},

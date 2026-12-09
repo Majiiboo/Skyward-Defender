@@ -541,13 +541,102 @@ static func draw_force_field(c: CanvasItem, centre: Vector2, rx: float, ry: floa
 		c.draw_polyline(arc, Color(col, 0.10), 14.0, true)
 		c.draw_polyline(arc, Color(col, 0.25), 6.0, true)
 		c.draw_polyline(arc, Color(col, 0.95), 2.2, true)
-	var hhalf := PI * 0.5 * hull
-	c.draw_polyline(_ell_pts(centre, rx - 10.0, ry - 10.0, PI, TAU), Color(1.0, 0.55, 0.25, 0.12), 1.0, true)
-	if hull > 0.0:
-		c.draw_polyline(_ell_pts(centre, rx - 10.0, ry - 10.0, -PI / 2.0 - hhalf, -PI / 2.0 + hhalf), Color(1.0, 0.55, 0.25, 0.9), 2.0, true)
+	draw_hull_arc(c, centre, rx - HULL_IN, ry - HULL_IN, hull, t)   # c1base: the hull readable (it was a fixed 2 px orange arc)
 	if hit_t >= 0.0 and hit_t < 0.5:
 		var k := hit_t / 0.5
 		c.draw_polyline(_ell_pts(centre, rx * (1.0 + 0.08 * k), ry * (1.0 + 0.12 * k), PI, TAU), Color(1, 1, 1, (1.0 - k) * 0.5), 3.0, true)
+
+# ---- THE HULL ARC (c1base, COMBAT-PLAN Pass 1: "the base readable"). The hull is what loses fights, and it was one
+# 2 px orange line that never changed. Now: a thick arc under the shield's (the two stay two indicators: the shield
+# is the cool outer line, the hull the warm inner band), shortening from both ends toward the top as before, with
+#   - a NOTCH at half on each side (the 2-star rule is "keep the hull above half"): the arc's ends pass it at 50%;
+#   - three STATES, never told by colour alone: whole (a solid pale-gold band), DAMAGED under 50% (orange, broken into
+#     long segments), CRITICAL under 25% (warning red, UIKit.T_WARN, short segments far apart, thinner);
+#   - a dark bed under it, so it reads on any planet.
+# The critical band swells slowly (a gentle light, not a flicker); with "Reduce motion" it stands still.
+const HULL_IN := 12.0            # how far inside the shield's arc the hull band runs
+const HULL_W := 5.0
+const HULL_N := 96               # steps of the half ellipse the band is cut on (a segment's place never crawls)
+const HULL_HALF := 0.5
+const HULL_CRIT := 0.25
+const HULL_OK_COL := Color(1.0, 0.86, 0.55)
+const HULL_LOW_COL := Color(1.0, 0.55, 0.2)
+
+# 0 = whole, 1 = damaged (under half), 2 = critical (under a quarter)
+static func hull_state(hull: float) -> int:
+	return 2 if hull < HULL_CRIT else (1 if hull < HULL_HALF else 0)
+
+# how a state looks: {col, w = width, per / on = of every `per` steps `on` are drawn (per 0 = solid)}
+static func hull_look(state: int) -> Dictionary:
+	match state:
+		2: return {"col": UIKit.T_WARN, "w": HULL_W - 0.5, "per": 4, "on": 2}
+		1: return {"col": HULL_LOW_COL, "w": HULL_W - 0.5, "per": 6, "on": 4}
+	return {"col": HULL_OK_COL, "w": HULL_W, "per": 0, "on": 0}
+
+# the runs of steps drawn for this much hull: [[from, to], ...] (step indices on the HULL_N grid, to = one past)
+static func hull_runs(hull: float) -> Array:
+	var out: Array = []
+	if hull <= 0.0:
+		return out
+	var lk := hull_look(hull_state(hull))
+	var mid: int = HULL_N / 2
+	var reach: int = clampi(ceili(mid * clampf(hull, 0.0, 1.0)), 1, mid)
+	var per: int = int(lk.per)
+	var from := -1
+	for i in range(mid - reach, mid + reach + 1):
+		var j: int = i - mid if i >= mid else mid - 1 - i   # counted outward from the top, the same on both sides
+		var on: bool = i < mid + reach and (per == 0 or j % per < int(lk.on))
+		if on and from < 0:
+			from = i
+		elif not on and from >= 0:
+			out.append([from, i])
+			from = -1
+	return out
+
+static func draw_hull_arc(c: CanvasItem, centre: Vector2, rx: float, ry: float, hull: float, t: float) -> void:
+	var pts := _ell_pts(centre, rx, ry, PI, TAU, HULL_N)
+	var st := hull_state(hull)
+	var lk := hull_look(st)
+	var col: Color = lk.col
+	c.draw_polyline(pts, Color(col, 0.13 if st == 0 else 0.26), 1.5, true)   # the faint track: how much is gone (in the state s colour)
+	for side in [HULL_N / 4, HULL_N * 3 / 4]:   # the notch at half, on both sides: a short tick across the track
+		var p: Vector2 = pts[side]
+		var n: Vector2 = Vector2((p.x - centre.x) / maxf(rx * rx, 1.0), (p.y - centre.y) / maxf(ry * ry, 1.0)).normalized()
+		c.draw_line(p - n * 6.5, p + n * 6.5, Color(0.0, 0.01, 0.03, 0.6), 4.0, true)
+		c.draw_line(p - n * 5.5, p + n * 5.5, Color(1.0, 0.97, 0.9, 0.9), 1.8, true)
+	if hull <= 0.0:
+		return
+	var a := 0.95
+	if st == 2:   # critical: a slow swell (never a flicker); still under "Reduce motion"
+		var mo := UIKit.mo()
+		if not (mo != null and mo.reduced):
+			a = 0.78 + 0.2 * (0.5 + 0.5 * sin(t * 2.6))
+	# (review: the pieces are cut once for a hull step and kept, not sliced again every frame; the band is drawn once
+	# over its glow, not twice; on battery saver the glow and the lit spine are left out: the state is still told by
+	# the colour AND the broken band. Critical was 25 smoothed lines a frame, now 20, and 10 on battery saver.)
+	var lite: bool = Perf.lite()
+	for seg: PackedVector2Array in _hull_segs(pts, centre, rx, ry, hull):
+		c.draw_polyline(seg, Color(0.0, 0.01, 0.03, 0.55), float(lk.w) + 2.5, true)   # the dark bed
+		if st == 2 and not lite:   # critical: a red glow round each piece, so the thin broken band still carries
+			c.draw_polyline(seg, Color(1.0, 0.2, 0.22, 0.3 * a), float(lk.w) + 9.0, true)
+		c.draw_polyline(seg, Color(col, a), float(lk.w), true)
+		if not lite:
+			c.draw_polyline(seg, Color(col.lerp(Color.WHITE, 0.55 if st < 2 else 0.3), a * 0.75), 1.2, true)   # a lit spine, so the band is a band and not a smear
+
+static var _hull_seg_memo := {}
+static func _hull_segs(pts: PackedVector2Array, centre: Vector2, rx: float, ry: float, hull: float) -> Array:
+	var key := [centre, rx, ry, hull_state(hull), clampi(ceili((HULL_N / 2) * clampf(hull, 0.0, 1.0)), 1, HULL_N / 2)]
+	if _hull_seg_memo.has(key):
+		return _hull_seg_memo[key]
+	if _hull_seg_memo.size() >= 64:
+		_hull_seg_memo.clear()
+	var out: Array = []
+	for run in hull_runs(hull):
+		var seg := pts.slice(int(run[0]), int(run[1]) + 1)
+		if seg.size() >= 2:
+			out.append(seg)
+	_hull_seg_memo[key] = out
+	return out
 
 # ---- THE CORE BASE (2026-11-10; Rudy picked "core and pods" over a skyline deck and a carrier hull).
 # One core at the bottom centre, four round pods on arms around it, all under the force field. It
@@ -720,6 +809,16 @@ static func _draw_core_art(c: CanvasItem, width: float, base_y: float, t: float,
 	var eye := core_eye(width, base_y, s)
 	var live := power > 0.0
 	var beat := 0.5 + 0.5 * sin(t * 2.4)
+	# c1base, THE BASE SHOWS ITS WOUNDS (the fight hands them in Backdrop.wound; empty = the Base tab, the store art: as before)
+	var ws: Dictionary = wound
+	var hurt: bool = not ws.is_empty()
+	var w_hull: float = clampf(float(ws.get("hull", 1.0)), 0.0, 1.0)
+	var w_fall: float = clampf(float(ws.get("fall", 0.0)), 0.0, 1.0)
+	var w_still: bool = bool(ws.get("still", false))
+	var wt: float = float(ws.get("t", t))
+	var crit: bool = hurt and (w_hull < HULL_CRIT or w_fall > 0.0)
+	if hurt:   # the base BREATHES: slow at rest (one breath in about five seconds), a still light under "Reduce motion"
+		beat = 0.6 if w_still else 0.5 + 0.5 * sin(wt * BREATH_REST)
 	# arms: Luna's strut stretched from the core to each pod, its light line in the building's colour
 	var arm := base_art("arm")
 	for i in mini(pods.size(), POD_OFFS.size()):
@@ -735,9 +834,10 @@ static func _draw_core_art(c: CanvasItem, width: float, base_y: float, t: float,
 			tint = Color(pd.col).lerp(Color.WHITE, 0.45 - 0.25 * lift)
 		elif not bool(pd.get("open", false)):
 			tint = Color(0.35, 0.4, 0.5, 0.55)
-		c.draw_texture_rect(arm, Rect2(0, -th * 0.5, len, th), false, tint * _dim_tint(float(pd.get("dim", 0.0))))
+		var a_dark: float = pod_dark(i, w_hull, w_fall, float(pd.get("flash", 0.0))) if hurt else 0.0
+		c.draw_texture_rect(arm, Rect2(0, -th * 0.5, len, th), false, tint * _dim_tint(float(pd.get("dim", 0.0))) * _dark_tint(a_dark))
 		c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-		if on and live:
+		if on and live and a_dark < 0.5:   # (a pod gone dark: no light runs out to it any more)
 			var u := fposmod(t * 0.55 + i * 0.27, 1.0)
 			dot(c, eye.lerp(p, u), 2.4 * ks, Color(Color(pd.col).lerp(Color.WHITE, 0.4), 0.95 * sin(u * PI)))
 			if lift > 0.0:   # the pod picked: a second light runs the other way, so its strut reads "connected"
@@ -747,15 +847,48 @@ static func _draw_core_art(c: CanvasItem, width: float, base_y: float, t: float,
 	var cw := CORE_W * kc
 	var ch := cw * CORE_ASPECT
 	var cr := Rect2(eye - Vector2(cw * CORE_EYE_IN.x, ch * CORE_EYE_IN.y), Vector2(cw, ch))
+	var c_sw: float = 0.0   # the critical light's swell (0 = not critical): steady under "Reduce motion", gone in the fall
+	if crit:
+		c_sw = (0.85 if w_still else 0.62 + 0.38 * (0.5 + 0.5 * sin(wt * BREATH_CRIT))) * (1.0 - smoothstep(0.0, 0.6, w_fall))
+		soft_glow(c, eye + Vector2(0.0, -14.0 * kc), 104.0 * kc, Color(CRIT_RED, 0.9 * c_sw))   # behind the dome: its whole outline stands in red light
 	var th_id := theme_of_col(theme)
 	var dressed: Texture2D = base_art("core_" + th_id) if th_id != "" and CORE_THEME_RECT.has(th_id) else null
 	if dressed != null:   # a whole theme fielded: Luna's core dressed for it, on the plain core's canvas
 		var tr: Rect2 = CORE_THEME_RECT[th_id]
-		c.draw_texture_rect(dressed, Rect2(cr.position + cr.size * tr.position, cr.size * tr.size), false)
+		c.draw_texture_rect(dressed, Rect2(cr.position + cr.size * tr.position, cr.size * tr.size), false, _dark_tint(w_fall * 0.7) if hurt else Color.WHITE)
 	else:
-		c.draw_texture_rect(base_art("core"), cr, false)
+		c.draw_texture_rect(base_art("core"), cr, false, _dark_tint(w_fall * 0.7) if hurt else Color.WHITE)
 	var lcol := Color(1, 1, 1, 0.7 + 0.3 * beat) if live else Color(2.2, 0.75, 0.35, 0.75 + 0.25 * beat)
-	c.draw_texture_rect(base_art("core_light"), cr, false, lcol)
+	if not hurt:
+		c.draw_texture_rect(base_art("core_light"), cr, false, lcol)
+	else:
+		# the base's light is its health: dimmer as the hull goes; CRITICAL (under a quarter) it turns warning red and
+		# swells slowly (a gentle light, about 2.4 s a swell, never a flicker; steady under "Reduce motion"); in the
+		# fall it goes out
+		if crit:
+			lcol = Color(1.0, 0.55, 0.6, 0.3)   # (her cool light nearly out: the red one below takes its place)
+		else:
+			lcol.a *= lerpf(0.5, 1.0, smoothstep(HULL_CRIT, 1.0, w_hull))
+		lcol.a *= 1.0 - smoothstep(0.0, 0.55, w_fall)
+		var lt: Texture2D = base_art("core_light")
+		var lsz: Vector2 = lt.get_size()
+		# her light picture in pieces (cropped, never repainted): the eye and its arch, then the four window glows
+		# along the rim, which go out one by one with the pods
+		c.draw_texture_rect_region(lt, Rect2(cr.position, Vector2(cr.size.x, cr.size.y * WIN_TOP)), Rect2(Vector2.ZERO, Vector2(lsz.x, lsz.y * WIN_TOP)), lcol)
+		for wi in WIN_X.size() - 1:
+			var x0: float = float(WIN_X[wi])
+			var x1: float = float(WIN_X[wi + 1])
+			var wa: float = 1.0
+			if wi >= 1 and wi <= 4:
+				wa = 1.0 - pod_dark(int(WIN_POD[wi - 1]), w_hull, w_fall, 0.0)
+			if wa > 0.01:
+				c.draw_texture_rect_region(lt, Rect2(cr.position + Vector2(cr.size.x * x0, cr.size.y * WIN_TOP), Vector2(cr.size.x * (x1 - x0), cr.size.y * (1.0 - WIN_TOP))),
+					Rect2(Vector2(lsz.x * x0, lsz.y * WIN_TOP), Vector2(lsz.x * (x1 - x0), lsz.y * (1.0 - WIN_TOP))), Color(lcol.r, lcol.g, lcol.b, lcol.a * wa))
+		if c_sw > 0.01:   # the critical light itself, at the eye: red, slow
+			soft_glow(c, eye, 40.0 * kc, Color(CRIT_RED, c_sw))
+			dot(c, eye, 8.5 * kc, Color(CRIT_RED.lerp(Color.WHITE, 0.25), c_sw))
+			dot(c, eye, 3.4 * kc, Color(1.0, 0.86, 0.82, c_sw))
+		_draw_wounds(c, cr, kc, w_hull, w_fall, crit)
 	if live and theme.a > 0.0:   # a whole theme (Base.THEMES): a glow and a ring of its colour over the eye
 		soft_glow(c, eye, 40.0 * kc, Color(theme, 0.75 + 0.25 * beat))
 		c.draw_arc(eye, 15.0 * kc, 0.0, TAU, 40, Color(theme.lerp(Color.WHITE, 0.2), 0.85), 2.5 * kc, true)
@@ -765,7 +898,9 @@ static func _draw_core_art(c: CanvasItem, width: float, base_y: float, t: float,
 		var p := pod_pos(i, width, base_y, s)
 		var lift: float = clampf(float(pd.get("lift", 0.0)), 0.0, 1.0)
 		var pk := ks * (1.0 + 0.12 * lift)   # the pod picked on the Base tab stands 12% bigger
-		var dm := _dim_tint(float(pd.get("dim", 0.0)))
+		var p_dark: float = pod_dark(i, w_hull, w_fall, float(pd.get("flash", 0.0))) if hurt else 0.0   # c1base: this pod s light has gone out
+		var dm := _dim_tint(float(pd.get("dim", 0.0))) * _dark_tint(p_dark)
+		var p_lit: float = 1.0 - 0.88 * p_dark   # (review: a dark pod's RIMS go out too. A whole theme's rim, an evolved building's rings and a base card's gold ring kept burning at full light on a pod that was meant to be out: on a themed base no pod ever looked dark, and all four stayed lit through the fall)
 		var d := POD_D * pk / POD_FILL
 		var rect := Rect2(p - Vector2(d, d) * 0.5, Vector2(d, d))
 		if not bool(pd.get("open", false)):   # a slot not opened yet: a dark, faded pod
@@ -798,24 +933,130 @@ static func _draw_core_art(c: CanvasItem, width: float, base_y: float, t: float,
 		var half := POD_D * pk * 0.31 * (1.0 + 0.12 * fl) * _fit_of(tx)
 		if theme.a > 0.0:   # a whole theme (Base.THEMES): a rim of its colour round every built pod, a soft glow under it
 			var tr := POD_D * pk * 0.5
-			c.draw_arc(p, tr + 1.0 * pk, 0.0, TAU, 48, Color(theme, 0.28), 6.0, true)
-			c.draw_arc(p, tr + 1.0 * pk, 0.0, TAU, 48, Color(theme.lerp(Color.WHITE, 0.25), 0.8 + 0.2 * sin(t * 2.0 + i)), 2.2, true)
+			c.draw_arc(p, tr + 1.0 * pk, 0.0, TAU, 48, Color(theme, 0.28 * p_lit), 6.0, true)
+			c.draw_arc(p, tr + 1.0 * pk, 0.0, TAU, 48, Color(theme.lerp(Color.WHITE, 0.25), (0.8 + 0.2 * sin(t * 2.0 + i)) * p_lit), 2.2, true)
 		if bool(pd.get("evo", false)):   # an EVOLVED building (Base.EVOS): a steady rim and slow rings of light breathing out from the pod, in its colour
 			var ecol: Color = Color(pd.col).lerp(Color.WHITE, 0.35)
 			var er := POD_D * pk * 0.5
-			c.draw_arc(p, er + 2.0 * pk, 0.0, TAU, 48, Color(ecol, 0.7 + 0.25 * sin(t * 1.6 + i)), 2.5, true)
+			c.draw_arc(p, er + 2.0 * pk, 0.0, TAU, 48, Color(ecol, (0.7 + 0.25 * sin(t * 1.6 + i)) * p_lit), 2.5, true)
 			for ei in 2:
 				var eu := fposmod(t * 0.33 + i * 0.21 + ei * 0.5, 1.0)
-				c.draw_arc(p, er + (2.0 + 17.0 * eu) * pk, 0.0, TAU, 48, Color(ecol, 0.9 * (1.0 - eu)), 3.6 * (1.0 - eu) + 0.8, true)
+				c.draw_arc(p, er + (2.0 + 17.0 * eu) * pk, 0.0, TAU, 48, Color(ecol, 0.9 * (1.0 - eu) * p_lit), 3.6 * (1.0 - eu) + 0.8, true)
 		if gold:   # a gold ring that turns round the pod
 			for gi in 3:
 				var ga: float = t * 1.4 + TAU * gi / 3.0
-				c.draw_arc(p, POD_D * pk * 0.54, ga, ga + 1.25, 14, Color(1.0, 0.85, 0.4, 0.85), 2.0, true)
+				c.draw_arc(p, POD_D * pk * 0.54, ga, ga + 1.25, 14, Color(1.0, 0.85, 0.4, 0.85 * p_lit), 2.0, true)
 		if lift > 0.0:   # picked = SELECTED (SETTLED 7 Dec, grammar addendum): a lit frame in COOL light round the rim, breathing (its own colour stays in the pool under it; warm reads as "in use")
 			c.draw_arc(p, POD_D * pk * 0.5 + 3.0 * pk, 0.0, TAU, 56, Color(0.82, 0.92, 1.0, lift * (0.75 + 0.2 * sin(t * 3.0))), 2.5, true)
 		c.draw_texture_rect(tx, Rect2(p - Vector2(half, half), Vector2(half, half) * 2.0), false, dm)
 		if fl > 0.0:
 			c.draw_arc(p, POD_D * pk * 0.5 + (4.0 + 14.0 * (1.0 - fl)) * pk, 0.0, TAU, 40, Color(col, 0.7 * fl), 1.5, true)
+	if hurt and pods.size() > WISP_POD and bool((pods[WISP_POD] as Dictionary).get("open", false)) and (pods[WISP_POD] as Dictionary).get("tex") != null:
+		var wk: float = maxf(1.0 - smoothstep(HULL_HALF - 0.08, HULL_HALF, w_hull), w_fall)   # in under half a hull
+		if wk > 0.01:
+			_draw_wisp(c, pod_pos(WISP_POD, width, base_y, s) + Vector2(0.0, -POD_D * ks * 0.34), ks, wt, wk, w_still or bool(ws.get("lite", false)))
+
+# ---- THE BASE'S WOUNDS (c1base, COMBAT-PLAN Pass 1: "the base's light is its health"). The fight sets `wound` just
+# before it draws the base and empties it after: {"hull": 0..1, "fall": 0..1 (the base fall, 0 = standing), "still":
+# bool (Reduce motion), "lite": bool (battery saver), "t": seconds on a clock that also runs in the fall}.
+#   - the base BREATHES: the core's light swells slowly at rest (BREATH_REST); a pod flashes when its building acts;
+#   - it goes DARK IN PIECES: each pod (its strut's light, its own colour, its window on the core's rim) goes out as
+#     the hull passes POD_OUT_AT, one by one, outer pods first; a pod whose building acts lights up for that moment;
+#   - under half: Luna's cracks on the dome (base/dome_crack_1.png) and a wisp of smoke from the first dark pod
+#     (base/smoke_wisp.png); under a quarter: her heavy cracks (base/dome_crack_2.png), the light turns warning red
+#     and swells slowly (BREATH_CRIT: gentle, never a flicker; a steady red light under "Reduce motion").
+# Luna's three pictures are AWAITED: until they are in base/, thin light cracks and soft grey puffs stand in (code).
+#   dome_crack_1.png, dome_crack_2.png: on the plain core's canvas (the same crop and size as base/core.png), only the
+#     cracks painted, the rest see-through; _2 is the whole critical picture (it holds _1's cracks too).
+#   smoke_wisp.png: one wisp, upright, its foot at the bottom middle of the picture, see-through around it.
+static var wound := {}
+const BREATH_REST := 1.25        # radians a second: one breath in about five seconds
+const BREATH_CRIT := 2.6         # the critical swell: about 2.4 s (slow enough to never read as a flicker)
+const CRIT_RED := Color(1.0, 0.24, 0.24)   # the critical LIGHT (a glow needs more red than the flat token; the hull band itself is UIKit.T_WARN)
+const POD_OUT_AT := [0.8, 0.4, 0.2, 0.6]   # by slot: the hull share under which that pod's light goes out (outer left, outer right, then the inner two)
+const POD_FALL_ORDER := [0, 3, 1, 2]       # the same order, for the fall (the ones still lit go out one after the other)
+const WISP_POD := 0
+const WIN_TOP := 0.921           # core_light.png: the window glows sit under this share of its height ...
+const WIN_X := [0.0, 0.28, 0.39, 0.5, 0.61, 0.72, 1.0]   # ... in these columns (the four in the middle are the windows)
+const WIN_POD := [0, 1, 2, 3]    # which pod each window goes out with (left to right, as the pods stand)
+
+# how dark a pod is (0 = lit, 1 = out) at this much hull; flash = its building acting right now (it lights up)
+static func pod_dark(i: int, hull: float, fall: float, flash: float) -> float:
+	var at: float = float(POD_OUT_AT[clampi(i, 0, POD_OUT_AT.size() - 1)])
+	var d: float = 1.0 - smoothstep(at - 0.03, at + 0.03, hull)
+	if fall > 0.0:
+		d = maxf(d, clampf(fall * 6.0 - float(POD_FALL_ORDER.find(i)), 0.0, 1.0))
+	return d * (1.0 - clampf(flash, 0.0, 1.0))
+
+# how many pods are out (for tests and captures)
+static func pods_out(hull: float) -> int:
+	var n := 0
+	for i in POD_OUT_AT.size():
+		n += 1 if pod_dark(i, hull, 0.0, 0.0) > 0.5 else 0
+	return n
+
+static func _dark_tint(d: float) -> Color:
+	return Color.WHITE.lerp(Color(0.3, 0.33, 0.42, 1.0), clampf(d, 0.0, 1.0))
+
+# the stand-in cracks, as shares of the core picture: [level (1 = damaged, 2 = critical only), points...]
+const CRACKS := [
+	[1, Vector2(0.30, 0.20), Vector2(0.355, 0.31), Vector2(0.325, 0.40), Vector2(0.39, 0.50), Vector2(0.37, 0.60)],
+	[1, Vector2(0.355, 0.31), Vector2(0.43, 0.345), Vector2(0.455, 0.42)],
+	[1, Vector2(0.71, 0.24), Vector2(0.665, 0.33), Vector2(0.705, 0.43), Vector2(0.67, 0.52)],
+	[2, Vector2(0.52, 0.07), Vector2(0.555, 0.18), Vector2(0.505, 0.27), Vector2(0.56, 0.37), Vector2(0.535, 0.45)],
+	[2, Vector2(0.555, 0.18), Vector2(0.62, 0.21)],
+	[2, Vector2(0.19, 0.47), Vector2(0.265, 0.535), Vector2(0.235, 0.63), Vector2(0.29, 0.70)],
+	[2, Vector2(0.81, 0.45), Vector2(0.765, 0.545), Vector2(0.80, 0.64)],
+	[2, Vector2(0.705, 0.43), Vector2(0.77, 0.47)],
+	[2, Vector2(0.39, 0.50), Vector2(0.455, 0.55)],
+]
+
+static func crack_alpha(level: int, hull: float, fall: float) -> float:
+	var at: float = HULL_HALF if level == 1 else HULL_CRIT
+	return maxf(1.0 - smoothstep(at - 0.07, at, hull), smoothstep(0.0, 0.15, fall))
+
+static func _draw_wounds(c: CanvasItem, cr: Rect2, kc: float, hull: float, fall: float, crit: bool) -> void:
+	var a1 := crack_alpha(1, hull, fall)
+	var a2 := crack_alpha(2, hull, fall)
+	if a1 <= 0.01:
+		return
+	var t1 := base_art("dome_crack_1")
+	var t2 := base_art("dome_crack_2")
+	if t1 != null and t2 != null:   # Luna's overlays: the damaged one, cross-faded into the critical one
+		if a1 * (1.0 - a2) > 0.01:
+			c.draw_texture_rect(t1, cr, false, Color(1, 1, 1, a1 * (1.0 - a2)))
+		if a2 > 0.01:
+			c.draw_texture_rect(t2, cr, false, Color(1, 1, 1, a2))
+		return
+	var lit := Color(1.0, 0.84, 0.7) if crit else Color(0.82, 0.92, 1.0)   # (critical: the red light inside shows through them)
+	for cd in CRACKS:
+		var a: float = a1 if int(cd[0]) == 1 else a2
+		if a <= 0.01:
+			continue
+		var pts := PackedVector2Array()
+		for i in range(1, (cd as Array).size()):
+			pts.append(cr.position + cr.size * Vector2(cd[i]))
+		c.draw_polyline(pts, Color(0.0, 0.01, 0.04, 0.6 * a), 2.6 * kc, true)
+		c.draw_polyline(pts, Color(lit, 0.85 * a), 1.0 * kc, true)
+
+# a wisp of smoke rising from `foot` (the top of a pod): Luna's base/smoke_wisp.png swaying a little, or soft grey
+# puffs until it is in. still = it stands (Reduce motion, battery saver).
+static func _draw_wisp(c: CanvasItem, foot: Vector2, ks: float, t: float, a: float, still: bool) -> void:
+	var wtex := base_art("smoke_wisp")
+	if wtex != null:
+		var h: float = 62.0 * ks
+		var w: float = h * wtex.get_width() / float(maxi(wtex.get_height(), 1))
+		var sway: float = 0.0 if still else sin(t * 0.9) * 0.07
+		c.draw_set_transform(foot, sway, Vector2.ONE)
+		c.draw_texture_rect(wtex, Rect2(-w * 0.5, -h, w, h), false, Color(1, 1, 1, 0.8 * a * (1.0 if still else 0.85 + 0.15 * sin(t * 1.7))))
+		c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		return
+	for j in 4:
+		var u: float = (0.14 + 0.24 * j) if still else fposmod(t * 0.22 + j * 0.25, 1.0)
+		var at := foot + Vector2(sin(u * 5.0 + j * 1.7) * 5.0 * ks + u * 9.0 * ks, -u * 54.0 * ks)
+		var pa: float = a * minf(u * 6.0, 1.0) * (1.0 - u) * 0.9
+		dot(c, at, (5.5 + 11.0 * u) * ks, Color(0.02, 0.03, 0.06, 0.45 * pa))   # (a dark heart, so it reads on a bright planet too)
+		dot(c, at, (4.5 + 9.5 * u) * ks, Color(0.7, 0.72, 0.78, 0.62 * pa))
 
 # a pod that steps back (dim 0..1, the Base tab's pods not picked): darker and a little bluer, never gone
 static func _dim_tint(dim: float) -> Color:
