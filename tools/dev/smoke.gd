@@ -280,6 +280,9 @@ func _initialize() -> void:
 	# ---- SWEEP1: the small settled fixes of 9 Dec (REVIEW-sweep1.md) ----
 	await _check_sweep1()
 	# ---- end SWEEP1 ----
+	# ---- C1BASE (COMBAT-PLAN Pass 1: the base, boss timing, trust; REVIEW-c1base.md) ----
+	_check_c1base()
+	# ---- end C1BASE ----
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -1472,6 +1475,7 @@ func _check_spotters() -> void:
 	_expect(bc._spot_try(sp, Vector2(200.0, 270.0)) == 1 and bc._spots.size() == 3, "spotters: with the mark gone, the third circle goes down")
 	_expect(bc._spot_try(sp, Vector2(200.0, 270.0)) == 0 and bc._spots.size() == 3, "spotters: three is the most; past it, the ordinary shot")
 	boss.atk_t = 0.0001
+	boss.atk_w = true   # (c1base: her warning has run: the attack clock counts real seconds inside it)
 	boss.atk_n = 0   # (her round starts with "aim")
 	bc._boss_attack(boss, dt)
 	_expect(not boss.has("lock") and int(boss.atk_n) == 0, "spotters: with three circles down a boss waits a breath before her mark")
@@ -17311,3 +17315,245 @@ func _check_sweep1() -> void:
 	Progress.write(keep)
 	print("sweep1: checked (%d failures in all so far)" % fails)
 # ==== END SWEEP1 ====
+
+# ==== C1BASE (COMBAT-PLAN Pass 1, the base / boss-timing / trust half; REVIEW-c1base.md) ====
+# (a) the hull arc: thick, a notch at half, three states never told by colour alone
+# (b) a base hit answers at the bottom: an edge pulse that is an event, a buzz that is rate-limited, its own sounds
+# (c) the base's wounds: pods and windows go out one by one, cracks under half and under a quarter, a gentle critical light
+# (d) the base fall: only a lost base, 1-1.5 s, the card built at once and held back, skippable
+# (e) warnings in real time: boss warnings 0.6 s at every planet boss and speed; circles, lobs, launchers never under the floor
+# (f) the Core Pulse turns READY with a sound and a tick, on battery saver too
+# (g) the paid refresh spends only from its confirm state
+func _check_c1base() -> void:
+	var B = load("res://battle.gd")
+	var src := FileAccess.get_file_as_string("res://battle.gd")
+	var bsrc := FileAccess.get_file_as_string("res://backdrop.gd")
+	# ---- (a) the hull arc
+	_expect(Backdrop.hull_state(1.0) == 0 and Backdrop.hull_state(0.5) == 0 and Backdrop.hull_state(0.49) == 1 and Backdrop.hull_state(0.25) == 1 and Backdrop.hull_state(0.24) == 2,
+		"c1base hull: whole to half, damaged under half, critical under a quarter")
+	var l0: Dictionary = Backdrop.hull_look(0)
+	var l1: Dictionary = Backdrop.hull_look(1)
+	var l2: Dictionary = Backdrop.hull_look(2)
+	_expect(float(l0.w) >= 4.5 and float(l2.w) >= 4.0, "c1base hull: a thick arc (%.1f px whole, %.1f px critical; it was 2)" % [float(l0.w), float(l2.w)])
+	_expect(Color(l2.col) == UIKit.T_WARN and Color(l1.col) != Color(l0.col) and Color(l1.col) != Color(l2.col), "c1base hull: orange under half, warning red (UIKit.T_WARN) under a quarter")
+	_expect(int(l0.per) == 0 and int(l1.per) > 0 and int(l2.per) > 0 and float(l1.on) / float(l1.per) > float(l2.on) / float(l2.per),
+		"c1base hull: never colour alone: whole is solid, damaged is broken into segments, critical into fewer and shorter ones")
+	var r_full: Array = Backdrop.hull_runs(1.0)
+	var r_half: Array = Backdrop.hull_runs(0.5)
+	var r_dmg: Array = Backdrop.hull_runs(0.49)
+	var r_crit: Array = Backdrop.hull_runs(0.2)
+	_expect(r_full.size() == 1 and int(r_full[0][0]) == 0 and int(r_full[0][1]) == int(Backdrop.HULL_N), "c1base hull: a whole hull is one band, end to end")
+	_expect(r_half.size() == 1 and int(r_half[0][0]) == int(Backdrop.HULL_N) / 4 and int(r_half[0][1]) == int(Backdrop.HULL_N) * 3 / 4, "c1base hull: at exactly half the band ends ON the two notches (%s)" % str(r_half))
+	_expect(r_dmg.size() >= 5 and r_crit.size() >= 3 and Backdrop.hull_runs(0.0).is_empty(), "c1base hull: under half it is in pieces (%d), under a quarter too (%d), and gone at 0" % [r_dmg.size(), r_crit.size()])
+	_expect(bsrc.contains("draw_hull_arc(c, centre, rx - HULL_IN, ry - HULL_IN, hull, t)") and not bsrc.contains("Color(1.0, 0.55, 0.25, 0.9), 2.0, true)"), "c1base hull: the force field draws the new arc (the fixed 2 px orange line is gone)")
+	# ---- (c) the wounds
+	_expect(Backdrop.pods_out(1.0) == 0 and Backdrop.pods_out(0.74) == 1 and Backdrop.pods_out(0.55) == 2 and Backdrop.pods_out(0.35) == 3 and Backdrop.pods_out(0.15) == 4,
+		"c1base wounds: the pods' lights go out one by one as the hull falls (%d %d %d %d %d)" % [Backdrop.pods_out(1.0), Backdrop.pods_out(0.74), Backdrop.pods_out(0.55), Backdrop.pods_out(0.35), Backdrop.pods_out(0.15)])
+	_expect(Backdrop.pod_dark(0, 0.1, 0.0, 1.0) <= 0.01 and Backdrop.pod_dark(0, 0.1, 0.0, 0.0) >= 0.99, "c1base wounds: a dark pod lights up for the moment its building acts")
+	_expect(Backdrop.pod_dark(2, 1.0, 1.0, 0.0) >= 0.99 and Backdrop.pod_dark(2, 1.0, 0.05, 0.0) <= 0.01, "c1base wounds: in the fall the pods still lit go out one after the other")
+	_expect(Backdrop.crack_alpha(1, 0.6, 0.0) <= 0.01 and Backdrop.crack_alpha(1, 0.4, 0.0) >= 0.99 and Backdrop.crack_alpha(2, 0.3, 0.0) <= 0.01 and Backdrop.crack_alpha(2, 0.15, 0.0) >= 0.99,
+		"c1base wounds: the first cracks under half, the heavy ones under a quarter")
+	_expect(TAU / float(Backdrop.BREATH_CRIT) >= 2.0 and TAU / float(Backdrop.BREATH_REST) >= 4.0, "c1base wounds: the critical light swells slowly (%.1f s; never a flicker), the base breathes slowly at rest (%.1f s)" % [TAU / float(Backdrop.BREATH_CRIT), TAU / float(Backdrop.BREATH_REST)])
+	_expect(bsrc.contains("base_art(\"dome_crack_1\")") and bsrc.contains("base_art(\"dome_crack_2\")") and bsrc.contains("base_art(\"smoke_wisp\")"), "c1base wounds: the slots for Luna's two crack overlays and her smoke wisp are there (base/dome_crack_1.png, dome_crack_2.png, smoke_wisp.png)")
+	_expect(src.contains("\tBackdrop.wound = _c1b_wound()") and src.contains("\tBackdrop.wound = {}") and Backdrop.wound.is_empty(), "c1base wounds: the fight hands its wounds to the base and takes them back (the Base tab stays whole)")
+	# ---- (b) a base hit answers at the bottom
+	var bn = B.new()
+	bn.shield_max = 100.0
+	bn.shield = 0.0
+	bn.hull_max = 100.0
+	bn.hull = 100.0
+	bn._hurt_base(5.0)
+	_expect(int(bn._c1b_n.edge) == 1 and is_equal_approx(bn._c1b_edge_t, float(B.C1B_EDGE_T)) and is_equal_approx(bn._c1b_edge_k, 1.0) and int(bn._c1b_n.buzz) == 1, "c1base hit: a hit on the hull lights the bottom edge and buzzes once")
+	for i in 8:
+		bn._hurt_base(1.0)
+	_expect(int(bn._c1b_n.edge) == 1 and int(bn._c1b_n.buzz) == 1, "c1base hit: nine hits in one moment are ONE pulse and ONE buzz (an event, never a hum)")
+	var lit := 0.0
+	for i in 60:   # a second of hits, one every frame: the edge is dark for part of it
+		bn._c1b_frame(1.0 / 60.0)
+		bn._hurt_base(0.01)
+		lit += 1.0 / 60.0 if bn._c1b_edge_t > 0.0 else 0.0
+	_expect(lit <= 0.85 and int(bn._c1b_n.edge) >= 2 and int(bn._c1b_n.edge) <= 3 and int(bn._c1b_n.buzz) <= 5, "c1base hit: under a hit a frame the edge still goes dark between pulses (lit %.2f of 1 s, %d pulses, %d buzzes)" % [lit, int(bn._c1b_n.edge), int(bn._c1b_n.buzz)])
+	bn._c1b_frame(1.0)
+	_expect(bn._c1b_edge_t <= 0.0, "c1base hit: the pulse fades by itself in real time")
+	bn.shield = 50.0
+	bn._hurt_base(5.0)
+	_expect(is_equal_approx(bn._c1b_edge_k, 0.6), "c1base hit: a hit the shield took answers too, more quietly")
+	bn.shield = 0.0
+	bn.hull = 30.0
+	bn._hurt_base(4.0)
+	_expect(int(bn._c1b_n.low) == 0, "c1base hit: no low-hull cue above a quarter")
+	bn._hurt_base(4.0)
+	bn._hurt_base(4.0)
+	_expect(bn.hull < 25.0 and int(bn._c1b_n.low) == 1, "c1base hit: crossing under a quarter starts the low-hull cue, once (hull %.0f)" % bn.hull)
+	var hull0: float = bn.hull
+	bn._c1b_frame(2.0)
+	bn._hurt_base(0.5, true)
+	bn._hurt_base(0.5, true)
+	_expect(bn.hull < hull0 and int(bn._c1b_n.edge) >= 1 and bn._c1b_edge_t > 0.0, "c1base hit: a nibble on the bare hull answers too")
+	bn.free()
+	_expect(Sfx.ROLE_DB.has("base") and String(Sfx.DEFS["hull"].role) == "base" and String(Sfx.DEFS["shield"].role) == "base" and String(Sfx.DEFS["hurt"].role) == "alert" and String(Sfx.DEFS["low_hp"].role) == "alert",
+		"c1base sound: the base has a role of its own, apart from the hero's hit")
+	_expect(Sfx.DEFS.has("base_low") and int(Sfx.DEFS["base_low"].gap) >= 3000 and Sfx.DEFS.has("base_fall") and Sfx.DEFS.has("pulse_ready"), "c1base sound: a low-hull cue (at most every %d ms), the base fall, the pulse ready" % int(Sfx.DEFS.get("base_low", {}).get("gap", 0)))
+	for nm in ["hull", "base_low", "base_fall", "pulse_ready"]:
+		var wav: AudioStreamWAV = Sfx.build(nm)
+		_expect(wav != null and wav.data.size() > 2000, "c1base sound: %s builds" % nm)
+	# ---- (d) the base fall
+	_expect(float(B.C1B_FALL_T) >= 1.0 and float(B.C1B_FALL_T) <= 1.5, "c1base fall: 1 to 1.5 seconds (%.2f)" % float(B.C1B_FALL_T))
+	var e0: int = src.find("func _end_run(won: bool)")
+	var e1: int = src.find("\nfunc ", e0 + 5)
+	var end_src: String = src.substr(e0, e1 - e0)
+	_expect(end_src.contains("\t_show_end(won)\n\t_c1b_fall_begin(won)") and end_src.find("_end_flush(") < end_src.find("_show_end(won)"),
+		"c1base fall: it starts only after the loss is decided, saved and its card built")
+	var bf = B.new()
+	bf._end_panel = Control.new()
+	bf.add_child(bf._end_panel)
+	bf.hull_max = 100.0
+	bf.hull = 40.0
+	bf.pilot_hp = 0.0
+	bf.game_over = true
+	bf._c1b_fall_begin(false)
+	_expect(bf._c1b_fall < 0.0 and is_equal_approx(bf._end_panel.modulate.a, 1.0), "c1base fall: a fallen HERO (the base still standing) gets his card at once, no base fall")
+	bf.hull = 0.0
+	bf._c1b_fall_begin(true)
+	_expect(bf._c1b_fall < 0.0, "c1base fall: never on a win")
+	bf._c1b_fall_begin(false)
+	_expect(is_equal_approx(bf._c1b_fall, 0.0) and bf._end_panel.modulate.a <= 0.01 and bf._c1b_cover != null and int(bf._c1b_n.fall) == 1, "c1base fall: a lost base starts the fall: the card is held back, a tap sheet lies over it")
+	var hull_before: float = bf.hull
+	var shield_before: float = bf.shield
+	bf._hurt_base(50.0)
+	_expect(is_equal_approx(bf.hull, hull_before) and is_equal_approx(bf.shield, shield_before), "c1base fall: nothing more can be lost in it")
+	var fall_s := 0.0
+	while not bf._c1b_fall_over and fall_s < 5.0:
+		bf._c1b_fall_step(1.0 / 30.0)
+		fall_s += 1.0 / 30.0
+	_expect(fall_s >= 1.0 and fall_s <= 1.5 and is_equal_approx(bf._end_panel.modulate.a, 1.0) and bf._c1b_cover == null and bf.position == Vector2(0, bf._safe_top), "c1base fall: after %.2f s the card shows, the tap sheet is gone, the screen stands still again" % fall_s)
+	_expect(Backdrop.pod_dark(0, 0.0, bf._c1b_fall_k(), 0.0) >= 0.99 and is_equal_approx(bf._c1b_fall_k(), 1.0), "c1base fall: the base stays dark behind the card")
+	bf.game_over = false
+	bf._c1b_frame(0.016)
+	_expect(bf._c1b_fall < 0.0, "c1base fall: Retry stands the base up again")
+	bf.game_over = true
+	bf._c1b_fall_begin(false)
+	bf._c1b_fall_step(0.1)
+	bf._c1b_fall_skip()
+	_expect(bf._c1b_fall_over and is_equal_approx(bf._end_panel.modulate.a, 1.0) and int(bf._c1b_n.skip) == 1 and bf._c1b_cover == null, "c1base fall: a tap skips straight to the card")
+	bf.free()
+	# ---- (e) warnings in real time. dt = one real frame; the world's step is dt x the speed button.
+	var dt := 1.0 / 60.0
+	print("c1base lead times (boss warning, real seconds): stage, speed, before -> after")
+	for stg: int in [10, 20, 30, 40, 50, 60]:
+		for spd: float in [1.0, 1.5, 2.0]:
+			var bw = B.new()
+			bw.stage = stg
+			bw.soldier_pos = Vector2(240.0, 600.0)
+			var boss: Dictionary = bw._make_enemy("hive_mother", Vector2(240.0, 150.0))
+			boss.arrived = true
+			boss.atk_t = 2.0
+			boss.atk_n = 1   # (her round's second move: the fan, warned by her mouth)
+			bw.enemies.append(boss)
+			var rate: float = float(B.BOSS_ATK) * bw._planet_boss(float(B.BOSS_PLANET_ATK), 0)
+			var warn_s := 0.0
+			var real_s := 0.0
+			var seen := false
+			while real_s < 8.0:
+				bw._c1b_raw = dt
+				bw._boss_attack(boss, dt * spd)
+				real_s += dt
+				if bool(boss.get("atk_w", false)):
+					seen = true
+					warn_s += dt
+				elif seen:
+					break
+			var before: float = float(B.HM_WARN) / (rate * spd)
+			print("  stage %d  x%s  %.2f -> %.2f" % [stg, str(spd), before, warn_s])
+			_expect(seen and absf(warn_s - float(B.HM_WARN)) <= dt * 1.5 and warn_s >= float(B.WARN_FLOOR), "c1base warn: the stage %d boss warns for %.2f s of real time at x%s (it was %.2f)" % [stg, warn_s, str(spd), before])
+			_expect(not bw.enemy_bullets.is_empty() and int(boss.atk_n) == 2 and absf(float(boss.atk_t) - float(B.HM_EVERY)) < 0.01, "c1base warn: ... and the attack starts on the frame the warning ends (stage %d x%s)" % [stg, str(spd)])
+			bw.free()
+	# the wait between attacks keeps its length at x1 (only the warning's share of it is counted differently)
+	var bk = B.new()
+	bk.stage = 30
+	bk.soldier_pos = Vector2(240.0, 600.0)
+	var kb: Dictionary = bk._make_enemy("hive_mother", Vector2(240.0, 150.0))
+	kb.atk_t = float(B.HM_EVERY)
+	kb.atk_n = 1
+	bk.enemies.append(kb)
+	var k_rate: float = float(B.BOSS_ATK) * bk._planet_boss(float(B.BOSS_PLANET_ATK), 0)
+	var k_s := 0.0
+	while bk.enemy_bullets.is_empty() and k_s < 9.0:
+		bk._c1b_raw = dt
+		bk._boss_attack(kb, dt)
+		k_s += dt
+	_expect(absf(k_s - float(B.HM_EVERY) / k_rate) <= dt * 3.0, "c1base warn: at x1 a planet boss still attacks every %.2f s (measured %.2f): the pace is unchanged" % [float(B.HM_EVERY) / k_rate, k_s])
+	bk.free()
+	# spotter circles, lobs and launchers at the fastest speed (x2)
+	for pi in 6:
+		var bs = B.new()
+		bs.stage = 1 + 10 * pi
+		bs.pilot_hp = 100.0
+		bs.pilot_hp_max = 100.0
+		bs.soldier_pos = Vector2(40.0, 300.0)
+		bs._spot_place(0, Vector2(240.0, 240.0))
+		bs._spots[0].pos = Vector2(400.0, 700.0)
+		var s_s := 0.0
+		while not bs._spots.is_empty() and s_s < 5.0:
+			bs._c1b_raw = dt
+			bs._spots_step(dt * 2.0)
+			s_s += dt
+		_expect(s_s >= float(B.SPOT_T[pi]) - dt and s_s >= float(B.WARN_FLOOR), "c1base warn: a planet-%d circle closes in %.2f s of real time at x2 (it was %.2f)" % [pi + 1, s_s, float(B.SPOT_T[pi]) / 2.0])
+		bs.free()
+	var bl = B.new()
+	bl.pilot_hp = 100.0
+	bl.pilot_hp_max = 100.0
+	bl.soldier_pos = Vector2(40.0, 300.0)
+	bl._lob(Vector2(240.0, 200.0), Vector2(260.0, 260.0), false)   # the shortest lob there is
+	var lob: Dictionary = bl.enemy_bullets[0]
+	var l_s := 0.0
+	var l_alive := true
+	while l_alive and l_s < 6.0:
+		bl._c1b_raw = dt
+		lob.pos += Vector2(lob.vel) * dt * 2.0   # (as _update_bullets moves it, at x2)
+		l_alive = bl._lob_step(lob, dt * 2.0)
+		l_s += dt
+	_expect(l_s >= float(B.LOB_T[0]) - dt and l_s >= float(B.WARN_FLOOR) and Vector2(lob.pos).distance_to(Vector2(260.0, 260.0)) < 12.0, "c1base warn: the shortest lob is in the air %.2f s of real time at x2 (it was %.2f) and comes down on its shadow" % [l_s, float(B.LOB_T[0]) / 2.0])
+	var launcher := {"msl": true, "fire_t": 1.0}
+	var m_s := 0.0
+	var m_all := 0.0
+	while float(launcher.fire_t) > 0.0 and m_all < 6.0:
+		bl._c1b_raw = dt
+		var was_in: bool = float(launcher.fire_t) <= float(B.SPIT_WARN)
+		launcher.fire_t = float(launcher.fire_t) - bl._c1b_tele_dt(launcher, dt * 2.0)
+		m_all += dt
+		m_s += dt if was_in else 0.0
+	_expect(m_s >= float(B.MSL_TELE) - dt * 1.5 and m_s >= float(B.WARN_FLOOR) - dt * 1.5, "c1base warn: a launcher winds up %.2f s of real time before a homing missile at x2 (it was %.2f)" % [m_s, float(B.SPIT_WARN) / 2.0])
+	_expect(is_equal_approx(bl._c1b_tele_dt({"fire_t": 0.2}, 0.05), 0.05), "c1base warn: an ordinary shooter's clock is untouched")
+	bl._c1b_raw = dt
+	_expect(is_equal_approx(bl._c1b_wdt(dt * 0.2), dt * 0.2) and is_equal_approx(bl._c1b_wdt(dt * 1.5), dt) and is_equal_approx(bl._c1b_ws, 1.5), "c1base warn: a warning never runs faster than real time, and slows with a hit-stop")
+	bl.free()
+	_expect(float(B.WARN_FLOOR) >= 0.45 and float(B.HM_WARN) >= 0.6 and float(B.MSL_TELE) >= float(B.WARN_FLOOR) and float(B.LOB_T[0]) >= float(B.WARN_FLOOR) and float(B.SPOT_T[5]) >= float(B.WARN_FLOOR), "c1base warn: every touched warning's own length is at or above the 0.45 s floor")
+	# ---- (f) the Core Pulse turns READY
+	var was_mode: String = Perf.mode
+	Perf.mode = "saver"
+	var bp = B.new()
+	bp.stage_unlocked = 20
+	bp._pulse_t = 0.01
+	bp._update_pulse(0.02)
+	_expect(int(bp._c1b_n.ready) == 1 and bp._pulse_pop <= 0.0, "c1base pulse: READY has its sound and tick on battery saver too (where the pop is skipped)")
+	bp._update_pulse(0.02)
+	_expect(int(bp._c1b_n.ready) == 1, "c1base pulse: ... once")
+	bp.free()
+	Perf.mode = was_mode
+	_expect(src.contains("\t\t_c1b_pulse_state(eye, b_full)"), "c1base pulse: charging / ready / fired are drawn at the core")
+	# ---- (g) the paid refresh's confirm
+	var r0: int = src.find("\trefresh.pressed.connect(func():")
+	var r1: int = src.find("_card_panel.add_child(refresh)", r0)
+	var ref_src: String = src.substr(r0, r1 - r0)
+	_expect(r0 > 0 and not ref_src.contains("_write_save") and ref_src.contains("_c1b_refresh_arm(refresh, confirm)") and ref_src.contains("if refreshes > 0:\n\t\t\trefreshes -= 1\n\t\t\t_open_cards()"),
+		"c1base refresh: the Refresh button itself never spends crystals (a free refresh is still one tap)")
+	var c0: int = src.find("\tconfirm.pressed.connect(func():")
+	_expect(c0 > 0 and c0 < r0 and src.substr(c0, r0 - c0).contains("_write_save({\"crystals\": int(_read_save().get(\"crystals\", 0)) - coin_cost})"), "c1base refresh: only the confirm state spends")
+	var bq = B.new()
+	var cb: Button = bq._c1b_refresh_confirm(20)
+	_expect(cb.icon != null and cb.text.contains("20") and int(cb.get_meta("refresh_confirm")) == 20, "c1base refresh: the confirm state shows the crystal and the price")
+	cb.free()
+	bq.free()
+	print("c1base: checked (%d failures in all so far)" % fails)
+# ==== END C1BASE ====
