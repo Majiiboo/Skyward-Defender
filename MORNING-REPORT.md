@@ -141,3 +141,21 @@ collection. Luna's boss busts are painted.)
   are the two quietest shots without the ring. If too quiet, the ask is a brighter painting, not the ring back.
 - Waiting for your yes before Luna paints: the venom spine (slot is live), the wall's mist tile and lit gap caps.
 - Still building: combat Pass 2a (the pick flow), then 2b.
+
+### 15:00 update
+- IN (main, pushed; not on your phone until dev484; NOT YET PLAYED BY HAND): combat Pass 2. 2a the pick flow
+  (REVIEW-c2a.md, REVIEW-rv_c2a.md): level-ups bank their cards and offer two or three in one stop, never within 8 s
+  of the last; stops a fight about halve (stages 10-12: 11.7 to 5.6), cards and win rates unchanged; half a second
+  of stillness after the last card; a breath after a cleared wave; on AUTO an open pick takes a card after 3 s;
+  2 of 5 Fuel back on a lost uncleared campaign stage. 2b fight feel (REVIEW-c2b.md, REVIEW-rv_c2b.md): bigger
+  enemies die bigger, tinted by who made the kill; bosses show their two real health marks (glow, one-second dimmed
+  sky, posture, bar notch); pods spark only when a building acts; buzz and hit-stop cut to the plan's short list.
+- Your yes of today: Luna painted the Thornwing spine, wall mist and gap cap (art_src/thornwing2); they are being
+  put into the fight (branch review-thorn3). Your delegated decisions: DESIGN-DECISIONS.md section 0.9.
+- For you: (16) Fuel back makes a lost try on the newest boss pay more coins per Fuel than a win (stage 10: about
+  167 against 132): trim the coins of a refunded loss? ChatGPT and Claude say yes; nothing changed. (17) Nyx's kill
+  bursts are salmon-red rings, close to danger: ChatGPT wants a filled puff from Luna, Luna a paler tint first.
+  (18) Boss entrance and fall no longer buzz: ChatGPT keeps it off, Luna wants those two back. (19) Stage 20 still
+  has 9-10 stops (plan 5-8). (20) The gold pips for waiting cards are about 5 px: visible? (21) The new "wave
+  cleared" sound has never been heard. More yes / no questions at the end of each REVIEW file.
+- Luna, for the next sweep: the "RUNNER! Catch it in the lane" banner runs into the score line.
