@@ -18552,6 +18552,9 @@ func _check_thorn3() -> void:
 	var dw := src.substr(dw_at, src.find("\nfunc ", dw_at + 10) - dw_at)
 	_expect(dw.find("_thorn_wall_marks(y, gl, gr,") > 0 and dw.find("_thorn_wall_marks(y, gl, gr,") < dw.find("if art:") and aw.contains("for side in 2:") and not aw.contains("if u >= 1.0"), "thorn3: the two gap posts and both caps are drawn for every living wall, every frame of its life")
 	_expect(aw.contains("draw_texture_rect(glow, Rect2(-we * 0.62, -he * 0.9, we * 0.8, he * 1.8), false, Color(0.72, 1.0, 0.5, 0.5 * ca))"), "thorn3: the soft light behind each side of the gap stays")
+	# (review) the cap comes in with its own mist while the wall is breathed out (same ramp), and is whole once the breath has passed (reach 9999)
+	_expect(aw.contains("if cap != null and _thorn_mist != null:") and aw.contains("ca = a * clampf(minf(mid - xl, xr - mid) / THORN_FRONT, 0.0, 1.0)") and aw.contains("var ca: float = a * clampf(minf(mid - xl, xr - mid) / 30.0 + 0.5, 0.0, 1.0)"),
+		"thorn3: (review) her cap fades in with its own mist at the breath's front, never before it; without her pictures the end piece shows as it did")
 	# the fallback: a missing picture = the wall and the spine as they were
 	_expect(aw.contains("if _thorn_mist != null:") and aw.contains("elif not Perf.lite():") and aw.count("_thorn_band(seg,") == 4 and aw.contains("if cap != null:\n\t\t\tdraw_texture_rect(cap,") and aw.contains("else:\n\t\t\tdraw_texture_rect(tip, Rect2(-we, -he * 0.5, we, he), false, Color(THORN_CAP_GREEN.r, THORN_CAP_GREEN.g, THORN_CAP_GREEN.b, ca))") and aw.contains("var cin: float = THORN_CAP2_IN if cap != null else THORN_CAP_IN"),
 		"thorn3: without the mist picture the wall is her two bands; without the cap picture her curled end piece, where it was")

@@ -167,3 +167,81 @@ value is 0 and no bar paints Battle's name gold.
 - The Thornwing in Horde, Boss Rush and Expedition in pictures (the long check plays those modes).
 - The Quests page on a phone narrower in units than 480 (the tab name is long).
 - Sound: untouched.
+
+## Review (independent, 9 Dec 2026, branch review-thorn3)
+
+**Verdict: good to merge.** One small look fix made by the reviewer (below). Nothing about the fight's rules moved.
+
+### What the reviewer checked, and how
+
+- **No gameplay change, checked again with other fights.** `_thorn_tick`, `_thorn_threat`, `_thorn_sig`,
+  `_thorn_start`, `_thorn_rear`, `_thorn_reach`, `_thorn_wall_marks`, `_thorn_draw_walls`, `_thorn_draw_spine`,
+  `_c1_draw_cores` and `_c1_shot_tex` are the same bytes as before this branch (each function compared with the
+  copy at commit 20fddf20). Then three seeded stage 5 fights the builder did NOT use (seeds 4 and 7, and seed 5 with
+  a weak kit: hero 4, weapon 1), written down every 100 steps, played once on the OLD fight code and once on the
+  new: 223 lines each, **no line differs** (random generator, hero position, bugs, shots, every wall's height and
+  gap, fans, walls, kills). Played a third time after the reviewer's fix: still identical.
+- **The whole diff read.** battle.gd is changed only inside the Thornwing block; nothing near the card-pick flow.
+  The new constants are read only by the drawing functions. tools/dev/smoke.gd has no duplicate function names.
+- **Own pictures** (captures_review/rv_thorn3/, not the builder's): the row of every shot, a fan on the Hive sky and
+  on the ice planet, a real stage 5 fight (another seed), the wall from rear to hero (hive, Reduce motion, battery
+  saver, ice, low by the base), at 480 and 864 wide; "before" sets with the three pictures switched off; the bar
+  and the Quests page on the old and the new menu code. Each one looked at.
+- **Draw calls measured again:** no wall 191.2, one wall 198.0 (+6.8) now; +4.8 before; battery saver +6.8. The
+  builder's numbers hold, the same at 480 and 864.
+
+### What the pictures show
+
+- **Spine.** Reads as a hostile shot: a bright venom-green seed with a dark core, its sharp point toward the hero,
+  drips trailing behind. Nothing like the hero's shots (thin blue-white, going up). It is the longest ordinary
+  shot in the row (about 67 long against 40-50 for the others), but only its point hurts, so it looks bigger than
+  it is, never smaller. Clear at 480 on both skies. No ring.
+- **Wall.** Clearly a wall of green mist with vines now; the old one was a ribbon. No seam between mist copies, no
+  hard edge, nothing stretched (the mist keeps its 2:1 shape, the cap its own shape; the right cap is a plain
+  mirror). The gap is the first thing the eye finds: it is the only break, with a knot, a soft light and a post on
+  each side. The mist stops short of the gap and nothing green is inside it. Reduce motion: the same wall,
+  standing still, fading in whole. Battery saver: one mist layer, a little thinner, still reads.
+- **Honest note on "the cap is the brightest thing":** her knot is DARK vines with a pale-green rim. With its soft
+  light behind it does stand out, but the lime vine band beside it is the more saturated colour. The gap still
+  wins the eye because it is the only break. Not a code matter: see "For Luna" below.
+- **Bar.** The matte bar (the one in the game) is the same picture before and after: Battle open was already in
+  the same pale text as Quests open. On the old crystal bar (switched off) the name went from gold to the cyan of
+  every tab and the warm ring is gone. The small gold arc still visible is part of Luna's Battle ICON (it is there
+  when the tab is closed too): icons are frozen, left alone.
+- **Quests.** The tab reads "Milestones" and fits its pill at 480; the page under it is unchanged (2 / 30 medals,
+  same medals). No other user-visible text still sends the player to a "Trophies" tab in Quests (every string in
+  the game scripts that says Trophy / Trophies was listed and read: what is left is the Trophy Wall, its button,
+  icon file names, save keys, and skins.gd's unused "Trophies" source word).
+
+### Fixed by the reviewer
+
+1. **The cap no longer shows a moment before its own mist.** While the wall was breathed out, the far side's knot
+   popped in two or three frames ahead of the mist (the builder said so). It now fades in on the same ramp as the
+   mist at that spot, so knot and mist arrive together; once the breath has passed it is whole for the wall's whole
+   life, as before. Looks only (inside `_thorn_draw_art_wall`); the fallback without her pictures is untouched.
+   One smoke check added. Picture: captures_review/rv_thorn3/sheets/exh_fix.png.
+2. A stale comment on the spine's drawing ("once it is painted").
+
+### Left as it is, for Rudy
+
+- **Two places are called Milestones now:** the Quests tab (the medals) and the sub-tab Career > Milestones (the
+  one-time goals). 9.e was meant to end "two places, one name". Suggestion: the Career sub-tab becomes "Goals".
+  Not changed: not decided.
+- The Milestones tab's icon is still a trophy cup.
+- The vine band on top still thins in slices for the 0.45 s of the breath (the mist under it is smooth, so the
+  slices are hard to see now).
+
+### For Luna, from the review (nothing blocks the merge)
+
+- If the knot should truly be the brightest thing in the wall: a version of thorn_gap_cap with a brighter, more
+  lit rim and thorn tips (same shape, same size, same black background), or the vine strand without its own
+  yellow-green mist that the builder already asks for (then the band beside the knot gets quieter by itself).
+- Is the all-green spine what she meant? (the brief said bone-gold with a green tip). It reads well as it is.
+
+### NOT checked by the reviewer
+
+- A phone: frame rate, the 16 px spine in a hand, the mist's drift. Sound.
+- The time of a frame (draw calls only).
+- In pictures: the enraged wall, a wall fading away, two walls at once, the Thornwing in Horde / Boss Rush /
+  Expedition (the long check plays them; same drawing code).
+- The Quests page narrower than 480 units.

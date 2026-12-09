@@ -14158,6 +14158,8 @@ func _thorn_draw_art_wall(y: float, gl: float, gr: float, a: float, xl: float, x
 		var gx: float = gl if side == 0 else gr
 		var mid: float = gx - we * 0.3 if side == 0 else gx + we * 0.3
 		var ca: float = a * clampf(minf(mid - xl, xr - mid) / 30.0 + 0.5, 0.0, 1.0)
+		if cap != null and _thorn_mist != null:   # (review thorn3) her cap comes in WITH its own mist (the same ramp, read at the knot), never a moment before it
+			ca = a * clampf(minf(mid - xl, xr - mid) / THORN_FRONT, 0.0, 1.0)
 		if ca <= 0.01:
 			continue
 		draw_set_transform(Vector2(gx, y), 0.0, Vector2(1.0 if side == 0 else -1.0, 1.0))
@@ -14199,7 +14201,7 @@ func _thorn_draw_walls() -> void:
 			draw_line(Vector2(maxf(seg.x, 0.0), y - THORN_WALL_H * 0.5), Vector2(minf(seg.y, FIELD_W), y - THORN_WALL_H * 0.5), Color(0.7, 1.0, 0.5, 0.35 * a), 1.2, true)
 			draw_line(Vector2(maxf(seg.x, 0.0), y + THORN_WALL_H * 0.5), Vector2(minf(seg.y, FIELD_W), y + THORN_WALL_H * 0.5), Color(0.7, 1.0, 0.5, 0.35 * a), 1.2, true)
 
-# a venom spine: Luna's picture once it is painted (THORN_SPINE_PIC); until then a gold needle with a green tip and a
+# a venom spine: Luna's picture (THORN_SPINE_PIC, painted 9 Dec); if the file is missing a gold needle with a green tip and a
 # thin white core (a boss shot: it cannot be shot down)
 func _thorn_draw_spine(c: CanvasItem, eb: Dictionary) -> void:
 	if _thorn_spine != null:
