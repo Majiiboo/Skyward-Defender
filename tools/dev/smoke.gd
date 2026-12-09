@@ -13711,7 +13711,7 @@ func _check_heroes_page_7dec() -> void:
 	var tiles: Control = gp.get("_hero_chips")
 	_expect(tiles != null and tiles.get_child_count() == 3 and tiles.find_child("StatTile2", false, false) != null, "heroes 7dec: three stat tiles (Attack, Health, Defence)")
 	var nl: Label = gp.get("_next_l")
-	_expect(nl != null and nl.visible and String(nl.text).begins_with("Next: ") and String(nl.text).ends_with("at Lv.4"), "heroes 7dec: one Next line with what Lv.4 gives (%s)" % (nl.text if nl != null else ""))
+	_expect(nl != null and nl.is_visible_in_tree() and String(nl.text).begins_with("Lv.4 gives ") and (gp.get("_ms_l") as Label).text.begins_with("Milestone Lv.5: "), "heroes 7dec (R5): what Lv.4 gives on one line, the next milestone on its own (%s | %s)" % [nl.text if nl != null else "", (gp.get("_ms_l") as Label).text])
 	_expect(gp.find_child("LevelBar", true, false) is Control, "heroes 7dec: the level bar with its milestone ticks")
 	# 5. LEVEL UP levels him at once (no sheet)
 	var lb: Button = gp.get("_level_btn")
@@ -15231,8 +15231,118 @@ func _check_heroes1() -> void:
 	var bsrc := FileAccess.get_file_as_string("res://battle.gd")
 	_expect(String(fst.hero) == "rook" and int(fst.weapon_level) == b_w0 and PilotRig.hero == "rook" and bsrc.contains("var gs := Heroes.stats(sv)") and bsrc.contains("_hero_id = String(gs.get(\"hero\", \"rook\"))"),
 		"heroes1 R1: a fight started from Home flies equipped Rook with Rook's weapon (%s, weapon Lv.%d)" % [String(fst.hero), int(fst.weapon_level)])
+	await _check_heroes1_look()   # R2-R7 on the real page
 	Progress.write(keep)
 	PilotRig.set_gear(keep)
 	DevTools.on = dev0
 	print("heroes1: checked (%d failures in all so far)" % fails)
+
+# R2-R7 on the real page: the hero's size rule and the card that keeps its height, the quiet platform, the thin
+# rarity borders, the two-line card with its part chip, the Ascend preview and moment, the locked hero's card
+func _check_heroes1_look() -> void:
+	var s := {"hints_on": false, "stage_unlocked": 30, "selected_stage": 25, "coins": 50000, "crystals": 0, "pilot_xp": 200000,
+		"parts": {"suit_patch": 0},
+		"hero": {"selected": "rook", "owned": ["rook", "sparks", "frost"], "levels": {"rook": 10, "sparks": 3, "frost": 7}, "tiers": {"rook": 1}, "shards": {"nyx": 500, "rook": 99}}}
+	Progress.write(s)
+	var gp: Control = await _h1_page()
+	var gsrc := FileAccess.get_file_as_string("res://gear.gd")
+	# R2: the size rule (a short phone never over full size; 960 and taller up to 1.16) and the width limit
+	var short: bool = gp._short_screen()
+	_expect(is_equal_approx(float(gp._k_for(2000.0)), 1.0 if short else 1.16) and is_equal_approx(float(gp._k_for(216.0)), 0.5) and is_equal_approx(float(gp.HERO_K_MAX), 1.16),
+		"heroes1 R2: the hero follows the stage up to 1.16 on a 960 screen and taller, never over full size on a short phone (%.2f, short %s)" % [float(gp._k_for(2000.0)), str(short)])
+	var sc: Control = gp.get("_showcase")
+	_expect(sc != null and is_equal_approx(float(sc.max_w), float(gp.POSE_MAX_W)) and float(sc.max_w) <= 344.0 - 16.0 and is_equal_approx(float(sc.full_h), float(gp.HERO_VIEW_H)),
+		"heroes1 R2: a pose grown past full size is limited to %.0f px across (the gap between faces and rail is 344)" % float(sc.max_w))
+	_expect(gsrc.contains("var lim: float = maxf(max_w, cw * full_h / view.height)"), "heroes1 R2: the width limit never shrinks a pose under its full size")
+	# the card keeps ONE height: ASCEND (Rook at his cap), LEVEL UP without parts (Sparks Lv.3), LEVEL UP with a part (Frost Lv.7)
+	var panel: Control = gp.get("_hero_panel")
+	var inner: Control = panel.get_child(0) as Control
+	var hs: Array = []
+	var btn: Button = gp.get("_level_btn")
+	for hid in ["rook", "sparks", "frost"]:
+		gp._tap_hero(hid)
+		await process_frame
+		await process_frame
+		hs.append(inner.get_combined_minimum_size().y)
+	_expect(absf(float(hs[0]) - float(hs[1])) < 0.5 and absf(float(hs[1]) - float(hs[2])) < 0.5, "heroes1 R2: the card is the same height for ASCEND, LEVEL UP and LEVEL UP with a part, so the hero never shifts (%s)" % str(hs))
+	# R5: this level's gain apart from the next milestone; the part chip with its picture, a tap and a finger area
+	var nl: Label = gp.get("_next_l")
+	var ml: Label = gp.get("_ms_l")
+	_expect(String(nl.text).begins_with("Lv.8 gives ") and String(ml.text).begins_with("Milestone Lv.10: ") and nl.get_parent() != ml.get_parent(), "heroes1 R5: 'Lv.8 gives ...' and 'Milestone Lv.10: ...' are two lines (%s | %s)" % [nl.text, ml.text])
+	var chip: Control = null
+	for c in (gp.get("_needs_row") as Control).get_children():
+		if String(c.name).begins_with("PartChip_"):
+			chip = c as Control
+	var chip_pic := false
+	if chip != null:
+		for tr in chip.find_children("*", "TextureRect", true, false):
+			chip_pic = chip_pic or (tr as TextureRect).texture != null
+	_expect(chip != null and chip_pic and not chip.get_signal_connection_list("gui_input").is_empty() and chip.get_script() == TouchPad and TouchPad.grown(chip).size.y >= 49.5,
+		"heroes1 R5: the part chip shows its picture, opens Where to find it on a tap, on a 50 px finger area")
+	var psb := panel.get_theme_stylebox("panel") as StyleBoxFlat
+	_expect(psb != null and psb.border_width_left == 1 and psb.border_width_top == 1, "heroes1 R5: the card's border is the kit's one thin edge")
+	# R6: ASCEND stands still; the sheet previews what it needs and what it gives before anything is spent; then the moment
+	gp._tap_hero("rook")
+	await process_frame
+	await process_frame
+	var sheen := btn.get_node_or_null("Sheen") as Control
+	_expect(btn.text == "ASCEND" and (sheen == null or not sheen.visible) and String(nl.text).contains("cap") and String(ml.text).begins_with("Next: ascend to "), "heroes1 R6: ASCEND does not shimmer while it waits, and the card names the next star (%s | %s)" % [nl.text, ml.text])
+	var before := Progress.read()
+	gp._level_sheet()
+	for i in 4:
+		await process_frame
+	var ui: Dictionary = gp.get("_lv_ui")
+	var go: Button = ui.go
+	var go_sheen := go.get_node_or_null("Sheen") as Control
+	var cap_row := false
+	for l in (ui.rows as Control).find_children("*", "Label", true, false):
+		cap_row = cap_row or String((l as Label).text) == "Level cap"
+	var need_ok := (ui.needs as Control).get_child_count() >= 1
+	for c in (ui.needs as Control).get_children():
+		need_ok = need_ok and TouchPad.grown(c as Control).size.y >= 49.5
+	_expect((ui.get_h as Control).visible and (ui.need_h as Control).visible and cap_row and need_ok and go.text == "ASCEND" and (go_sheen == null or not go_sheen.visible) and (ui.needs as Control).get_parent() == go.get_parent(),
+		"heroes1 R6: the Ascend sheet previews You get (the level cap, his stats) and You need (have / need chips, beside the button), still")
+	_expect(Progress.read().hash() == before.hash(), "heroes1 R6: opening the preview spends nothing")
+	gp._dbg_ascend()
+	for i in 3:
+		await process_frame
+	var mom := gp.find_child("RarityMoment", true, false)
+	_expect(mom != null and gsrc.contains("\"hold\": 0.9") and gsrc.contains("\"Level cap %d → %d  ·  %s\""), "heroes1 R6: after the Ascend, the existing moment (skippable after its first beat) names the new cap")
+	if mom != null:
+		mom.queue_free()
+	if is_instance_valid(gp.get("_lvl_layer")):
+		(gp.get("_lvl_layer") as Node).queue_free()
+	await process_frame
+	# back on LEVEL UP the sweep is back (only ASCEND and MAX stand still)
+	gp._tap_hero("sparks")
+	await process_frame
+	_expect(sheen == null or sheen.visible, "heroes1 R6: LEVEL UP keeps its sweep; only a waiting ASCEND stands still")
+	# R7: a locked hero's card leads with how to get him, then where the shards come from, then the flavour
+	gp._tap_hero("hollow")
+	await process_frame
+	await process_frame
+	var how: Label = gp.get("_how_l")
+	var srcl: Label = gp.get("_src_l")
+	var fl: Label = gp.get("_hero_line")
+	var rb := gp.find_child("RecruitButton", true, false) as Button
+	_expect(how.is_visible_in_tree() and String(how.text) == "Collect %d shards to unlock him" % Heroes.unlock_shards("hollow") and how.get_index() < fl.get_index() and String(fl.text) == String(Heroes.ROSTER.hollow.blurb),
+		"heroes1 R7: a locked hero's card leads with how to get him; his flavour line comes second (%s)" % how.text)
+	_expect(srcl.is_visible_in_tree() and String(srcl.text).contains("Recruit Beacon, by chance") and String(srcl.text).contains("Marks shop") and srcl.get_index() < fl.get_index(),
+		"heroes1 R7: the card names the real sources of his shards (%s)" % srcl.text)
+	_expect(rb != null and rb.is_visible_in_tree() and rb.text == "To the Recruit Beacon" and not rb.text.to_lower().contains("get") and not rb.text.to_lower().contains("unlock"),
+		"heroes1 R7: the button goes to the Recruit Beacon and promises no hero (%s)" % (rb.text if rb != null else "-"))
+	gp._tap_hero("nyx")
+	await process_frame
+	_expect(String(how.text).ends_with("shards are in") and not srcl.visible and (gp.get("_unlock_btn") as Button).is_visible_in_tree() and not rb.is_visible_in_tree(), "heroes1 R7: his shards in: the lead line says so and the one button is Unlock")
+	# R3 + R4: the quiet platform; thin rarity borders, no metal frame, one treatment for every locked face, a small palette Spotlight mark
+	_expect(bool(gp.get("_plat").quiet), "heroes1 R3: the Heroes page stands him on the quiet platform")
+	var ff_at := gsrc.find("func _draw_framed_face(")
+	var ff := gsrc.substr(ff_at, gsrc.find("\nfunc ", ff_at + 10) - ff_at)
+	_expect(not ff.contains("Heroes.frame_tex(") and ff.contains("Heroes.rarity_color(id)") and ff.contains("UIKit.T_SELECT") and ff.contains("UIStates.equip_mark(") and Heroes.frame_tex("common") != null,
+		"heroes1 R4: a face wears a thin rarity border, the selection-blue outline when viewed and the gold tick when equipped (Luna's frames stay in the repo)")
+	_expect(ff.contains("_square_face(b, face, win, 1.0, LOCKED_FACE)") and not ff.contains("Heroes.tint(id)"), "heroes1 R4: every locked face gets the same dark treatment (no per-hero tint)")
+	_expect(gsrc.contains("b.draw_style_box(UIKit.pill(SPOT_COL, 6, Vector2.ZERO), sr)") and not gsrc.contains("Spotlight.COL"), "heroes1 R4: the Spotlight mark is small and in a palette colour (no pink)")
+	gp.queue_free()
+	for i in 3:
+		await process_frame
 # ==== END HEROES1 ====

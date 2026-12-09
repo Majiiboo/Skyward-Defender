@@ -392,6 +392,7 @@ func _build() -> void:
 	_stage = stage
 	var plat := HeroStand.new()   # the glowing hover disc (Rudy: no base look under the heroes)
 	plat.disc_w = STAND_W
+	plat.quiet = true   # (R3: the quiet platform and the darker sky behind him)
 	plat.set_anchors_preset(Control.PRESET_FULL_RECT)
 	plat.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stage.add_child(plat)
@@ -399,6 +400,8 @@ func _build() -> void:
 	var hero := PilotShowcase.new()
 	hero.plat = plat
 	hero.view_h = HERO_VIEW_H * _hero_k()
+	hero.full_h = HERO_VIEW_H   # (R2: past this size a pose grows only while it is narrower than max_w)
+	hero.max_w = POSE_MAX_W
 	hero.set_anchors_preset(Control.PRESET_FULL_RECT)
 	# (the showcase takes touches: drag to swivel him, dev172)
 	stage.add_child(hero)
@@ -454,6 +457,7 @@ func _build() -> void:
 		var tal := _side_square("Talents", "talents")
 		tal.name = "TalentsRail"
 		tal.pressed.connect(func():
+			_keep_view_for_return()   # (R1: the hero in view is in view again when the Star Chart's Back returns here)
 			get_tree().root.set_meta("hub_tab", "NavGear")   # Back returns to Home on the Heroes tab, as from the Forge and the Lab
 			UIKit.go(self, "res://star_chart.tscn"))
 		stage.add_child(tal)
@@ -580,11 +584,26 @@ func _build() -> void:
 		_lv_row = HBoxContainer.new()
 		_lv_row.name = "LevelRow"
 		_lv_row.add_theme_constant_override("separation", 10)
-		_next_l = UIStates.next_line("", GOOD)   # (the shared kit's one "Next:" line)
+		# (R5) TWO LINES, TWO JOBS: "Lv.17 gives +5% Attack" (what THIS level buys, green, with the part it asks for
+		# beside it) over "Milestone Lv.20: ..." (the next milestone, gold). Both rows keep their height whatever they
+		# say, so the card is the same height for LEVEL UP, ASCEND and MAX and the hero above never shifts (R2).
+		_next_l = UIStates.next_line("", GOOD)   # (the shared kit's "Next:" line: here, what this level gives)
+		_next_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_next_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		_needs_row = HBoxContainer.new()
 		_needs_row.name = "LevelNeeds"
 		_needs_row.alignment = BoxContainer.ALIGNMENT_CENTER
 		_needs_row.add_theme_constant_override("separation", 8)
+		_gives_row = HBoxContainer.new()
+		_gives_row.name = "LevelGives"
+		_gives_row.custom_minimum_size = Vector2(0, GIVES_H)
+		_gives_row.add_theme_constant_override("separation", 8)
+		_gives_row.add_child(_next_l)
+		_gives_row.add_child(_needs_row)
+		_ms_l = UIStates.next_line("", UIKit.GOLD, 12)
+		_ms_l.name = "MilestoneLine"
+		_ms_l.custom_minimum_size = Vector2(0, MS_H)
+		_ms_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		_name_box.add_child(_hero_name)
 		_name_box.add_child(_hero_tags)
 	else:
@@ -592,13 +611,24 @@ func _build() -> void:
 	if UIKit.CLEAN:
 		hv.add_child(_lv_row)
 		hv.add_child(_hero_chips)
-		hv.add_child(_next_l)
-		hv.add_child(_needs_row)
+		hv.add_child(_gives_row)
+		hv.add_child(_ms_l)
+		# (R7) A LOCKED HERO'S CARD LEADS WITH HOW TO GET HIM: the lead line ("Collect 75 shards to unlock him"), his
+		# shard bar, where the shards really come from, and only then his line of flavour
+		_how_l = UIKit.title("", 16, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+		_how_l.name = "HowToGet"
+		_how_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_how_l.visible = false
+		hv.add_child(_how_l)
+		hv.add_child(_hero_bar)   # (under the lead line: the shard count)
+		_src_l = UIKit.label("", 12, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+		_src_l.name = "ShardSource"
+		_src_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_src_l.visible = false
+		hv.add_child(_src_l)
 	_hero_line = UIKit.label("", 12, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 	_hero_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hv.add_child(_hero_line)
-	if UIKit.CLEAN:
-		hv.add_child(_hero_bar)   # (under his one line: the shard count)
 	var hrow := HBoxContainer.new()
 	hrow.add_theme_constant_override("separation", 6)
 	hrow.alignment = BoxContainer.ALIGNMENT_END
@@ -639,7 +669,8 @@ func _build() -> void:
 	hrow.add_child(_level_btn)
 	hrow.add_child(_crystal_btn)
 	# RECRUIT (Rudy's note, 5 Dec 2026): a hero you have not unlocked: straight to the Beacon Platform (beacon_page.gd)
-	_recruit_btn = UIKit.teal_button("Recruit", 13)
+	# (R7) it GOES to the Recruit platform; its words name the place, never a promised hero (an open is a chance)
+	_recruit_btn = UIKit.teal_button("To the Recruit Beacon", 13)
 	_recruit_btn.name = "RecruitButton"
 	_recruit_btn.icon = Beacons.icon()
 	_recruit_btn.expand_icon = true
@@ -1778,6 +1809,10 @@ class PilotShowcase extends Control:
 	var _hint := 1.0           # "drag to turn" fades once used
 	var view_h := 200.0        # his figure box (the Heroes page sets it bigger: SETTLED-2026-12-07.md, ~290 px tall)
 	var _pop := 0.0            # the level-up swell (pop): 1 -> 0
+	var full_h := 0.0          # (R2) the figure box at full size; 0 = no width limit
+	var max_w := 0.0           # (R2) a pose grown past full size is never wider than this
+	var pose_w := 0.0          # the pose as last drawn (smoke and the device pass read them)
+	var pose_h := 0.0
 	func _ready() -> void:
 		view = PilotRigView.new()
 		view.height = view_h   # big on the platform (heroes, dev172)
@@ -1898,6 +1933,15 @@ class PilotShowcase extends Control:
 		var shade: Color = view.modulate
 		var canvas_h: float = (_k_h * PilotRig.HERO_SCALE * POSE_SHARE) / maxf(_pose_span.y - _pose_span.x, 0.05)   # every pose the same height (Rook s old frames are a smaller part rig)
 		var cw: float = canvas_h * _pose.get_width() / _pose.get_height()
+		# (R2) THE WIDTH LIMIT: grown past his full size (a tall stage), a wide pose stops at max_w across (never
+		# narrower than it stands at full size: nobody shrinks, a wide hero only grows less)
+		pose_w = cw
+		if max_w > 0.0 and full_h > 0.0 and view.height > full_h + 0.5 and cw > max_w:
+			var lim: float = maxf(max_w, cw * full_h / view.height)
+			canvas_h *= lim / cw
+			cw = lim
+			pose_w = cw
+		pose_h = canvas_h * maxf(_pose_span.y - _pose_span.x, 0.05)
 		var feet := Vector2(size.x * 0.5, (plat.feet_y() if plat else size.y - 40.0) - LIFT_PX + canvas_h * (1.0 - _pose_span.y))
 		# a slow breath (1.2% about his feet: his head rises 3 px over 3.5 s; none in battery saver) and the level-up swell
 		var br: float = (1.0 if Perf.lite() else 1.0 + 0.012 * (1.0 - cos(t * TAU / BOB_S))) + 0.05 * _pop * _pop
@@ -2305,7 +2349,7 @@ func _pin_new(host: Control, inset: Vector2) -> void:
 # inside the left end of a button (`bottom` = bottom centre of a face, inside its frame), so it never sits on the NEW chip
 # or the red dot (top right). One per name a host; `on` false takes it off.
 const TAG_CATCHUP := Color(0.45, 0.95, 0.72)   # mint: a price that is lower for now
-func _tag(host: Control, nm: String, text: String, col: Color, on: bool, bottom: bool = false) -> void:
+func _tag(host: Control, nm: String, text: String, col: Color, on: bool, bottom: bool = false, px: int = 11) -> void:
 	if host == null or not is_instance_valid(host):
 		return
 	var old := host.get_node_or_null(nm)
@@ -2319,8 +2363,8 @@ func _tag(host: Control, nm: String, text: String, col: Color, on: bool, bottom:
 	var p := PanelContainer.new()
 	p.name = nm
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	p.add_theme_stylebox_override("panel", UIKit.pill(col, 9, Vector2(6, 0)))
-	p.add_child(UIKit.title(text, 11, UIKit.INK))
+	p.add_theme_stylebox_override("panel", UIKit.pill(col, 9 if px >= 11 else 6, Vector2(6 if px >= 11 else 4, 0)))
+	p.add_child(UIKit.title(text, px, UIKit.INK))
 	if bottom:
 		p.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 		p.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -2775,6 +2819,10 @@ func _round_face(ci: CanvasItem, tex: Texture2D, c: Vector2, r: float, alpha: fl
 const FRAME_PX := 60.0
 const FRAME_HOLE := Vector2(0.162, 0.838)
 const FACE_LIFT := 3.0
+const FACE_EDGE := 2.0          # (R4) the thin rarity border
+const SPOT_PX := 11             # (the kit's smallest text on a phone: the mark is smaller by its pill, not by its letters)
+const SPOT_COL := UIKit.T_GOLD * 0.62 + UIKit.T_TEXT * 0.38   # (R4) the Spotlight mark: soft gold (tokens: gold lifted toward the text)
+const LOCKED_FACE := Color(0.2, 0.22, 0.27)   # (R4) every locked portrait is multiplied by this, then veiled
 const SEL_COL := UIStates.SEL   # SELECTED: the shared kit's cool light
 func _face_rect(b: Control) -> Rect2:
 	var bs: Vector2 = b.size if b.size.x > 1.0 else b.custom_minimum_size
@@ -2797,38 +2845,36 @@ func _draw_framed_face(b: Button, id: String) -> void:
 	if sel:
 		tile.position.y -= FACE_LIFT
 	var s: float = tile.size.x
-	var o := tile.position
 	var small: bool = s < 80.0
-	var h0: float = s * FRAME_HOLE.x
-	var h1: float = s * FRAME_HOLE.y
-	var win := Rect2(o + Vector2(h0, h0) - Vector2(2, 2), Vector2(h1 - h0, h1 - h0) + Vector2(4, 4))
-	# the shared kit's state language (ui_states.gd): SELECTED = the lift's shadow + the cool light round the frame (still:
-	# no idle motion off the star); IN USE = filled warm round his frame, then the equipped mark at its foot
+	# (R4, DESIGN-DECISIONS.md 0.1) A THIN RARITY BORDER in his rarity's colour instead of the heavy metal frame (Luna's
+	# frame pictures stay in the repo, unused here; her portraits are untouched): the portrait fills nearly the whole
+	# tile. VIEWED = the selection-blue outline OUTSIDE the border, a dark gap between them, on the lift's shadow and
+	# halo (never the border alone, and not a rarity colour's place); EQUIPPED = the gold tick (a shape, so a gold
+	# Legendary border is never mistaken for it). Both show together on the equipped hero in view.
+	var win := tile.grow(-FACE_EDGE)
 	if sel:
-		UIStates.draw_selected(b, tile, 8.0)
-	if duty:
-		UIStates.draw_in_use(b, tile, 7.0)
+		UIStates.draw_selected(b, tile.grow(3.0), 8.0)
+	b.draw_rect(tile, UIKit.T_BG)
 	b.draw_rect(win, UIKit.CARD_HI)
-	if face != null:   # a hero you do not own: his face dark (SETTLED-2026-12-07.md), his frame keeps its rarity colour
-		_square_face(b, face, win, 1.0, Color.WHITE if own else Heroes.tint(id) * Color(0.26, 0.29, 0.36))
-	var ft: Texture2D = Heroes.frame_tex(Heroes.rarity_key(id))
-	var dim := Color.WHITE if own else Color(0.86, 0.87, 0.9)
-	if ft != null:
-		b.draw_texture_rect(ft, tile, false, dim)
-	else:   # (not painted yet: a band of dark metal with her colour on its two edges)
-		var gc: Color = Heroes.rarity_color(id) * dim
-		var mb := Color(0.11, 0.12, 0.15) * dim
-		b.draw_rect(Rect2(o, Vector2(s, h0)), mb)
-		b.draw_rect(Rect2(o + Vector2(0, h1), Vector2(s, s - h1)), mb)
-		b.draw_rect(Rect2(o + Vector2(0, h0), Vector2(h0, h1 - h0)), mb)
-		b.draw_rect(Rect2(o + Vector2(h1, h0), Vector2(s - h1, h1 - h0)), mb)
-		b.draw_rect(Rect2(o + Vector2(1.5, 1.5), Vector2(s - 3, s - 3)), Color(gc, 0.9), false, 2.0)
-		b.draw_rect(Rect2(o + Vector2(h0, h0), Vector2(h1 - h0, h1 - h0)), Color(gc, 0.9), false, 1.5)
-	if sel:   # the lit frame itself
-		UIStates.draw_selected_edge(b, tile)
-	elif duty:
-		UIStates.draw_in_use_edge(b, tile)
+	if face != null:
+		if own:
+			_square_face(b, face, win, 1.0, Color.WHITE)
+		else:
+			# EVERY locked face in ONE dark treatment: the same dark tint for all (no stand-in colour: it lit some
+			# faces up), then a veil of the background token that greys what colour is left
+			_square_face(b, face, win, 1.0, LOCKED_FACE)
+			b.draw_rect(win, Color(UIKit.T_BG, 0.42))
+	var rc: Color = Heroes.rarity_color(id)
+	b.draw_rect(tile.grow(-FACE_EDGE * 0.5), Color(rc, 0.95) if own else Color(rc.lerp(UIKit.T_BORDER, 0.45), 0.8), false, FACE_EDGE)
+	if sel:   # the viewed outline: selection blue, 2 px, a 2 px dark gap from the rarity border
+		b.draw_rect(tile.grow(1.0), UIKit.T_BG, false, 2.0)
+		b.draw_rect(tile.grow(3.0), UIKit.T_SELECT, false, 2.0)
 	var tf := UIKit.title_font()
+	if bool(b.get_meta("spot", false)):   # THE WEEKLY SPOTLIGHT: a small soft-gold pill on the top edge (R4: no pink, about half the old tag)
+		var sw: float = tf.get_string_size("Spotlight", HORIZONTAL_ALIGNMENT_LEFT, -1, SPOT_PX).x
+		var sr := Rect2(roundf(tile.get_center().x - sw * 0.5 - 4.0), tile.position.y - 6.0, sw + 8.0, 13.0)
+		b.draw_style_box(UIKit.pill(SPOT_COL, 6, Vector2.ZERO), sr)
+		b.draw_string(tf, Vector2(sr.position.x + 4.0, sr.position.y + 10.5), "Spotlight", HORIZONTAL_ALIGNMENT_LEFT, -1, SPOT_PX, UIKit.INK)
 	if bool(b.get_meta("named", false)):   # the drawer: his name under the frame
 		b.draw_string(get_theme_default_font(), Vector2(0, tile.end.y + FACE_LIFT * (1.0 if sel else 0.0) + 14.0), String(Heroes.ROSTER[id].name),
 			HORIZONTAL_ALIGNMENT_CENTER, b.size.x, 11, UIKit.TEXT if own else UIKit.SOFT)
@@ -2837,7 +2883,7 @@ func _draw_framed_face(b: Button, id: String) -> void:
 		var fs := 11 if small else 12
 		var tw: float = tf.get_string_size(lt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		var cx: float = tile.get_center().x - (5.0 if duty and small else 0.0)
-		var py: float = (tile.end.y - 8.0) if small else (win.end.y - 17.0)
+		var py: float = (tile.end.y - 8.0) if small else (win.end.y - 19.0)
 		var pr := Rect2(cx - tw * 0.5 - 5.0, py, tw + 10.0, 15.0 if small else 16.0)
 		var ps := UIKit.pill(Color(0.02, 0.035, 0.07, 0.92), 8, Vector2.ZERO)
 		ps.border_color = UIKit.T_BORDER
@@ -2982,6 +3028,12 @@ func _equip_hero(id: String) -> void:
 		Promotion.etrial_keep(data)   # he chose this hero: a trial's borrowed hero no longer goes back over him
 		_write_data(data)
 	_view_hero(id)
+
+# (R1) the page is left for a page of its own that comes BACK here (the Star Chart): a hero in view who is not on
+# duty is in view again on the return (the link the page already reads on opening: "gear_hero", a view, never an equip)
+func _keep_view_for_return() -> void:
+	if _view_id != "" and Heroes.ROSTER.has(_view_id) and _view_id != _duty_id():
+		get_tree().root.set_meta("gear_hero", _view_id)
 
 func _on_equip_pressed() -> void:
 	var id := _view_id
@@ -3158,13 +3210,27 @@ func _paint_hero_clean(id: String, own: bool) -> void:
 	_evolve_btn.visible = false   # ASCEND lives in the LEVEL UP sheet
 	_hero_chips.visible = own
 	_lv_row.visible = own
-	_next_l.visible = own
+	_gives_row.visible = own
+	_ms_l.visible = own
 	_needs_row.visible = false
 	_hero_bar.visible = false
+	_how_l.visible = not own
+	_src_l.visible = false
 	if not own:
-		# ONE LINE: the first boss brings Sparks; anyone else, who he is in a few words
-		_hero_line.text = ("Beat the first boss (stage %d): he joins you free" % Heroes.gate(id)) if Heroes.gift_locked(_read(), id) else String(h.get("blurb", ""))
-		_unlock_btn.visible = Heroes.can_afford(_read(), id)   # (one button: Recruit while his shards are short, Unlock once they are in)
+		# (R7) HOW TO GET HIM leads: the first boss brings Sparks; anyone else is unlocked with his shards (the bar),
+		# and the line under it names where those shards really come from. Who he is (the flavour) comes second.
+		var lsv := _read()
+		var need_n := Heroes.unlock_shards(id)
+		var gift := Heroes.gift_locked(lsv, id)
+		var can := Heroes.can_afford(lsv, id)
+		_how_l.text = ("Beat the first boss (stage %d): he joins you free" % Heroes.gate(id)) if gift else (("His %d shards are in" % need_n) if can else "Collect %d shards to unlock him" % need_n)
+		_how_l.add_theme_color_override("font_color", UIKit.GOLD if can else UIKit.TEXT)
+		_src_l.visible = not gift and not can
+		_src_l.text = _shard_source_text(lsv, id)
+		_hero_line.text = String(h.get("blurb", ""))
+		_hero_line.add_theme_color_override("font_color", UIKit.SOFT)
+		_hero_line.add_theme_font_size_override("font_size", 13)
+		_unlock_btn.visible = can   # (one button: the Recruit Beacon while his shards are short, Unlock once they are in)
 		_shard_bar(id)
 		return
 	var data := _read()
@@ -3192,16 +3258,23 @@ func _paint_hero_clean(id: String, own: bool) -> void:
 	# ATTACK, HEALTH, DEFENCE: the numbers the LEVEL UP sheet shows; after a level-up on the page they count up
 	_paint_tiles(id, _count_next)
 	var maxed := lv >= Heroes.MAX_LEVEL and t >= Gates.MAX_STAR
+	# (R5) THIS LEVEL GIVES (green; quiet at the cap) apart from THE NEXT MILESTONE (gold)
 	_next_l.text = _next_text(id)
-	_next_l.add_theme_color_override("font_color", UIKit.GOLD if lv >= cap and not maxed else GOOD)
-	# the hero parts this level asks for (from Lv.5): small have / need chips, told apart from the coins in the button
+	_next_l.add_theme_color_override("font_color", UIKit.SOFT if lv >= cap else GOOD)
+	_ms_l.text = _milestone_text(id)
+	# the hero parts this level asks for (from Lv.5): its picture and have / need beside the line; a tap says where to
+	# get more (sources.gd), on a 50 px finger area
 	if lv < cap:
 		var pn := Heroes.level_parts(lv)
 		var have := Parts.read(data)
 		for k in pn:
 			var kk := String(k)
-			_needs_row.add_child(_need_chip(Materials.icon(kk), "%d/%d" % [int(have.get(kk, 0)), int(pn[k])], int(have.get(kk, 0)) >= int(pn[k]) or DevTools.on))
-			Sources.tap(_needs_row.get_child(_needs_row.get_child_count() - 1), kk)   # a tap: where to find it (sources.gd)
+			var pc := _need_chip(Materials.icon(kk), "%d/%d" % [int(have.get(kk, 0)), int(pn[k])], int(have.get(kk, 0)) >= int(pn[k]) or DevTools.on)
+			pc.name = "PartChip_%s" % kk
+			pc.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			_needs_row.add_child(pc)
+			Sources.tap(pc, kk)   # a tap: where to find it (sources.gd)
+			TouchPad.pad(pc)
 		_needs_row.visible = not pn.is_empty()
 	# ONE GOLD LEVEL UP with the coin price: a press levels him at once, a hold keeps going (_page_lvl_down); at his
 	# level cap it reads ASCEND (the LEVEL UP sheet), with a red dot when everything for the next rarity is in hand
@@ -3227,8 +3300,23 @@ func _paint_hero_clean(id: String, own: bool) -> void:
 			ag_have = "ATK +%d%%" % a0
 			ag_gets = "+%d%%" % a1
 	UIStates.action_gets(_level_btn, ag_have, ag_gets)
+	UIKit.sheen_show(_level_btn, lv < cap)   # (R6) ASCEND and MAX stand still: no sweep of light while they wait
 	UIKit.dot(_level_btn, can_ascend)
 	_spare_btn.visible = false   # (the old turn-in button: spare shards are no longer turned in by hand)
+
+# (R7) WHERE A LOCKED HERO'S SHARDS REALLY COME FROM, in one line, read from the game's own rules (beacons.gd): the
+# Recruit Beacon deals them by chance (his real chance in one open, as the platform shows it), its Marks shop sells
+# them for sure. Nothing here promises the hero.
+func _shard_source_text(sv: Dictionary, id: String) -> String:
+	var bits: Array = []
+	if not Unlocks.open(sv, "beacon"):
+		bits.append("the Recruit Beacon (opens at stage %d)" % Unlocks.stage_of("beacon"))
+	else:
+		var ch: float = Beacons.chance(sv, id)
+		bits.append(("the Recruit Beacon, by chance (%.1f%% an open)" % ch) if ch > 0.0 else "the Recruit Beacon, by chance")
+	if Beacons.shop_heroes(sv).has(id):
+		bits.append("its Marks shop, your pick (%d for %d Marks)" % [Beacons.MARK_LOT, Beacons.lot_price(id)])
+	return "Shards come from " + " or ".join(bits)
 
 # EQUIP / ON DUTY (R1), beside his element chip and stars. A hero in view who is not on duty: a quiet outline pill
 # "Equip" (a secondary action: dark, never gold; free, no dialog; a 50 px finger area round a 30 px pill). The hero on
@@ -3416,6 +3504,12 @@ var _name_box: VBoxContainer = null
 var _lv_row: HBoxContainer = null
 var _next_l: Label = null
 var _needs_row: HBoxContainer = null
+var _gives_row: HBoxContainer = null   # (R5) "this level gives" + the part chip, one row of a fixed height
+var _ms_l: Label = null                # (R5) the next milestone, its own line
+var _how_l: Label = null               # (R7) a locked hero: how to get him, the card's lead line
+var _src_l: Label = null               # (R7) ... and where his shards really come from
+const GIVES_H := 34.0
+const MS_H := 18.0
 var _plv_token := 0              # the page's LEVEL UP hold (as the sheet's _lvl_token)
 var _plv_did := false
 var _count_next := false         # the next paint counts the stat tiles up (a level-up on the page)
@@ -3433,9 +3527,17 @@ func _stage_h() -> float:
 # (review 7 Dec, the device pass) the hero's size against the stage: full size from the 960 screen's 432 px stage up,
 # smaller on a shorter stage (a 480 x 800 phone: 380 px, he stands about 255 px), so his weapon never reaches his
 # name and element chip above him
+# (R2) On a 960 screen and taller he follows the stage UP as well, to HERO_K_MAX (about 335 px tall); a short phone
+# (480 x 800) keeps the old rule (never over full size). A wide pose stops growing at POSE_MAX_W (PilotShowcase.max_w),
+# so Solstice, Berg and Cinder stay between the faces and the rail.
 const STAGE_FULL := 432.0
+const HERO_K_MAX := 1.16
+const POSE_MAX_W := 320.0   # (the gap between the faces and the rail is 344 wide: 12 px of air each side)
+func _k_for(stage_h: float) -> float:
+	return minf(stage_h / STAGE_FULL, 1.0 if _short_screen() else HERO_K_MAX)
+
 func _hero_k() -> float:
-	return minf(_stage_h() / STAGE_FULL, 1.0)
+	return _k_for(_stage_h())
 
 # THE PAGE FITS ITS SCREEN (HEROES PAGE, CHANGE): with the grid gone the Hero tab ends with its card; what the view has
 # left under the card goes to the stage (more of the column in view, the hero and his name stand lower, no empty band
@@ -3461,7 +3563,7 @@ func _fit_stage() -> void:
 	if absf(want - _stage.custom_minimum_size.y) > 1.0:
 		_stage.custom_minimum_size.y = want
 		# the hero takes the room he is given, up to his full size (a short phone's stage grew: he grows with it)
-		var k: float = minf(want / STAGE_FULL, 1.0)
+		var k: float = _k_for(want)
 		if _showcase != null and is_instance_valid(_showcase):
 			_showcase.view_h = HERO_VIEW_H * k
 			if _showcase.view != null:
@@ -3577,7 +3679,7 @@ func _place_rail() -> void:
 	# his name just above him: on a tall stage it comes down with him (the air goes over it); the Looks hanger keeps the top corner
 	var name_y := 2.0
 	if _name_box != null and is_instance_valid(_name_box):
-		var fig: float = HERO_FIG_H * minf(h / STAGE_FULL, 1.0)
+		var fig: float = HERO_FIG_H * _k_for(h)
 		name_y = clampf(floorf(h - HeroStand.FLOOR_UP - 4.0 - fig - 96.0), 2.0, 200.0)   # (his feet: HeroStand.feet_y)
 		_name_box.offset_top = name_y
 	if _looks_btn != null and is_instance_valid(_looks_btn):
@@ -3587,10 +3689,12 @@ func _place_rail() -> void:
 # the info card's border is his RARITY's colour (no rarity chip), a faint glow of it on the card
 func _card_rarity(id: String) -> void:
 	var rc := Heroes.rarity_color(id)
-	var sb := UIStates.glass(UIStates.CARD_R, Color(rc, 0.85))   # the shared kit's info card: the glass, its one edge his rarity
-	sb.set_border_width_all(2)
+	# (R5) a LIGHTER border: the kit's one thin edge (1 px), his rarity colour mixed into the structural border, and a
+	# fainter glow of it on the card (it was a 2 px edge at full colour)
+	var sb := UIStates.glass(UIStates.CARD_R, Color(UIStates.EDGE.lerp(rc, 0.6), 0.9))   # the shared kit's info card: the glass, its one edge his rarity
+	sb.set_border_width_all(1)
 	_hero_panel.add_theme_stylebox_override("panel", sb)
-	UIKit.surface(_hero_panel, Color(rc, 0.55))
+	UIKit.surface(_hero_panel, Color(rc, 0.3))
 
 # one stat tile (ATTACK / HEALTH / DEFENCE): its picture and big number, the word under it; a tap opens Stats
 const TILE_NAMES := ["ATTACK", "HEALTH", "DEFENCE"]
@@ -3634,10 +3738,7 @@ func _next_text(id: String) -> String:
 	if lv >= Heroes.MAX_LEVEL and t >= Gates.MAX_STAR:
 		return "Fully ascended"
 	if lv >= cap:
-		return "Next: ascend to %s, cap Lv.%d" % [Gates.step_name(t + 1), Gates.level_cap("hero", t + 1)]
-	var ms := Heroes.milestone_at(lv + 1, id)
-	if not ms.is_empty():
-		return "Next: %s at Lv.%d" % [String(ms.text), lv + 1]
+		return "Lv.%d is his cap at %s" % [cap, Gates.step_name(t)]
 	var a := _hero_preview(id, 0, 0)
 	var b := _hero_preview(id, 1, 0)
 	var parts: Array = []
@@ -3651,8 +3752,25 @@ func _next_text(id: String) -> String:
 	if dd > 0 and parts.size() < 2:
 		parts.append("+%.1f%% Defence" % (dd / 10.0))
 	if parts.is_empty():
-		return "Next: Lv.%d" % (lv + 1)
-	return "Next: %s at Lv.%d" % [" · ".join(parts), lv + 1]
+		var ms := Heroes.milestone_at(lv + 1, id)
+		return ("Lv.%d gives %s" % [lv + 1, String(ms.text)]) if not ms.is_empty() else "Lv.%d" % (lv + 1)
+	return "Lv.%d gives %s" % [lv + 1, " · ".join(parts)]
+
+# (R5) THE NEXT MILESTONE, its own line: the perk of the next fifth level ("Milestone Lv.20: ..."), or, at the cap,
+# what the next star opens ("Next: ascend to ★★★ · cap Lv.30"); nothing once he is fully ascended
+func _milestone_text(id: String) -> String:
+	var lv := Heroes.level(hero, id)
+	var t := Heroes.tier(hero, id)
+	var cap := Heroes.level_cap(hero, id)
+	if lv >= Heroes.MAX_LEVEL and t >= Gates.MAX_STAR:
+		return ""
+	if lv >= cap:
+		return "Next: ascend to %s  ·  cap Lv.%d" % [Gates.step_name(t + 1), Gates.level_cap("hero", t + 1)]
+	var next_lv := ((lv / Heroes.MILESTONE_EVERY) + 1) * Heroes.MILESTONE_EVERY
+	var ms := Heroes.milestone_at(next_lv, id)
+	if ms.is_empty():
+		return ""
+	return "Milestone Lv.%d: %s" % [next_lv, String(ms.text)]
 
 # LEVEL UP ON THE PAGE: a tap levels him at once (the gold button's price), a hold repeats faster and faster (the
 # LEVEL UP sheet's hold, _lvl_press_down); each level an energy burst on him and the tiles count up.
@@ -3746,11 +3864,14 @@ func _face_marks(b: Button, id: String, nd: Dictionary) -> void:
 	var own := Heroes.owned(hero, id)
 	UIKit.dot(b, not own and Heroes.can_afford(nd, id))   # enough shards: he can join
 	UIKit.ascend_badge(b, own and Heroes.ascend_ready(nd, hero, id), 16.0, Vector2(0, 0))   # READY TO ASCEND (Home tidy 2026-12-05)
-	_tag(b, "Spotlight", "Spotlight", Spotlight.COL, Spotlight.on(nd, id), true)   # THE WEEKLY SPOTLIGHT (LONGEVITY-MAP.md 4c)
-	var sp := b.get_node_or_null("Spotlight") as Control
-	if sp != null:   # at the top of the face: the bottom of the window carries his level or his one line
-		sp.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 2)
-		sp.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	# THE WEEKLY SPOTLIGHT (LONGEVITY-MAP.md 4c). (R4) a small mark, about half the old tag, in soft gold from the
+	# palette (the pink is gone: it was the loudest thing on the column)
+	# (drawn by the face itself, _draw_framed_face: the same small pill in the column and in the drawer; a tag node
+	# took the sheet's wider text metrics and came out bigger in the drawer)
+	var spot: bool = Spotlight.on(nd, id)
+	if bool(b.get_meta("spot", false)) != spot:
+		b.set_meta("spot", spot)
+		b.queue_redraw()
 	_quest_mark(b, id, own and HeroQuests.claimable(nd, id))
 
 # A STEP OF HIS QUEST LADDER IS READY: a small gold mark on his face (nothing when nothing is ready); a tap on it
@@ -4427,6 +4548,12 @@ class HeroStand extends Control:
 	var _shadow_layer: Control   # his contact shadow, over the platform's light, under him
 	var lift := 0.0              # how high his soles are over the stand point right now (the showcase's bob)
 	var foot_w := 1.0            # his stance's width as a share of the usual (a pose may stand wider)
+	# (R3, DESIGN-DECISIONS.md 0.1) THE QUIET PLATFORM of the Heroes page: darker metal, the element's light soft and
+	# pooled under his feet, a soft outer ring, half the beads, and a darker, less saturated sky behind him (a veil
+	# of the background token over the wallpaper: tint only, none of Luna's pictures is changed)
+	var quiet := false
+	const QUIET_POOL := 0.5      # how dark the pool picture is tinted
+	const QUIET_VEIL := 0.3      # the veil's strength behind him (Backdrop.soft_glow stacks it to about 2x at its centre)
 	func _ready() -> void:
 		for spec in [["_disc", "stand_disc"], ["_lights", "stand_glow"], ["_beam", "stand_beam"], ["_pool", "stand_pool"], ["_ring_a", "stand_ring_a"], ["_ring_b", "stand_ring_b"]]:
 			var p := "res://gear/%s.png" % spec[1]
@@ -4484,6 +4611,13 @@ class HeroStand extends Control:
 	func _draw() -> void:
 		var c := _centre()
 		var r := _radii()
+		if quiet and not Perf.lite():   # the veil: the wallpaper behind him darker and greyer, fading out to nothing
+			var vc := Vector2(size.x * 0.5, size.y * 0.52)
+			draw_set_transform(vc, 0.0, Vector2(1.0, maxf(size.y / maxf(size.x, 1.0), 0.6) * 1.15))
+			Backdrop.soft_glow(self, Vector2.ZERO, size.x * 0.78, Color(UIKit.T_BG, QUIET_VEIL))
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		elif quiet:
+			draw_rect(Rect2(Vector2.ZERO, size), Color(UIKit.T_BG, QUIET_VEIL))
 		if _pool:
 			# ROUND 2 (Rudy: no disc, no grid): the hero is the planet. Luna's nebula pool breathes under
 			# him on this layer; the rings, the beads and the column go on the additive layer
@@ -4491,7 +4625,14 @@ class HeroStand extends Control:
 			var h := w * 0.5
 			var br := 1.0 + 0.03 * sin(t * 0.9)
 			draw_set_transform(c, 0.0, Vector2(br, br))
-			draw_texture_rect(_pool, Rect2(-w * 0.5, -h * 0.5, w, h), false, Color(glow_col, 1.0).lerp(Color(0.9, 0.92, 1.0, 1.0), 0.55))
+			# (R3) A QUIETER PLATFORM: Luna's pool tinted DARKER (a physical platform, dark metal; less of the element in
+			# it, it was a bright pool of his colour), breathing less
+			var pool_tint: Color = Color(glow_col, 1.0).lerp(Color(0.9, 0.92, 1.0, 1.0), 0.55)
+			if quiet:
+				br = 1.0 + 0.012 * sin(t * 0.9)
+				draw_set_transform(c, 0.0, Vector2(br, br))
+				pool_tint = Color(glow_col, 1.0).lerp(Color(0.62, 0.66, 0.74, 1.0), 0.72) * Color(QUIET_POOL, QUIET_POOL, QUIET_POOL * 1.06, 1.0)
+			draw_texture_rect(_pool, Rect2(-w * 0.5, -h * 0.5, w, h), false, pool_tint)
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		elif _disc:
 			# blended in (Rudy: it did not sit in the world): a soft dark halo under it fading into
@@ -4531,16 +4672,18 @@ class HeroStand extends Control:
 		var h := w * 0.5
 		var rect := Rect2(c.x - w * 0.5, c.y - h * 0.5, w, h)
 		var L := _light_layer
+		# (R3, quiet) the light column nearly gone, the OUTER ring soft (it was the brightest thing on the stage), the
+		# inner ring a little under it, no shimmer on either, and half the beads, slower
 		if _beam:
 			var bw := w * BEAM_W
 			var bh := bw * _beam.get_height() / _beam.get_width()
-			L.draw_texture_rect(_beam, Rect2(c.x - bw * 0.5, c.y + h * 0.02 - bh, bw, bh), false, Color(glow_col, 0.42 * k))
+			L.draw_texture_rect(_beam, Rect2(c.x - bw * 0.5, c.y + h * 0.02 - bh, bw, bh), false, Color(glow_col, (0.12 if quiet else 0.42) * k))
 		if _ring_a:
-			L.draw_texture_rect(_ring_a, rect, false, Color(glow_col, clampf(0.7 * k + 0.12 * sin(t * 1.3), 0.0, 1.0)))
+			L.draw_texture_rect(_ring_a, rect, false, Color(glow_col, clampf(0.26 * k, 0.0, 1.0) if quiet else clampf(0.7 * k + 0.12 * sin(t * 1.3), 0.0, 1.0)))
 		if _ring_b:
-			L.draw_texture_rect(_ring_b, rect, false, Color(glow_col, clampf(0.6 * k + 0.12 * sin(t * 1.3 + 2.0), 0.0, 1.0)))
+			L.draw_texture_rect(_ring_b, rect, false, Color(glow_col, clampf(0.4 * k, 0.0, 1.0) if quiet else clampf(0.6 * k + 0.12 * sin(t * 1.3 + 2.0), 0.0, 1.0)))
 		# the beads travel round each ring, bright and larger along the front, faint behind him
-		for spec in [[RING_A, 6, 0.35], [RING_B, 4, -0.55]]:
+		for spec in ([[RING_A, 3, 0.2], [RING_B, 2, -0.3]] if quiet else [[RING_A, 6, 0.35], [RING_B, 4, -0.55]]):
 			var g: Array = spec[0]
 			var cen := Vector2(rect.position.x + g[0] * w, rect.position.y + g[1] * h)
 			var rad := Vector2(g[2] * w, g[3] * h)
@@ -4555,15 +4698,19 @@ class HeroStand extends Control:
 	func _draw_lights() -> void:
 		var c := _centre()
 		var r := _radii()
-		var k: float = 0.55 + 0.25 * glow + 0.2 * sin(t * 2.0) + _flash * 0.8
+		var k: float = 0.55 + 0.25 * glow + (0.05 if quiet else 0.2) * sin(t * (0.9 if quiet else 2.0)) + _flash * 0.8
 		var col := Color(glow_col, clampf(k, 0.0, 1.0))
 		# the platform's light rising from under his feet (his shadow sits in the middle of it)
 		if not Perf.lite():
 			var at := Vector2(c.x, feet_y())
 			_light_layer.draw_set_transform(at, 0.0, Vector2(1.0, 0.3))
-			Backdrop.soft_glow(_light_layer, Vector2.ZERO, r.x * 0.62 * foot_w, Color(glow_col, 0.5 * clampf(k, 0.0, 1.0)))
-			_light_layer.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-			Backdrop.soft_glow(_light_layer, at + Vector2(0, -r.y * 0.5), r.x * 0.32 * foot_w, Color(glow_col, 0.22 * clampf(k, 0.0, 1.0)))
+			if quiet:   # (R3) the element's light POOLED under his feet: softer, closer in, nothing rising up his legs
+				Backdrop.soft_glow(_light_layer, Vector2.ZERO, r.x * 0.5 * foot_w, Color(glow_col, 0.3 * clampf(k, 0.0, 1.0)))
+				_light_layer.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			else:
+				Backdrop.soft_glow(_light_layer, Vector2.ZERO, r.x * 0.62 * foot_w, Color(glow_col, 0.5 * clampf(k, 0.0, 1.0)))
+				_light_layer.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+				Backdrop.soft_glow(_light_layer, at + Vector2(0, -r.y * 0.5), r.x * 0.32 * foot_w, Color(glow_col, 0.22 * clampf(k, 0.0, 1.0)))
 		if _pool:
 			_draw_v2_lights(c, r, k)
 			return
@@ -5637,6 +5784,11 @@ func _level_sheet() -> void:
 	var cap_l := UIKit.title("", 15, UIKit.SOFT)
 	lrow.add_child(cap_l)
 	v.add_child(lrow)
+	# (R6) THE ASCEND PREVIEW: at his cap the sheet says, before anything is spent, what he GETS (the next star, the
+	# new level cap, his stats, the perk) and what it NEEDS (shards, parts, coins: have / need, a tap = where to get it)
+	var get_h := UIKit.label("YOU GET", 11, UIKit.SOFT)
+	get_h.name = "AscendGets"
+	v.add_child(get_h)
 	var rows := VBoxContainer.new()
 	rows.add_theme_constant_override("separation", 6)
 	v.add_child(rows)
@@ -5651,10 +5803,16 @@ func _level_sheet() -> void:
 	pv.add_child(perk_s)
 	perk.add_child(pv)
 	v.add_child(perk)
+	# (what it NEEDS sits in the sheet's foot, right over the gold button: on a 480 x 800 phone the body scrolls and
+	# the price was under the fold)
+	var need_h := UIKit.label("YOU NEED", 11, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+	need_h.name = "AscendNeeds"
+	foot.add_child(need_h)
 	var needs := HBoxContainer.new()
+	needs.name = "NeedChips"
 	needs.alignment = BoxContainer.ALIGNMENT_CENTER
 	needs.add_theme_constant_override("separation", 8)
-	v.add_child(needs)
+	foot.add_child(needs)
 	var go := UIKit.gold_button("", 20)
 	go.custom_minimum_size = Vector2(0, 58)
 	# the cost rides inside the button: LEVEL UP, the coin, the number, centred together
@@ -5689,7 +5847,7 @@ func _level_sheet() -> void:
 	x.pressed.connect(fr.close)
 	foot.add_child(x)
 	_lv_ui = {"id": id, "face": face, "rar": rar, "ladder": ladder, "lv": lv_l, "bar": bar, "cap": cap_l, "rows": rows,
-		"perk": perk, "perk_t": perk_t, "perk_s": perk_s, "needs": needs, "go": go, "go_box": gb, "go_cost": gcost, "hint": hint, "ab": ab_l, "cd": cd_row}
+		"perk": perk, "perk_t": perk_t, "perk_s": perk_s, "needs": needs, "get_h": get_h, "need_h": need_h, "go": go, "go_box": gb, "go_cost": gcost, "hint": hint, "ab": ab_l, "cd": cd_row}
 	_lvl_refresh(false)
 
 func _stat_strs(st: Dictionary) -> Array:
@@ -5753,9 +5911,14 @@ func _lvl_refresh(pop: bool) -> void:
 	var nxt := now if maxed else _stat_strs(_hero_preview(id, 0, 1) if at_cap else _hero_preview(id, 1, 0))
 	var names := ["Attack", "Health", "Defence"]
 	var icons := ["st_atk", "st_hp", "st_def"]
+	if at_cap:   # (R6) the gains of the next star lead: the level cap first, then his stats
+		_lv_ui.rows.add_child(_lvl_row(UIKit.ic("q_star", "st_atk"), "Level cap", str(cap), str(Gates.level_cap("hero", star + 1))))
 	for i in 3:
 		_lv_ui.rows.add_child(_lvl_row(UIKit.ic(icons[i], "st_atk"), names[i], now[i], nxt[i]))
+	(_lv_ui.get_h as Control).visible = at_cap
+	(_lv_ui.need_h as Control).visible = at_cap
 	var go: Button = _lv_ui.go
+	UIKit.sheen_show(go, not at_cap and not maxed)   # (R6) ASCEND stands still while it waits
 	var perk_t: Label = _lv_ui.perk_t
 	var perk_s: Label = _lv_ui.perk_s
 	var hint: Label = _lv_ui.hint
@@ -5774,7 +5937,7 @@ func _lvl_refresh(pop: bool) -> void:
 		_lv_ui.perk.add_theme_stylebox_override("panel", UIKit.pill(Color(nc, 0.14), 16, Vector2(14, 10)))
 		perk_t.text = "%s  →  %s" % [Gates.step_name(star), Gates.step_name(star + 1)]
 		perk_t.add_theme_color_override("font_color", nc.lerp(Color.WHITE, 0.25))
-		var lines: Array = [Heroes.step_perk(star + 1), "Level cap %d → %d" % [cap, Gates.level_cap("hero", star + 1)]]
+		var lines: Array = [Heroes.step_perk(star + 1)]   # (the level cap is a row of YOU GET now)
 		if Heroes.passive_text(id, star) != Heroes.passive_text(id, star + 1):
 			lines.append("%s  →  %s" % [Heroes.passive_text(id, star), Heroes.passive_text(id, star + 1)])
 		perk_s.text = "\n".join(lines)
@@ -5789,11 +5952,14 @@ func _lvl_refresh(pop: bool) -> void:
 			Sources.tap(_lv_ui.needs.get_child(_lv_ui.needs.get_child_count() - 1), kk)   # a tap: where to find it
 		if int(nd.coins) > 0:
 			_lv_ui.needs.add_child(_need_chip(UIKit.ic("ic_coin", "ui_coin"), UIKit.num(int(nd.coins)), coins >= int(nd.coins) or DevTools.on))
+			Sources.tap(_lv_ui.needs.get_child(_lv_ui.needs.get_child_count() - 1), "coins")
+		for nc_chip in _lv_ui.needs.get_children():   # (a 50 px finger area on each need)
+			TouchPad.pad(nc_chip as Control)
 		var why := Heroes.why_not_evolve(hero, id, data)
 		go.text = "ASCEND"
 		_lv_ui.go_box.visible = false
 		go.disabled = why != ""
-		hint.text = why if (why.begins_with("Pilot") or why == "") else ("Collect his shards in Trials and hero quests" if why.ends_with("shards") else "Collect what is in red")   # (first-30-minutes review: the grey ASCEND button named nothing and pointed nowhere)
+		hint.text = "Ascending spends what is listed under You need" if why == "" else why if why.begins_with("Pilot") else ("Collect his shards in Trials and hero quests" if why.ends_with("shards") else "Collect what is in red")   # (first-30-minutes review: the grey ASCEND button named nothing and pointed nowhere)
 	else:
 		_lv_ui.perk.add_theme_stylebox_override("panel", UIKit.pill(Color(UIKit.CARD_HI, 0.6), 16, Vector2(14, 10)))
 		var next_lv := ((lv / Heroes.MILESTONE_EVERY) + 1) * Heroes.MILESTONE_EVERY
@@ -5863,7 +6029,8 @@ func _lvl_pressed() -> void:
 # old rarity gives way to the new one, and the power-up it unlocked is named. Tap to go on.
 func _ascend_fx(id: String, from_star: int) -> void:
 	var star := Heroes.tier(hero, id)
-	_rarity_fx(String(Heroes.ROSTER[id].name), _hero_portrait(id), from_star, star, Heroes.step_perk(star), "Level cap %d  ·  %s" % [Heroes.level_cap(hero, id), Heroes.passive_text(id, star)])
+	# (R6) the gains by name: the cap as it was and as it is now, then his passive at the new star
+	_rarity_fx(String(Heroes.ROSTER[id].name), _hero_portrait(id), from_star, star, Heroes.step_perk(star), "Level cap %d → %d  ·  %s" % [Gates.level_cap("hero", from_star), Heroes.level_cap(hero, id), Heroes.passive_text(id, star)])
 
 # the same moment for anything on the rarity ladder (a hero, a turret, a drone body)
 func _rarity_fx(who: String, tex: Texture2D, from_star: int, star: int, perk_text: String, more_text: String) -> void:
