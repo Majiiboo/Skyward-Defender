@@ -93,3 +93,22 @@ collection. Luna's boss busts are painted.)
 - Sound by ear. A full play by a person.
 - The hero column's lift animation was checked by its numbers, not watched in motion.
 - New trophies and evolutions were placed by test saves, not earned through real play.
+
+## 5. Since you woke (9 Dec, morning)
+
+- dev483 is on your phone. Combat Pass 0 (a measured baseline, COMBAT-BASELINE.md) and Pass 1 (warnings, wounded base,
+  base fall; REVIEW-c1warn.md, REVIEW-c1base.md) are on main and pushed, not in dev483, not played by hand.
+- Building now, each with a second reviewer: Luna's painted cracks, smoke and hostile shot fitted into Pass 1; a marks
+  sweep (quieter NEW mark, at most three marks on a bust, smaller Spotlight pill, room for the widest heroes, even
+  platform glows, two Trophy Wall notes); combat Pass 2a (the pick flow) and then 2b (fight feel).
+- Agreed by the team for one small Pass 1 follow-up: the attack lane a little less bright inside (edges and arrows
+  kept); the hull arc clearer against the red glow when critical; the brightest burst of the base fall a little
+  softer; the red wash stays behind and around the dome, never over Luna's cracks.
+- The bar Pass 2a is held to (ChatGPT's, adopted): from stage 10 at most 2 card stops in the first 30 seconds (about 5
+  today), about 15 seconds of fighting between ordinary stops, pending picks merged into one stop, nothing earned lost.
+- The simulator says the real walls are the stage 10 boss (Rook won 14 of 60 by hand) and the stage 20 boss (19 of
+  48, mostly the hero dying). Stages 1 to 7 were never lost. Nothing was retuned: that is yours, after you play.
+- One more decision for you: at x2 speed only, the stage 30, 40 and 50 bosses attack a little less often than before,
+  because the new 0.6 s warning is longer than their wait. Keep the full warning (as built), or shorten it at x2?
+- Left over from the night's list, not started: combat Pass 3 and 4 (boss busts on the defeat card), and the second
+  wave of Luna's art on the Heroes page (large weapon side views, pose paintings in Looks and Ascend).
