@@ -1,9 +1,9 @@
-# Combat plan (design session 03): PROPOSED, waiting for Rudy
+# Combat plan (design session 03): APPROVED by Rudy 8 Dec ("Approve as recommended")
 
 Settled 8 Dec 2026 between ChatGPT (design), Luna (art) and Claude (code), from Rudy's brief: combat, power cards,
 base and drone are where the fun comes from; it must be "fun, cohesive, and easy enough that you get it and
 seamlessly keep playing"; it must never hinder, stop or block the player or leave him not understanding things.
-Nothing here is built. Standing rules kept: no new text on the fight screen; difficulty by more enemies, not harder
+Rudy approved the plan and the four decisions as recommended (section 5). Build status is tracked in IMPLEMENTATION-QUEUE.md. Standing rules kept: no new text on the fight screen; difficulty by more enemies, not harder
 hits; no passive healing; cards are for the hero, the base is a loadout; AUTO never safer than hand play; no new
 systems (polish milestone).
 
@@ -86,11 +86,11 @@ new base-theme mechanics; painted evolution sets (until the code version has bee
 Two dome crack overlays, one smoke wisp, one hostile-shot sprite (dark core). A base-fall burst only if the reused
 shield shards read flat. Everything else is code, tuning and art we already own.
 
-## 5. Rudy decides (these change how the game plays)
-1. A lost Campaign stage gives some Fuel back? (ChatGPT: yes, 2 of 5, on uncleared Standard stages only.)
-2. On AUTO, a card picks itself after 3 seconds? (Never spends crystals; you can still pick first.)
-3. Warnings keep their full time on the speed button? (All three of us: yes.)
-4. A first evolution by stage 3-4?
+## 5. Rudy decided 8 Dec: all four YES, as recommended
+1. A lost Campaign stage gives Fuel back: 2 of 5, on uncleared Standard Campaign stages only (check for abuse).
+2. On AUTO a card picks itself after 3 seconds (never spends crystals; the player can still pick first; no auto-pick in manual).
+3. Warnings keep their full real time on the speed button.
+4. A first evolution reachable by about stage 3-4, earned through the cards offered, never handed out.
 
 ## 6. Not checked by anyone
 A phone in the hand, a thumb over the buttons, sound, the other 17 heroes (every number used Rook), the other modes.
