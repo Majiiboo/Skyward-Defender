@@ -1,6 +1,9 @@
 class_name NavDock
 extends Control
-# The bottom bar: THE FLOATING CRYSTAL (Rudy chose it 2026-12-02: "I like B, plus the names").
+# The bottom bar. SINCE 9 DEC IT IS THE MATTE BAR (MATTE below, nav_matte.gdshader, REVIEW-navbar.md): the kit's calm
+# panel with a selected seat and a mark that glide to the open tab. Everything below about the socket describes the
+# look before it, kept behind MATTE = false; the matte bar uses the same moving parts (notch_x, slide_p, seat_of).
+# THE FLOATING CRYSTAL (Rudy chose it 2026-12-02: "I like B, plus the names").
 # One shader quad (nav_crystal.gdshader, never reads the screen): a deep glass bar floating over the page,
 # and a raised round socket under the OPEN tab. The bar's top edge swells up round the socket; when a tab is
 # tapped the socket itself glides there (a springy slide with one soft overshoot), the open icon rises into
@@ -20,6 +23,35 @@ var play_mode := false              # (kept for hub.gd; the clean Home has its o
 var notch_x := 0.0
 
 const CRYSTAL := preload("res://nav_crystal.gdshader")
+const MATTE_SH := preload("res://nav_matte.gdshader")
+
+# THE MATTE BAR (9 Dec, DESIGN-DECISIONS.md H7: "the bottom bar refined once for the whole game"; REVIEW-navbar.md).
+# true = the kit's calm matte panel: T_PANEL, the one 1 px T_BORDER edge, no glow, no gradient, no raised socket; the
+# open tab = a soft T_SEL_FILL seat, a short T_SELECT mark on the top edge, its name, and its icon a touch higher.
+# false = the floating crystal exactly as it was (nav_crystal.gdshader). NAV_MATTE=0/1 (env) overrides it for captures.
+const MATTE := true
+const M_SIDE := 16.0           # the matte bar lines up with the pages' 16-unit margin (the cards and the main button)
+const M_TOP := 0.0              # ... starts at the NavBar's top (the pages end there; the open icon and the mark both fit inside)
+const M_BOTTOM := 6.0           # ... ends this far above the screen bottom (plus the phone's gesture bar); the names sit 4 lower than in the crystal (hub.gd _nav_pad_bottom), clear of the icons
+const M_RADIUS := 16.0
+const M_LIFT := 2.0            # the open icon sits this little higher (the crystal's was F_LIFT, up into its socket)
+const M_TILE := Vector2(68.0, 5.0)   # the selected seat: its width, its inset from the bar's top and bottom
+const M_MARK := Vector2(28.0, 3.0)   # the selection mark on the top edge: width, height
+
+static func matte() -> bool:
+	if OS.has_environment("NAV_MATTE"):
+		return OS.get_environment("NAV_MATTE") != "0"
+	return MATTE
+
+# how far the open icon rides up (hub.gd hands it to NavIcon.lift)
+static func open_lift() -> float:
+	return M_LIFT if matte() else F_LIFT
+
+# the bar's own rectangle inside a dock of this size (the dock reaches bump above the NavBar's top)
+static func bar_rect(dock_size: Vector2, bump: float, pad: float, is_matte: bool) -> Rect2:
+	if is_matte:
+		return Rect2(M_SIDE, bump + M_TOP, dock_size.x - M_SIDE * 2.0, dock_size.y - bump - M_TOP - M_BOTTOM - pad)
+	return Rect2(F_SIDE, bump + F_TOP, dock_size.x - F_SIDE * 2.0, dock_size.y - bump - F_TOP - F_BOTTOM - pad)
 const NAV_STYLE := "floating"       # the one look now (the old glass pill + blur was removed 2026-12-02)
 const F_SIDE := 10.0           # the bar sits this far in from the screen sides
 const F_TOP := 10.0            # ... starts this far below the NavBar's top
@@ -41,6 +73,7 @@ var _slide_from := 0.0
 var _slide_to := 0.0
 var _trail_x := 0.0            # the streak's end: lags behind the socket, catches up at rest
 var _mat: ShaderMaterial
+var _matte := false            # the matte bar is on (read once in setup)
 
 # THE OPEN TAB'S BOWL (Rudy 2026-12-07: "try removing the black circle round the active icon": it touched the
 # edges of some icons). 0 = the old glass lens in a dark groove with a lit ring; 1 = the lit ring only; 2 = no
@@ -73,9 +106,19 @@ func setup(bar: Control) -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if UIKit.CLEAN:
 		_mat = ShaderMaterial.new()
-		_mat.shader = CRYSTAL   # (kept for the run: compiled once, night round 6)
+		_matte = matte()
+		_mat.shader = MATTE_SH if _matte else CRYSTAL   # (kept for the run: compiled once, night round 6)
 		material = _mat
-		_mat.set_shader_parameter("bowl_style", bowl())
+		if _matte:   # every colour is a kit token (ui_kit.gd): the shader mixes nothing of its own
+			_mat.set_shader_parameter("c_panel", UIKit.T_PANEL)
+			_mat.set_shader_parameter("c_border", UIKit.T_BORDER)
+			_mat.set_shader_parameter("c_select", UIKit.T_SELECT)
+			_mat.set_shader_parameter("c_sel_fill", UIKit.T_SEL_FILL)
+			_mat.set_shader_parameter("radius", M_RADIUS)
+			_mat.set_shader_parameter("tile", M_TILE)
+			_mat.set_shader_parameter("mark", M_MARK)
+		else:
+			_mat.set_shader_parameter("bowl_style", bowl())
 	_follow_bar()
 
 func snap_to_tab(tab: Control, _edge: int) -> void:
@@ -92,6 +135,11 @@ func slide_to_tab(tab: Control, _edge: int) -> void:
 	_slide_from = notch_x
 	_slide_to = _target_x()
 	slide_p = 0.0
+	if _matte:
+		var mo := UIKit.mo()
+		if mo != null and mo.reduced:   # REDUCE MOTION: the mark is simply there (no glide)
+			snap_to_tab(tab, _edge)
+			return
 	# the glide starts two frames late: the tapped page is built in this very frame, and that
 	# hitch used to land in the middle of the bounce (Rudy, dev265: "it gets stuck, then goes back")
 	_slide_wait = 2
@@ -118,9 +166,14 @@ func seat_of(tab: Control) -> float:
 	return t * t * (3.0 - 2.0 * t)
 
 func _update_crystal(delta: float) -> void:
-	var pill := Rect2(F_SIDE, bump_h + F_TOP, size.x - F_SIDE * 2.0, size.y - bump_h - F_TOP - F_BOTTOM - bottom_pad)
+	var pill := bar_rect(size, bump_h, bottom_pad, _matte)
 	_param("pill", Vector4(pill.position.x, pill.position.y, pill.size.x, pill.size.y))
 	var sc := socket_centre()
+	if _matte:   # the matte bar: where the open tab is, and a slight stretch of its mark on the way; nothing else moves
+		_param("socket", Vector3(sc.x, sc.y, 1.0 if _tab != null else 0.0))
+		var mp := clampf(slide_p, 0.0, 1.0)
+		_param("sock_k", Vector2(NavIcon._k(mp, [[0.0, 1.0], [0.4, 1.3], [1.0, 1.0]]), 1.0))
+		return
 	_param("socket", Vector3(sc.x, sc.y, F_SOCKET_R if _tab != null else 0.0))
 	# the streak: its end follows the socket a little late, so a glide leaves light that shrinks back into it
 	_trail_x = lerpf(_trail_x, sc.x, 1.0 - exp(-delta * 7.0))
@@ -156,10 +209,16 @@ func _process(delta: float) -> void:
 	if _slide_wait > 0:
 		_slide_wait -= 1
 		if _slide_wait == 0:
-			_tween = create_tween()
-			_tween.tween_property(self, "slide_p", 1.0, SLIDE_S)
+			var mo := UIKit.mo()
+			if _matte and mo != null:   # the matte bar: the Motion standard's own curve, no overshoot (it holds the frame rate while it runs)
+				_tween = mo.timed(self, "slide_p", 1.0, UIKit.MotionT.MEDIUM, UIKit.MotionT.EMPH_DECEL)
+			else:
+				_tween = create_tween()
+				_tween.tween_property(self, "slide_p", 1.0, SLIDE_S)
 	if slide_p < 1.0 and _slide_wait == 0:
-		notch_x = lerpf(_slide_from, _slide_to, _back_out(slide_p))
+		notch_x = lerpf(_slide_from, _slide_to, slide_p if _matte else _back_out(slide_p))
+		if _matte and (_tween == null or not _tween.is_running()):   # the curve's last step can stop a hair short of 1: the glide is over
+			slide_p = 1.0
 	# Layout can settle after first load (safe areas, tall phones). If we are
 	# not mid-slide, keep the socket glued to the open tab.
 	if _tab != null and is_instance_valid(_tab) and _slide_wait == 0 and (_tween == null or not _tween.is_running()):

@@ -258,6 +258,9 @@ func _initialize() -> void:
 	# ---- HOMEFIX-RVA: the full review of the Home refinements (REVIEW-homefix.md "Review (full review)") ----
 	await _check_homefix_rva()
 	# ---- end HOMEFIX-RVA ----
+	# ---- NAVBAR: the matte bottom bar, once for every page (DESIGN-DECISIONS.md H7; REVIEW-navbar.md) ----
+	await _check_navbar()
+	# ---- end NAVBAR ----
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -16155,3 +16158,80 @@ func _check_heroes1_review() -> void:
 		"heroes1 review: both kit saves of the page name the hero in view, and no path hands the page the duty hero's weapon view")
 	print("heroes1 review: checked (%d failures in all so far)" % fails)
 # ==== END HEROES1 ====
+
+# ==== NAVBAR: the matte bottom bar (nav_dock.gd NavDock.MATTE, nav_matte.gdshader, hub.gd's bar code; REVIEW-navbar.md) ====
+# The kit's matte panel in place of the floating crystal, once for every page: same height, same tabs, same touch
+# areas, same dots; no glow, no gradient, no raised socket; the old look kept behind one constant.
+func _check_navbar() -> void:
+	var was_dev := DevTools.on
+	DevTools.on = false
+	var keep := Progress.read()
+	var HUB: GDScript = load("res://hub.gd")
+	_expect(NavDock.MATTE and NavDock.matte() and ResourceLoader.exists("res://nav_crystal.gdshader"), "navbar: the matte bar is on, and the crystal's shader is still there to switch back to")
+	_expect(NavDock.bar_rect(Vector2(480, 108), 22.0, 0.0, false) == Rect2(10, 32, 460, 66), "navbar: with MATTE false the bar is the crystal's old rectangle (%s)" % str(NavDock.bar_rect(Vector2(480, 108), 22.0, 0.0, false)))
+	_expect(int(HUB.call("_nav_pad_bottom")) == int(HUB.get("NAV_PAD_BOTTOM")) - 4, "navbar: the names sit 4 lower (and the row gap grows by 4, so the bar keeps its height)")
+	var code := ""
+	for ln in FileAccess.get_file_as_string("res://nav_matte.gdshader").split("\n"):
+		code += ln.get_slice("//", 0) + "\n"
+	_expect(not code.contains("TIME") and not code.contains("SCREEN") and not code.contains("screen_texture"), "navbar: the matte shader never reads the screen (the phone no-blur rule) and never animates by itself")
+	for h: int in [800, 960, 1100]:
+		var d: Dictionary = await _v4_hub(_v4_save(27, 26), h)
+		var hub: Control = d.hub
+		for i in 20:
+			await process_frame
+		var nav := (hub.get_node("NavBar") as Control).get_global_rect()
+		var dock := hub.get("_nav_dock") as NavDock
+		var mat := dock.material as ShaderMaterial
+		_expect(absf(nav.size.y - 90.0) <= 0.5 and absf(nav.end.y - float(h)) <= 0.5, "navbar: the bar's box is as tall as it was (90) and on the screen's bottom at %d (%s)" % [h, str(nav)])
+		_expect(mat != null and mat.shader == NavDock.MATTE_SH, "navbar: the dock draws the matte panel at %d" % h)
+		if mat == null:
+			await _v4_free(d)
+			continue
+		_expect(mat.get_shader_parameter("c_panel") == UIKit.T_PANEL and mat.get_shader_parameter("c_border") == UIKit.T_BORDER and mat.get_shader_parameter("c_select") == UIKit.T_SELECT and mat.get_shader_parameter("c_sel_fill") == UIKit.T_SEL_FILL,
+			"navbar: panel, border, mark and selected seat are the kit's tokens")
+		var pill := NavDock.bar_rect(dock.size, dock.bump_h, dock.bottom_pad, true)
+		pill.position += dock.global_position
+		_expect(pill.position.y >= nav.position.y - 0.5 and pill.end.y <= float(h) - 0.5 and absf(pill.position.x - 16.0) <= 0.5 and absf(pill.end.x - 464.0) <= 0.5,
+			"navbar: the panel starts where the pages end, stays on screen and keeps the 16 margins at %d (%s)" % [h, str(pill)])
+		var small: Array = []
+		var prev_x := -1.0
+		for tab: String in HUB.get("NAV_TABS"):
+			var b: Button = hub._nav_btn(tab)
+			var r := b.get_global_rect()
+			if r.size.x < 49.5 or r.size.y < 49.5 or r.position.x < prev_x or r.position.y < pill.position.y - 0.5 or r.end.y > pill.end.y + 0.5:
+				small.append("%s %s" % [tab, str(r)])
+			prev_x = r.position.x
+			var ic := b.get_node_or_null("NavIcon") as NavIcon
+			var lb: Label = hub._nav_label(tab)
+			var on := tab == "NavBattle"
+			_expect(lb.get_theme_color("font_color") == (UIKit.T_TEXT if on else UIKit.T_TEXT2) and lb.get_theme_color("font_shadow_color").a == 0.0 and lb.get_theme_constant("shadow_outline_size") == 0,
+				"navbar: %s's name is plain kit text, no glow, no gold" % tab)
+			_expect(lb.get_global_rect().end.y <= pill.end.y + 0.5, "navbar: %s's name is inside the panel at %d" % [tab, h])
+			if ic != null:
+				var side := minf(ic.size.x, ic.size.y) * NavIcon.FILL * ic.big   # an OPEN icon's size (the largest it gets)
+				var top := ic.get_global_rect().get_center().y - side * 0.5 - ic.lift
+				var bot := ic.get_global_rect().get_center().y + side * 0.5 - ic.lift
+				_expect(is_equal_approx(ic.lift, NavDock.M_LIFT) and top >= pill.position.y + NavDock.M_MARK.y - 0.5, "navbar: %s's open icon sits a touch higher only, under the mark and inside the panel (top %.1f, panel %.1f)" % [tab, top, pill.position.y])
+				_expect(lb.get_global_rect().position.y >= bot - 2.0, "navbar: %s's name starts under its icon (%.1f against %.1f)" % [tab, lb.get_global_rect().position.y, bot])
+		_expect(small.is_empty(), "navbar: the five tabs in their order, each 50 x 50 or more, inside the panel at %d (%s)" % [h, str(small)])
+		_expect(bool(HUB.get("NAV_NAME_OPEN_ONLY")) and hub._nav_label("NavBattle").modulate.a > 0.9 and hub._nav_label("NavStore").modulate.a < 0.1, "navbar: only the open tab's name shows")
+		if h == 960:   # REDUCE MOTION: a tap puts the mark there at once, no glide
+			var mo := UIKit.mo()
+			var red0: bool = mo.reduced
+			mo.reduced = true
+			dock.slide_to_tab(hub._nav_btn("NavQuests"), 0)
+			_expect(dock.slide_p >= 1.0 and absf(dock.socket_centre().x + dock.global_position.x - hub._nav_btn("NavQuests").get_global_rect().get_center().x) <= 0.5, "navbar: under Reduce motion the mark is on the tapped tab at once")
+			mo.reduced = false
+			dock.slide_to_tab(hub._nav_btn("NavStore"), 0)
+			_expect(dock.slide_p < 1.0, "navbar: with motion on the mark glides")
+			var t_end := Time.get_ticks_msec() + 3000   # (headless frames are much shorter than a real one: wait by the clock)
+			while dock.slide_p < 1.0 and Time.get_ticks_msec() < t_end:
+				await process_frame
+			await process_frame
+			_expect(dock.slide_p >= 1.0 and absf(dock.socket_centre().x + dock.global_position.x - hub._nav_btn("NavStore").get_global_rect().get_center().x) <= 0.5, "navbar: the glide ends on the tapped tab (slide %.2f)" % dock.slide_p)
+			mo.reduced = red0
+		await _v4_free(d)
+	Progress.write(keep)
+	DevTools.on = was_dev
+	print("navbar: checked (%d failures in all so far)" % fails)
+# ==== END NAVBAR ====
