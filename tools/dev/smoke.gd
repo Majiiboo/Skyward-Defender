@@ -288,6 +288,8 @@ func _initialize() -> void:
 	_check_c1base()
 	# ---- FOLLOW3: the seven agreed fixes (REVIEW-follow3.md) ----
 	_check_follow3()
+	# ---- THORN3: the painted spine, the mist and gap cap, Milestones, the Battle tab not gold (REVIEW-thorn3.md) ----
+	_check_thorn3()
 	# ---- end C1BASE ----
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
@@ -12105,7 +12107,7 @@ func _check_overnight_ui() -> void:
 	rp.queue_free()
 	await process_frame
 	# 2. a MAIN tab strip with icons: Quests' four tabs show a word on every tab (never three bare icons)
-	var qs := UIKit.tabs(["Daily", "Career", "Trophies", "Endless", "Collection"], Callable(), 0, [], [3],
+	var qs := UIKit.tabs(["Daily", "Career", "Milestones", "Endless", "Collection"], Callable(), 0, [], [3],
 		[UIKit.ic("tab_daily"), UIKit.ic("tab_career"), UIKit.ic("tab_trophies"), UIKit.ic("tab_repeat"), UIKit.ic("ic_pack")]) as TabStrip
 	root.add_child(qs)
 	qs.size = Vector2(448, 44)
@@ -18458,3 +18460,123 @@ func _check_follow3() -> void:
 	# 7. POSE_MAX_W is a true cap
 	_expect(is_equal_approx(float(gp_cls.POSE_MAX_W), 300.0) and gsrc.contains("\t\tif max_w > 0.0 and cw > max_w:\n\t\t\tvar lim: float = max_w\n") and not gsrc.contains("maxf(max_w, cw * full_h / view.height)"),
 		"follow3 7: no pose is drawn wider than 300, also where that is a little under its full size")
+
+# ==== THORN3 (REVIEW-thorn3.md, 9 Dec): Luna's painted spine, her mist and gap cap in the Thornwing's wall (LOOKS ONLY),
+# the Quests tab "Milestones", the BATTLE tab no longer gold ====
+func _check_thorn3() -> void:
+	var f0 := fails
+	var B = load("res://battle.gd")
+	var src := FileAccess.get_file_as_string("res://battle.gd")
+	# ---- A. the spine: Luna's picture in place of the code needle, no ring, for the fan and the aimed shots alike
+	var bn = B.new()
+	bn._bfx_load()
+	bn._thorn_reset()
+	_expect(ResourceLoader.exists("res://fx/boss/thorn_spine.png") and bn._thorn_spine != null and bn._c1_shot_tex("spine", 0.0) == bn._thorn_spine,
+		"thorn3: the Thornwing's spine is Luna's painting (fx/boss/thorn_spine.png), so the code ring is not stamped on it")
+	var cores_at := src.find("func _c1_draw_cores(c: CanvasItem) -> void:")
+	var cores := src.substr(cores_at, src.find("\nfunc ", cores_at + 10) - cores_at)
+	_expect(cores.contains("if not SHOT_RING_ALL and _c1_shot_tex(kind, 0.0) != null:") and cores.find("_c1_shot_tex(kind, 0.0) != null:") < cores.find("CORE_OF.get(kind"), "thorn3: a painted spine is skipped before any ring is drawn")
+	var ds_at := src.find("func _thorn_draw_spine(c: CanvasItem, eb: Dictionary) -> void:")
+	var ds := src.substr(ds_at, src.find("\nfunc ", ds_at + 10) - ds_at)
+	_expect(ds.find("if _thorn_spine != null:") > 0 and ds.find("c.draw_texture_rect(_thorn_spine, Rect2(-THORN_SPINE_W * 0.5, -sh * THORN_SPINE_TIP, THORN_SPINE_W, sh), false)") > 0 and ds.find("return") < ds.find("Backdrop.dot(c, p, 11.0") and ds.contains("Vector2(eb.vel).angle() + PI * 0.5"),
+		"thorn3: with her picture the spine is drawn pointing along its flight and the code needle is not drawn at all")
+	_expect(src.contains("r = Rect2(-THORN_SPINE_W * 0.5, -THORN_SPINE_W * asp * THORN_SPINE_TIP, THORN_SPINE_W, THORN_SPINE_W * asp)"), "thorn3: the spine's dark edge is placed with the painting's own width and anchor")
+	_expect(String(B.BOSS_SHOT.get("thornwing", "")) == "spine" and src.contains("\"vel\": d * THORN_SPINE_SPEED, \"kind\": \"spine\"") and src.contains("if eb.get(\"kind\", \"\") == \"spine\":"),
+		"thorn3: the fan's spines and the aimed spines are the same kind of shot, drawn by the same picture")
+	var sp_img: Image = (bn._thorn_spine as Texture2D).get_image()
+	var sp_asp: float = float(sp_img.get_height()) / float(sp_img.get_width())
+	var core_a: float = sp_img.get_pixel(sp_img.get_width() / 2, int(sp_img.get_height() * 0.45)).a
+	_expect(core_a > 0.95 and sp_asp > 3.0 and sp_asp < 6.0, "thorn3: the spine's dark core is solid, not a hollow outline (alpha %.2f in its middle)" % core_a)
+	var sp_len: float = float(B.THORN_SPINE_W) * sp_asp
+	_expect(float(B.THORN_SPINE_W) >= 12.0 and float(B.THORN_SPINE_W) <= 20.0 and sp_len >= 40.0 and sp_len <= 80.0 and float(B.THORN_SPINE_TIP) * sp_len >= 3.0 and float(B.THORN_SPINE_TIP) * sp_len <= 10.0,
+		"thorn3: the spine is %.0f x %.0f on screen, its hit point %.1f px behind its tip (the code needle: 6)" % [float(B.THORN_SPINE_W), sp_len, float(B.THORN_SPINE_TIP) * sp_len])
+	_expect(is_equal_approx(float(B.THORN_SPINE_SPEED), 150.0) and is_equal_approx(float(B.THORN_STEP), 0.26) and is_equal_approx(float(B.THORN_SPINE_DMG), 0.6) and is_equal_approx(float(B.THORN_REAR), 0.65),
+		"thorn3: a spine's speed, spread, hit and the rear time are unchanged")
+	# ---- B. the wall: the rules are the same bytes as before; the new pictures are only drawn
+	var tk_at := src.find("func _thorn_tick(delta: float) -> void:")
+	var tk := src.substr(tk_at, src.find("\nfunc ", tk_at + 10) - tk_at)
+	var th_at := src.find("func _thorn_threat(p: Vector2, t: float) -> float:")
+	var th := src.substr(th_at, src.find("\nfunc ", th_at + 10) - th_at)
+	_expect(tk.length() == 1524 and tk.sha256_text().begins_with("40962c94b0aef0fa") and th.length() == 601 and th.sha256_text().begins_with("f3acfa7768bf0281"),
+		"thorn3: _thorn_tick and _thorn_threat are byte for byte what they were before (the wall's rules and the autopilot's reading of it)")
+	_expect(tk.contains("if not bool(w.hit) and float(w.fade) >= 1.0 and absf(soldier_pos.y - float(w.y)) < THORN_WALL_H * 0.5 + 8.0 and absf(soldier_pos.x - float(w.gap)) > THORN_GAP * 0.5 - 10.0:") and is_equal_approx(float(B.THORN_WALL_H), 28.0) and is_equal_approx(float(B.THORN_GAP), 96.0) and is_equal_approx(float(B.THORN_WALL_SPEED), 72.0) and is_equal_approx(float(B.THORN_WALL_RAGE), 1.2) and is_equal_approx(float(B.THORN_WALL_REAR), 0.95) and is_equal_approx(float(B.THORN_WALL_DMG), 0.5) and is_equal_approx(float(B.THORN_EXHALE), 0.45),
+		"thorn3: the wall's hit line, thickness, gap, speed, rear time, hit and exhale time are unchanged")
+	for word: String in ["_thorn_mist", "_thorn_cap", "THORN_MIST", "THORN_CAP", "THORN3_OFF", "_thorn_ramp"]:
+		_expect(not tk.contains(word) and not th.contains(word), "thorn3: the wall's hit and the autopilot's reading do not read the new pictures (%s)" % word)
+	_expect(ResourceLoader.exists("res://fx/boss/thorn_mist.png") and ResourceLoader.exists("res://fx/boss/thorn_gap_cap.png") and bn._thorn_mist != null and bn._thorn_cap != null, "thorn3: Luna's mist and gap cap are cut, imported and loaded")
+	var mist: Image = (bn._thorn_mist as Texture2D).get_image()
+	var ends := 0.0
+	var mid := 0.0
+	for y in mist.get_height():
+		ends = maxf(ends, maxf(mist.get_pixel(0, y).a, mist.get_pixel(mist.get_width() - 1, y).a))
+		mid = maxf(mid, mist.get_pixel(mist.get_width() / 2, y).a)
+	var tb := 0.0
+	for x in mist.get_width():
+		tb = maxf(tb, maxf(mist.get_pixel(x, 0).a, mist.get_pixel(x, mist.get_height() - 1).a))
+	_expect(ends < 0.02 and tb < 0.02 and mid > 0.6, "thorn3: the mist picture fades to nothing at both ends and at its top and bottom (ends %.3f, top/bottom %.3f, middle %.2f): copies overlap with no seam" % [ends, tb, mid])
+	_expect(float(B.THORN_MIST_STEP) >= 0.4 and float(B.THORN_MIST_STEP) <= 0.6 and signf(Vector2(B.THORN_MIST_DRIFT).x) != signf(Vector2(B.THORN_MIST_DRIFT).y) and not is_equal_approx(absf(Vector2(B.THORN_MIST_DRIFT).x), absf(Vector2(B.THORN_MIST_DRIFT).y)),
+		"thorn3: mist copies lie about half a copy apart; the two layers drift opposite ways at different speeds")
+	var gl := 200.0
+	var gr := 296.0
+	var rl: Array = [[gl, gl - float(B.THORN_MIST_EDGE)]]
+	var rr: Array = [[gr, gr + float(B.THORN_MIST_EDGE)]]
+	var edge: float = float(B.THORN_MIST_EDGE)
+	var m_l: Array = [float(bn._thorn_ramp(rl, gl)), float(bn._thorn_ramp(rl, gl + 20.0)), float(bn._thorn_ramp(rl, gl - edge)), float(bn._thorn_ramp(rl, 20.0))]
+	var m_r: Array = [float(bn._thorn_ramp(rr, gr)), float(bn._thorn_ramp(rr, gr - 20.0)), float(bn._thorn_ramp(rr, gr + edge)), float(bn._thorn_ramp(rr, 460.0))]
+	_expect(is_zero_approx(float(m_l[0])) and is_zero_approx(float(m_l[1])) and is_equal_approx(float(m_l[2]), 1.0) and is_equal_approx(float(m_l[3]), 1.0)
+		and is_zero_approx(float(m_r[0])) and is_zero_approx(float(m_r[1])) and is_equal_approx(float(m_r[2]), 1.0) and is_equal_approx(float(m_r[3]), 1.0),
+		"thorn3: the mist thins to nothing AT the gap's edge on both sides and is never inside the gap")
+	var dm_at := src.find("func _thorn_draw_mist(")
+	var dm := src.substr(dm_at, src.find("\nfunc ", dm_at + 10) - dm_at)
+	_expect(dm.contains("if behind and Perf.lite():\n\t\t\tcontinue") and dm.contains("minf(xr, gl), off, mod, ramps, soft)") and dm.contains("maxf(xl, gr), minf(xr, FIELD_W + THORN_SIDE), off, mod, ramps, soft)") and dm.count("draw_primitive(") == 1,
+		"thorn3: two layers of mist (one on battery saver), each side stopping at the gap's edge; the soft pieces drawn together at the end")
+	var aw_at := src.find("func _thorn_draw_art_wall(")
+	var aw := src.substr(aw_at, src.find("\nfunc ", aw_at + 10) - aw_at)
+	_expect(aw.contains("var t: float = 0.0 if still else time_alive") and aw.contains("_thorn_draw_mist(y, gl, gr, a, xl, xr, t, swell)"), "thorn3: under Reduce motion the mist does not drift (its clock stands still)")
+	# the cap: at the gap's edge, mirrored on the right, the brightest thing, for the wall's whole life
+	_expect(aw.contains("var gx: float = gl if side == 0 else gr") and aw.contains("draw_set_transform(Vector2(gx, y), 0.0, Vector2(1.0 if side == 0 else -1.0, 1.0))") and aw.contains("draw_texture_rect(cap, Rect2(-we, -he * 0.5, we, he), false, Color(THORN_CAP_LIT, THORN_CAP_LIT, THORN_CAP_LIT, ca))"),
+		"thorn3: the gap cap's right edge (its thorns' tips) is ON the gap's edge the hit code uses (gap middle -+ THORN_GAP / 2), mirrored on the right side so the thorns point into the gap")
+	var cap: Image = (bn._thorn_cap as Texture2D).get_image()
+	var tips := 0.0
+	for y in cap.get_height():
+		for x in range(cap.get_width() - 3, cap.get_width()):
+			tips = maxf(tips, cap.get_pixel(x, y).a)
+	var left := 0.0
+	for y in cap.get_height():
+		left = maxf(left, cap.get_pixel(0, y).a)
+	var cap_h: float = float(B.THORN_CAP_W) * cap.get_height() / cap.get_width()
+	_expect(tips > 0.5 and left < 0.05 and float(B.THORN_CAP_W) >= 60.0 and float(B.THORN_CAP_W) <= 100.0 and cap_h >= 40.0 and cap_h <= 64.0,
+		"thorn3: the cap picture's thorns reach its right edge, its vines fade in at the left; %.0f x %.0f on screen" % [float(B.THORN_CAP_W), cap_h])
+	_expect(float(B.THORN_CAP_LIT) >= 1.0 and float(B.THORN_BAND_DIM) <= 1.0 and Vector2(B.THORN_MIST_A).x <= 1.0 and Vector2(B.THORN_MIST_A).y < Vector2(B.THORN_MIST_A).x, "thorn3: the cap is drawn at full strength or brighter, the band and the mist under it")
+	var dw_at := src.find("func _thorn_draw_walls() -> void:")
+	var dw := src.substr(dw_at, src.find("\nfunc ", dw_at + 10) - dw_at)
+	_expect(dw.find("_thorn_wall_marks(y, gl, gr,") > 0 and dw.find("_thorn_wall_marks(y, gl, gr,") < dw.find("if art:") and aw.contains("for side in 2:") and not aw.contains("if u >= 1.0"), "thorn3: the two gap posts and both caps are drawn for every living wall, every frame of its life")
+	_expect(aw.contains("draw_texture_rect(glow, Rect2(-we * 0.62, -he * 0.9, we * 0.8, he * 1.8), false, Color(0.72, 1.0, 0.5, 0.5 * ca))"), "thorn3: the soft light behind each side of the gap stays")
+	# the fallback: a missing picture = the wall and the spine as they were
+	_expect(aw.contains("if _thorn_mist != null:") and aw.contains("elif not Perf.lite():") and aw.count("_thorn_band(seg,") == 4 and aw.contains("if cap != null:\n\t\t\tdraw_texture_rect(cap,") and aw.contains("else:\n\t\t\tdraw_texture_rect(tip, Rect2(-we, -he * 0.5, we, he), false, Color(THORN_CAP_GREEN.r, THORN_CAP_GREEN.g, THORN_CAP_GREEN.b, ca))") and aw.contains("var cin: float = THORN_CAP2_IN if cap != null else THORN_CAP_IN"),
+		"thorn3: without the mist picture the wall is her two bands; without the cap picture her curled end piece, where it was")
+	_expect(String(B.THORN3_OFF) == "", "thorn3: the missing-picture test dial is off")
+	B.THORN3_OFF = "spine mist cap"
+	var bo = B.new()
+	bo._bfx_load()
+	bo._thorn_reset()
+	_expect(bo._thorn_spine == null and bo._thorn_mist == null and bo._thorn_cap == null and bo._c1_shot_tex("spine", 0.0) == null, "thorn3: with the three pictures missing nothing is loaded and the spine is the code needle with its ring again")
+	B.THORN3_OFF = ""
+	bo.free()
+	bn.free()
+	# ---- C. the Quests tab is "Milestones"; the Trophy Wall keeps its name; nothing about rewards or saves moved
+	var qsrc := FileAccess.get_file_as_string("res://quests.gd")
+	_expect(qsrc.contains("UIKit.tabs([\"Daily\", \"Career\", \"Milestones\", \"Endless\", \"Collection\"], _pick_tab") and not qsrc.contains("\"Trophies\""), "thorn3: the Quests page's third tab is named Milestones")
+	_expect(FileAccess.get_file_as_string("res://trophy_wall.gd").contains("UIKit.page_header(\"Trophies\", _back)") and FileAccess.get_file_as_string("res://hub.gd").contains("[\"Trophies\", func():   # THE TROPHY WALL"), "thorn3: the Trophy Wall and its button keep the name Trophies")
+	_expect(str(Progress.TROPHY_REWARD) == str([{"crystals": 5}, {"crystals": 15}, {"crystals": 40}]) and FileAccess.get_file_as_string("res://progress.gd").contains("d[\"trophies_claimed\"] = c") and qsrc.contains("if rt.has_meta(\"quests_tab\"):") and qsrc.contains("\"sum:trophies\""),
+		"thorn3: the medals pay what they paid; their ids, the save key and the tab's number are unchanged")
+	var hsrc := FileAccess.get_file_as_string("res://hub.gd")
+	_expect(FileAccess.get_file_as_string("res://sources.gd").contains("\"Milestones and the Collection book (Quests)\"") and hsrc.contains("[[\"Milestones\", func():\n\t\t\t\tget_tree().root.set_meta(\"quests_tab\", 2)") and hsrc.contains("Earned from quests, milestones, the daily gift"),
+		"thorn3: every line that sends the player to that tab says Milestones (where-to-get-it, the profile card, the crystals note)")
+	# ---- D. the BATTLE tab is lit like every other tab (no gold)
+	var nsrc := FileAccess.get_file_as_string("res://nav_dock.gd")
+	_expect(is_zero_approx(float(NavDock.BATTLE_GOLD)) and nsrc.contains("_param(\"gold\", BATTLE_GOLD)") and nsrc.count("_param(\"gold\"") == 1, "thorn3: the bar's gold value for the Battle tab is 0, always")
+	_expect(not hsrc.contains("GOLD if tab == \"NavBattle\"") and not hsrc.contains("GOLD if gold_on") and hsrc.contains("l.add_theme_color_override(\"font_color\", UIKit.T_TEXT if on else UIKit.T_TEXT2)") and hsrc.contains("l.add_theme_color_override(\"font_color\", CYAN if on else MUTED)"),
+		"thorn3: no bar paints the Battle tab's name gold; it is lit like every other tab's")
+	print("thorn3: checked (%d failures)" % (fails - f0))
+# ==== END THORN3 ====

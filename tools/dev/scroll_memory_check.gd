@@ -2,7 +2,7 @@ extends SceneTree
 # SCROLL PLACES (review fixes of motion phase 3): checks, on the real pages, that
 #  1. a page opened by a link to a tab opens at its top, whatever another tab left (Quests via a hero's ladder);
 #  2. a page opened plainly comes back where its open tab was left (Quests, Daily);
-#  3. a tab change keeps the list where it is and gives it the new tab's key (Quests: Daily -> Trophies);
+#  3. a tab change keeps the list where it is and gives it the new tab's key (Quests: Daily -> Milestones);
 #  4. the hero card book stores the open kind when it closes and opens there again;
 #  5. an entrance (UIKit.reveal) that is re-sorted mid-rise does not shift a scrolled list (the anchor row).
 # Needs an override.cfg (its own save folder). Headless is fine:
@@ -58,7 +58,7 @@ func _run() -> void:
 	var at := ks.scroll_y
 	q.call("_pick_tab", 2)
 	await _wait(2)
-	_ok(ks.memory_key() == "quests/2" and absf(ScrollMemory.at("quests/0") - at) < 1.0, "Quests Daily -> Trophies: Daily's place kept (%.0f), key now %s" % [ScrollMemory.at("quests/0"), ks.memory_key()])
+	_ok(ks.memory_key() == "quests/2" and absf(ScrollMemory.at("quests/0") - at) < 1.0, "Quests Daily -> Milestones: Daily's place kept (%.0f), key now %s" % [ScrollMemory.at("quests/0"), ks.memory_key()])
 	# 4. the card book: the open kind's place is kept when it closes (a hero whose first kind is taller than the sheet)
 	var g: Node = await _open("res://gear.tscn")
 	var hid := ""
