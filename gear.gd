@@ -2612,6 +2612,12 @@ func _paint_column() -> void:
 			if _new_heroes.has(String(id)):   # a hero who has just joined: NEW until he is tapped (Unlocks.news, "hero")
 				_pin_new(b, Vector2(0, 0))   # (inside the column: the list clips at its edge; _shelf_layout sets its height in the slot)
 			_face_marks(b, String(id), nd)
+		# (review) air under the last slot: at its very end the list rests on a whole row, like every other stop
+		# (_place_rail gives it its height; without it the end showed the lower half of a "Lv.N" at the list's top)
+		var foot := Control.new()
+		foot.name = "ColFoot"
+		foot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_col_list.add_child(foot)
 		_place_rail.call_deferred()   # (the rows take the column's height: whole faces in view)
 		_col_show_selected.call_deferred()   # (after it: the rows have their height)
 	_paint_all_btn(nd)
@@ -4022,6 +4028,13 @@ func _place_rail() -> void:
 		for f in _roster_faces:
 			if is_instance_valid(f) and absf((f as Control).custom_minimum_size.y - slot) > 0.5:
 				(f as Control).custom_minimum_size.y = slot
+		# the end of a column that scrolls: the window's top 2 into the empty foot of the row above (where
+		# _col_show_selected stops too), never through its "Lv.N"
+		var foot: Control = (_col_list.get_node_or_null("ColFoot") as Control) if _col_list != null and is_instance_valid(_col_list) else null
+		if foot != null:
+			var rows: float = floorf((list_h - COL_PAD) / slot)
+			var scrolls: bool = float(_roster_faces.size()) > rows + 0.5
+			foot.custom_minimum_size.y = maxf(COL_PAD + (list_h - COL_PAD - rows * slot) - 2.0, 0.0) if scrolls else 0.0
 		if _col_more != null and is_instance_valid(_col_more):
 			_col_more.position = Vector2(0.0, list_h)
 			_col_more.size = Vector2(COL_W, COL_MORE_H)
