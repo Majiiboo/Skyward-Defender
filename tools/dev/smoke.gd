@@ -201,6 +201,9 @@ func _initialize() -> void:
 	# ---- BASE TAB 7 DEC: the deck the star, three looks a building, the four-row pod card (REVIEW-base.md) ----
 	await _check_base_tab_7dec()
 	# ---- end BASE TAB 7 DEC ----
+	# ---- PGCARD: the one progression card on Base, Drone, Research and Forge (REVIEW-pgcard.md) ----
+	await _check_pgcard()
+	# ---- end PGCARD ----
 	# ---- FIGHT TOP: announcements take turns, the planet at the top of the Campaign sky (REVIEW-fight-top.md) ----
 	_check_fight_top()
 	# ---- end FIGHT TOP ----
@@ -227,6 +230,7 @@ func _initialize() -> void:
 	# ---- end COLUMN ----
 	# ---- HEROES1: viewed vs equipped and the Heroes refinement pass (DESIGN-DECISIONS.md 0.1 R1-R7, REVIEW-heroes1.md) ----
 	await _check_heroes1()
+	await _check_lunaart()
 	# ---- end HEROES1 ----
 	# ---- FORGE 7 DEC: one page, READY NOW / REFINE / CRAFT, the short wide stage (REVIEW-forge.md) ----
 	await _check_forge_7dec()
@@ -261,6 +265,21 @@ func _initialize() -> void:
 	# ---- C0BASE: the test kit of the combat baseline (tools/kits_today.json, COMBAT-BASELINE.md) ----
 	_check_c0base()
 	# ---- end C0BASE ----
+	# ---- TROPHY: the Trophy Wall (trophies.gd, trophy_wall.gd; TROPHY-WALL-PLAN.md, DESIGN-DECISIONS N1; REVIEW-trophy.md) ----
+	await _check_trophy()
+	# ---- end TROPHY ----
+	# ---- EVOBOOK: the evolution collection in the card book (DESIGN-DECISIONS N1; REVIEW-evobook.md) ----
+	await _check_evobook()
+	# ---- end EVOBOOK ----
+	# ---- RV_EVOBOOK: the last review of the evolution collection (REVIEW-evobook.md "Review") ----
+	await _check_rv_evobook()
+	# ---- end RV_EVOBOOK ----
+	# ---- NAVBAR: the matte bottom bar, once for every page (DESIGN-DECISIONS.md H7; REVIEW-navbar.md) ----
+	await _check_navbar()
+	# ---- end NAVBAR ----
+	# ---- SWEEP1: the small settled fixes of 9 Dec (REVIEW-sweep1.md) ----
+	await _check_sweep1()
+	# ---- end SWEEP1 ----
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -8097,8 +8116,8 @@ func _check_drone_tab() -> void:
 	_expect(DroneData.role("striker", "missile") == "Artillery" and DroneData.role("warden", "repair") == "Guardian" and DroneData.role("scout", "magnet") == "Salvager", "drone tab: role names from body + weapon")
 	_expect(tx.has("ARTILLERY"), "drone tab: the stage names its role")
 	# 2. the strip's Next line and the hero page's LEVEL UP (price inside the gold button)
-	var nx := dt.find_child("Next", true, false) as Label
-	_expect(nx != null and nx.text.begins_with("Next: Lv.5"), "drone tab: Next names the Lv.5 milestone (%s)" % (nx.text if nx != null else "none"))
+	var nx := dt.find_child("MilestoneLine", true, false) as Label   # (pgcard: the gold milestone line of the shared card; it was the strip's "Next:")
+	_expect(nx != null and nx.text.begins_with("Milestone Lv.5"), "drone tab: the milestone line names the Lv.5 milestone (%s)" % (nx.text if nx != null else "none"))
 	var up := dt.find_child("LevelUp", true, false) as Button
 	_expect(up != null and up.get_node_or_null("LevelCost") != null, "drone tab: LEVEL UP is the hero page's button, its price inside")
 	# 3. the drawer: a pick previews live, the save keeps its weapon; closing drops the preview
@@ -8173,7 +8192,7 @@ func _check_drone_tab() -> void:
 	gp.set("drone", DroneData.read(d))
 	dt.refresh(true)
 	_expect(dt.find_child("Ascend", true, false) != null and int(DroneData.read(Progress.read()).level) == 6, "drone tab: an old Lv.6 drone opens on ASCEND, its level kept")
-	var nx2 := dt.find_child("Next", true, false) as Label
+	var nx2 := dt.find_child("MilestoneLine", true, false) as Label
 	_expect(nx2 != null and not nx2.text.contains("cap Lv.4"), "drone tab: an old save over its cap is not told 'cap Lv.4' under Lv.6 (%s)" % (nx2.text if nx2 != null else "none"))
 	gp.queue_free()
 	Progress.write(keep)
@@ -12413,7 +12432,7 @@ func _check_patrol_page() -> void:
 			_expect(col != null and not col.disabled, "patrol page: COLLECT is lit while something whole is stored")
 		else:
 			_expect(nudge == null, "patrol page: at the top stage only the WHY line")
-			_expect(tl != null and tl.text == "Store full", "patrol page: a full store says Store full (%s)" % (tl.text if tl != null else "none"))
+			_expect(tl != null and tl.text == "Storage full", "patrol page: a full store says Storage full, as Home does (%s)" % (tl.text if tl != null else "none"))
 			_expect(col != null and col.disabled, "patrol page: COLLECT greyed while nothing whole is stored")
 		pg.queue_free()
 		await process_frame
@@ -12586,9 +12605,9 @@ func _check_base_tab_7dec() -> void:
 	var card := _bt7_card(bt)
 	var rows: Node = card.get_child(0) if card != null and card.get_child_count() > 0 else null
 	var t := _pn5b_texts(card) if card != null else ""
-	_expect(rows != null and rows.get_child_count() == 4, "base 7 dec: the pod card has four rows (%d)" % (rows.get_child_count() if rows != null else -1))
+	_expect(rows != null and rows.get_child_count() == 5, "base 7 dec: the pod card has five rows at Lv.4 (pgcard: head, big line, the parts chips, the milestone, LEVEL UP) (%d)" % (rows.get_child_count() if rows != null else -1))
 	_expect(card != null and card.find_child("Change", true, false) is Button and card.find_child("Details", true, false) is Button, "base 7 dec: Change and Details are two small icon buttons in the card's head")
-	_expect(t.contains("Shield Generator") and t.contains("Next: Lv.5") and t.contains("1 level to go") and t.contains(String(Base.PERK_SHORT["shield_gen"])), "base 7 dec: a Lv.4 building's Next strip names its Lv.5 perk and '1 level to go' (%s)" % t.replace("\n", " | "))
+	_expect(t.contains("Shield Generator") and t.contains("Milestone Lv.5") and t.contains("1 level to go") and t.contains(String(Base.PERK_SHORT["shield_gen"])), "base 7 dec: a Lv.4 building's Next strip names its Lv.5 perk and '1 level to go' (%s)" % t.replace("\n", " | "))
 	_expect(not t.contains("Fortress set") and not t.contains("Pulse +") and not t.contains(Base.line("shield_gen")), "base 7 dec: the set chips, the pulse chip and the line of what it does moved to Details")
 	var big: Node = card.find_child("BigLine", true, false) if card != null else null
 	var nl: Label = big.find_child("Next", true, false) as Label if big != null else null
@@ -12601,7 +12620,7 @@ func _check_base_tab_7dec() -> void:
 	gp.call("_dbg_base", "pod", "1")   # Lv.9: the evolution next, by name
 	await process_frame
 	t = _pn5b_texts(_bt7_card(bt))
-	_expect(t.contains("Next: Lv.10 " + Base.evo_name("plating")) and t.contains("1 level to go"), "base 7 dec: a Lv.9 building's Next strip names its evolution (%s)" % t.replace("\n", " | "))
+	_expect(t.contains("Milestone Lv.10: " + Base.evo_name("plating")) and t.contains("1 level to go"), "base 7 dec: a Lv.9 building's Next strip names its evolution (%s)" % t.replace("\n", " | "))
 	gp.call("_dbg_base", "pod", "2")   # Lv.10: the final form, no LEVEL UP
 	await process_frame
 	card = _bt7_card(bt)
@@ -14116,7 +14135,7 @@ func _check_kit() -> void:
 		_expect(FileAccess.get_file_as_string("res://" + f).contains("UIStates."), "kit: %s is on the shared kit" % f)
 	_expect(not gsrc.contains("class MilestoneBar") and gsrc.contains("UIStates.node(self, p, r, st, col"), "kit: the hero bar and the weapon track draw their states through the kit")
 	var dsrc := FileAccess.get_file_as_string("res://drone_tab.gd")
-	_expect(dsrc.contains("UIStates.stat_tile(") and dsrc.contains("UIStates.node(c, p"), "kit: the drone card's tiles and track come from the kit")
+	_expect((dsrc.contains("UIStates.stat_tile(") or (dsrc.contains("TabKit.prog_card(") and FileAccess.get_file_as_string("res://tab_kit.gd").contains("UIStates.tile_row("))) and dsrc.contains("UIStates.node(c, p"), "kit: the drone card's tiles and track come from the kit (since pgcard: through the shared progression card)")
 	print("kit: checked (%d failures in all so far)" % fails)
 # ==== END KIT ====
 
@@ -16203,3 +16222,1092 @@ func _check_c0base() -> void:
 				_expect(ResearchTree.NODES.has(String(id)), "c0base: %s stage %d: Research node '%s' is still in the game" % [who, st, String(id)])
 	print("c0base: the kit file checked (%d failures in all so far)" % fails)
 # ==== END C0BASE ====
+# ==== TROPHY: THE TROPHY WALL (trophies.gd + trophy_wall.gd; TROPHY-WALL-PLAN.md; REVIEW-trophy.md) ====
+# For show only: nothing is paid. Earned = numbers the save already has; the rest is counted from now on (note_run).
+func _check_trophy() -> void:
+	var keep := Progress.read()
+	var now := Time.get_unix_time_from_system()
+	# 1 the art is cut and found: 30 trophies, 6 plinths, 6 frames, the plaque
+	var missing: Array = []
+	for t in Trophies.TROPHIES:
+		if not ResourceLoader.exists("res://trophies/trophy_%s.png" % String(t.id)):
+			missing.append(String(t.id))
+	for a in ["plinth_empty", "plinth_bronze", "plinth_silver", "plinth_gold", "plinth_star", "plinth_spotlight", "boss_plaque",
+			"frame_bronze", "frame_silver", "frame_gold", "frame_star", "frame_boss", "frame_secret"]:
+		if not ResourceLoader.exists("res://trophies/%s.png" % a):
+			missing.append(a)
+	_expect(Trophies.TROPHIES.size() == 30 and missing.is_empty(), "trophy: all 30 trophies and Luna's 13 other pictures are cut into trophies/ (missing %s)" % str(missing))
+	# 2 the table: five shelves, six secrets, the nine old trophies keep their ids and Bronze / Silver / Gold numbers
+	var ids := {}
+	for t in Trophies.TROPHIES:
+		ids[String(t.id)] = t
+	var same := true
+	for old in Progress.TROPHIES:
+		if String(old.id) == "t_explorer":
+			continue   # (Explorer became the six boss plaques)
+		same = same and ids.has(String(old.id)) and Array(ids[String(old.id)].tiers) == Array(old.tiers)
+	var secrets := 0
+	var waiting := 0
+	for t in Trophies.TROPHIES:
+		secrets += 1 if Trophies.is_secret(t) else 0
+		waiting += 1 if bool((t as Dictionary).get("wait", false)) else 0
+	_expect(same and secrets == 6 and Trophies.SHELVES.size() == 5 and Trophies.open_list().size() == 30 - waiting and waiting == 7,
+		"trophy: the old nine keep their ids and numbers; 6 secrets, 5 shelves; the 6 that need a fight tracker and Against the Grain (review) are not on the wall (%d waiting)" % waiting)
+	_expect(not Trophies.STAR_OPEN and Trophies.tiers_of(ids["t_hunter"]).size() == 3 and Trophies.tiers_of(ids["thread"]).size() == 1,
+		"trophy: Starmetal stays closed until a sim clears it (three tiers on show), a secret has one")
+	# 3 an OLD save answers from what it already has, is not changed in any pocket, and gets no dates it cannot know
+	var old_save := {"stage_unlocked": 34, "elite_unlocked": 7, "coins": 1234, "crystals": 77, "pilot_xp": 60000, "hints_on": false,
+		"stats": {"kills": 41250.0, "bosses": 6.0, "perfect": 12.0, "cards": 640.0, "gems": 5200.0, "seconds": 3600.0 * 11.4},
+		"horde": {"v": Horde.V, "best": 22}, "bossrush": {"v": BossRush.V, "n": 9}, "runs_won": {"e1": 2, "e2": 1, "e3": 1, "e99": 4},
+		"energy": 30, "energy_t": now, "last_seen": now, "seen_build": BuildInfo.BUILD}
+	var st := Trophies.states(old_save)
+	_expect(int(st["t_hunter"].tier) == 3 and int(st["t_slayer"].tier) == 2 and int(st["t_time"].tier) == 2 and int(st["horde"].tier) == 2
+		and int(st["bossrush"].tier) == 1 and int(st["pathfinder"].tier) == 2 and int(st["elite"].tier) == 1 and int(st["t_veteran"].tier) == Trophies.tier_for(ids["t_veteran"], Progress.stat(old_save, "pilot_level")),
+		"trophy: an old save's tiers come from its own numbers (hunter %d, slayer %d, horde %d, rush %d, pathfinder %d, elite %d)" % [int(st["t_hunter"].tier), int(st["t_slayer"].tier), int(st["horde"].tier), int(st["bossrush"].tier), int(st["pathfinder"].tier), int(st["elite"].tier)])
+	_expect(int(st["everyhero"].tier) == 0 and int(st["themes"].tier) == 0 and int(st["recipe"].tier) == 0 and int(st["thread"].tier) == 0,
+		"trophy: what no old save can answer starts at nothing (counted from now on)")
+	var bs := Trophies.bosses(old_save)
+	_expect(bs.size() == 6 and bool(bs[0].beaten) and bool(bs[2].beaten) and not bool(bs[3].beaten) and String(bs[0].id) == "hive_mother",
+		"trophy: six planet-boss plaques; a boss counts as beaten once the campaign is past her stage")
+	var before_c := int(old_save.coins)
+	var before_x := int(old_save.crystals)
+	_expect(Trophies.sync(old_save) and old_save.has(Trophies.KEY) and int(old_save.coins) == before_c and int(old_save.crystals) == before_x and not old_save.has("trophies_claimed"),
+		"trophy: the wall's first look writes only its own block (no coin, no crystal, no claim)")
+	var tw := Trophies.block(old_save)
+	_expect(Array(tw.dates["t_hunter"]) == [0, 0, 0] and Trophies.date_text(0) == "Earned" and int(tw.far) == 33,
+		"trophy: tiers an old save already had carry no made-up date (%s)" % str(tw.dates.get("t_hunter", [])))
+	_expect(not Trophies.sync(old_save), "trophy: a second look changes nothing")
+	var pc := Trophies.percent(old_save)
+	_expect(int(pc[1]) == 20 * 3 + 3 and int(pc[0]) > 0 and int(pc[0]) < int(pc[1]), "trophy: the wall's share counts every open tier and one a secret (%s)" % str(pc))
+	# 4 FROM NOW ON: one fight's record feeds the new counts; a fight without the wall's facts changes nothing
+	var s2 := old_save.duplicate(true)
+	Trophies.note_run(s2, {"won": true, "stage": 20, "boss": "boss"})
+	_expect(JSON.stringify(s2[Trophies.KEY]) == JSON.stringify(old_save[Trophies.KEY]), "trophy: a run without the wall's facts (the balance player) leaves the block alone")
+	var hh := Heroes.read(s2)
+	var duty := Heroes.selected(hh)
+	Trophies.note_run(s2, {"won": true, "stage": 40, "boss": "boss", "mode": false,
+		"tw": {"hero": duty, "kit": false, "abil": 0, "hp": 0.03, "hull": 0.06, "cards": ["storm_volley", "rapid_pulse"]}})
+	var b2 := Trophies.block(s2)
+	_expect(Array(b2.heroes) == [duty] and Array(b2.evos) == ["storm_volley"] and int(b2.far) == 40 and int(b2.under) == 0
+		and Dictionary(b2.sec).has("thread") and Dictionary(b2.sec).has("closecall") and Dictionary(b2.sec).has("barehands") and not Dictionary(b2.sec).has("grain"),
+		"trophy: a planet-boss win counts the hero, the evolution, the new furthest stage and the secrets it really met (%s)" % JSON.stringify(b2))
+	_expect(int(Trophies.block(s2).dates["thread"][0]) == Progress.today() and Trophies.date_text(Progress.today()) != "Earned", "trophy: a trophy earned from now on carries its day")
+	var s3 := s2.duplicate(true)
+	Trophies.note_run(s3, {"won": true, "stage": 50, "boss": "boss", "mode": true, "tw": {"hero": "nyx", "kit": false, "abil": 0, "hp": 0.5, "hull": 0.5, "cards": []}})
+	Trophies.note_run(s3, {"won": false, "stage": 45, "boss": "", "mode": false, "tw": {"hero": "nyx", "kit": false, "abil": 0, "hp": 0.0, "hull": 0.0, "cards": []}})
+	Trophies.note_run(s3, {"won": true, "stage": 50, "boss": "boss", "mode": false, "tw": {"hero": "nyx", "kit": true, "abil": 0, "hp": 0.5, "hull": 0.5, "cards": []}})
+	_expect(Array(Trophies.block(s3).heroes) == [duty] and int(Trophies.block(s3).far) == 40, "trophy: a Modes fight, a loss and a borrowed kit count for no hero trophy")
+	_expect(int(s3.coins) == before_c and int(s3.crystals) == before_x, "trophy: recording pays nothing")
+	var psrc := FileAccess.get_file_as_string("res://progress.gd")
+	var bsrc := FileAccess.get_file_as_string("res://battle.gd")
+	var tsrc := FileAccess.get_file_as_string("res://trophies.gd") + FileAccess.get_file_as_string("res://trophy_wall.gd")
+	_expect(psrc.contains("Trophies.note_run(d, run)") and bsrc.contains("\"tw\": {\"hero\": _hero_id"), "trophy: every fight's one record reaches the wall (Progress.record_run_in)")
+	_expect(not tsrc.contains("grant(") and not tsrc.contains("\"crystals\"") and not tsrc.contains("\"coins\"") and not tsrc.contains("claim_trophy"), "trophy: the wall's code grants and claims nothing")
+	_expect(Progress.TROPHY_REWARD == [{"crystals": 5}, {"crystals": 15}, {"crystals": 40}], "trophy: the Quests medals pay what they paid (the economy did not move)")
+	# 5 the page: reached from the profile sheet, one star, no gold action, every plinth a finger target
+	var hsrc := FileAccess.get_file_as_string("res://hub.gd")
+	_expect(hsrc.contains("_smooth_change_scene(\"res://trophy_wall.tscn\")") and hsrc.count("trophy_wall.tscn") == 1, "trophy: one way in, the profile sheet's Trophies button (no new Home button)")
+	old_save.erase(Trophies.KEY)
+	Progress.write(old_save)
+	var pg: Control = (load("res://trophy_wall.tscn") as PackedScene).instantiate()
+	root.add_child(pg)
+	for i in 3:
+		await process_frame
+	var after := Progress.read()
+	_expect(after.has(Trophies.KEY) and int(Dictionary(Trophies.block(after).seen).get("t_hunter", 0)) == 3 and int(after.coins) == before_c and int(after.crystals) == before_x,
+		"trophy: an old save's first visit takes its whole wall as seen in one go (no row of NEW chips), and pays nothing")
+	_expect(pg.find_child("BackButton", true, false) != null and pg.find_child("Room", true, false) != null and pg.find_child("Shelves", true, false) != null and _gold_buttons(pg).is_empty(),
+		"trophy page: Back, the room, the shelf chips, and no gold button (nothing to buy or claim)")
+	var stands := pg.find_children("Trophy_*", "Button", true, false)
+	var small := 0
+	for sd in stands:
+		small += 1 if (sd as Control).size.x < 50.0 or (sd as Control).size.y < 50.0 else 0
+	_expect(stands.size() == 6 and small == 0 and pg.find_child("Plaque5", true, false) != null and pg.find_child("NewChip", true, false) == null,
+		"trophy page: six plinths on the Battle shelf, each a finger target; six plaques; nothing NEW on a first visit (%d stands)" % stands.size())
+	var hunter := pg.find_child("Trophy_t_hunter", true, false)
+	var spot := pg.find_child("SpotStand", true, false)
+	_expect(hunter != null and bool(hunter.get("lit")) and int(hunter.get("tier")) == 3 and spot != null and bool(spot.get("lit")) and String(spot.get("caption")) == "Enemy Hunter",
+		"trophy page: an earned trophy is lit on its tier; the spotlight takes the highest when none is chosen")
+	pg.call("_pick_shelf", 4)
+	await process_frame
+	var sec := pg.find_children("Trophy_*", "Button", true, false)
+	var blank := 0
+	for sd in sec:
+		blank += 1 if bool(sd.get("hidden_secret")) and String(sd.get("caption")) == "Secret" and sd.get("tex") == null else 0
+	var left := pg.find_child("SecretsLeft", true, false) as Label
+	_expect(sec.size() == 3 and blank == 3 and left == null, "trophy page: an unfound secret is a blank plate (no name, no picture), and nothing counts what is left (sweep1)")
+	pg.call("_pick_shelf", 1)
+	await process_frame
+	var arch := pg.find_child("Trophy_architect", true, false)
+	_expect(arch != null and not bool(arch.get("lit")) and arch.get("tex") is ImageTexture and String(arch.get("caption")) == "Architect",
+		"trophy page: a trophy not earned yet is the dark outline of its own shape, with its name")
+	pg.call("_pick_shelf", 2)
+	await process_frame
+	var skill := pg.find_children("Trophy_*", "Button", true, false)
+	var wide := 0.0
+	for sd in skill:
+		wide = maxf(wide, (sd as Control).size.x)
+	var board_w := (pg.find_child("Shelf", true, false) as Control).size.x
+	_expect(skill.size() == 2 and wide <= board_w / 3.0 + 1.0 and pg.find_child("Later", true, false) != null, "trophy page: a short shelf keeps its plinths a third of the board wide and says more are to come (%d wide)" % int(wide))
+	pg.call("_trophy_sheet", "t_cards")
+	await process_frame
+	var sheet := pg.get("_sheet") as Control
+	_expect(sheet != null and sheet.find_child("SheetStand", true, false) != null and _gold_buttons(sheet).is_empty(), "trophy page: a tap opens the house sheet with the trophy on its plinth")
+	pg.call("_spot", "t_cards")
+	await process_frame
+	var spot2 := pg.find_child("SpotStand", true, false)
+	_expect(String(Trophies.block(Progress.read()).spot) == "t_cards" and spot2 != null and String(spot2.get("caption")) == "Card Shark", "trophy page: \"Put in the spotlight\" moves the chosen trophy under the beam and is kept")
+	# a tier reached later shows as NEW until it is tapped
+	var sv2 := Progress.read()
+	var st2: Dictionary = sv2.stats
+	st2["cards"] = 3200.0
+	sv2["stats"] = st2
+	Progress.write(sv2)
+	pg.queue_free()
+	await process_frame
+	var pg2: Control = (load("res://trophy_wall.tscn") as PackedScene).instantiate()
+	root.add_child(pg2)
+	for i in 3:
+		await process_frame
+	var cards := pg2.find_child("Trophy_t_cards", true, false)
+	_expect(cards != null and bool(cards.get("fresh")) and cards.find_child("NewChip", true, false) != null, "trophy page: a tier not looked at yet wears NEW (and glows)")
+	pg2.call("_trophy_sheet", "t_cards")
+	await process_frame
+	_expect(cards != null and not bool(cards.get("fresh")) and cards.find_child("NewChip", true, false) == null and int(Dictionary(Trophies.block(Progress.read()).seen).get("t_cards", 0)) == 3,
+		"trophy page: the tap takes NEW off, for good")
+	_expect(int(Trophies.block(Progress.read()).dates["t_cards"][2]) == Progress.today(), "trophy page: that tier carries today's date")
+	pg2.queue_free()
+	await process_frame
+	Progress.write(keep)
+	print("trophy: checked (%d failures in all so far)" % fails)
+	await _check_rv_trophy()
+# ==== END TROPHY ====
+
+# ==== RV_TROPHY: the review of the Trophy Wall (REVIEW-trophy.md "Review") ====
+# Saves built by hand: a new player, a broken block, an end-game veteran, an old save that fights before it looks.
+func _check_rv_trophy() -> void:
+	var keep := Progress.read()
+	var boss_run := {"won": true, "stage": 10, "boss": "boss", "mode": false, "tw": {"hero": "rook", "kit": false, "abil": 3, "hp": 0.8, "hull": 0.8, "cards": []}}
+	# 1 a NEW player: nothing earned, nothing lit, and the wall still says how many tiers there are
+	var fresh := {"hints_on": false}
+	var fs := Trophies.states(fresh)
+	var lit := 0
+	for id in fs:
+		lit += int(fs[id].tier)
+	var nb := 0
+	for b in Trophies.bosses(fresh):
+		nb += 1 if bool(b.beaten) else 0
+	_expect(lit == 0 and nb == 0 and Trophies.spotlight(fresh, fs) == "" and Trophies.percent(fresh) == [0, 63], "rv_trophy: a new player has no trophy, no plaque and an empty spotlight (%s)" % str(Trophies.percent(fresh)))
+	# 2 a broken block (wrong kinds everywhere) never stops the page or the end of a fight
+	var bads: Array = [{"tw": 5}, {"tw": {"seen": [], "dates": "x", "heroes": {}, "sec": 3, "spot": 7, "far": [], "under": "many"}},
+		{"tw": {"dates": {"t_hunter": "no"}}, "stats": {"kills": 500.0}}, {"runs_won": [], "boss_trophies": {}, "stars": [], "base": 3}]
+	var ok := true
+	for bad in bads:
+		var d: Dictionary = (bad as Dictionary).duplicate(true)
+		Trophies.sync(d)
+		Trophies.note_run(d, boss_run)
+		var tb := Trophies.block(d)
+		ok = ok and typeof(tb.spot) == TYPE_STRING and Array(tb.heroes) == ["rook"] and Trophies.states(d).size() == Trophies.open_list().size()
+	_expect(ok, "rv_trophy: a block of the wrong shape is read as empty and the fight is still counted")
+	# 3 AGAINST THE GRAIN is off the wall and not recorded (no element is resisted any more: its line would not be true)
+	var gs := {"stage_unlocked": 11}
+	var hero_r := ""
+	for hid in Heroes.pool():
+		if Heroes.element_of(String(hid)) == String(Heroes.family(10).get("resist", "")):
+			hero_r = String(hid)
+	var grain_run: Dictionary = boss_run.duplicate(true)
+	grain_run["tw"]["hero"] = hero_r if hero_r != "" else "rook"
+	Trophies.note_run(gs, grain_run)
+	var open_sec := Trophies.shelf_list(4).size()
+	_expect(not Dictionary(Trophies.block(gs).sec).has("grain") and not Trophies.states(gs).has("grain") and open_sec == 3 and Heroes.element_mult("frost", 1) >= 1.0,
+		"rv_trophy: Against the Grain is not on the wall and not recorded (hero '%s')" % hero_r)
+	# 4 an END-GAME save: every number far past Gold stays at Gold (Starmetal closed); the share never passes 100%
+	var eg := {"stage_unlocked": 61, "elite_unlocked": 46, "pilot_xp": 2000000, "stats": {"kills": 300000.0, "kills_diver": 45000.0, "bosses": 70.0, "perfect": 120.0, "cards": 25000.0, "gems": 450000.0, "seconds": 3600.0 * 80.0},
+		"horde": {"v": Horde.V, "best": 36}, "bossrush": {"v": BossRush.V, "n": 27}, "runs_won": {"e1": 1, "e2": 1, "e3": 1, "e4": 1, "e5": 1, "e6": 1, "e7": 1, "e13": 9},
+		"tw": {"heroes": Heroes.pool().slice(0, 9), "themes": ["fortress", "war_machine", "lifeline", "prospector", "starfall"], "evos": Cards.FUSIONS.keys(), "far": 60, "under": 40, "sec": {"closecall": 3, "barehands": 4, "thread": 5, "grain": 6}}}
+	var es := Trophies.states(eg)
+	var over := 0
+	for id in es:
+		over += 1 if int(es[id].tier) > Array(es[id].tiers).size() else 0
+	var epc := Trophies.percent(eg)
+	var ebs := Trophies.bosses(eg)
+	_expect(over == 0 and int(es["t_hunter"].tier) == 3 and int(es["pathfinder"].tier) == 3 and int(es["recipe"].tier) == 3 and int(es["everyhero"].tier) == 3 and int(epc[0]) <= int(epc[1]) and bool(ebs[5].beaten),
+		"rv_trophy: an end-game save tops out at Gold on every plinth and lights all six plaques (%s)" % str(epc))
+	# 5 an OLD save that FIGHTS before it ever opens the wall: nothing it already had gets a made-up day, on the two
+	#   trophies only the page reads as well (Archivist, Wardrobe)
+	var of := {"stage_unlocked": 61, "stats": {"kills": 41250.0}}
+	Trophies.note_run(of, boss_run)
+	Trophies.sync(of)
+	var od := Trophies.block(of)
+	var dated := 0
+	for id in ["t_hunter", "archivist", "wardrobe"]:
+		for day in Array(Dictionary(od.dates).get(id, [])):
+			dated += 1 if int(day) != 0 else 0
+	_expect(dated == 0 and bool(od.get("full", false)) and not Trophies.sync(of), "rv_trophy: an old save that fights first still gets no made-up dates (%s)" % str(od.dates))
+	# 6 UNDERDOG counts new furthest stages only: never a save's first counted fight, never a replay
+	var us := {"stage_unlocked": 11}
+	Trophies.note_run(us, boss_run)
+	var far0 := int(Trophies.block(us).far)
+	var replay: Dictionary = boss_run.duplicate(true)
+	replay["stage"] = 5
+	replay["boss"] = "mini"
+	Trophies.note_run(us, replay)
+	_expect(far0 == 10 and int(Trophies.block(us).far) == 10 and int(Trophies.block(us).under) == 0 and Array(Trophies.block(us).heroes) == ["rook"], "rv_trophy: a replay and a mini-boss move no hero trophy")
+	# 7 NOTHING IS PAID: the same fight recorded with and without the wall's facts leaves every other key the same
+	var a := {"coins": 500, "crystals": 60, "stage_unlocked": 11, "materials": {"key_e": 1}}
+	var b2 := a.duplicate(true)
+	var plain: Dictionary = boss_run.duplicate(true)
+	plain.erase("tw")
+	Progress.record_run_in(a, boss_run)
+	Progress.record_run_in(b2, plain)
+	a.erase(Trophies.KEY)
+	_expect(JSON.stringify(a) == JSON.stringify(b2) and not b2.has(Trophies.KEY), "rv_trophy: a fight's record differs by the wall's own block only (no coin, crystal, key or stat)")
+	var tws: GDScript = load("res://trophy_wall.gd")   # (by path: a page class names autoloads this script cannot)
+	_expect(String(tws.call("want_text", Trophies.def_of("t_slayer"), 1)) == "Beat a planet boss" and String(tws.call("want_text", Trophies.def_of("t_slayer"), 5)) == "Beat 5 planet bosses"
+		and String(tws.call("want_text", Trophies.def_of("t_hunter"), 30000)) == "Destroy 30k enemies" and String(tws.call("want_text", Trophies.def_of("recipe"), 1)) == "Take an evolution",
+		"rv_trophy: a goal of one reads as one (never \"1 planet bosses\"), a round goal as 30k")
+	# 8 the page for a new player, the way back, finger sizes, and Reduce motion
+	Progress.write({"hints_on": false, "stats": {"cards": 60.0}, "tw": {"seen": {"_open": 1}, "full": true}})
+	var mo := UIKit.mo()
+	var was_reduced := mo.user_reduced if mo != null else false
+	if mo != null:
+		mo.set_user_reduced(true)
+	var pg: Control = (load("res://trophy_wall.tscn") as PackedScene).instantiate()
+	root.add_child(pg)
+	for i in 6:
+		await process_frame
+	var spot := pg.find_child("SpotStand", true, false) as Button
+	var cards := pg.find_child("Trophy_t_cards", true, false)
+	var small := 0
+	for c in pg.find_children("Trophy_*", "Button", true, false) + pg.find_children("Plaque*", "Button", true, false) + [spot]:   # (the page's own controls; the chips and Back are the shared kit's, 50 by their touch pad: tools/dev/touch_audit.gd)
+		var bc := c as Button
+		if bc == null or bc.size.x < 50.0 or bc.size.y < 50.0:
+			small += 1
+	_expect(small == 0 and pg.find_children("Plaque*", "Button", true, false).size() == 6 and spot != null, "rv_trophy page: every plinth, plaque and the spotlight is a finger target (%d small)" % small)
+	_expect(cards != null and bool(cards.get("fresh")) and is_equal_approx(float(cards.get("_t")), 0.0) and (mo == null or not UIStates.idle_allowed()),
+		"rv_trophy page: with Reduce motion on, a new tier wears NEW but its glow stands still")
+	if mo != null:
+		mo.set_user_reduced(was_reduced)
+	pg.call("_pick_shelf", 0)
+	await process_frame
+	var hunter := pg.find_child("Trophy_t_hunter", true, false)
+	_expect(hunter != null and not bool(hunter.get("lit")) and int(hunter.get("tier")) == 0 and pg.has_method("phone_back"), "rv_trophy page: a trophy with nothing earned stands dark")
+	pg.call("_trophy_sheet", "t_hunter")
+	await process_frame
+	var had_sheet := pg.get("_sheet") != null
+	pg.call("phone_back")
+	await process_frame
+	_expect(had_sheet and pg.get("_sheet") == null and pg.is_inside_tree() and FileAccess.get_file_as_string("res://trophy_wall.gd").contains("UIKit.go(self, \"res://hub.tscn\")"),
+		"rv_trophy page: the phone's Back closes the open sheet first; Back itself goes Home")
+	pg.queue_free()
+	await process_frame
+	Progress.write(keep)
+	print("rv_trophy: checked (%d failures in all so far)" % fails)
+# ==== END RV_TROPHY ====
+# ==== EVOBOOK (key evobook, 9 Dec; DESIGN-DECISIONS N1; REVIEW-evobook.md) ====
+# The evolution collection: the fight records each evolution taken (save "evo_found", one call at the end of _fuse,
+# never in a replay or the Try window, nothing else in the save moves); the card book shows a taken one in full with
+# its count, one never taken as a dark shape with its recipe whole; the tab counts the whole collection; an old save
+# starts empty.
+func _check_evobook() -> void:
+	var keep := Progress.read()
+	var f0 := fails
+	# 1. the record's helpers
+	var r1 := Cards.evo_note({}, "storm_volley", "rook")
+	r1 = Cards.evo_note({"evo_found": r1}, "storm_volley", "rook")
+	r1 = Cards.evo_note({"evo_found": r1}, "storm_volley", "frost")
+	r1 = JSON.parse_string(JSON.stringify(r1))   # (as it comes back from the file: whole numbers as floats)
+	_expect(Cards.evo_times(r1, "storm_volley") == 3 and Cards.evo_times(r1, "storm_volley", "rook") == 2 and Cards.evo_times(r1, "railstorm") == 0, "evobook: times taken, by anyone and by one hero")
+	_expect(Cards.evo_count(r1) == 1 and Cards.evo_count(r1, ["storm_volley", "railstorm"], "frost") == 1 and Cards.evo_count(r1, ["railstorm"]) == 0, "evobook: how many are discovered")
+	_expect(Cards.evo_found({}).is_empty() and Cards.evo_found({"evo_found": 5}).is_empty() and Cards.evo_note({}, "burst_fire", "rook").is_empty(), "evobook: an old save (no record), a broken record and a plain card all give an empty collection")
+	_expect(Cards.evo_times({"storm_volley": 4}, "storm_volley") == 0, "evobook: a record entry of the wrong shape counts as none (no crash)")
+	# 2. the fight writes it: once a take, not in a replay, not in the Try window, and nothing else in the save moves
+	var src := FileAccess.get_file_as_string("res://battle.gd")
+	var fi := src.find("\nfunc _fuse(id: String) -> void:")
+	var last := src.find("hitstop = maxf(hitstop, 0.15)", fi)
+	var fe := src.find("\n\n", last)
+	var call_at := src.find("Cards.evo_note(", fi)
+	_expect(fi > 0 and src.count("Cards.evo_note(") == 1 and call_at > src.find("if _replaying:\n\t\treturn", fi) and call_at > last and call_at < fe, "evobook: battle.gd has ONE record call, the last line of _fuse, after the replay return")
+	var clean := keep.duplicate(true)
+	clean.erase("evo_found")
+	Progress.write(clean)
+	var B = load("res://battle.gd")
+	var bn = B.new()
+	bn._mx.setup()
+	bn.soldier_pos = Vector2(240.0, 300.0)
+	bn._hero_id = "rook"
+	bn._fuse("storm_volley")
+	var s1 := Progress.read()
+	_expect(Cards.evo_times(Cards.evo_found(s1), "storm_volley", "rook") == 1, "evobook: an evolution taken in a fight is in the save")
+	var rest := s1.duplicate(true)
+	rest.erase("evo_found")
+	var was := clean.duplicate(true)
+	for k in ["rev", "saved_at", "version"]:   # (the file's own stamps move with every write)
+		rest.erase(k)
+		was.erase(k)
+	_expect(_evobook_same(rest, was),"evobook: taking an evolution changes nothing else in the save (no reward, no currency, no unlock)")
+	bn._replaying = true
+	bn._fuse("railstorm")
+	bn._replaying = false
+	bn._preview = true
+	bn._fuse("flak_wall")
+	bn._preview = false
+	bn._fuse("sig_rook")
+	bn._fuse("storm_volley")
+	var rec := Cards.evo_found(Progress.read())
+	_expect(Cards.evo_times(rec, "railstorm") == 0 and Cards.evo_times(rec, "flak_wall") == 0, "evobook: a crash-resume replay and the Try window record nothing")
+	_expect(Cards.evo_times(rec, "storm_volley") == 2 and Cards.evo_times(rec, "sig_rook") == 1 and Cards.evo_count(rec) == 2, "evobook: a second take counts up; a signature is recorded too")
+	bn.free()
+	# 3. the book
+	var host := Control.new()
+	host.size = Vector2(480, 960)
+	root.add_child(host)
+	await process_frame
+	var sv := Progress.read()
+	sv["evo_found"] = {"storm_volley": {"rook": 2, "frost": 1}}
+	var book := HeroCards.show(host, "rook", sv)
+	await process_frame
+	var ctx: Dictionary = book.get_meta("ctx")
+	(book.get_meta("pick_tab") as Callable).call(Cards.KIND_ORDER.find("evo"))
+	await process_frame
+	var body := book.get_meta("body") as Control
+	var cnt := body.find_child("Count", true, false) as Label
+	_expect(cnt != null and cnt.text == "1 of %d discovered" % Cards.FUSIONS.size(), "evobook: the Evolutions tab counts the whole collection (%s)" % (cnt.text if cnt != null else "no label"))
+	var hl := body.find_child("HeroLine", true, false)
+	var mine := HeroCards.evolutions("rook").size()
+	_expect(hl != null and HeroCards._find_label(hl, "With Rook: 1 of %d taken" % mine) != null, "evobook: the hero's own quiet line (With Rook: 1 of %d taken)" % mine)
+	var got := body.find_child("Recipe_storm_volley", true, false) as Control
+	var not_got := body.find_child("Recipe_railstorm", true, false) as Control
+	_expect(got != null and int(got.get_meta("found", -9)) == 3 and not_got != null and int(not_got.get_meta("found", -9)) == 0, "evobook: each row knows how often its evolution was taken")
+	if got != null and not_got != null:
+		_expect(got.size.x >= 300.0 and got.size.y >= 100.0 and not_got.size.x >= 300.0 and not_got.size.y >= 100.0 and not_got.find_child("Unknown", true, false) != null, "evobook: the rows are whole-width touch targets (well over 50), an undiscovered one marked with a ? (%s)" % str(got.size))
+		_expect(HeroCards._find_label(got, "Storm Volley") != null and HeroCards._find_label(got, HeroCards.HID_NAME) == null, "evobook: a discovered evolution shows its name")
+		_expect(HeroCards._find_label(not_got, HeroCards.HID_NAME) != null and HeroCards._find_label(not_got, String(Cards.FUSIONS["railstorm"].name)) == null, "evobook: one never taken says Not yet discovered in place of its name")
+		for p in Cards.FUSIONS["railstorm"].parts:
+			_expect(HeroCards._find_label(not_got, String(Cards.def(String(p)).name)) != null, "evobook: its recipe stays readable (%s)" % String(p))
+		var dark := 0
+		var lit := 0
+		for e in not_got.find_children("Emblem", "TextureRect", true, false):
+			if (e as TextureRect).self_modulate == HeroCards.SHADE_COL:
+				dark += 1
+				_expect((e as TextureRect).texture == HeroCards.pic("railstorm"), "evobook: the dark shape is the evolution's own emblem, tinted")
+			else:
+				lit += 1
+		_expect(dark == 1 and lit == 2, "evobook: only the evolution's emblem is a dark shape, its two cards are in full (%d dark, %d lit)" % [dark, lit])
+		for e in got.find_children("Emblem", "TextureRect", true, false):
+			_expect((e as TextureRect).self_modulate == Color.WHITE, "evobook: a discovered row has no dark shape")
+	_evobook_touch(book, "the Evolutions tab")
+	# the count at the right: only for one taken and open; the padlock keeps its place on a locked one
+	var ra := HeroCards._recipe_row("storm_volley", "", 3)
+	var rb := HeroCards._recipe_row("storm_volley", "Lv.8", 3)
+	var rc := HeroCards._recipe_row("storm_volley", "", 0)
+	var rd := HeroCards._recipe_row("storm_volley", "")
+	_expect(ra.find_child("Taken", true, false) != null and HeroCards._find_label(ra, "x3") != null and HeroCards._find_label(ra, "taken") != null, "evobook: a discovered row says x3 taken (words, not colour alone)")
+	_expect(rb.find_child("Taken", true, false) == null and rc.find_child("Taken", true, false) == null and rd.find_child("Taken", true, false) == null and HeroCards._find_label(rd, "Storm Volley") != null, "evobook: no count on a locked row, a never-taken row, or a row asked without the collection")
+	for x in [ra, rb, rc, rd]:
+		_expect((x as Control).custom_minimum_size.y >= 50.0, "evobook: a row is a full touch target")
+		(x as Node).free()
+	# the sheets
+	var d0 := HeroCards.detail(host, "railstorm", ctx)
+	await process_frame
+	var l0: Control = d0.layer
+	_expect(HeroCards._find_label(l0, HeroCards.HID_NAME) != null and HeroCards._find_label(l0, HeroCards.HID_HINT) != null and HeroCards._find_label(l0, String(Cards.FUSIONS["railstorm"].name)) == null and HeroCards._find_label(l0, Cards.flavour("railstorm")) == null, "evobook: the sheet of one never taken keeps its name and what it does back")
+	_expect(l0.find_child("Go_piercing_rounds", true, false) != null and l0.find_child("Go_far_reach", true, false) != null and HeroCards._find_label(l0, HeroCards.EVO_RULE) != null and l0.find_child("TakenLine", true, false) == null, "evobook: its recipe is whole and still leads to its two cards")
+	_evobook_touch(l0, "an undiscovered evolution's sheet")
+	var big := l0.find_child("Emblem", true, false) as TextureRect
+	_expect(big != null and big.self_modulate == HeroCards.SHADE_COL, "evobook: the sheet's big emblem is the dark shape")
+	UIKit.close_sheet(l0)
+	var d1 := HeroCards.detail(host, "storm_volley", ctx)
+	await process_frame
+	var l1: Control = d1.layer
+	var tk := l1.find_child("TakenLine", true, false) as Label
+	_expect(HeroCards._find_label(l1, "Storm Volley") != null and HeroCards._find_label(l1, Cards.flavour("storm_volley")) != null and tk != null and tk.text == "Taken 3 times  ·  2 with Rook", "evobook: a discovered evolution's sheet: name, what it does, and how often (%s)" % (tk.text if tk != null else "no line"))
+	UIKit.close_sheet(l1)
+	_expect(HeroCards._taken_line({"railstorm": {"frost": 1}}, "railstorm", "rook") == "Taken once  ·  not yet with Rook" and HeroCards._taken_line({"sig_rook": {"rook": 4}}, "sig_rook", "rook") == "Taken 4 times", "evobook: the taken line for another hero's take and for a signature")
+	# a plain card's Evolves row uses the same two looks
+	var d2 := HeroCards.detail(host, "piercing_rounds", ctx)
+	await process_frame
+	var l2: Control = d2.layer
+	_expect(HeroCards._find_label(l2, HeroCards.HID_NAME) != null and l2.find_child("Go_railstorm", true, false) != null, "evobook: a card's Evolves row shows an undiscovered evolution as such, still a way to it")
+	UIKit.close_sheet(l2)
+	book.queue_free()
+	await process_frame
+	# 4. an old save (no record): the book opens, nothing discovered; the book itself never writes the record
+	var old := Progress.read()
+	old.erase("evo_found")
+	Progress.write(old)
+	var book2 := HeroCards.show(host, "rook", Progress.read())
+	await process_frame
+	(book2.get_meta("pick_tab") as Callable).call(Cards.KIND_ORDER.find("evo"))
+	await process_frame
+	var c2 := (book2.get_meta("body") as Control).find_child("Count", true, false) as Label
+	_expect(c2 != null and c2.text == "0 of %d discovered" % Cards.FUSIONS.size() and not Progress.read().has("evo_found"), "evobook: an old save opens with an empty collection and looking at the book writes nothing")
+	# the other tabs keep their own count
+	(book2.get_meta("pick_tab") as Callable).call(0)
+	await process_frame
+	var c3 := (book2.get_meta("body") as Control).find_child("Count", true, false) as Label
+	_expect(c3 != null and c3.text.ends_with(" open"), "evobook: the other tabs still count what is open")
+	# every evolution has a picture to show (its own emblem, or the card it grew from)
+	for f in Cards.FUSIONS:
+		_expect(HeroCards.pic(String(f)) != null, "evobook: %s has an emblem" % String(f))
+	book2.queue_free()
+	host.queue_free()
+	Progress.write(keep)
+	await process_frame
+	print("evobook: checked (%d failures of its own)" % (fails - f0))
+
+# every control a finger can press under `from` has a touch area of at least 50 x 50 (the touch audit's own rules:
+# tools/dev/touch_audit.gd pressable / touch_rect; that tool's walk does not open the card book)
+func _evobook_touch(from: Control, what: String) -> void:
+	var TA: GDScript = load("res://tools/dev/touch_audit.gd")
+	for x in from.find_children("*", "Control", true, false):
+		var c := x as Control
+		if not c.is_visible_in_tree() or not bool(TA.pressable(c)):
+			continue
+		var r: Rect2 = TA.touch_rect(c)
+		if r.size.x < 1.0 or r.size.y < 1.0:
+			continue
+		_expect(r.size.x >= 50.0 and r.size.y >= 50.0, "evobook touch: %s: %s (%s) is %d x %d" % [what, String(c.name), String(TA.words(c)), int(r.size.x), int(r.size.y)])
+
+# two saves hold the same things (numbers compared as numbers: a file read turns 3 into 3.0)
+func _evobook_same(a: Dictionary, b: Dictionary) -> bool:
+	return JSON.stringify(JSON.parse_string(JSON.stringify(a))) == JSON.stringify(JSON.parse_string(JSON.stringify(b)))
+# ==== END EVOBOOK ====
+
+# ==== RV_EVOBOOK (the last review of evobook, 9 Dec; REVIEW-evobook.md "Review") ====
+# Saves built here (no save, mid-game, end-game with junk in the record, a dev481-shaped old save) against the book's
+# counts; the total only counts evolutions a player can meet; every sub-tab and both sheets at the smallest screen
+# (480 x 800) for touch size; Back closes the sheet and leaves the book; looking never writes.
+func _check_rv_evobook() -> void:
+	var keep := Progress.read()
+	var f0 := fails
+	var all: Array = HeroCards.collection()
+	var sigs := 0
+	for f in all:
+		if String(f).begins_with("sig_"):
+			sigs += 1
+			_expect(Heroes.shown(String(f).trim_prefix("sig_")), "rv_evobook: %s is counted, so its hero can be met" % String(f))
+	_expect(all.size() - sigs == 9 and sigs == Heroes.pool().size() and all.size() <= Cards.FUSIONS.size(), "rv_evobook: the collection is the 9 shared evolutions + one signature a hero of the pool (%d + %d)" % [all.size() - sigs, sigs])
+	for h in Heroes.pool():
+		for f in HeroCards.evolutions(String(h)):
+			_expect(all.has(String(f)), "rv_evobook: %s of %s's book is in the collection" % [String(f), String(h)])
+	# the saves
+	var full := {}
+	for f in Cards.FUSIONS:
+		full[String(f)] = {"rook": 1234, "frost": 7, "gone_hero": 3}
+	full["retired_evo"] = {"rook": 5}     # an evolution that no longer exists
+	full["burst_fire"] = {"rook": 2}      # a plain card's id
+	full["junk"] = 7                      # an entry of the wrong shape
+	var old: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://tools/dev/save_heroes1.json"))   # (a dev481-shaped save: no record)
+	_expect(typeof(old) == TYPE_DICTIONARY and not (old as Dictionary).has("evo_found"), "rv_evobook: the dev481-shaped test save has no record")
+	var old_d: Dictionary = old if typeof(old) == TYPE_DICTIONARY else {}
+	var mid: Dictionary = old_d.duplicate(true)
+	mid["evo_found"] = {"storm_volley": {"rook": 2, "frost": 1}, "sig_rook": {"rook": 4}, "railstorm": {"frost": 1}, "sig_frost": {"frost": 1.0}}
+	var endg: Dictionary = old_d.duplicate(true)
+	endg["evo_found"] = full
+	var bad: Dictionary = old_d.duplicate(true)
+	bad["evo_found"] = "broken"
+	var n_all := all.size()
+	var mine := HeroCards.evolutions("rook").size()
+	var cases := [
+		[{}, "rook", "0 of %d discovered" % n_all, "With Rook: 0 of %d taken" % mine, "no save"],
+		[old_d, "rook", "0 of %d discovered" % n_all, "With Rook: 0 of %d taken" % mine, "an old save"],
+		[bad, "rook", "0 of %d discovered" % n_all, "With Rook: 0 of %d taken" % mine, "a broken record"],
+		[mid, "rook", "4 of %d discovered" % n_all, "With Rook: 2 of %d taken" % mine, "mid-game, Rook"],
+		[mid, "frost", "4 of %d discovered" % n_all, "With %s: 3 of %d taken" % [String(Heroes.ROSTER["frost"].name), HeroCards.evolutions("frost").size()], "mid-game, Frost"],
+		[endg, "rook", "%d of %d discovered" % [n_all, n_all], "With Rook: %d of %d taken" % [mine, mine], "end-game with junk"],
+		[endg, "berg", "%d of %d discovered" % [n_all, n_all], "With %s: 0 of %d taken" % [String(Heroes.ROSTER["berg"].name), HeroCards.evolutions("berg").size()], "end-game, a hero who took none"],
+	]
+	var host := Control.new()
+	host.size = Vector2(480, 800)
+	root.add_child(host)
+	await process_frame
+	var evo_tab: int = Cards.KIND_ORDER.find("evo")
+	for c in cases:
+		var sv: Dictionary = (c[0] as Dictionary).duplicate(true)
+		var was := JSON.stringify(sv)
+		var bk := HeroCards.show(host, String(c[1]), sv)
+		await process_frame
+		(bk.get_meta("pick_tab") as Callable).call(evo_tab)
+		await process_frame
+		var bd := bk.get_meta("body") as Control
+		var cl := bd.find_child("Count", true, false) as Label
+		_expect(cl != null and cl.text == String(c[2]), "rv_evobook: %s: the count reads %s (%s)" % [String(c[4]), String(c[2]), cl.text if cl != null else "no label"])
+		var hl := bd.find_child("HeroLine", true, false)
+		_expect(hl != null and HeroCards._find_label(hl, String(c[3])) != null, "rv_evobook: %s: the hero's line reads %s" % [String(c[4]), String(c[3])])
+		var rows := 0
+		for rw in bd.find_children("Recipe_*", "Button", true, false):
+			rows += 1
+			var rn := rw as Node
+			var t := int(rn.get_meta("found", -9))
+			var shade := false
+			for e in rn.find_children("Emblem", "TextureRect", true, false):
+				if (e as TextureRect).self_modulate == HeroCards.SHADE_COL:
+					shade = true
+			_expect(shade == (t == 0) and (HeroCards._find_label(rn, HeroCards.HID_NAME) != null) == (t == 0), "rv_evobook: %s: row %s is a dark shape exactly when never taken (%d)" % [String(c[4]), String(rn.name), t])
+		_expect(rows == HeroCards.evolutions(String(c[1])).size(), "rv_evobook: %s: one row an evolution (%d)" % [String(c[4]), rows])
+		_expect(JSON.stringify(sv.get("evo_found")) == JSON.stringify((c[0] as Dictionary).get("evo_found")), "rv_evobook: %s: the book leaves the record it was handed alone" % String(c[4]))   # (the NEW chips keep their own baseline in the save: Unlocks.news, older than this work)
+		bk.queue_free()
+		await process_frame
+	# a discovered evolution locked for THIS hero keeps its padlock and its name, no count (never colour alone)
+	var lk := HeroCards._recipe_row("storm_volley", "Lv.8", 3)
+	_expect(HeroCards._find_label(lk, "Storm Volley") != null and HeroCards._find_label(lk, "Lv.8") != null and lk.find_child("Unknown", true, false) == null, "rv_evobook: a discovered but locked row: its name and its padlock level, no ?")
+	var lk0 := HeroCards._recipe_row("storm_volley", "Lv.8", 0)
+	_expect(HeroCards._find_label(lk0, HeroCards.HID_NAME) != null and HeroCards._find_label(lk0, "Lv.8") != null and lk0.find_child("Unknown", true, false) == null, "rv_evobook: a locked row never taken: Not yet discovered and its padlock level, the ? gives way to the padlock")
+	lk.free()
+	lk0.free()
+	# touch at the smallest screen: every sub-tab of the book, then both sheets and a plain card's sheet
+	var book := HeroCards.show(host, "rook", mid)
+	await process_frame
+	var ctx: Dictionary = book.get_meta("ctx")
+	for i in Cards.KIND_ORDER.size():
+		(book.get_meta("pick_tab") as Callable).call(i)
+		for _w in 45:   # (the tab's press pop shrinks it for a few frames: measured at rest)
+			await process_frame
+		_evobook_touch(book, "rv, 480 x 800, the %s tab" % String(Cards.KIND_ORDER[i]))
+	(book.get_meta("pick_tab") as Callable).call(evo_tab)
+	await process_frame
+	# Back: a tap on a row opens ONE sheet; the phone's Back (AppGuard.close_top_sheet) closes it and the book stays
+	var row := (book.get_meta("body") as Control).find_child("Recipe_storm_volley", true, false) as Button
+	_expect(row != null, "rv_evobook: the Storm Volley row is there")
+	if row != null:
+		row.pressed.emit()
+		await process_frame
+		var open: Array = []
+		for ch in host.get_children():
+			if String(ch.name).begins_with("CardDetail") and not ch.is_queued_for_deletion() and not ch.has_meta("closing"):
+				open.append(ch)
+		_expect(open.size() == 1, "rv_evobook: a tap on a row opens one sheet (%d)" % open.size())
+		if open.size() == 1:
+			var sh := open[0] as Control
+			_expect(int(sh.get_meta("found", -9)) == 3 and sh.find_child("TakenLine", true, false) != null, "rv_evobook: the row's sheet is the discovered one (taken 3 times)")
+			_evobook_touch(sh, "rv, 480 x 800, a discovered evolution's sheet")
+			var AG: GDScript = load("res://app_guard.gd")
+			_expect(bool(AG.close_top_sheet(host)), "rv_evobook: the phone's Back finds a sheet to close")
+			await process_frame
+			await process_frame
+			_expect(not is_instance_valid(sh) or sh.is_queued_for_deletion() or sh.has_meta("closing"), "rv_evobook: Back closes the evolution's sheet")
+			_expect(is_instance_valid(book) and not book.is_queued_for_deletion() and not book.has_meta("closing") and int(book.get_meta("tab", -1)) == evo_tab, "rv_evobook: and the book stays, still on Evolutions")
+	var d_hid := HeroCards.detail(host, "gem_barrage", ctx)
+	await process_frame
+	var l_hid: Control = d_hid.layer
+	_evobook_touch(l_hid, "rv, 480 x 800, an undiscovered evolution's sheet")
+	_expect(int(l_hid.get_meta("found", -9)) == 0 and l_hid.find_child("Go_seeker", true, false) != null and l_hid.find_child("Go_magnet", true, false) != null, "rv_evobook: the undiscovered sheet still leads to its two cards")
+	UIKit.close_sheet(l_hid)
+	var d_card := HeroCards.detail(host, "piercing_rounds", ctx)
+	await process_frame
+	var l_card: Control = d_card.layer
+	_evobook_touch(l_card, "rv, 480 x 800, a plain card's sheet")
+	UIKit.close_sheet(l_card)
+	book.queue_free()
+	host.queue_free()
+	# the record helper never grows what it should not: a wrong-shaped entry, an id that is not an evolution
+	var r0 := Cards.evo_note({"evo_found": {"storm_volley": 4, "junk": "x"}}, "storm_volley", "")
+	_expect(Cards.evo_times(r0, "storm_volley") == 1 and Cards.evo_count(r0) == 1, "rv_evobook: a take over a wrong-shaped entry starts it again at one (no crash)")
+	_expect(Cards.evo_note({}, "retired_evo", "rook").is_empty(), "rv_evobook: an id that is not an evolution is never recorded")
+	Progress.write(keep)
+	await process_frame
+	print("rv_evobook: checked (%d failures of its own)" % (fails - f0))
+# ==== END RV_EVOBOOK ====
+# ==== NAVBAR: the matte bottom bar (nav_dock.gd NavDock.MATTE, nav_matte.gdshader, hub.gd's bar code; REVIEW-navbar.md) ====
+# The kit's matte panel in place of the floating crystal, once for every page: same height, same tabs, same touch
+# areas, same dots; no glow, no gradient, no raised socket; the old look kept behind one constant.
+func _check_navbar() -> void:
+	var was_dev := DevTools.on
+	DevTools.on = false
+	var keep := Progress.read()
+	var HUB: GDScript = load("res://hub.gd")
+	_expect(NavDock.MATTE and NavDock.matte() and ResourceLoader.exists("res://nav_crystal.gdshader"), "navbar: the matte bar is on, and the crystal's shader is still there to switch back to")
+	_expect(NavDock.bar_rect(Vector2(480, 108), 22.0, 0.0, false) == Rect2(10, 32, 460, 66), "navbar: with MATTE false the bar is the crystal's old rectangle (%s)" % str(NavDock.bar_rect(Vector2(480, 108), 22.0, 0.0, false)))
+	_expect(int(HUB.call("_nav_pad_bottom")) == int(HUB.get("NAV_PAD_BOTTOM")) - 4, "navbar: the names sit 4 lower (and the row gap grows by 4, so the bar keeps its height)")
+	var code := ""
+	for ln in FileAccess.get_file_as_string("res://nav_matte.gdshader").split("\n"):
+		code += ln.get_slice("//", 0) + "\n"
+	_expect(not code.contains("TIME") and not code.contains("SCREEN") and not code.contains("screen_texture"), "navbar: the matte shader never reads the screen (the phone no-blur rule) and never animates by itself")
+	for h: int in [800, 960, 1100]:
+		var d: Dictionary = await _v4_hub(_v4_save(27, 26), h)
+		var hub: Control = d.hub
+		for i in 20:
+			await process_frame
+		var nav := (hub.get_node("NavBar") as Control).get_global_rect()
+		var dock := hub.get("_nav_dock") as NavDock
+		var mat := dock.material as ShaderMaterial
+		_expect(absf(nav.size.y - 90.0) <= 0.5 and absf(nav.end.y - float(h)) <= 0.5, "navbar: the bar's box is as tall as it was (90) and on the screen's bottom at %d (%s)" % [h, str(nav)])
+		_expect(mat != null and mat.shader == NavDock.MATTE_SH, "navbar: the dock draws the matte panel at %d" % h)
+		if mat == null:
+			await _v4_free(d)
+			continue
+		_expect(mat.get_shader_parameter("c_panel") == UIKit.T_PANEL and mat.get_shader_parameter("c_border") == UIKit.T_BORDER and mat.get_shader_parameter("c_select") == UIKit.T_SELECT and mat.get_shader_parameter("c_sel_fill") == UIKit.T_SEL_FILL,
+			"navbar: panel, border, mark and selected seat are the kit's tokens")
+		var pill := NavDock.bar_rect(dock.size, dock.bump_h, dock.bottom_pad, true)
+		pill.position += dock.global_position
+		_expect(pill.position.y >= nav.position.y - 0.5 and pill.end.y <= float(h) - 0.5 and absf(pill.position.x - 16.0) <= 0.5 and absf(pill.end.x - 464.0) <= 0.5,
+			"navbar: the panel starts where the pages end, stays on screen and keeps the 16 margins at %d (%s)" % [h, str(pill)])
+		var small: Array = []
+		var prev_x := -1.0
+		for tab: String in HUB.get("NAV_TABS"):
+			var b: Button = hub._nav_btn(tab)
+			var r := b.get_global_rect()
+			if r.size.x < 49.5 or r.size.y < 49.5 or r.position.x < prev_x or r.position.y < pill.position.y - 0.5 or r.end.y > pill.end.y + 0.5:
+				small.append("%s %s" % [tab, str(r)])
+			prev_x = r.position.x
+			var ic := b.get_node_or_null("NavIcon") as NavIcon
+			var lb: Label = hub._nav_label(tab)
+			var on := tab == "NavBattle"
+			_expect(lb.get_theme_color("font_color") == (UIKit.T_TEXT if on else UIKit.T_TEXT2) and lb.get_theme_color("font_shadow_color").a == 0.0 and lb.get_theme_constant("shadow_outline_size") == 0,
+				"navbar: %s's name is plain kit text, no glow, no gold" % tab)
+			_expect(lb.get_global_rect().end.y <= pill.end.y + 0.5, "navbar: %s's name is inside the panel at %d" % [tab, h])
+			if ic != null:
+				var side := minf(ic.size.x, ic.size.y) * NavIcon.FILL * ic.big   # an OPEN icon's size (the largest it gets)
+				var top := ic.get_global_rect().get_center().y - side * 0.5 - ic.lift
+				var bot := ic.get_global_rect().get_center().y + side * 0.5 - ic.lift
+				_expect(is_equal_approx(ic.lift, NavDock.M_LIFT) and top >= pill.position.y + NavDock.M_MARK.y - 0.5, "navbar: %s's open icon sits a touch higher only, under the mark and inside the panel (top %.1f, panel %.1f)" % [tab, top, pill.position.y])
+				_expect(lb.get_global_rect().position.y >= bot - 2.0, "navbar: %s's name starts under its icon (%.1f against %.1f)" % [tab, lb.get_global_rect().position.y, bot])
+		_expect(small.is_empty(), "navbar: the five tabs in their order, each 50 x 50 or more, inside the panel at %d (%s)" % [h, str(small)])
+		_expect(bool(HUB.get("NAV_NAME_OPEN_ONLY")) and hub._nav_label("NavBattle").modulate.a > 0.9 and hub._nav_label("NavStore").modulate.a < 0.1, "navbar: only the open tab's name shows")
+		if h == 960:   # REDUCE MOTION: a tap puts the mark there at once, no glide
+			var mo := UIKit.mo()
+			var red0: bool = mo.reduced
+			mo.reduced = true
+			dock.slide_to_tab(hub._nav_btn("NavQuests"), 0)
+			_expect(dock.slide_p >= 1.0 and absf(dock.socket_centre().x + dock.global_position.x - hub._nav_btn("NavQuests").get_global_rect().get_center().x) <= 0.5, "navbar: under Reduce motion the mark is on the tapped tab at once")
+			mo.reduced = false
+			dock.slide_to_tab(hub._nav_btn("NavStore"), 0)
+			_expect(dock.slide_p < 1.0, "navbar: with motion on the mark glides")
+			var t_end := Time.get_ticks_msec() + 3000   # (headless frames are much shorter than a real one: wait by the clock)
+			while dock.slide_p < 1.0 and Time.get_ticks_msec() < t_end:
+				await process_frame
+			await process_frame
+			_expect(dock.slide_p >= 1.0 and absf(dock.socket_centre().x + dock.global_position.x - hub._nav_btn("NavStore").get_global_rect().get_center().x) <= 0.5, "navbar: the glide ends on the tapped tab (slide %.2f)" % dock.slide_p)
+			mo.reduced = red0
+		await _v4_free(d)
+	Progress.write(keep)
+	DevTools.on = was_dev
+	print("navbar: checked (%d failures in all so far)" % fails)
+# ==== END NAVBAR ====
+# ==== PGCARD: THE ONE PROGRESSION CARD on Base, Drone, Research and Forge (9 Dec, REVIEW-pgcard.md) ====
+# The shared card (tab_kit.gd): a material chip with owned / needed that opens "Where to find it", "this level gives"
+# apart from "next milestone", ONE action, the short completion effect. Then each page on it: the Base pod card and
+# its picker's three states, the Drone card and its EQUIP, the Research bench's requirement row and the node states,
+# the Forge saying exactly what is missing. No number, price or rule is checked here: none changed.
+func _pgcard_labels(n: Node) -> Array:
+	var out: Array = []
+	if n == null:
+		return out
+	for l in n.find_children("*", "Label", true, false):
+		out.append(String((l as Label).text))
+	return out
+
+func _check_pgcard() -> void:
+	var keep := Progress.read()
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	# --- 1. the kit: the chip, the rows, the delta
+	var chip := TabKit.need_chip("alloy", 3, 10)
+	var ct := _pgcard_labels(chip)
+	_expect(ct.has("3/10") and not bool(chip.get_meta("need_ok")) and String(chip.get_meta("need_id")) == "alloy" and chip.get_script() == TouchPad and chip.mouse_filter == Control.MOUSE_FILTER_STOP,
+		"pgcard: a material chip shows owned/needed (%s), knows it is short, takes a tap and has the 50 px finger area" % str(ct))
+	var chip2 := TabKit.need_chip("coins", 500, 7570)
+	_expect(_pgcard_labels(chip2).has(UIKit.num(7570)) and not bool(chip2.get_meta("need_ok")) and bool(TabKit.need_chip("cell", 3, 2).get_meta("need_ok")), "pgcard: a coins chip shows the price; enough = ok")
+	chip.free()
+	chip2.free()
+	var act := Button.new()
+	act.name = "TheAction"
+	var card := TabKit.prog_card({"tiles": [[null, "1", "A"], [null, "2", "B"], [null, "3", "C"], [null, "4", "D"]], "gives": "Lv.2 gives +1", "needs": TabKit.need_chips({"parts": {"alloy": 5}}, {"alloy": 10}),
+		"milestone": "Milestone Lv.5: a perk", "action": act})
+	var body: Node = card.get_meta("body")
+	var order: Array = []
+	for c in body.get_children():
+		order.append(String(c.name))
+	_expect(order == ["Tiles", "Gives", "MilestoneLine", "TheAction"], "pgcard: the card's rows in the one order: strength, gives, milestone, action (%s)" % str(order))
+	_expect(body.get_node("Tiles").get_child_count() == 3, "pgcard: at most three stat tiles")
+	var gl := body.get_node("Gives").get_node_or_null("GivesLine") as Label
+	var ml := body.get_node("MilestoneLine") as Label
+	_expect(gl != null and gl.get_theme_color("font_color") == UIKit.T_UPGRADE and ml.get_theme_color("font_color") == UIKit.GOLD and body.get_node("Gives").find_child("Need_alloy", true, false) != null,
+		"pgcard: 'this level gives' is green with its chip beside it, 'next milestone' is gold, two separate lines")
+	card.free()
+	var vl := Label.new()
+	_expect(TabKit.upgrade_value(vl, "Shield +53%", "Shield +67%") == "+14%" and vl.text == "Shield +67%", "pgcard: a value that grew ends on its new text and its delta is +14%% (%s)" % vl.text)
+	_expect(TabKit.upgrade_value(vl, "4.9", "5.2") == "+0.3" and TabKit.upgrade_value(vl, "Lv.2", "Twin shot") == "" and vl.text == "Twin shot", "pgcard: a decimal delta (+0.3); texts that are not one number just show the new one")
+	vl.free()
+	var ksrc := FileAccess.get_file_as_string("res://tab_kit.gd")
+	var fx := ksrc.substr(ksrc.find("static func upgrade_fx("), 1900)
+	_expect(fx.contains("Perf.lite()") and fx.contains("mo.to(l, \"position\"") and fx.contains("mo.to(l, \"modulate:a\", 0.0") and fx.contains("queue_free()") and not fx.contains("create_tween") and not fx.contains("UIStates.idle("),
+		"pgcard: the completion effect is nothing under Battery saver, runs on the Motion autoload, frees its label and has no loop")
+	# --- 2. BASE: the pod card on the shared rows; the parts are chips, the coins stay in the button
+	var s := {"hints_on": false, "stage_unlocked": 30, "selected_stage": 25, "coins": 999999, "crystals": 0, "pilot_xp": 0,
+		"parts": {"alloy": 15, "cell": 1, "core": 0},
+		"hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 3}, "tiers": {"rook": 1}},
+		"base": {"slots": ["shield_gen", "plating", "repair_bay", ""], "levels": {"shield_gen": 6, "plating": 2, "repair_bay": 10}}}
+	Progress.write(s)
+	BaseTab.sub = 0
+	var gp: Control = load("res://gear.tscn").instantiate()
+	root.add_child(gp)
+	await process_frame
+	await process_frame
+	gp.call("_dbg_base", "pod", "0")
+	await process_frame
+	var bt: Node = gp.get("_base_tab")
+	var bc := _bt7_card(bt)
+	var need: Dictionary = Base.level_parts(6)
+	var a_chip: Node = bc.find_child("Need_alloy", true, false) if bc != null else null
+	_expect(a_chip != null and _pgcard_labels(a_chip).has("15/%d" % int(need.get("alloy", 0))) and not bool(a_chip.get_meta("need_ok")) and bc.find_child("NeedsWord", true, false) != null,
+		"pgcard base: a Lv.6 building's parts are chips with owned/needed (%s)" % str(_pgcard_labels(a_chip)))
+	var up_b: Button = null
+	for n in bc.find_children("*", "Button", true, false):
+		if (n as Button).get_node_or_null("LevelCost") != null:
+			up_b = n as Button
+	var up_t := _pgcard_labels(up_b)
+	_expect(up_b != null and up_b.disabled and up_t.has(UIKit.num(Base.level_cost(6))) and not up_t.has(str(int(need.get("alloy", 0)))), "pgcard base: LEVEL UP keeps its coins inside, the parts are not said twice (%s)" % str(up_t))
+	_expect(_pn5b_texts(bc).contains("Milestone Lv.10: " + Base.evo_name("shield_gen")), "pgcard base: the milestone strip names the next milestone in the card's words")
+	gp.call("_dbg_base", "pod", "1")   # Lv.2: a level that asks for no parts has no chip row (four rows)
+	await process_frame
+	bc = _bt7_card(bt)
+	_expect(bc.find_child("Needs", true, false) == null and bc.get_child(0).get_child_count() == 4, "pgcard base: a level without parts has no chip row")
+	# the same card after a level-up: the cost was taken once, the level is +1 (the effect changes nothing)
+	var coins0 := int(Progress.read().get("coins", 0))
+	bt.call("_level_up", "plating")
+	await process_frame
+	_expect(Base.level(Base.read(Progress.read()), "plating") == 3 and coins0 - int(Progress.read().get("coins", 0)) == Base.level_cost(2), "pgcard base: a level-up still costs its price once and gives one level")
+	# the picker: on a pod / available / not built, each with its own sign; a not-built card opens Details, places nothing
+	bt.call("_picker", 3)
+	await process_frame
+	var sh: Node = bt.get("_sheet")
+	var un: Button = sh.find_child("Unbuilt_armory", true, false) as Button if is_instance_valid(sh) else null
+	_expect(un != null and _pgcard_labels(un).has("Build first") and is_instance_valid(sh) and sh.find_child("PodBadge", true, false) != null,
+		"pgcard base: the picker shows a not-built building dark with 'Build first', a fielded one with its pod pill")
+	var hidden_ok := true
+	for bid in Base.ORDER:
+		if not Base.owned(Base.read(Progress.read()), String(bid)) and not Base.can_build(Progress.read(), String(bid)) and is_instance_valid(sh) and sh.find_child("Unbuilt_" + String(bid), true, false) != null:
+			hidden_ok = false
+	_expect(hidden_ok, "pgcard base: a building whose stage has not come stays hidden in the picker")
+	if un != null:
+		un.pressed.emit()
+		await process_frame
+		var sh2: Node = bt.get("_sheet")
+		_expect(String(Base.read(Progress.read()).slots[3]) == "" and is_instance_valid(sh2) and _pn5b_texts(sh2).contains(Base.line("armory")), "pgcard base: a tap on a not-built card opens its Details and places nothing")
+		if is_instance_valid(sh2):
+			sh2.queue_free()
+	await process_frame
+	gp.queue_free()
+	await process_frame
+	# --- 3. DRONE: the card on the shared rows; a part is inspected without equipping; EQUIP is its own action
+	Progress.write({"hints_on": false, "stage_unlocked": 30, "selected_stage": 25, "coins": 50000, "crystals": 0, "pilot_xp": Turrets.xp_for_level(20),
+		"parts": {"rotor": 0},
+		"hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 3}, "tiers": {"rook": 1}},
+		"base": {"slots": ["shield_gen", "", "", ""], "levels": {"shield_gen": 1}},
+		"drone": {"body": "striker", "pod": "missile", "level": 5, "stars": {"striker": 3}}})
+	var gp2: Control = load("res://gear.tscn").instantiate()
+	root.add_child(gp2)
+	await process_frame
+	await process_frame
+	gp2.call("_refresh_drone")
+	await process_frame
+	var dt = gp2.get("_drone_tab")   # (untyped: smoke.gd is compiled before the autoloads the tab uses)
+	if dt != null:
+		var dcard: Node = dt.find_child("Card", true, false)
+		var rows_n: Array = []
+		for c in (dcard.get_meta("body") as Node).get_children():
+			rows_n.append(String(c.name))
+		_expect(rows_n == ["Strip", "Tiles", "Gives", "MilestoneLine", "LevelUp"], "pgcard drone: the card's rows in the one order (%s)" % str(rows_n))
+		var dg := dcard.find_child("GivesLine", true, false) as Label
+		var dm := dcard.find_child("MilestoneLine", true, false) as Label
+		_expect(dg != null and dg.text.begins_with("Lv.6 gives ATK ") and dm != null and dm.text.begins_with("Milestone Lv.10") and dcard.find_child("Strip", true, false).find_child("Next", true, false) == null,
+			"pgcard drone: 'Lv.6 gives ATK ...' and the Lv.10 milestone are two lines; the strip's old Next line is gone (%s | %s)" % [dg.text if dg != null else "none", dm.text if dm != null else "none"])
+		var rc: Node = dcard.find_child("Need_rotor", true, false)
+		_expect(rc != null and _pgcard_labels(rc).has("0/%d" % int(Materials.drone_need(5).get("rotor", 0))), "pgcard drone: a Lv.5 level's Rotor is a chip with owned/needed")
+		dt._open_drawer(1)
+		var sf := dt.find_child("SocketFor", true, false) as Label
+		_expect(sf != null and sf.text == String(dt.SOCKET_FOR[1]), "pgcard drone: the drawer says what its socket is for")
+		dt._preview("pod", "beam")
+		var use := dt.find_child("Use", true, false) as Button
+		_expect(String(DroneData.read(Progress.read()).pod) == "missile" and use != null and use.text == "EQUIP", "pgcard drone: a tap on a part only inspects it; the save keeps its weapon until EQUIP (%s)" % (use.text if use != null else "none"))
+		dt._close_drawer(false)
+		_expect(float(dt.STAGE_MIN_SHORT) >= 180.0 and float(dt.STAGE_MIN_SHORT) < float(dt.STAGE_MIN), "pgcard drone: on a short phone the stage gives way, never under 180")
+	else:
+		_fail("pgcard drone: no drone tab")
+	gp2.queue_free()
+	await process_frame
+	# --- 4. RESEARCH: the requirement row is on the strip, the same height in every state; the node states
+	Progress.write({"hints_on": false, "coins": 100, "stage_unlocked": 30, "parts": {"alloy": 0}, "research_tree": {"done": ["R", "D1"], "lv": {"X1": 1}}})
+	var rp: Control = load("res://research_page.tscn").instantiate()
+	root.add_child(rp)
+	for i in 4:
+		await process_frame
+	var strip_h: Array = []
+	var seen := {}
+	for nid in ["X1", "D3", "D1"]:   # open (part-way), locked, done
+		rp.call("_dbg_at", nid, "1.0", "0")
+		for i in 6:
+			await process_frame
+		var bench: PanelContainer = rp.get("_bench")
+		strip_h.append(roundi(bench.get_combined_minimum_size().y - float(rp.call("_more_h"))))
+		var req: Node = rp.get("_b_req")
+		seen[nid] = {"t": _pgcard_labels(req), "coins": req.find_child("Need_coins", true, false) != null, "takes": req.find_child("Takes", true, false) != null, "lock": req.find_child("NeedsFirst", true, false) != null,
+			"line": String((rp.get("_b_line") as Label).text)}
+	_expect(strip_h[0] == strip_h[1] and strip_h[1] == strip_h[2], "pgcard research: the bench's strip is the same height for an open, a locked and a done node (%s)" % str(strip_h))
+	_expect(bool(seen["X1"].coins) and bool(seen["X1"].takes) and String(seen["X1"].line).begins_with("Lv.2 of %d gives " % Research.node_levels("X1")), "pgcard research: an open node shows what its next level gives, its price as chips and its wait (%s)" % str(seen["X1"]))
+	_expect(bool(seen["D3"].lock) and not bool(seen["D3"].coins) and str(seen["D3"].t).contains("Needs "), "pgcard research: a locked node shows the padlock and what it needs first (%s)" % str(seen["D3"].t))
+	_expect(str(seen["D1"].t).to_lower().contains("researched"), "pgcard research: a done node says so, quietly (%s)" % str(seen["D1"].t))
+	rp.queue_free()
+	await process_frame
+	var rsrc := FileAccess.get_file_as_string("res://research_page.gd")
+	_expect(rsrc.contains("Color(UIStates.SEL, 0.95)") and not rsrc.contains("_canvas.draw_circle(p, r * 1.35, Color(DONE_GREEN, 0.12))") and rsrc.contains("0.95 if can_pay else 0.55") and rsrc.contains("if st == \"done\":\n\t\t_done_badge("),
+		"pgcard research: selected = the selection blue, done has no glow but keeps its badge, what can start now has the strong outline")
+	# --- 5. FORGE: it says exactly what is missing, and the missing thing opens Where to find it
+	Progress.write({"hints": ["forge_merge", "forge_craft", "elements", "hero_element"], "hints_on": false, "stage_unlocked": 30, "selected_stage": 25, "coins": 50000, "parts": {"alloy": 5, "cell": 0, "core": 1},
+		"hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 3}, "tiers": {"rook": 1}},
+		"base": {"slots": ["shield_gen", "", "", ""], "levels": {"shield_gen": 1}}})
+	var fg: Control = load("res://forge.tscn").instantiate()
+	root.add_child(fg)
+	await process_frame
+	await process_frame
+	fg.call("_dbg_recipe", "coil", 1)
+	await process_frame
+	var miss: Array = fg.call("_missing_list", Materials.recipe("coil"), 1)
+	_expect(miss.size() == 1 and String(miss[0][0]) == "lens" and int(miss[0][1]) == 3, "pgcard forge: a Prime Coil with no lenses is short of exactly 3 (%s)" % str(miss))
+	var title: Label = fg.get("_go_title")
+	var gob: Button = fg.get("_go_btn")
+	_expect(gob.disabled and title.text.ends_with(": 3 MORE") and not title.text.contains("NOT ENOUGH"), "pgcard forge: the dark button names what is missing (%s)" % title.text)
+	var mc: Node = fg.find_child("Missing_lens", true, false)
+	_expect(mc != null and _pgcard_labels(mc).has("3 more") and mc.get_script() == TouchPad, "pgcard forge: under the machine a chip says '3 more' with its picture, a finger tall")
+	fg.call("_where", "coil")   # the recipe's "i": the thing made is the head, its ingredients chips with owned / needed
+	await process_frame
+	var rs: Node = root.find_child("RecipeSheet", true, false)
+	var ing: Node = rs.find_child("Ingredients", true, false) if rs != null else null
+	_expect(ing != null and _pgcard_labels(ing.find_child("Need_lens", true, false)).has("0/3") and _pgcard_labels(ing.find_child("Need_core", true, false)).has("1/1") and ing.find_child("Need_coins", true, false) != null,
+		"pgcard forge: the recipe sheet lists every ingredient as a chip with owned/needed (%s)" % str(_pgcard_labels(ing)))
+	if rs != null:
+		rs.free()
+	fg.call("_dbg_recipe", "barrel", 1)   # 5 Alloy of 10: short by 5, the coins are there
+	await process_frame
+	var miss2: Array = fg.call("_missing_list", Materials.recipe("barrel"), 1)
+	_expect(miss2.size() == 1 and String(miss2[0][0]) == "alloy" and int(miss2[0][1]) == 5, "pgcard forge: a Scrap Barrel with 5 Alloy is short of exactly 5 (%s)" % str(miss2))
+	var before_f := Progress.read()
+	gob.pressed.emit()   # a dark button makes nothing
+	await process_frame
+	_expect(int(Parts.read(Progress.read()).get("alloy", 0)) == int(Parts.read(before_f).get("alloy", 0)) and int(Progress.read().get("coins", 0)) == int(before_f.get("coins", 0)), "pgcard forge: nothing is spent while something is missing")
+	fg.queue_free()
+	await process_frame
+	Progress.write(keep)
+	DevTools.on = dev0
+	print("pgcard: checked (%d failures in all so far)" % fails)
+# ==== END PGCARD ====
+# ==== LUNAART (key lunaart, the night of 8-9 Dec: Luna's paintings wired where they stood too small; REVIEW-lunaart.md) ====
+# A mode's page opens with its painted scene as a banner band (whole picture, soft foot, the name over it); Home's
+# planet wears her cloud ring, turning once every five minutes and standing still where ambient motion is off; a Store
+# pod card shows its pod at showcase size; the Heat sheet's two badges at showcase size; every card that turns has a
+# painted back.
+func _check_lunaart() -> void:
+	var keep := Progress.read()
+	var root := get_root()
+	# 1. the banner on every mode's page
+	for id in ["mission", "trials", "horde", "ranks", "event", "bossrush"]:
+		if not ResourceLoader.exists("res://icons/mode_%s_scene.png" % id):
+			continue
+		root.set_meta("mode_page", String(id))
+		var pg: Control = (load("res://mode_page.tscn") as PackedScene).instantiate()
+		root.add_child(pg)
+		await process_frame
+		await process_frame
+		var sc := pg.find_child("Scene", true, false) as Control
+		var pic := sc.find_child("ScenePic", true, false) as TextureRect if sc != null else null
+		var nm := sc.find_child("ModeName", true, false) as Label if sc != null else null
+		_expect(sc != null and pic != null and pic.texture != null and pic.material is ShaderMaterial, "lunaart: mode page %s opens with its painted scene as the banner (soft foot)" % id)
+		_expect(nm != null and pg.find_children("ModeName", "Label", true, false).size() == 1 and nm.text != "", "lunaart: mode page %s: its name stands over the banner, once" % id)
+		if sc != null and pic != null and nm != null:
+			_expect(is_equal_approx(sc.custom_minimum_size.y, roundf(448.0 * 420.0 / 960.0)) and sc.size.y >= 190.0, "lunaart: mode page %s: the band has the painting's own shape (%.0f high)" % [id, sc.size.y])
+			var nr := nm.get_global_rect()
+			var sr := sc.get_global_rect()
+			_expect(nr.position.y >= sr.position.y + sr.size.y * 0.5 and nr.end.y <= sr.end.y + 4.0 and nr.position.x >= sr.position.x - 1.0 and nr.end.x <= sr.end.x + 1.0, "lunaart: mode page %s: the name sits on the banner's faded foot (%s in %s)" % [id, str(nr), str(sr)])
+			_expect(nm.get_theme_font_size("font_size") == 30 and nm.get_theme_font("font") == UIKit.title_font(), "lunaart: mode page %s: the name is the kit's title" % id)
+		_expect(_gold_buttons(pg).size() <= 1, "lunaart: mode page %s: still one gold action" % id)
+		pg.queue_free()
+		await process_frame
+	var msrc := FileAccess.get_file_as_string("res://mode_page.gd")
+	_expect(msrc.contains("c.a * a * f * COLOR.a") and not msrc.contains("create_tween"), "lunaart: the banner's fade is alpha only (her colours untouched) and adds no motion")
+	# 2. Home's planet wears its cloud ring
+	var tool_map: Dictionary = (load("res://tools/cut_planet_crowns.gd") as GDScript).get_script_constant_map().get("BODY_FOR", {})
+	_expect(JSON.stringify(Backdrop.HOME_BODY_FOR) == JSON.stringify(tool_map), "lunaart: Home's clouds are the clouds of the body its crown was cut from (BODY_FOR equal)")
+	for p in Backdrop.HOME_BODY_FOR:
+		_expect(Backdrop.home_clouds(String(p)) != null and Backdrop.crown_home(String(p)) != null, "lunaart: %s has its crown and its cloud ring" % String(p))
+		var a0: float = Backdrop.home_cloud_turn(String(p), 0.0)
+		var a1: float = Backdrop.home_cloud_turn(String(p), Backdrop.HOME_CLOUD_TURN_S * 0.5)
+		var a2: float = Backdrop.home_cloud_turn(String(p), Backdrop.HOME_CLOUD_TURN_S)
+		_expect(is_equal_approx(a1 - a0, PI) and is_equal_approx(a2, a0), "lunaart: %s's ring turns one way and comes round whole (no seam)" % String(p))
+	_expect(Backdrop.HOME_CLOUD_TURN_S >= 240.0 and Backdrop.HOME_CLOUD_TURN_S <= 360.0, "lunaart: one turn of the clouds takes four to six minutes")
+	_expect(Backdrop.home_clouds("no_such_world") == null, "lunaart: a world without a painted body draws no clouds")
+	_expect(Backdrop.HOME_CLOUD_DARK <= 0.55 and Backdrop.HOME_CLOUD_A <= 0.5, "lunaart: the clouds are dimmed like the disc (the Home fight stays the brightest thing)")
+	var wsrc := FileAccess.get_file_as_string("res://afk_wallpaper.gd")
+	_expect(wsrc.contains("Backdrop.draw_home_clouds(self, world, size.x, _t, alpha)") and wsrc.contains("_home_clouds(_world_prev, 1.0 - f)") and wsrc.contains("Motion.ambient(self, _run, _park"),
+		"lunaart: the clouds turn on the wallpaper's ambient clock (still under Reduce motion / Battery saver) and cross-fade with the planet")
+	# 3. a Store pod card shows its pod at showcase size
+	var STORE = load("res://store.gd")
+	var sizes := {}
+	for mode in ["tile", "show"]:
+		for tier in ["u", "e", "l"]:
+			var hp: Control = STORE.pod_pic(tier, 100.0, 0.0, Color(0.5, 0.8, 1.0)) if mode == "tile" else STORE.pod_pic(tier, 100.0, 0.0, Color(0.5, 0.8, 1.0), null, STORE.POD_SHOWCASE_PAD)
+			root.add_child(hp)
+			hp.size = Vector2(124, 126)
+			await process_frame
+			var tr: TextureRect = null
+			for c in hp.get_children():
+				if c is TextureRect:
+					tr = c
+			if tr != null:
+				sizes["%s_%s" % [mode, tier]] = tr.size.y
+				if mode == "show":
+					_expect(tr.position.x >= 3.0 and tr.position.y >= 3.0 and tr.position.x + tr.size.x <= 121.0 and tr.position.y + tr.size.y <= 123.0, "lunaart: the %s pod stays inside its tile with a rim (%s %s)" % [tier, str(tr.position), str(tr.size)])
+			else:
+				_fail("lunaart: pod_pic %s has no picture" % tier)
+			hp.queue_free()
+	for tier in ["u", "e", "l"]:
+		_expect(float(sizes.get("show_" + tier, 0.0)) > float(sizes.get("tile_" + tier, 999.0)) * 1.04, "lunaart: the %s pod stands bigger on its Store card (%.0f -> %.0f)" % [tier, float(sizes.get("tile_" + tier, 0.0)), float(sizes.get("show_" + tier, 0.0))])
+	_expect(float(sizes.get("show_u", 0.0)) < float(sizes.get("show_e", 0.0)) and float(sizes.get("show_e", 0.0)) < float(sizes.get("show_l", 0.0)), "lunaart: Uncommon < Epic < Legendary still reads small to big")
+	var ssrc := FileAccess.get_file_as_string("res://store.gd")
+	_expect(ssrc.contains("pod_pic(tier, 100.0, CHEST_ORDER.find(tier) * 0.5, _pod_col(tier), null, POD_SHOWCASE_PAD)") and ssrc.contains("b.custom_minimum_size = Vector2(0, 150)") and ssrc.contains("frame.custom_minimum_size = Vector2(124, 0)"),
+		"lunaart: the Store pod card keeps its size and its picture tile (only the pod in it grew)")
+	# 4. the Heat sheet's badges at showcase size; 5. every turning card has a painted back
+	var smsrc := FileAccess.get_file_as_string("res://stage_map.gd")
+	var SM: GDScript = load("res://stage_map.gd")
+	_expect(float(SM.get_script_constant_map().get("HEAT_BADGE_PX", 0.0)) >= 44.0 and smsrc.contains("bi.name = \"HeatBadge%d\" % int(b)") and smsrc.contains("UIKit.label(\"Heat %d\" % int(b), 12"),
+		"lunaart: the Heat sheet shows Luna's two badges large, each with its name (never the picture alone)")
+	for n in ["heat_badge_5", "heat_badge_10", "card_back_u", "card_back_e", "card_back_l", "beacon_card_back"]:
+		_expect(UIKit.ic(n) != null, "lunaart: icons/%s.png is in the game" % n)
+	var csrc := FileAccess.get_file_as_string("res://chest_reveal.gd")
+	_expect(csrc.contains("var own_back: Texture2D = UIKit.ic(\"card_back_%s\" % tier)") and FileAccess.get_file_as_string("res://beacon_page.gd").contains("_back = UIKit.ic(\"beacon_card_back\")"),
+		"lunaart: a pod's cards and a beacon's cards turn from Luna's painted backs")
+	Progress.write(keep)
+	print("lunaart: checked (%d failures in all so far)" % fails)
+# ==== END LUNAART ====
+
+# ==== SWEEP1: the small settled fixes of 9 Dec (REVIEW-sweep1.md) ====
+# A the Trophy Wall grades nothing (no "Wall NN%", no secrets count, no bar under a shelf trophy; an empty plaque holder
+# is dark); B the Evolutions tab (one quiet line while nothing is discovered, the level on the main card, the quiet
+# border, no third count in the foot); C the bottom bar's seat is quieter; D a card alone in Home's row takes the row.
+func _check_sweep1() -> void:
+	var keep := Progress.read()
+	var was_dev := DevTools.on
+	DevTools.on = false
+	# --- A the wall
+	var f := FileAccess.open("res://tools/dev/save_trophy.json", FileAccess.READ)
+	var vet: Dictionary = JSON.parse_string(f.get_as_text())
+	f.close()
+	Progress.write(vet)
+	var pg: Control = (load("res://trophy_wall.tscn") as PackedScene).instantiate()
+	root.add_child(pg)
+	for i in 3:
+		await process_frame
+	_expect(pg.find_child("WallText", true, false) == null and pg.find_child("WallBar", true, false) == null and pg.find_child("WallMeter", true, false) == null and pg.find_children("*", "ProgressBar", true, false).is_empty(),
+		"sweep1 A1: the wall's header has no percent and no bar")
+	var hunter := pg.find_child("Trophy_t_hunter", true, false)
+	_expect(hunter != null and not ("frac" in hunter) and int(hunter.get("tier_n")) == 3 and String(hunter.get("caption")) != "", "sweep1 A3: a shelf trophy keeps its name and three pips, and has no bar to the next tier")
+	pg.call("_pick_shelf", 4)
+	await process_frame
+	var said := _texts_of(pg)
+	_expect(pg.find_child("SecretsLeft", true, false) == null and not said.contains("secrets left") and not said.contains("secret left") and not said.contains("Every secret"), "sweep1 A2: the Secrets shelf does not count what is left")
+	var blank := ""
+	for sd in pg.find_children("Trophy_*", "Button", true, false):
+		if bool(sd.get("hidden_secret")):
+			blank = String(sd.name).trim_prefix("Trophy_")
+			break
+	if blank != "":
+		pg.call("_trophy_sheet", blank)
+		await process_frame
+		var sh := pg.get("_sheet") as Control
+		var sh_said := _texts_of(sh) if sh != null else "left"
+		_expect(sh != null and not sh_said.contains("left") and sh_said.contains("Secret"), "sweep1 A2: an unfound secret's sheet does not count either (%s)" % sh_said)
+	var plaque_cls: GDScript = (load("res://trophy_wall.gd") as GDScript).get_script_constant_map()["Plaque"]   # (by load: naming the class here would compile it before the autoloads exist)
+	var tint: Color = plaque_cls.get_script_constant_map()["EMPTY_TINT"]
+	_expect(tint.get_luminance() >= 0.3 and tint.get_luminance() <= 0.45 and tint.r >= tint.g and tint.r >= tint.b, "sweep1 A4: an empty plaque holder is drawn at about 35 to 45 percent, its cyan held back (%.2f)" % tint.get_luminance())
+	pg.queue_free()
+	await process_frame
+	# --- B the Evolutions tab
+	var host := Control.new()
+	host.size = Vector2(480, 960)
+	root.add_child(host)
+	await process_frame
+	var evo_i: int = Cards.KIND_ORDER.find("evo")
+	for with_rec: bool in [false, true]:
+		var sv := vet.duplicate(true)
+		sv.erase("evo_found")
+		if with_rec:
+			sv["evo_found"] = {"storm_volley": {"rook": 1}}
+		var book := HeroCards.show(host, "rook", sv)
+		await process_frame
+		var foot_l := book.find_child("FootLine", true, false) as Label
+		_expect(foot_l != null and foot_l.text.contains("cards open") and foot_l.text.contains("evolutions"), "sweep1 B1: on a cards tab the foot keeps both counts")
+		(book.get_meta("pick_tab") as Callable).call(evo_i)
+		await process_frame
+		_expect(foot_l != null and foot_l.text.contains("cards open") and not foot_l.text.contains("evolutions"), "sweep1 B1: on the Evolve tab the foot does not count evolutions a third time (%s)" % (foot_l.text if foot_l != null else "none"))
+		var body := book.get_meta("body") as Control
+		var fl := body.find_child("FreshLine", true, false) as Label
+		_expect((fl != null) == (not with_rec) and (fl == null or fl.text == HeroCards.FRESH_LINE), "sweep1 B4: the quiet line shows only while nothing is discovered (record: %s)" % str(with_rec))
+		var row := body.find_child("Recipe_storm_volley", true, false) as Button
+		_expect(row != null, "sweep1 B: Rook's book has the Storm Volley recipe")
+		if row != null:
+			var nb := row.get_theme_stylebox("normal") as StyleBoxFlat
+			var pb := row.get_theme_stylebox("pressed") as StyleBoxFlat
+			_expect(nb != null and nb.border_color.is_equal_approx(UIKit.T_BORDER) and pb != null and pb.border_color.is_equal_approx(UIKit.T_BORDER), "sweep1 B2: a recipe row wears the quiet structural border, pressed too (the house squeeze shows the press) (%s, %s)" % [str(nb.border_color) if nb != null else "none", str(pb.bg_color) if pb != null else "none"])
+			var tags := row.find_children("NeedLv", "PanelContainer", true, false)
+			var main_id := String(Cards.FUSIONS["storm_volley"].parts[0])
+			_expect(tags.size() == 1 and HeroCards._find_label(tags[0], "Lv.%d" % Cards.evo_level(main_id)) != null and Cards.evo_level(main_id) == mini(int(Cards.CARDS[main_id].max), Cards.MAIN_TOP),
+				"sweep1 B3: the main card alone wears the level the rule needs (Lv.%d), read from cards.gd" % Cards.evo_level(main_id))
+		book.queue_free()
+		await process_frame
+	host.queue_free()
+	# --- C the bar's seat
+	_expect(NavDock.M_SEAT_K >= 0.8 and NavDock.M_SEAT_K <= 0.85 and FileAccess.get_file_as_string("res://nav_matte.gdshader").contains("t_in * sel_k") and FileAccess.get_file_as_string("res://nav_dock.gd").contains("set_shader_parameter(\"sel_k\", M_SEAT_K)"),
+		"sweep1 C: the selected seat shows 15 to 20 percent less of its fill (%.2f)" % NavDock.M_SEAT_K)
+	var HUBS: GDScript = load("res://hub.gd")
+	# ... and opening another tab moves no icon sideways and leaves the bar as tall as it was
+	var dn: Dictionary = await _v4_hub(_v4_save(27, 26), 800)
+	var hubn: Control = dn.hub
+	for i in 20:
+		await process_frame
+	var nav0 := (hubn.get_node("NavBar") as Control).get_global_rect()
+	var xs0: Array = []
+	for tab: String in HUBS.get("NAV_TABS"):
+		xs0.append((hubn._nav_btn(tab) as Control).get_global_rect())
+	hubn._on_nav_tap("NavModes", String((HUBS.get("NAV_PATHS") as Dictionary)["NavModes"]))
+	var t_nav := Time.get_ticks_msec() + 1500
+	while Time.get_ticks_msec() < t_nav:
+		await process_frame
+	var moved: Array = []
+	var ti := 0
+	for tab: String in HUBS.get("NAV_TABS"):
+		var r1 := (hubn._nav_btn(tab) as Control).get_global_rect()
+		var r0: Rect2 = xs0[ti]
+		if absf(r1.position.x - r0.position.x) > 0.5 or absf(r1.size.x - r0.size.x) > 0.5 or absf(r1.size.y - r0.size.y) > 0.5:
+			moved.append("%s %s -> %s" % [tab, str(r0), str(r1)])
+		ti += 1
+	var nav1 := (hubn.get_node("NavBar") as Control).get_global_rect()
+	_expect(moved.is_empty() and nav1.is_equal_approx(nav0), "sweep1 C: opening Modes moves no tab sideways and the bar keeps its box (%s; %s -> %s)" % [str(moved), str(nav0), str(nav1)])
+	await _v4_free(dn)
+	# --- D Home: a card alone takes the row; two share it in halves; nothing opens earlier or later
+	var wide_text := float(HUBS.get_script_constant_map()["OPS_WIDE_TEXT"])
+	for st: int in [3, 8]:
+		var hs := _v4_save(st, st)
+		var both := Unlocks.open(hs, "patrol")
+		var d: Dictionary = await _v4_hub(hs, 960)
+		var hub: Control = d.hub
+		var ops := hub.find_child("OpsRow", true, false) as Control
+		var pod := hub.find_child("ChestButton", true, false) as Control
+		var pat := hub.find_child("PatrolButton", true, false) as Control
+		_expect(ops != null and pod != null and (pat != null) == both, "sweep1 D2: stage %d: the Supply Pod card is there, Patrol only once it is open" % st)
+		if ops != null and pod != null:
+			if both:
+				_expect(pat != null and absf(pod.size.x - pat.size.x) < 1.5 and pod.size.x < ops.size.x * 0.5, "sweep1 D2: two cards share the row in equal halves (%d, %d)" % [int(pod.size.x), int(pat.size.x) if pat != null else 0])
+			else:
+				var prop := pod.get_node_or_null("Prop") as Control
+				var txt := pod.get_node_or_null("OpsText") as Control
+				var mid := (prop.position.x + txt.position.x + wide_text) * 0.5 if prop != null and txt != null else -1.0
+				_expect(absf(pod.size.x - ops.size.x) < 1.5 and not (hub.find_child("PatrolSlot", true, false) as Control).visible and absf(mid - pod.size.x * 0.5) < 2.0,
+					"sweep1 D2: a card alone takes the whole row, its picture and words centred (card %d of %d, group centre %d)" % [int(pod.size.x), int(ops.size.x), int(mid)])
+		await _v4_free(d)
+	_expect(FileAccess.get_file_as_string("res://patrol_page.gd").contains("\"Storage full\" if full") and not FileAccess.get_file_as_string("res://patrol_page.gd").contains("Store full") and FileAccess.get_file_as_string("res://hub.gd").contains("return \"Storage full\""),
+		"sweep1 D1: Home and the Patrol page say Storage full, in the same words")
+	DevTools.on = was_dev
+	Progress.write(keep)
+	print("sweep1: checked (%d failures in all so far)" % fails)
+# ==== END SWEEP1 ====

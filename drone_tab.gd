@@ -23,8 +23,12 @@ const BATTLE := preload("res://battle.gd")   # the fight's DRONE_PARTS (how the 
 const DEMO_EVERY := 2.0                       # seconds between two shows of its job
 const SOCKETS := ["CHASSIS", "WEAPON", "WINGMAN"]
 const KINDS := ["body", "pod", "support"]
+# what each socket is FOR, one short line in its drawer's head (pgcard; the reviewer's flag "socket meaning")
+const SOCKET_FOR := ["Its body: element, reach and build.", "What it fires, or the job it does.", "A helper that flies beside it."]
 const HEAD_H := 54.0                           # the name and role over the stage
 const PAD_FROM_BOTTOM := 30.0
+const STAGE_MIN := 250.0                       # the stage is never shorter than this ...
+const STAGE_MIN_SHORT := 190.0                 # ... except on a short phone, where it gives way to the card (_fit)
 const MILE_ICON := {5: "st_rate", 10: "st_atk"}
 # the hero stand's two rings, as shares of its 1024 x 512 pictures (gear.gd HeroStand.RING_A / RING_B, measured by
 # the cutter; copied so this tab does not reach into the Hero page's stand)
@@ -216,6 +220,13 @@ func _view_h() -> float:
 func _fit() -> void:
 	if _page == null or not is_instance_valid(_page):
 		return
+	# (pgcard) ON A SHORT PHONE THE STAGE GIVES WAY (down to STAGE_MIN_SHORT), so the card's gold button stays above the
+	# bottom bar (480 x 800: ASCEND and its parts sat under the bar); on a taller phone it is as tall as ever
+	if not _locked and is_instance_valid(_stage) and _view_h() > 0.0:
+		var rest: float = _col.get_combined_minimum_size().y - _stage.custom_minimum_size.y
+		var want: float = clampf(_view_h() - rest, STAGE_MIN_SHORT, STAGE_MIN)
+		if absf(_stage.custom_minimum_size.y - want) > 0.5:
+			_stage.custom_minimum_size = Vector2(0.0, want)
 	var need: float = _col.get_combined_minimum_size().y
 	var h: float = need if _locked else maxf(_view_h(), need)
 	if absf(_page.custom_minimum_size.y - h) > 0.5:
@@ -315,7 +326,7 @@ func _flourish_up(lv: int) -> void:
 func _build_stage() -> void:
 	_stage = Control.new()
 	_stage.name = "Stage"
-	_stage.custom_minimum_size = Vector2(0, 250)
+	_stage.custom_minimum_size = Vector2(0, STAGE_MIN)
 	_stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_col.add_child(_stage)
@@ -422,8 +433,8 @@ func _geo() -> Dictionary:
 	if is_instance_valid(_drawer):   # a drawer is up: the drone rises over it (it follows the drawer as it moves)
 		var top: float = _drawer.position.y - (_stage.position.y if is_instance_valid(_stage) else 0.0)
 		var room2: float = maxf(top - HEAD_H, 120.0)
-		if HEAD_H + room2 * 0.6 < c.y:
-			c.y = HEAD_H + room2 * 0.6
+		if HEAD_H + room2 * 0.6 < c.y or c.y + dh > top - 8.0:   # (or its foot would go under the drawer: a short stage, pgcard)
+			c.y = minf(c.y, HEAD_H + room2 * 0.6)
 			dh = minf(dh, room2 * 0.3)
 			dw = minf(dw, room2 * 0.9)
 			ty = HEAD_H + room2 * 0.12
@@ -1031,6 +1042,14 @@ func _pod_job_chip(pid: String) -> Array:
 	return [UIKit.ic(String(jc[0])), String(jc[1])]
 
 # ------------------------------------------------------------------ the CARD: progression strip, stats, gold button
+# THE CARD. Since 9 Dec it is THE ONE PROGRESSION CARD (tab_kit.gd "pgcard"), the same rows as the Base card and the
+# Hero card, read top to bottom:
+#   head       the strip: its stars, "Lv.N", the Core Pulse wait its levels cut, the level track (a tap: the ladder)
+#   strength   three stat tiles (a tap: the ladder)
+#   gives      "Lv.8 gives ATK 4.9 -> 5.2" in green: what THIS level buys; beside it the parts the level (or, at the
+#              cap, the next star) asks for as chips with owned / needed; a tap on a chip: where to find it
+#   milestone  "Milestone Lv.10: ..." in gold: the next milestone, apart from the line above
+#   action     ONE gold button, where the hero page has his LEVEL UP: LEVEL UP, ASCEND at the cap, MAX at the top
 func _paint_card(was: Dictionary, new_lvl: bool) -> void:
 	if is_instance_valid(_card):
 		_col.remove_child(_card)
@@ -1041,18 +1060,13 @@ func _paint_card(was: Dictionary, new_lvl: bool) -> void:
 	var lvl := int(dr.level)
 	var dstar := DroneData.star(dr)
 	var dcap := DroneData.level_cap(dr)
-	var p := UIStates.card()   # the shared kit's info card (ui_states.gd part 2)
-	p.name = "Card"
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 8)
-	p.add_child(v)
-	# the strip: stars, Lv, the pulse wait; the track; the next thing. A tap opens the whole ladder.
+	# the strip: stars, Lv, the pulse wait; the track. A tap opens the whole ladder.
 	var strip := Button.new()
 	strip.name = "Strip"
 	strip.set_meta("no_press", true)
 	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
 		strip.add_theme_stylebox_override(st, StyleBoxEmpty.new())
-	strip.custom_minimum_size = Vector2(0, 80)
+	strip.custom_minimum_size = Vector2(0, 60)
 	strip.pressed.connect(_ladder_sheet)
 	var sv := VBoxContainer.new()
 	sv.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -1087,43 +1101,21 @@ func _paint_card(was: Dictionary, new_lvl: bool) -> void:
 	var tcap := maxi(dcap, lvl)   # (an old save can hold a level over its body's cap: the gate sits after it)
 	_track.draw.connect(func(): _draw_track(_track, tlv, tcap))
 	sv.add_child(_track)
-	var nx := UIKit.label(_next_line(dr), 13, UIKit.SOFT)
-	nx.name = "Next"
-	nx.clip_text = true
-	nx.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	sv.add_child(nx)
-	v.add_child(strip)
 	# three stat tiles
-	var tiles := HBoxContainer.new()
-	tiles.name = "Tiles"
-	tiles.add_theme_constant_override("separation", 6)
 	var nums := DroneData.numbers(dr, body_id, pod_id, lvl)
 	var specs: Array = []
 	if bool(nums.gun):
-		specs = [[UIKit.ic("st_atk"), "%.1f" % float(nums.dmg)], [UIKit.ic("st_rate", "st_atk"), "%.2f s" % float(nums.every)], [UIKit.ic("st_aim"), "%d" % roundi(float(nums.range))]]
+		specs = [[UIKit.ic("st_atk"), "%.1f" % float(nums.dmg), "ATTACK"], [UIKit.ic("st_rate", "st_atk"), "%.2f s" % float(nums.every), "FIRE RATE"], [UIKit.ic("st_aim"), "%d" % roundi(float(nums.range)), "RANGE"]]
 	else:
 		var jc := DroneData.pod_chip(pod_id)
-		specs = [[UIKit.ic(String(jc[0])), String(jc[1])], [UIKit.ic(String(DroneData.BODY_JOB[body_id][0])), String(DroneData.BODY_JOB[body_id][1])]]
-	var words: Array = ["ATTACK", "FIRE RATE", "RANGE"] if bool(nums.gun) else ["", ""]
-	for si in specs.size():   # the shared kit's stat tiles (ui_states.gd part 2: the Hero card has the same)
-		var s: Array = specs[si]
-		var tc := UIStates.stat_tile(s[0], String(s[1]), String(words[si]), UIStates.TILE_H_SHORT)
-		tc.name = "Tile%d" % si
-		tc.pressed.connect(_ladder_sheet)   # (a tap goes one level deeper: the ladder, as the strip does)
-		tiles.add_child(tc)
-	v.add_child(tiles)
-	if new_lvl and bool(nums.gun) and not Perf.lite():   # the ATK counts up from the old level's
-		var old_n := DroneData.numbers(dr, body_id, pod_id, int(was.level))
-		var lab: Label = tiles.get_child(0).get_meta("val")
-		UIKit.count_up(lab, roundi(float(old_n.dmg) * 10.0), roundi(float(nums.dmg) * 10.0), func(n: int): lab.text = "%.1f" % (n / 10.0), 0.4)
-	if new_lvl:
-		UIKit.pulse(tiles, 1.06)
-	# ONE gold button, where the hero page has his LEVEL UP: LEVEL UP, ASCEND at the cap, MAX at the top
+		specs = [[UIKit.ic(String(jc[0])), String(jc[1]), ""], [UIKit.ic(String(DroneData.BODY_JOB[body_id][0])), String(DroneData.BODY_JOB[body_id][1]), ""]]
+	# ONE gold button, and the parts it asks for as chips (owned / needed; a tap: where to find it)
+	var chips: HBoxContainer = null
+	var action: Button
 	if lvl >= DroneData.MAX_LEVEL and dstar >= Gates.MAX_STAR:
-		var mx := UIKit.ghost_button("MAX", 14)
-		mx.custom_minimum_size = Vector2(0, 56)
-		mx.disabled = true
-		v.add_child(mx)
+		action = UIKit.ghost_button("MAX", 14)
+		action.custom_minimum_size = Vector2(0, 56)
+		action.disabled = true
 	elif lvl >= dcap:
 		var why := DroneData.why_not_star(_data(), dr)
 		var asc: Button = host._ascend_btn(why, "Lv.%d first" % dcap)
@@ -1131,14 +1123,14 @@ func _paint_card(was: Dictionary, new_lvl: bool) -> void:
 		asc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		asc.custom_minimum_size = Vector2(0, 56)
 		asc.pressed.connect(func(): host._on_drone_star())
-		v.add_child(asc)
-		var need: HBoxContainer = host._need_row(DroneData.star_need(dr))
-		v.add_child(need)
-		Sources.tap_needs(asc, Dictionary(DroneData.star_need(dr).get("mats", {})), int(DroneData.star_need(dr).get("coins", 0)))
+		var nd: Dictionary = DroneData.star_need(dr)
+		chips = TabKit.need_chips(_data(), Dictionary(nd.get("mats", {})), int(nd.get("coins", 0)), DevTools.on)
+		Sources.tap_needs(asc, Dictionary(nd.get("mats", {})), int(nd.get("coins", 0)))
+		action = asc
 	else:
 		var cost := DroneData.upgrade_cost(lvl)
 		var needs: Dictionary = Materials.drone_need(lvl)   # (its line only since 2026-12-04)
-		var up: Button = host._level_up_btn("LEVEL UP", cost, needs)   # the hero page's own LEVEL UP (phone note 7)
+		var up: Button = host._level_up_btn("LEVEL UP", cost, {})   # the hero page's own LEVEL UP (phone note 7); its parts are the chips
 		up.name = "LevelUp"
 		up.disabled = _coins() < cost and not DevTools.on
 		if bool(nums.gun):   # HAVE -> GET on the button (the grammar addendum; the shared kit's action, as the Hero card's)
@@ -1147,31 +1139,55 @@ func _paint_card(was: Dictionary, new_lvl: bool) -> void:
 				UIStates.action_gets(up, "ATK %.1f" % float(nums.dmg), "%.1f" % float(n1.dmg))
 		up.pressed.connect(_level_up)
 		Sources.tap_needs(up, needs, cost)
-		v.add_child(up)
+		if not needs.is_empty():
+			chips = TabKit.need_chips(_data(), needs, 0, DevTools.on)
+		action = up
+	var p := TabKit.prog_card({"name": "Card", "sep": 8, "head": strip, "tiles": specs, "tile_tap": _ladder_sheet,
+		"gives": _gives_line(dr), "needs": chips, "milestone": _milestone_line(dr), "action": action})
+	var tiles: HBoxContainer = Dictionary(p.get_meta("rows")).tiles
+	if new_lvl and bool(nums.gun):   # (pgcard) the ATK counts up from the old level's, a small green delta rises off it
+		var old_n := DroneData.numbers(dr, body_id, pod_id, int(was.level))
+		var lab: Label = tiles.get_child(0).get_meta("val")
+		TabKit.upgrade_value(lab, "%.1f" % float(old_n.dmg), "%.1f" % float(nums.dmg))
+	elif new_lvl:
+		UIKit.pulse(tiles, 1.06)
 	_card = p
 	_col.add_child(p)
 
-# "Next:" — the next milestone on the track, the next star at the cap, or the next level's ATK
-func _next_line(dr: Dictionary) -> String:
+# "THIS LEVEL GIVES" (the card's green line): what the next level buys; at the cap, that it is the cap; at the top, so
+func _gives_line(dr: Dictionary) -> String:
 	var lvl := int(dr.level)
 	var cap := DroneData.level_cap(dr)
 	var st := DroneData.star(dr)
 	if lvl >= DroneData.MAX_LEVEL and st >= Gates.MAX_STAR:
 		return "Fully grown"
 	if lvl >= cap:
-		var ncap := Gates.level_cap("drone", st + 1)
-		if ncap <= lvl:   # (an old save over its cap: the next star does not open a level yet, so no "cap Lv.4" under Lv.6)
-			return "Next: %s" % Gates.long_text(st + 1).capitalize()
-		return "Next: %s · cap Lv.%d" % [Gates.long_text(st + 1).capitalize(), ncap]
-	for m in DroneData.MILESTONES:
-		if int(m[0]) > lvl:
-			var togo := int(m[0]) - lvl
-			return "Next: Lv.%d %s · %d to go" % [int(m[0]), String(m[1]), togo]
+		return "Lv.%d is its cap at %s" % [lvl, Gates.step_name(st)]
 	var n0 := DroneData.numbers(dr, String(dr.body), String(dr.pod), lvl)
 	if bool(n0.gun):
 		var n1 := DroneData.numbers(dr, String(dr.body), String(dr.pod), lvl + 1)
-		return "Next: Lv.%d · ATK %.1f → %.1f" % [lvl + 1, float(n0.dmg), float(n1.dmg)]
-	return "Next: Lv.%d" % (lvl + 1)
+		if absf(float(n1.dmg) - float(n0.dmg)) > 0.04:
+			return "Lv.%d gives ATK %.1f → %.1f" % [lvl + 1, float(n0.dmg), float(n1.dmg)]
+	if Base.pulse_open(_data()):
+		return "Lv.%d gives Pulse wait -%.1f%%" % [lvl + 1, DroneData.PULSE_PER * 100.0]
+	return "Lv.%d" % (lvl + 1)
+
+# "NEXT MILESTONE" (the card's gold line): the next milestone on the track; at the cap, the next star and the cap it opens
+func _milestone_line(dr: Dictionary) -> String:
+	var lvl := int(dr.level)
+	var cap := DroneData.level_cap(dr)
+	var st := DroneData.star(dr)
+	if lvl >= DroneData.MAX_LEVEL and st >= Gates.MAX_STAR:
+		return ""
+	if lvl >= cap:
+		var ncap := Gates.level_cap("drone", st + 1)
+		if ncap <= lvl:   # (an old save over its cap: the next star does not open a level yet, so no "cap Lv.4" under Lv.6)
+			return "Next: ascend to %s" % Gates.step_name(st + 1)
+		return "Next: ascend to %s · cap Lv.%d" % [Gates.step_name(st + 1), ncap]
+	for m in DroneData.MILESTONES:
+		if int(m[0]) > lvl:
+			return "Milestone Lv.%d: %s · %d to go" % [int(m[0]), String(m[1]), int(m[0]) - lvl]
+	return ""
 
 # the body's stars: five, gold ones lit; red ones over them past the fifth
 func _stars(star: int) -> Control:
@@ -1430,9 +1446,12 @@ func _build_drawer(fresh: bool = false) -> void:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 8)
 	head.add_child(UIKit.title(SOCKETS[_slot], 16, UIKit.TEXT))
-	var sp := Control.new()
-	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(sp)
+	var what := UIKit.label(String(SOCKET_FOR[_slot]), 12, UIKit.SOFT)   # what this socket is for (it takes the spacer's place)
+	what.name = "SocketFor"
+	what.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	what.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	what.clip_text = true
+	head.add_child(what)
 	var x := UIKit.ghost_button("Close", 12)
 	x.name = "DrawerClose"
 	x.custom_minimum_size = Vector2(84, 44)
@@ -1649,7 +1668,7 @@ func _drawer_foot(kind: String, shown: String, data: Dictionary) -> Control:
 			home.pressed.connect(func(): _use("support", ""))
 			foot.add_child(home)
 		else:
-			var go := UIKit.gold_button("USE", 18)
+			var go := UIKit.gold_button("EQUIP", 18)
 			go.name = "Use"
 			go.custom_minimum_size = Vector2(0, 54)
 			go.pressed.connect(func(): _use("support", shown))
@@ -1663,7 +1682,7 @@ func _drawer_foot(kind: String, shown: String, data: Dictionary) -> Control:
 		u.disabled = true
 		foot.add_child(u)
 	elif open2:
-		var use := UIKit.gold_button("USE", 18)
+		var use := UIKit.gold_button("EQUIP", 18)
 		use.name = "Use"
 		use.custom_minimum_size = Vector2(0, 54)
 		use.pressed.connect(func(): _use(kind, shown))
@@ -1697,7 +1716,7 @@ func _drawer_foot(kind: String, shown: String, data: Dictionary) -> Control:
 		foot.add_child(lr)
 	return foot
 
-# USE: the pick becomes the drone's; the drawer goes down, the card under it follows
+# EQUIP (the gold button; "USE" until 9 Dec, now the Heroes page's word): the pick becomes the drone's; the drawer goes down, the card under it follows
 func _use(kind: String, id: String) -> void:
 	_dr()[kind] = id
 	host._save_drone()

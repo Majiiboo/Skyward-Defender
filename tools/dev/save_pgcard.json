@@ -1,0 +1,7 @@
+{"hints_on": false, "sound_on": false, "music_on": false, "coins": 12500, "crystals": 300, "pilot_xp": 200000, "stage_unlocked": 27, "selected_stage": 26,
+ "parts": {"alloy": 46, "cell": 3, "core": 1, "rotor": 1, "barrel": 2},
+ "hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 12}, "tiers": {"rook": 1}},
+ "base": {"slots": ["shield_gen", "plating", "repair_bay", ""], "levels": {"shield_gen": 6, "plating": 9, "repair_bay": 10, "armory": 3, "medbay": 1}},
+ "drone": {"body": "striker", "pod": "beam", "level": 7, "stars": {"striker": 4}},
+ "research_tree": {"done": ["R", "D1"], "lv": {"X1": 1}},
+ "energy": 55, "energy_t": 0}
