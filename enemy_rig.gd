@@ -49,6 +49,11 @@ static func _t(name: String) -> Texture2D:
 # A colour every piece of the bug is drawn in (battle sets it for a frozen or burning bug,
 # dev209: the effect must show ON the bug), white = as painted.
 static var tint := Color.WHITE
+# c2b (COMBAT-PLAN Pass 2, boss phases): 0..1, set by the fight only while it draws a boss past a health mark, back to 0
+# right after. Each boss holds her EXISTING pieces differently and stays so: arms, claws, shields, plates and rings held
+# open by a share of the pose she already takes when she opens (never past it). No new picture, nothing redrawn.
+static var posture := 0.0
+const POSTURE_OPEN := 0.6   # the share of her own "open" pose she holds at posture 1
 
 static func _draw_tex(c: CanvasItem, tex: Texture2D, pos: Vector2, scale: float, rot: float, pivot: Vector2, flip_x: bool = false, alpha: float = 1.0, pre: Transform2D = Transform2D.IDENTITY, bright: float = 1.0) -> void:
 	# pivot is 0..1 inside the texture; the texture is placed so pivot sits at pos. `pre` is an
@@ -155,8 +160,8 @@ static func draw_hive_mother(c: CanvasItem, pos: Vector2, size: float, t: float,
 	_draw_tex(c, wing, hl, s * float(p.wing_scale), flap, Vector2(0.02, 0.5), true)
 	# claws reach forward from under the head and sway, hinged at their elbows
 	var sway := sin(t * 1.7) * 0.10
-	_draw_tex(c, _t("hive_claw_l"), pos + Vector2(-0.28, 0.30) * bsz, s * 0.75, 0.15 + sway, Vector2(0.80, 0.12))
-	_draw_tex(c, _t("hive_claw_r"), pos + Vector2(0.28, 0.30) * bsz, s * 0.75, -0.15 - sway, Vector2(0.20, 0.12))
+	_draw_tex(c, _t("hive_claw_l"), pos + Vector2(-0.28, 0.30) * bsz, s * 0.75, 0.15 + sway + 0.3 * posture, Vector2(0.80, 0.12))   # (c2b: posture = the claws held wide)
+	_draw_tex(c, _t("hive_claw_r"), pos + Vector2(0.28, 0.30) * bsz, s * 0.75, -0.15 - sway - 0.3 * posture, Vector2(0.20, 0.12))
 	_draw_tex(c, body, pos, s, 0.0, Vector2(0.5, 0.5))
 	# egg sacs on her back (top): breathe, swell before the burst, deflated after
 	# Full and empty sacs cross-fade around the burst, and the size eases between
@@ -245,7 +250,7 @@ static func draw_thornwing(c: CanvasItem, pos: Vector2, size: float, t: float, p
 	# the claws hang at its head, hinged at the shoulder: a slow sway, spread wide as it rears (and back in
 	# as the attack leaves it)
 	var sway: float = sin(t * 1.9 + phase) * 0.07
-	var spread: float = 0.55 * k
+	var spread: float = maxf(0.55 * k, 0.55 * POSTURE_OPEN * posture)   # (c2b: posture = the claws held part-spread, never past its own rear)
 	_thorn_piece(c, "claw_r", at + THORN_SHOULDER * s, s, THORN_O + THORN_KNOB, -(sway + spread), Vector2.ONE, col)
 	_thorn_piece(c, "claw_l", at + Vector2(-THORN_SHOULDER.x, THORN_SHOULDER.y) * s, s, THORN_O + Vector2(-THORN_KNOB.x, THORN_KNOB.y), sway + spread, Vector2.ONE, col)
 	# the body, then the venom light along its back and at its tip (its charge): a slow breath, burning up as it rears
@@ -470,7 +475,7 @@ static func draw_machine(c: CanvasItem, kind: String, pos: Vector2, size: float,
 		if kind == "smelter":
 			# the furnace mouth: always a breathing glow; it gapes white-hot while it pours (lay > 0)
 			var m_at: Vector2 = pos + ((Vector2(spec.mouth) - Vector2(0.5, 0.5)) * wsz).rotated(tilt + spin)
-			var open: float = smoothstep(3.0, 2.4, lay) * smoothstep(0.0, 0.4, lay) if lay > 0.0 else 0.0
+			var open: float = maxf(smoothstep(3.0, 2.4, lay) * smoothstep(0.0, 0.4, lay) if lay > 0.0 else 0.0, 0.4 * posture)   # (c2b: posture = the furnace mouth held ajar)
 			if open > 0.01 and _mhas("smelter_mouth_open"):
 				_draw_tex(c, _m("smelter_mouth_open"), m_at, s * (0.36 + 0.1 * open), tilt + spin, Vector2(0.5, 0.5), false, alpha * open, pre, 1.0)
 				Backdrop.dot(c, m_at, 26.0 * s * (1.0 + 0.2 * sin(t * 9.0)), Color(1.0, 0.6, 0.2, 0.22 * open * alpha))
@@ -549,7 +554,7 @@ static func draw_machine(c: CanvasItem, kind: String, pos: Vector2, size: float,
 		"tempest":
 			# six plates (one picture, six times) turn slowly round the hub like a storm seen from above;
 			# they swing out while the eye is open
-			var topen: float = smoothstep(3.0, 2.4, lay) * smoothstep(0.0, 0.4, lay) if lay > 0.0 else 0.0
+			var topen: float = maxf(smoothstep(3.0, 2.4, lay) * smoothstep(0.0, 0.4, lay) if lay > 0.0 else 0.0, POSTURE_OPEN * posture)   # (c2b: posture = the plates held out)
 			var pt: Texture2D = _m("tempest_plate")
 			var poff: Vector2 = (Vector2(spec.plate) - Vector2(spec.hold)) * wsz * (1.0 + 0.16 * topen)
 			var hub: Vector2 = _mat(pos, spec.hold, wsz, tilt)
@@ -561,7 +566,7 @@ static func draw_machine(c: CanvasItem, kind: String, pos: Vector2, size: float,
 			var si := 0
 			for a in spec.arms:
 				var stx: Texture2D = _m("stormheart_arm_l" if si == 0 else "stormheart_arm_r")
-				var ssw: float = sin(t * 1.1 + phase + float(si) * 1.7) * 0.07 + (0.2 if lay > 1.8 else 0.0) * (1.0 if si == 0 else -1.0)
+				var ssw: float = sin(t * 1.1 + phase + float(si) * 1.7) * 0.07 + maxf(0.2 if lay > 1.8 else 0.0, 0.2 * POSTURE_OPEN * posture) * (1.0 if si == 0 else -1.0)   # (c2b: posture = the arms held wide)
 				_draw_tex(c, stx, _mat(pos, a, wsz, tilt), s, tilt + ssw, Vector2(0.4 if si == 0 else 0.6, 0.08), false, alpha, pre, bright)
 				si += 1
 		"sliver":
@@ -572,14 +577,14 @@ static func draw_machine(c: CanvasItem, kind: String, pos: Vector2, size: float,
 			_draw_tex(c, ft, _mat(pos, spec.fins[1], wsz, tilt), s, tilt - flick, Vector2(0.97, 0.45), true, alpha, pre, bright)
 		"refractor":
 			# the ring of six plates floats round the core and turns slowly; it spreads while the core is open
-			var ropen: float = smoothstep(3.0, 2.4, lay) * smoothstep(0.0, 0.4, lay) if lay > 0.0 else 0.0
+			var ropen: float = maxf(smoothstep(3.0, 2.4, lay) * smoothstep(0.0, 0.4, lay) if lay > 0.0 else 0.0, POSTURE_OPEN * posture)   # (c2b: posture = the ring held spread)
 			_draw_tex(c, _m("refractor_ring"), pos, s * (1.0 + 0.14 * ropen), tilt + t * 0.35 + phase, Vector2(0.5, 0.5), false, alpha, pre, bright)
 		"monolith":
 			# her two blade arms float beside her and sway from their top ends; they open wide while her core is open
 			var mi := 0
 			for a in spec.arms:
 				var mtx: Texture2D = _m("monolith_arm_l" if mi == 0 else "monolith_arm_r")
-				var msw: float = sin(t * 1.0 + phase + float(mi) * 1.7) * 0.07 + (0.22 if lay > 1.8 else 0.0) * (1.0 if mi == 0 else -1.0)
+				var msw: float = sin(t * 1.0 + phase + float(mi) * 1.7) * 0.07 + maxf(0.22 if lay > 1.8 else 0.0, 0.22 * POSTURE_OPEN * posture) * (1.0 if mi == 0 else -1.0)   # (c2b)
 				_draw_tex(c, mtx, _mat(pos, a, wsz, tilt), s, tilt + msw, Vector2(0.5, 0.06), false, alpha, pre, bright)
 				mi += 1
 		"cinder":
@@ -593,7 +598,7 @@ static func draw_machine(c: CanvasItem, kind: String, pos: Vector2, size: float,
 			var ci := 0
 			for a in spec.arms:
 				var ctx: Texture2D = _m("caldera_arm_l" if ci == 0 else "caldera_arm_r")
-				var csw: float = sin(t * 1.1 + phase + float(ci) * 1.7) * 0.12 + (0.3 if lay > 1.8 else 0.0) * (1.0 if ci == 0 else -1.0)
+				var csw: float = sin(t * 1.1 + phase + float(ci) * 1.7) * 0.12 + maxf(0.3 if lay > 1.8 else 0.0, 0.3 * POSTURE_OPEN * posture) * (1.0 if ci == 0 else -1.0)   # (c2b)
 				_draw_tex(c, ctx, _mat(pos, a, wsz, tilt), s, tilt + csw, Vector2(0.5, 0.06), false, alpha, pre, bright)
 				ci += 1
 		"queen":
@@ -601,14 +606,14 @@ static func draw_machine(c: CanvasItem, kind: String, pos: Vector2, size: float,
 			var i := 0
 			for a in spec.arms:
 				var tx: Texture2D = _m("queen_arm_l" if i == 0 else "queen_arm_r")
-				var swing: float = sin(t * 1.3 + phase + float(i) * 1.7) * 0.18 * (1.0 - ext) + ((0.35 if lay > 1.8 else 0.0) - 0.3 * ext) * (1.0 if i == 0 else -1.0)   # (ext: they swing in while she pulls a Junk Bolt into her hold, battle.gd ENEMY STYLES)
+				var swing: float = sin(t * 1.3 + phase + float(i) * 1.7) * 0.18 * (1.0 - ext) + (maxf(0.35 if lay > 1.8 else 0.0, 0.35 * POSTURE_OPEN * posture) - 0.3 * ext) * (1.0 if i == 0 else -1.0)   # (ext: they swing in while she pulls a Junk Bolt into her hold, battle.gd ENEMY STYLES)
 				_draw_tex(c, tx, _mat(pos, a, wsz, tilt), s, tilt + (-0.35 if i == 0 else 0.35) + swing, Vector2(0.5, 0.06), false, alpha, pre, bright)
 				i += 1
 		"prime":
 			# the Sentinel's two shields hang from the black hinges under its shoulder blocks ("arms" = the
 			# hinges' axles). A machine: they swing a little, out and in together, slow and even, and part
 			# while the dome is open. The shoulder blocks themselves are fixed (drawn over the body, below).
-			var popen: float = smoothstep(3.0, 2.4, lay) * smoothstep(0.0, 0.4, lay) if lay > 0.0 else 0.0
+			var popen: float = maxf(smoothstep(3.0, 2.4, lay) * smoothstep(0.0, 0.4, lay) if lay > 0.0 else 0.0, POSTURE_OPEN * posture)   # (c2b: posture = the shields held parted)
 			var pi2 := 0
 			for a in spec.arms:
 				var ptx: Texture2D = _m("prime_shield_l" if pi2 == 0 else "prime_shield_r")
@@ -632,7 +637,7 @@ static func draw_machine(c: CanvasItem, kind: String, pos: Vector2, size: float,
 				var oi := 0
 				for a in spec.arms:
 					var otx: Texture2D = _m("overseer_arm_l" if oi == 0 else "overseer_arm_r")
-					var osw: float = sin(t * 0.9 + phase + float(oi) * PI) * 0.09 + 0.16 * zopen * (1.0 if oi == 0 else -1.0)
+					var osw: float = sin(t * 0.9 + phase + float(oi) * PI) * 0.09 + 0.16 * maxf(zopen, POSTURE_OPEN * posture) * (1.0 if oi == 0 else -1.0)   # (c2b: posture = the forearms held parted; the bay itself stays shut)
 					_draw_tex(c, otx, _mat(pos, a, wsz, tilt), s, tilt + osw, Vector2(0.138 if oi == 0 else 0.847, 0.058), false, alpha, pre, bright)
 					oi += 1
 			else:
@@ -732,7 +737,7 @@ static func draw_machine(c: CanvasItem, kind: String, pos: Vector2, size: float,
 			# the claw arm hangs under the body and reaches down (ext) to grab a turret; the
 			# claw opens as it reaches
 			var arm: Texture2D = _m("wrecker_arm")
-			var reach: float = 0.9 + 0.5 * ext
+			var reach: float = 0.9 + 0.5 * maxf(ext, 0.4 * posture)   # (c2b: posture = the claw arm hangs lower; the claw opens only when it really reaches)
 			var arm_at: Vector2 = _mat(pos, spec.arm, wsz, tilt)
 			c.draw_set_transform_matrix(pre * Transform2D(tilt + PI * 0.5, Vector2(reach, 1.0), 0.0, arm_at))
 			var asz := arm.get_size() * s

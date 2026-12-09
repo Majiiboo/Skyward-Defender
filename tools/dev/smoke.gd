@@ -292,6 +292,9 @@ func _initialize() -> void:
 	# ---- C2A (COMBAT-PLAN Pass 2, part A: the pick flow; REVIEW-c2a.md) ----
 	_check_c2a()
 	# ---- end C2A ----
+	# ---- C2B (COMBAT-PLAN Pass 2, part B: fight feel; REVIEW-c2b.md) ----
+	_check_c2b()
+	# ---- end C2B ----
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -9362,7 +9365,7 @@ func _check_hero2_review() -> void:
 	bn.spawned = []
 	bn._escorts_go_with(boss)
 	_expect(float(esc3.hp) == 10.0, "a boss down while another boss still fights: the escorts stay")
-	var kl := src.substr(src.find("func _kill(e: Dictionary)"), 6000)
+	var kl := src.substr(src.find("func _kill(e: Dictionary)"), 6600)   # (c2b: _kill grew by a few lines before this call; the window was 6000 and the call sat at 5996)
 	_expect(kl.contains("_escorts_go_with(e)"), "every boss kill (a mini-boss too) runs the escort release")
 	bn.free()
 	# 3. the beacon odds: the featured line only where doubling changes a share
@@ -18543,3 +18546,186 @@ func _check_c2a() -> void:
 	B.C2A_ON = on0
 	B.C2A_BANK = bank0
 # ==== END C2A ====
+
+# ==== C2B (COMBAT-PLAN.md Pass 2, part B: FIGHT FEEL; REVIEW-c2b.md) ====
+# Deaths sized by the enemy and lit by the killer; boss phases shown at the two health marks where she really changes
+# (and they change nothing she does); the drone's ring and eye-light; a pod sparks only when its building acts; the
+# motor and the hit-stop held to the plan's list; the cheap version under Reduce motion and Battery saver.
+func _check_c2b() -> void:
+	var B = load("res://battle.gd")
+	var src := FileAccess.get_file_as_string("res://battle.gd")
+	var rig := FileAccess.get_file_as_string("res://enemy_rig.gd")
+	var on0: bool = B.C2B
+	var mode0: String = Perf.mode
+	B.C2B = true
+	Perf.mode = "balanced"
+	# ---- the wiring
+	for hook in ["\t_c2b_death(e, def)", "\te[\"ksrc\"] = src", "\t_c2b_draw_hush()", "\t\t_c2b_boss_under(e, size)", "\tEnemyRig.posture = 0.0", "\t_c2b_boss_step(e, delta)",
+			"\t_c2b_bar_notches(e, r, cur, layers, a)", "\t_c2b_drone_ring(p)", "\t_c2b_drone_e = best", "\t\t_c2b_pod_spark(i)", "\t_c2b_wave_pings()", "\t_c2b_plating_ping()",
+			"\t_c2b_tick(delta)", "\t_c2b_draw_fx()", "\t_c2b_reset()"]:
+		_expect(src.contains(hook), "c2b: the fight calls %s" % String(hook).strip_edges())
+	var bn = B.new()
+	bn._hero_id = "rook"
+	bn.stage = 10
+	bn._c2b_reset()
+	# ---- deaths: the class, the light, the dice
+	var small := {"type": "scout", "pos": Vector2(100, 100), "r": 12.0, "hp": 0.0, "hp_max": 10.0}
+	var tough_id := ""
+	for id in StageData.ENEMIES:
+		if not StageData.is_boss(String(id)) and int(Dictionary(StageData.ENEMIES[id]).get("xp_tier", -1)) >= 0 and float(Dictionary(StageData.ENEMIES[id]).get("hp", 0.0)) >= float(B.C2B_HP_BIG):
+			tough_id = String(id)
+			break
+	_expect(tough_id != "", "c2b: there is an enemy of the third class to test with")
+	var tough := {"type": tough_id, "pos": Vector2(200, 100), "r": 20.0, "hp": 0.0, "hp_max": 80.0}
+	var boss := {"type": "hive_mother", "pos": Vector2(240, 200), "r": 60.0, "hp": 100.0, "hp_max": 100.0}
+	_expect(bn._c2b_class(small, StageData.ENEMIES["scout"]) == 0 and bn._c2b_class(tough, StageData.ENEMIES[tough_id]) == 2 and bn._c2b_class(boss, StageData.ENEMIES["hive_mother"]) == 0,
+		"c2b: a Scout is the smallest class, a tougher bug two up, a boss keeps her own fall")
+	var tv: Dictionary = tough.duplicate()
+	tv["variant"] = "armoured"
+	_expect(bn._c2b_class(tv, StageData.ENEMIES[tough_id]) == 3, "c2b: a tougher variant dies one class bigger")
+	var gold: Color = B.C2B_GOLD
+	var c_none: Color = bn._c2b_kill_col(small)
+	var c_hero: Color = bn._c2b_kill_col({"ksrc": "hero"})
+	var c_evo: Color = bn._c2b_kill_col({"ksrc": "storm_volley"})
+	var c_drone: Color = bn._c2b_kill_col({"ksrc": "drone"})
+	var c_base: Color = bn._c2b_kill_col({"ksrc": "base"})
+	_expect(c_none.is_equal_approx(gold), "c2b: nobody known to have made the kill: the old gold")
+	_expect(c_hero.is_equal_approx(c_evo) and not c_hero.is_equal_approx(c_drone) and not c_drone.is_equal_approx(c_base) and not c_base.is_equal_approx(gold) and not c_drone.is_equal_approx(gold),
+		"c2b: the hero (and his evolutions), the drone and the base each light a death their own way")
+	bn.rng.seed = 77
+	bn.sparks.clear()
+	bn._c2b_death(tough, StageData.ENEMIES[tough_id])
+	var after_new: float = bn.rng.randf()
+	var n_big: int = bn.sparks.size()
+	bn.rng.seed = 77
+	bn.sparks.clear()
+	bn._pops.clear()
+	bn._death_burst(Vector2(200, 100), 20.0, gold, 7)
+	var after_old: float = bn.rng.randf()
+	_expect(is_equal_approx(after_new, after_old), "c2b: a big death draws the fight's dice exactly as the old burst did (a seeded fight plays the same)")
+	_expect(n_big == 7 + int(B.C2B_MORE[2]) and int(bn._c2b_n.big) == 1, "c2b: a third-class death throws %d sparks (it was 7): %d" % [7 + int(B.C2B_MORE[2]), n_big])
+	bn.sparks.clear()
+	bn._c2b_death(small, StageData.ENEMIES["scout"])
+	_expect(bn.sparks.size() == 7, "c2b: a Scout dies as before (7 sparks)")
+	_expect(bn._c2b_kill_pitch(small, StageData.ENEMIES["scout"]) == 1.0 and bn._c2b_kill_pitch(tough, StageData.ENEMIES[tough_id]) < 1.0, "c2b: a bigger bug dies on a lower note, a Scout on the old one")
+	# ---- the cheap version: Battery saver
+	Perf.mode = "saver"
+	bn.sparks.clear()
+	tough["ksrc"] = "drone"
+	bn._c2b_death(tough, StageData.ENEMIES[tough_id])
+	_expect(bn.sparks.size() == 7 and Color(bn.sparks[0].col).is_equal_approx(c_drone), "c2b: Battery saver: the old burst, only its light changed")
+	tough.erase("ksrc")
+	Perf.mode = "balanced"
+	# ---- boss phases: the marks are the real ones, and the step only reads
+	_expect(bn._c2b_marks() == [0.5, 0.25], "c2b: a planet's boss stage: half and a quarter are marked (escorts fly here)")
+	bn.horde = true
+	_expect(bn._c2b_marks() == [0.5] and not bn._c2b_escorts_fly(), "c2b: no escorts (Horde): only the half mark, where every boss turns angry")
+	bn.horde = false
+	var et := src.find("func _escort_tick(")
+	_expect(et > 0 and src.substr(et, 260).contains("_c2b_escorts_fly()"), "c2b: the escorts themselves fly by the same rule the quarter mark reads")
+	_expect(src.contains("var enraged: bool = e.hp < e.hp_max * 0.5") and is_equal_approx(float(B.C2B_MARKS[0]), 0.5) and src.contains("ESCORT_QUARTER if frac < 0.25") and is_equal_approx(float(B.C2B_MARKS[1]), 0.25),
+		"c2b: the marks sit exactly where the fight's own rules change (angry under half, escorts quicker under a quarter)")
+	var st0 := src.find("func _c2b_boss_step(")
+	var st_src := src.substr(st0, src.find("\nfunc ", st0 + 5) - st0)
+	_expect(st0 > 0 and not st_src.contains("e.hp =") and not st_src.contains("hp -=") and not st_src.contains("atk") and not st_src.contains("speed") and not st_src.contains("hitstop") and not st_src.contains("game_speed"),
+		"c2b: the phase step never touches her health, her attacks, her speed or the clock")
+	bn._c2b_boss_step(boss, 0.016)
+	_expect(int(boss.c2b_ph) == 0 and bn._c2b_hush_t == 0.0, "c2b: a fresh boss is in no phase")
+	boss.hp = 49.0
+	bn._c2b_boss_step(boss, 0.016)
+	_expect(int(boss.c2b_ph) == 1 and int(bn._c2b_n.phase) == 1 and is_equal_approx(bn._c2b_hush_t, float(B.C2B_HUSH)) and is_equal_approx(float(boss.hp), 49.0),
+		"c2b: under half: phase 2 starts, the hush runs about a second, her health is untouched")
+	_expect(float(boss.c2b_k) > 0.0 and float(boss.c2b_k) < 0.1, "c2b: her posture eases in (it does not snap)")
+	for i in 80:
+		bn._c2b_boss_step(boss, 0.016)
+		bn._c2b_tick(0.016)
+	_expect(is_equal_approx(float(boss.c2b_k), 1.0) and bn._c2b_hush_t == 0.0 and int(bn._c2b_n.phase) == 1, "c2b: a second later she holds the new posture, the hush is over, and it showed once")
+	_expect(is_equal_approx(bn._c2b_shown(boss), 1.0) and bn._c2b_step_of(B.C2B_GLOW, 1.0) > 0.0, "c2b: the glow and the posture STAY")
+	boss.hp = 70.0
+	bn._c2b_boss_step(boss, 0.016)
+	_expect(int(boss.c2b_ph) == 1, "c2b: a phase never goes back")
+	boss.hp = 20.0
+	bn._c2b_boss_step(boss, 0.016)
+	_expect(int(boss.c2b_ph) == 2 and int(bn._c2b_n.phase) == 2, "c2b: under a quarter: phase 3")
+	bn._c2b_hush_t = 0.4
+	for i in 40:
+		bn._c2b_tick(0.016)
+	_expect(bn._c2b_hush_t == 0.0, "c2b: the hush runs out by itself, boss or no boss")
+	var back := {"type": "queen", "pos": Vector2(240, 200), "r": 60.0, "hp": 40.0, "hp_max": 100.0}
+	bn._c2b_n.phase = 0
+	bn._c2b_boss_step(back, 0.016)
+	_expect(int(back.c2b_ph) == 1 and is_equal_approx(float(back.c2b_k), 1.0) and bn._c2b_hush_t == 0.0 and int(bn._c2b_n.phase) == 0, "c2b: a boss first seen under half (a crash-resume): her posture at once, no show")
+	back["dying"] = 0.1
+	_expect(bn._c2b_shown(back) == 0.0, "c2b: a falling boss drops the phase look (her fall is its own scene)")
+	# the cheap version of a phase: no dimmed sky, the posture at once
+	Perf.mode = "saver"
+	var lite_boss := {"type": "queen", "pos": Vector2(240, 200), "r": 60.0, "hp": 100.0, "hp_max": 100.0}
+	bn._c2b_boss_step(lite_boss, 0.016)
+	lite_boss.hp = 40.0
+	bn._c2b_boss_step(lite_boss, 0.016)
+	_expect(int(lite_boss.c2b_ph) == 1 and is_equal_approx(float(lite_boss.c2b_k), 1.0) and bn._c2b_hush_t == 0.0, "c2b: Battery saver: the phase shows at once, the sky is not dimmed")
+	Perf.mode = "balanced"
+	# the bar's notch: only on the layer that holds the mark
+	_expect(is_equal_approx(bn._c2b_notch_at(0.5, 5, 8), 0.0) and bn._c2b_notch_at(0.5, 4, 8) < 0.0 and bn._c2b_notch_at(0.5, 6, 8) < 0.0, "c2b: 8 layers: the half mark is the left end of the fifth, nowhere else")
+	_expect(is_equal_approx(bn._c2b_notch_at(0.5, 3, 5), 0.5) and is_equal_approx(bn._c2b_notch_at(0.25, 2, 5), 0.25) and is_equal_approx(bn._c2b_notch_at(0.25, 3, 8), 0.0), "c2b: a mini-boss's 5 layers: half is the middle of the third, a quarter a quarter into the second")
+	# the posture: her existing pieces only
+	_expect(rig.contains("static var posture := 0.0") and rig.count("posture") >= 14 and float(EnemyRig.POSTURE_OPEN) <= 1.0 and EnemyRig.posture == 0.0,
+		"c2b: every boss's rig reads the posture, never past her own open pose, and it is 0 outside a boss's drawing")
+	_expect(not src.substr(src.find("# ==== C2B ("), 20000).contains("draw_string"), "c2b: no text on the fight screen")
+	# ---- buildings: a spark only for something that happened
+	bn._base_slots = ["repair_bay", "medbay", "plating", "radar"]
+	bn._pod_ping_t = [-9.0, -9.0, -9.0, -9.0]
+	bn.time_alive = 20.0
+	bn.hull = bn.hull_max
+	bn.shield = bn.shield_max
+	bn.pilot_hp = bn.pilot_hp_max
+	bn._base_repair = 0.02
+	bn._base_heal = 0.05
+	bn.sparks.clear()
+	bn._c2b_wave_pings()
+	_expect(float(bn._pod_ping_t[0]) < 0.0 and float(bn._pod_ping_t[1]) < 0.0 and bn._c2b_pod_fx.is_empty(), "c2b: a wave ends with nothing to mend: neither the Repair Bay nor the Med Bay lights (they lit every wave)")
+	bn.hull = bn.hull_max * 0.5
+	bn._c2b_wave_pings()
+	_expect(is_equal_approx(float(bn._pod_ping_t[0]), 20.0) and float(bn._pod_ping_t[1]) < 0.0 and bn._c2b_pod_fx.size() == 1, "c2b: hull to mend: the Repair Bay lights and throws its sparks, the Med Bay stays dark")
+	bn.pilot_hp = bn.pilot_hp_max * 0.5
+	bn._c2b_wave_pings()
+	_expect(is_equal_approx(float(bn._pod_ping_t[1]), 20.0), "c2b: a hurt hero: the Med Bay lights")
+	var n_sp: int = bn._c2b_pod_fx.size()
+	bn._pod_ping("medbay")
+	_expect(bn._c2b_pod_fx.size() == n_sp, "c2b: a pod does not throw sparks twice within %.2f s" % float(B.C2B_SPARK_GAP))
+	bn._c2b_plating_ping()
+	bn.time_alive = 20.5
+	bn._pod_ping_t[2] = -9.0
+	bn._c2b_plating_ping()
+	_expect(float(bn._pod_ping_t[2]) < 0.0, "c2b: Hull Plating shows a hit taken at most once every %.1f s" % float(B.C2B_PLATE_GAP))
+	var rc := src.find("func _runner_caught(")
+	_expect(src.substr(rc, 400).contains("if _base_perks.has(\"radar\") or (_radar_heal and shield < shield_max):"), "c2b: the Radar lights on a caught runner only when it pays double or mends")
+	Perf.mode = "saver"
+	bn.time_alive = 30.0
+	n_sp = bn._c2b_pod_fx.size()
+	bn._pod_ping("repair_bay")
+	_expect(bn._c2b_pod_fx.size() == n_sp and is_equal_approx(float(bn._pod_ping_t[0]), 30.0), "c2b: Battery saver: the pod still flashes, no sparks fly")
+	Perf.mode = "balanced"
+	# ---- the motor and the hit-stop
+	_expect(bool(B.C2B_STRICT) and not bn._c2b_beat_ok(false) and bn._c2b_beat_ok(true), "c2b: no hit-stop outside the plan's list; the beat of a planet boss's fall stays")
+	var cut0: int = int(bn._c2b_n.buzz_cut)
+	bn._c2b_buzz_extra(120)
+	_expect(int(bn._c2b_n.buzz_cut) == cut0 + 1, "c2b: a boss's entrance no longer buzzes")
+	_expect(src.count("\t_buzz(") == 6 and src.count("_c2b_buzz_extra(") == 8, "c2b: the raw buzz is left for the hero hit, the Core Pulse and the base (6 calls with the switch's own), 7 others go through the switch: %d / %d" % [src.count("\t_buzz("), src.count("_c2b_buzz_extra(")])
+	_expect(src.count("hitstop = ") == 10 and src.count("_c2b_beat_ok(") == 7, "c2b: ten places set a hit-stop, six ask the switch first (the Core Pulse, the evolution and the two beats of her fall do not): %d / %d" % [src.count("hitstop = "), src.count("_c2b_beat_ok(")])
+	# ---- the drone
+	bn._drone_on = true
+	bn._c2b_drone_e = {}
+	bn._c2b_drone_job = ""
+	_expect(src.contains("_c2b_drone_e = {}   # c2b") and src.contains("_c2b_drone_job = \"repair\""), "c2b: the drone's eye-light follows its own pick, and the dome only while its Repair Pod mends")
+	# ---- the switch
+	B.C2B = false
+	bn.sparks.clear()
+	tough["ksrc"] = "drone"
+	bn._c2b_death(tough, StageData.ENEMIES[tough_id])
+	_expect(bn.sparks.size() == 7 and Color(bn.sparks[0].col).is_equal_approx(gold) and bn._c2b_beat_ok(false) and bn._c2b_kill_pitch(tough, StageData.ENEMIES[tough_id]) == 1.0, "c2b: switched off, the fight is c2a's (gold burst, old beats, old note)")
+	bn.free()
+	B.C2B = on0
+	Perf.mode = mode0
+	EnemyRig.posture = 0.0
+# ==== END C2B ====
