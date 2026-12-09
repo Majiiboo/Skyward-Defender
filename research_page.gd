@@ -539,8 +539,11 @@ func _paint_bench() -> void:
 	#   locked   the padlock and the nodes it needs first
 	#   running  what is being researched;  ready: what you collect;  done: a tick, "Researched";  dark: what you picked
 	UIKit.clear(_b_req)
-	var lc := Research.level_cost(id, k)
-	var need := Research.level_parts(id, k)
+	var lc := 0   # (asked only for a node that still has a level to start: a done node has no next level to price)
+	var need := {}
+	if st == "open" or st == "locked":
+		lc = Research.level_cost(id, k)
+		need = Research.level_parts(id, k)
 	if st == "open":
 		var chips := TabKit.need_chips(d, need, lc, DevTools.on)
 		chips.alignment = BoxContainer.ALIGNMENT_BEGIN

@@ -102,7 +102,7 @@ Battery saver. Under Reduce motion the "+14%" shows still and fades.
   new block, "PGCARD", has 33 checks: the chips, the row order, each page's states, that a level-up still
   costs its price once, that inspecting a drone part does not change the save, that the Forge spends nothing while
   something is missing.
-- Long check: see the end of this file.
+- Long check: **MODES OK: 78 of 78** (details at the end of this file).
 - Touch sizes: the touch audit lists **0 controls under 50** on Heroes (all tabs), Research and Forge at 800, 960
   and 1100. The audit opens no drawers or sheets, so my picture tool (`tools/dev/pgcard_shots.gd`) measures the same
   rule on every state it photographs: **0 small on all 66**. It found and I fixed four on the way (the new chips on
@@ -117,8 +117,9 @@ Battery saver. Under Reduce motion the "+14%" shows still and fades.
 - The effect in motion. I saw it in still pictures (`after_base_levelup`, `after_drone_level`), not moving.
 - Reduce motion and Battery saver on these pages by eye. The code skips or stills the effect, and a check reads that.
 - The "Where to find it" sheet opening over Base Details. I raised it in code so it opens on top; I have no picture.
-- Research states I had no save for: a running node, a ready one, a node gone dark after a pick. Their rows are built
-  and the page runs, but I did not look at them.
+- A Research node gone dark after a pick of one of two (I had no save for it). Its row is built and the page runs,
+  but I did not look at it. I did look at a running node and a ready one (`after_run_research_open_sheet.png`,
+  `after_ready_research_open_sheet.png`).
 - Drone bodies other than Striker and Scout, and a drone with a wingman.
 
 ## For you to decide
@@ -137,3 +138,6 @@ Battery saver. Under Reduce motion the "+14%" shows still and fades.
 
 ## Long check (modes_check.gd)
 
+**MODES OK: 78 of 78 cases passed**, in its own save folder. It ran before one last three-line safety edit in the
+Research page (a done node is no longer asked for the price of a level it does not have). That page is a menu and no
+fight reads it; the quick check was run again after the edit and is OK.
