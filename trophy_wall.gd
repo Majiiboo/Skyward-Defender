@@ -34,6 +34,19 @@ static func num_text(id: String, v: float) -> String:
 		return "%.1f" % v
 	return UIKit.num(int(v))
 
+# a tier's number as its line says it: a round goal reads "30k", never "30.0k" (review rv_trophy)
+static func goal_text(n: int) -> String:
+	if n >= 10000 and n < 1000000 and n % 1000 == 0:
+		return "%dk" % (n / 1000)
+	return UIKit.num(n)
+
+# what one tier asks, in words: a goal of one has its own line where the table gives it ("Beat a planet boss",
+# never "Beat 1 planet bosses"; review rv_trophy)
+static func want_text(t: Dictionary, n: int) -> String:
+	if n == 1 and t.has("one"):
+		return String(t.one)
+	return String(t.text) % goal_text(n)
+
 # the dark outline of a picture's own shape (the "not earned yet" trophy): Luna's alpha, one quiet tint
 static var _shade := {}
 static func outline(tex: Texture2D) -> Texture2D:
@@ -49,7 +62,7 @@ static func outline(tex: Texture2D) -> Texture2D:
 		img.decompress()
 	img.convert(Image.FORMAT_RGBA8)
 	var d := img.get_data()
-	var c := UIKit.T_PANEL * 0.45 + UIKit.T_BORDER * 0.55   # a shade over the wall: there, never loud
+	var c := UIKit.T_PANEL * 0.25 + UIKit.T_BORDER * 0.75   # a shade over the wall: there, never loud (review rv_trophy: a little firmer, it was lost on the sheet's own panel)
 	for i in img.get_width() * img.get_height():
 		d[i * 4] = int(c.r * 255.0)
 		d[i * 4 + 1] = int(c.g * 255.0)
@@ -357,12 +370,12 @@ func _trophy_sheet(id: String) -> void:
 		var rows: Array = []
 		var ds2: Array = s.dates
 		for i in ts.size():
-			var want := String(t.text) % UIKit.num(int(ts[i]))
+			var want := want_text(t, int(ts[i]))
 			var right := ""
 			if i < tier:
 				right = Trophies.date_text(int(ds2[i]) if i < ds2.size() else 0)
 			elif i == tier:
-				right = "%s / %s" % [num_text(id, float(s.value)), UIKit.num(int(ts[i]))]
+				right = "%s / %s" % [num_text(id, float(s.value)), goal_text(int(ts[i]))]
 			rows.append([art(String(Trophies.PLINTHS[i + 1])), "%s  ·  %s" % [String(Trophies.TIER_NAMES[i]), want], right])
 		o["rows"] = rows
 		if tier < ts.size():
@@ -477,12 +490,26 @@ class Stand extends Button:
 		if _sub != null:
 			_sub.position = Vector2(0, y + 24)
 			_sub.size = Vector2(size.x, 16)
+		_place_new()
 		queue_redraw()
+
+	# the NEW chip sits by the trophy's own top corner (review rv_trophy: on a tall phone it hung in the empty wall
+	# far above the trophy, pinned to the top of the stand's box)
+	func _place_new() -> void:
+		var chip := get_node_or_null("NewChip") as Control
+		if chip == null or plinth == null or display or spot:
+			return
+		var avail := size.y - foot()
+		var pa := float(plinth.get_height()) / float(plinth.get_width())
+		var pw := minf(size.x * 0.84, (avail + 5.0 - 4.0) / (0.95 + pa * (1.0 - TOP_FACE)))
+		var top := avail + 5.0 - pw * pa + pw * pa * TOP_FACE - pw * 0.95   # the top of the trophy's box (as _draw)
+		chip.offset_top = maxf(top - 2.0, 6.0)
 
 	# a tier not looked at yet glows softly (the idle tier: it parks with the screen and in Battery saver) and wears NEW
 	func refresh() -> void:
 		if fresh:
 			UIKit.pin_new(self, Vector2(-14, 6))
+			_place_new()
 			UIStates.idle(self, _run, _park)
 		else:
 			UIKit.unpin_new(self)

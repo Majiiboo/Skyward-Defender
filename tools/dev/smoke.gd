@@ -16188,8 +16188,8 @@ func _check_trophy() -> void:
 	for t in Trophies.TROPHIES:
 		secrets += 1 if Trophies.is_secret(t) else 0
 		waiting += 1 if bool((t as Dictionary).get("wait", false)) else 0
-	_expect(same and secrets == 6 and Trophies.SHELVES.size() == 5 and Trophies.open_list().size() == 30 - waiting and waiting == 6,
-		"trophy: the old nine keep their ids and numbers; 6 secrets, 5 shelves; the 6 that need a fight tracker are not on the wall (%d waiting)" % waiting)
+	_expect(same and secrets == 6 and Trophies.SHELVES.size() == 5 and Trophies.open_list().size() == 30 - waiting and waiting == 7,
+		"trophy: the old nine keep their ids and numbers; 6 secrets, 5 shelves; the 6 that need a fight tracker and Against the Grain (review) are not on the wall (%d waiting)" % waiting)
 	_expect(not Trophies.STAR_OPEN and Trophies.tiers_of(ids["t_hunter"]).size() == 3 and Trophies.tiers_of(ids["thread"]).size() == 1,
 		"trophy: Starmetal stays closed until a sim clears it (three tiers on show), a secret has one")
 	# 3 an OLD save answers from what it already has, is not changed in any pocket, and gets no dates it cannot know
@@ -16215,19 +16215,18 @@ func _check_trophy() -> void:
 		"trophy: tiers an old save already had carry no made-up date (%s)" % str(tw.dates.get("t_hunter", [])))
 	_expect(not Trophies.sync(old_save), "trophy: a second look changes nothing")
 	var pc := Trophies.percent(old_save)
-	_expect(int(pc[1]) == 20 * 3 + 4 and int(pc[0]) > 0 and int(pc[0]) < int(pc[1]), "trophy: the wall's share counts every open tier and one a secret (%s)" % str(pc))
+	_expect(int(pc[1]) == 20 * 3 + 3 and int(pc[0]) > 0 and int(pc[0]) < int(pc[1]), "trophy: the wall's share counts every open tier and one a secret (%s)" % str(pc))
 	# 4 FROM NOW ON: one fight's record feeds the new counts; a fight without the wall's facts changes nothing
 	var s2 := old_save.duplicate(true)
 	Trophies.note_run(s2, {"won": true, "stage": 20, "boss": "boss"})
 	_expect(JSON.stringify(s2[Trophies.KEY]) == JSON.stringify(old_save[Trophies.KEY]), "trophy: a run without the wall's facts (the balance player) leaves the block alone")
 	var hh := Heroes.read(s2)
 	var duty := Heroes.selected(hh)
-	var resist := String(Heroes.family(40).get("resist", ""))
 	Trophies.note_run(s2, {"won": true, "stage": 40, "boss": "boss", "mode": false,
 		"tw": {"hero": duty, "kit": false, "abil": 0, "hp": 0.03, "hull": 0.06, "cards": ["storm_volley", "rapid_pulse"]}})
 	var b2 := Trophies.block(s2)
 	_expect(Array(b2.heroes) == [duty] and Array(b2.evos) == ["storm_volley"] and int(b2.far) == 40 and int(b2.under) == 0
-		and Dictionary(b2.sec).has("thread") and Dictionary(b2.sec).has("closecall") and Dictionary(b2.sec).has("barehands") and Dictionary(b2.sec).has("grain") == (Heroes.element_of(duty) == resist),
+		and Dictionary(b2.sec).has("thread") and Dictionary(b2.sec).has("closecall") and Dictionary(b2.sec).has("barehands") and not Dictionary(b2.sec).has("grain"),
 		"trophy: a planet-boss win counts the hero, the evolution, the new furthest stage and the secrets it really met (%s)" % JSON.stringify(b2))
 	_expect(int(Trophies.block(s2).dates["thread"][0]) == Progress.today() and Trophies.date_text(Progress.today()) != "Earned", "trophy: a trophy earned from now on carries its day")
 	var s3 := s2.duplicate(true)
@@ -16273,7 +16272,7 @@ func _check_trophy() -> void:
 	for sd in sec:
 		blank += 1 if bool(sd.get("hidden_secret")) and String(sd.get("caption")) == "Secret" and sd.get("tex") == null else 0
 	var left := pg.find_child("SecretsLeft", true, false) as Label
-	_expect(sec.size() == 4 and blank == 4 and left != null and left.text == "4 secrets left", "trophy page: an unfound secret is a blank plate (no name, no picture); the shelf says how many are left")
+	_expect(sec.size() == 3 and blank == 3 and left != null and left.text == "3 secrets left", "trophy page: an unfound secret is a blank plate (no name, no picture); the shelf says how many are left")
 	pg.call("_pick_shelf", 1)
 	await process_frame
 	var arch := pg.find_child("Trophy_architect", true, false)
@@ -16318,4 +16317,127 @@ func _check_trophy() -> void:
 	await process_frame
 	Progress.write(keep)
 	print("trophy: checked (%d failures in all so far)" % fails)
+	await _check_rv_trophy()
 # ==== END TROPHY ====
+
+# ==== RV_TROPHY: the review of the Trophy Wall (REVIEW-trophy.md "Review") ====
+# Saves built by hand: a new player, a broken block, an end-game veteran, an old save that fights before it looks.
+func _check_rv_trophy() -> void:
+	var keep := Progress.read()
+	var boss_run := {"won": true, "stage": 10, "boss": "boss", "mode": false, "tw": {"hero": "rook", "kit": false, "abil": 3, "hp": 0.8, "hull": 0.8, "cards": []}}
+	# 1 a NEW player: nothing earned, nothing lit, and the wall still says how many tiers there are
+	var fresh := {"hints_on": false}
+	var fs := Trophies.states(fresh)
+	var lit := 0
+	for id in fs:
+		lit += int(fs[id].tier)
+	var nb := 0
+	for b in Trophies.bosses(fresh):
+		nb += 1 if bool(b.beaten) else 0
+	_expect(lit == 0 and nb == 0 and Trophies.spotlight(fresh, fs) == "" and Trophies.percent(fresh) == [0, 63], "rv_trophy: a new player has no trophy, no plaque and an empty spotlight (%s)" % str(Trophies.percent(fresh)))
+	# 2 a broken block (wrong kinds everywhere) never stops the page or the end of a fight
+	var bads: Array = [{"tw": 5}, {"tw": {"seen": [], "dates": "x", "heroes": {}, "sec": 3, "spot": 7, "far": [], "under": "many"}},
+		{"tw": {"dates": {"t_hunter": "no"}}, "stats": {"kills": 500.0}}, {"runs_won": [], "boss_trophies": {}, "stars": [], "base": 3}]
+	var ok := true
+	for bad in bads:
+		var d: Dictionary = (bad as Dictionary).duplicate(true)
+		Trophies.sync(d)
+		Trophies.note_run(d, boss_run)
+		var tb := Trophies.block(d)
+		ok = ok and typeof(tb.spot) == TYPE_STRING and Array(tb.heroes) == ["rook"] and Trophies.states(d).size() == Trophies.open_list().size()
+	_expect(ok, "rv_trophy: a block of the wrong shape is read as empty and the fight is still counted")
+	# 3 AGAINST THE GRAIN is off the wall and not recorded (no element is resisted any more: its line would not be true)
+	var gs := {"stage_unlocked": 11}
+	var hero_r := ""
+	for hid in Heroes.pool():
+		if Heroes.element_of(String(hid)) == String(Heroes.family(10).get("resist", "")):
+			hero_r = String(hid)
+	var grain_run: Dictionary = boss_run.duplicate(true)
+	grain_run["tw"]["hero"] = hero_r if hero_r != "" else "rook"
+	Trophies.note_run(gs, grain_run)
+	var open_sec := Trophies.shelf_list(4).size()
+	_expect(not Dictionary(Trophies.block(gs).sec).has("grain") and not Trophies.states(gs).has("grain") and open_sec == 3 and Heroes.element_mult("frost", 1) >= 1.0,
+		"rv_trophy: Against the Grain is not on the wall and not recorded (hero '%s')" % hero_r)
+	# 4 an END-GAME save: every number far past Gold stays at Gold (Starmetal closed); the share never passes 100%
+	var eg := {"stage_unlocked": 61, "elite_unlocked": 46, "pilot_xp": 2000000, "stats": {"kills": 300000.0, "kills_diver": 45000.0, "bosses": 70.0, "perfect": 120.0, "cards": 25000.0, "gems": 450000.0, "seconds": 3600.0 * 80.0},
+		"horde": {"v": Horde.V, "best": 36}, "bossrush": {"v": BossRush.V, "n": 27}, "runs_won": {"e1": 1, "e2": 1, "e3": 1, "e4": 1, "e5": 1, "e6": 1, "e7": 1, "e13": 9},
+		"tw": {"heroes": Heroes.pool().slice(0, 9), "themes": ["fortress", "war_machine", "lifeline", "prospector", "starfall"], "evos": Cards.FUSIONS.keys(), "far": 60, "under": 40, "sec": {"closecall": 3, "barehands": 4, "thread": 5, "grain": 6}}}
+	var es := Trophies.states(eg)
+	var over := 0
+	for id in es:
+		over += 1 if int(es[id].tier) > Array(es[id].tiers).size() else 0
+	var epc := Trophies.percent(eg)
+	var ebs := Trophies.bosses(eg)
+	_expect(over == 0 and int(es["t_hunter"].tier) == 3 and int(es["pathfinder"].tier) == 3 and int(es["recipe"].tier) == 3 and int(es["everyhero"].tier) == 3 and int(epc[0]) <= int(epc[1]) and bool(ebs[5].beaten),
+		"rv_trophy: an end-game save tops out at Gold on every plinth and lights all six plaques (%s)" % str(epc))
+	# 5 an OLD save that FIGHTS before it ever opens the wall: nothing it already had gets a made-up day, on the two
+	#   trophies only the page reads as well (Archivist, Wardrobe)
+	var of := {"stage_unlocked": 61, "stats": {"kills": 41250.0}}
+	Trophies.note_run(of, boss_run)
+	Trophies.sync(of)
+	var od := Trophies.block(of)
+	var dated := 0
+	for id in ["t_hunter", "archivist", "wardrobe"]:
+		for day in Array(Dictionary(od.dates).get(id, [])):
+			dated += 1 if int(day) != 0 else 0
+	_expect(dated == 0 and bool(od.get("full", false)) and not Trophies.sync(of), "rv_trophy: an old save that fights first still gets no made-up dates (%s)" % str(od.dates))
+	# 6 UNDERDOG counts new furthest stages only: never a save's first counted fight, never a replay
+	var us := {"stage_unlocked": 11}
+	Trophies.note_run(us, boss_run)
+	var far0 := int(Trophies.block(us).far)
+	var replay: Dictionary = boss_run.duplicate(true)
+	replay["stage"] = 5
+	replay["boss"] = "mini"
+	Trophies.note_run(us, replay)
+	_expect(far0 == 10 and int(Trophies.block(us).far) == 10 and int(Trophies.block(us).under) == 0 and Array(Trophies.block(us).heroes) == ["rook"], "rv_trophy: a replay and a mini-boss move no hero trophy")
+	# 7 NOTHING IS PAID: the same fight recorded with and without the wall's facts leaves every other key the same
+	var a := {"coins": 500, "crystals": 60, "stage_unlocked": 11, "materials": {"key_e": 1}}
+	var b2 := a.duplicate(true)
+	var plain: Dictionary = boss_run.duplicate(true)
+	plain.erase("tw")
+	Progress.record_run_in(a, boss_run)
+	Progress.record_run_in(b2, plain)
+	a.erase(Trophies.KEY)
+	_expect(JSON.stringify(a) == JSON.stringify(b2) and not b2.has(Trophies.KEY), "rv_trophy: a fight's record differs by the wall's own block only (no coin, crystal, key or stat)")
+	var tws: GDScript = load("res://trophy_wall.gd")   # (by path: a page class names autoloads this script cannot)
+	_expect(String(tws.call("want_text", Trophies.def_of("t_slayer"), 1)) == "Beat a planet boss" and String(tws.call("want_text", Trophies.def_of("t_slayer"), 5)) == "Beat 5 planet bosses"
+		and String(tws.call("want_text", Trophies.def_of("t_hunter"), 30000)) == "Destroy 30k enemies" and String(tws.call("want_text", Trophies.def_of("recipe"), 1)) == "Take an evolution",
+		"rv_trophy: a goal of one reads as one (never \"1 planet bosses\"), a round goal as 30k")
+	# 8 the page for a new player, the way back, finger sizes, and Reduce motion
+	Progress.write({"hints_on": false, "stats": {"cards": 60.0}, "tw": {"seen": {"_open": 1}, "full": true}})
+	var mo := UIKit.mo()
+	var was_reduced := mo.user_reduced if mo != null else false
+	if mo != null:
+		mo.set_user_reduced(true)
+	var pg: Control = (load("res://trophy_wall.tscn") as PackedScene).instantiate()
+	root.add_child(pg)
+	for i in 6:
+		await process_frame
+	var spot := pg.find_child("SpotStand", true, false) as Button
+	var cards := pg.find_child("Trophy_t_cards", true, false)
+	var small := 0
+	for c in pg.find_children("Trophy_*", "Button", true, false) + pg.find_children("Plaque*", "Button", true, false) + [spot]:   # (the page's own controls; the chips and Back are the shared kit's, 50 by their touch pad: tools/dev/touch_audit.gd)
+		var bc := c as Button
+		if bc == null or bc.size.x < 50.0 or bc.size.y < 50.0:
+			small += 1
+	_expect(small == 0 and pg.find_children("Plaque*", "Button", true, false).size() == 6 and spot != null, "rv_trophy page: every plinth, plaque and the spotlight is a finger target (%d small)" % small)
+	_expect(cards != null and bool(cards.get("fresh")) and is_equal_approx(float(cards.get("_t")), 0.0) and (mo == null or not UIStates.idle_allowed()),
+		"rv_trophy page: with Reduce motion on, a new tier wears NEW but its glow stands still")
+	if mo != null:
+		mo.set_user_reduced(was_reduced)
+	pg.call("_pick_shelf", 0)
+	await process_frame
+	var hunter := pg.find_child("Trophy_t_hunter", true, false)
+	_expect(hunter != null and not bool(hunter.get("lit")) and int(hunter.get("tier")) == 0 and pg.has_method("phone_back"), "rv_trophy page: a trophy with nothing earned stands dark")
+	pg.call("_trophy_sheet", "t_hunter")
+	await process_frame
+	var had_sheet := pg.get("_sheet") != null
+	pg.call("phone_back")
+	await process_frame
+	_expect(had_sheet and pg.get("_sheet") == null and pg.is_inside_tree() and FileAccess.get_file_as_string("res://trophy_wall.gd").contains("UIKit.go(self, \"res://hub.tscn\")"),
+		"rv_trophy page: the phone's Back closes the open sheet first; Back itself goes Home")
+	pg.queue_free()
+	await process_frame
+	Progress.write(keep)
+	print("rv_trophy: checked (%d failures in all so far)" % fails)
+# ==== END RV_TROPHY ====

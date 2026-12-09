@@ -8,7 +8,8 @@
 # Save "tw": {"seen": {id: tier looked at}, "dates": {id: [day, day, day]} (0 = reached before the wall knew),
 #   "spot": id, "heroes": [ids with a planet-boss win], "themes": [full themes won with], "evos": [evolutions
 #   taken], "far": the furthest stage counted, "under": underdog wins, "sec": {secret id: day found}}.
-# Six of the plan's thirty trophies need trackers inside the fight that do not exist yet ("wait": true below): they
+# Six of the plan's thirty trophies need trackers inside the fight that do not exist yet, and a seventh (Against the
+# Grain) describes a rule the game no longer has ("wait": true below): they
 # are not on the wall until they can be earned (the plan: a plinth nobody can light makes the wall feel broken).
 # The Starmetal tier is in the table ("star") but closed (STAR_OPEN): the plan ships no top tier before a sim.
 # (No UIKit, no page class in here: progress.gd calls note_run, and the balance player loads it without a window.)
@@ -26,38 +27,38 @@ const EARNED_LOOKS := ["quest", "season", "event", "trophy"]   # Wardrobe: looks
 const ARCHIVE_PAGES := ["enemies", "bosses", "turrets", "cards"]   # Archivist: not the heroes page (money speeds it)
 
 # shelf: 0 Battle, 1 Long Haul, 2 Skill and Heroes, 3 Modes and Discoveries, 4 Secrets.
-# "text": what one tier asks ("%s" = the tier's number). "did": a secret's line once found.
+# "text": what one tier asks ("%s" = the tier's number); "one": the same line when that number is 1. "did": a secret's line once found.
 const TROPHIES := [
 	{"id": "t_hunter", "name": "Enemy Hunter", "shelf": 0, "text": "Destroy %s enemies", "tiers": [200, 3000, 30000], "star": 250000},
 	{"id": "t_divers", "name": "Sky Shield", "shelf": 0, "text": "Shoot down %s Divers", "tiers": [50, 500, 5000], "star": 40000},
-	{"id": "t_slayer", "name": "Boss Slayer", "shelf": 0, "text": "Beat %s planet bosses", "tiers": [1, 5, 20], "star": 60},
-	{"id": "t_flawless", "name": "Flawless", "shelf": 0, "text": "Win %s stages with 3 stars", "tiers": [1, 10, 40], "star": 100},
+	{"id": "t_slayer", "name": "Boss Slayer", "shelf": 0, "text": "Beat %s planet bosses", "one": "Beat a planet boss", "tiers": [1, 5, 20], "star": 60},
+	{"id": "t_flawless", "name": "Flawless", "shelf": 0, "text": "Win %s stages with 3 stars", "one": "Win a stage with 3 stars", "tiers": [1, 10, 40], "star": 100},
 	{"id": "t_stars", "name": "Star Collector", "shelf": 0, "text": "Earn %s stars", "tiers": [30, 90, 180], "star": 0},
 	{"id": "t_cards", "name": "Card Shark", "shelf": 0, "text": "Pick %s power cards", "tiers": [50, 500, 3000], "star": 20000},
 	{"id": "t_gems", "name": "Gem Hoarder", "shelf": 1, "text": "Collect %s gems", "tiers": [500, 5000, 50000], "star": 400000},
 	{"id": "t_veteran", "name": "Veteran", "shelf": 1, "text": "Reach pilot level %s", "tiers": [10, 25, 50], "star": 100},
-	{"id": "t_time", "name": "Defender", "shelf": 1, "text": "Spend %s hours in battle", "tiers": [1, 10, 50], "star": 0},
+	{"id": "t_time", "name": "Defender", "shelf": 1, "text": "Spend %s hours in battle", "one": "Spend 1 hour in battle", "tiers": [1, 10, 50], "star": 0},
 	{"id": "architect", "name": "Architect", "shelf": 1, "text": "Reach %s building levels in all", "tiers": [20, 45, 70], "star": 90},
-	{"id": "archivist", "name": "Archivist", "shelf": 1, "text": "Complete %s Collection pages", "tiers": [1, 2, 3], "star": 4},
+	{"id": "archivist", "name": "Archivist", "shelf": 1, "text": "Complete %s Collection pages", "one": "Complete a Collection page", "tiers": [1, 2, 3], "star": 4},
 	{"id": "wardrobe", "name": "Wardrobe", "shelf": 1, "text": "Earn %s looks by playing", "tiers": [2, 5, 10], "star": 20},
 	{"id": "scratch", "name": "Not a Scratch", "shelf": 2, "text": "Win %s stages with hero and base unhurt", "tiers": [1, 10, 40], "star": 25, "wait": true},
 	{"id": "cleankill", "name": "Clean Kill", "shelf": 2, "text": "Beat %s planet bosses unhurt", "tiers": [1, 5, 20], "star": 20, "wait": true},
 	{"id": "steady", "name": "Steady Hands", "shelf": 2, "text": "Win stage %s flying by hand", "tiers": [10, 25, 40], "star": 60, "wait": true},
 	{"id": "autopilot", "name": "Autopilot Ace", "shelf": 2, "text": "Win stage %s on AUTO", "tiers": [10, 25, 40], "star": 60, "wait": true},
-	{"id": "underdog", "name": "Underdog", "shelf": 2, "text": "Win %s new stages with a hero 5 levels under your best", "tiers": [1, 5, 15], "star": 30},
+	{"id": "underdog", "name": "Underdog", "shelf": 2, "text": "Win %s new stages with a hero 5 levels under your best", "one": "Win a new stage with a hero 5 levels under your best", "tiers": [1, 5, 15], "star": 30},
 	{"id": "everyhero", "name": "Every Hero", "shelf": 2, "text": "Beat a planet boss with %s different heroes", "tiers": [2, 4, 8], "star": 12},
 	{"id": "horde", "name": "Horde Climber", "shelf": 3, "text": "Reach wave %s in Horde", "tiers": [10, 20, 28], "star": 34},
 	{"id": "bossrush", "name": "Boss Rusher", "shelf": 3, "text": "Clear %s rounds of Boss Rush", "tiers": [8, 16, 22], "star": 26},
-	{"id": "pathfinder", "name": "Pathfinder", "shelf": 3, "text": "Win %s different Expeditions", "tiers": [1, 3, 6], "star": 0},
+	{"id": "pathfinder", "name": "Pathfinder", "shelf": 3, "text": "Win %s different Expeditions", "one": "Win an Expedition", "tiers": [1, 3, 6], "star": 0},
 	{"id": "elite", "name": "Elite", "shelf": 3, "text": "Clear %s Elite stages", "tiers": [5, 15, 30], "star": 45},
-	{"id": "recipe", "name": "Recipe Book", "shelf": 3, "text": "Take %s different evolutions", "tiers": [1, 0, 0], "star": 0},   # (Silver = a quarter, Gold = half of Cards.FUSIONS: recipe_tiers)
-	{"id": "themes", "name": "Theme Master", "shelf": 3, "text": "Win with %s different full base themes", "tiers": [1, 2, 3], "star": 5},
+	{"id": "recipe", "name": "Recipe Book", "shelf": 3, "text": "Take %s different evolutions", "one": "Take an evolution", "tiers": [1, 0, 0], "star": 0},   # (Silver = a quarter, Gold = half of Cards.FUSIONS: recipe_tiers)
+	{"id": "themes", "name": "Theme Master", "shelf": 3, "text": "Win with %s different full base themes", "one": "Win with a full base theme", "tiers": [1, 2, 3], "star": 5},
 	{"id": "thread", "name": "By a Thread", "shelf": 4, "secret": true, "did": "Beat a planet boss with your hero under 5% health."},
 	{"id": "closecall", "name": "Close Call", "shelf": 4, "secret": true, "did": "Won a stage with the base under 10%."},
 	{"id": "comeback", "name": "Comeback", "shelf": 4, "secret": true, "did": "Beat the stage that stopped you three times.", "wait": true},
 	{"id": "nova", "name": "Nova Storm", "shelf": 4, "secret": true, "did": "One Core Pulse destroyed 30 bugs.", "wait": true},
 	{"id": "barehands", "name": "Bare Hands", "shelf": 4, "secret": true, "did": "Beat a planet boss without your ability."},
-	{"id": "grain", "name": "Against the Grain", "shelf": 4, "secret": true, "did": "Beat a planet boss with the element she shrugs off."},
+	{"id": "grain", "name": "Against the Grain", "shelf": 4, "secret": true, "did": "Beat a planet boss with the element she shrugs off.", "wait": true},   # (review rv_trophy: no element is resisted since 7 Dec, Heroes.FAMILIES "resist" is unused data: off the wall and not recorded until Rudy rewords or drops it)
 ]
 
 # ================================================================================================== the data
@@ -108,10 +109,13 @@ static func block(save: Dictionary) -> Dictionary:
 	for k in ["heroes", "themes", "evos"]:
 		if typeof(b.get(k, null)) != TYPE_ARRAY:
 			b[k] = []
-	b["spot"] = String(b.get("spot", ""))
-	b["far"] = int(b.get("far", -1))
-	b["under"] = maxi(int(b.get("under", 0)), 0)
+	b["spot"] = String(b["spot"]) if typeof(b.get("spot", null)) == TYPE_STRING else ""   # (review rv_trophy: a number here stopped the page)
+	b["far"] = _n(b.get("far", -1), -1)
+	b["under"] = maxi(_n(b.get("under", 0), 0), 0)
 	return b
+
+static func _n(v: Variant, otherwise: int) -> int:
+	return int(v) if typeof(v) == TYPE_INT or typeof(v) == TYPE_FLOAT else otherwise
 
 # one trophy's number today. light = true skips the two that list folders and the whole Collection (the end of a
 # fight never needs them: they only move in the menus)
@@ -219,6 +223,12 @@ static func sync(save: Dictionary, light: bool = false) -> bool:
 	var tw := block(save)
 	var changed := first
 	var today := Progress.today()
+	# (review rv_trophy) the two trophies a fight's light look skips are first read by the page: an old save that
+	# fought once before it opened the wall had them dated that day although they were earned long before
+	var first_full := not light and not bool(tw.get("full", false))
+	if first_full:
+		tw["full"] = true
+		changed = true
 	for t in open_list():
 		var id := String(t.id)
 		var v := value(save, id, light)
@@ -227,7 +237,7 @@ static func sync(save: Dictionary, light: bool = false) -> bool:
 		var tier := tier_for(t, v)
 		var ds := _dates(tw, id)
 		while ds.size() < tier:
-			ds.append(0 if first else today)
+			ds.append(0 if first or (first_full and value(save, id, true) < 0.0) else today)
 			changed = true
 		if is_secret(t) and tier > 0 and int(Dictionary(tw.sec).get(id, 0)) > 0:
 			ds[0] = int(tw.sec[id])
@@ -287,6 +297,8 @@ static func note_run(save: Dictionary, run: Dictionary) -> void:
 		if boss and Heroes.element_of(hero) == String(Heroes.family(stage).get("resist", "")):
 			found.append("grain")
 		for sid in found:
+			if bool(def_of(String(sid)).get("wait", false)):   # (review rv_trophy: a trophy that is not on the wall is not recorded either)
+				continue
 			if not Dictionary(tw.sec).has(sid):
 				tw.sec[sid] = today
 	save[KEY] = tw
