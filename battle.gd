@@ -19880,10 +19880,11 @@ static func c2a_leads(id: String, levels: Dictionary, hero: String, hero_lv: int
 func _c2a_dress_pick() -> void:
 	_c2a_auto_t = 0.0
 	_c2a_bar = null
-	if _c2a_in_stop and _c2a_total > 1 and _card_panel.get_child_count() > 1 and _card_panel.get_child(1) is Label:
-		var head: Label = _card_panel.get_child(1)
-		if head.text.begins_with("LEVEL "):   # (each pick of a stop under its own level, not all under the last one; an evolution's title stays)
-			head.text = "LEVEL %d" % (_c2a_lv0 + _c2a_done)
+	if _c2a_in_stop and _c2a_total > 1:   # each pick of a stop under its own level, not all under the last one (an evolution's title stays)
+		for c in _card_panel.get_children():   # (the last pick's own title may still stand here, on its way out)
+			if c is Label and not c.is_queued_for_deletion() and (c as Label).text.begins_with("LEVEL "):
+				(c as Label).text = "LEVEL %d" % (_c2a_lv0 + _c2a_done)
+				break
 	if _c2a_in_stop and _c2a_total > 1:
 		var n: int = _c2a_total
 		var done: int = _c2a_done
