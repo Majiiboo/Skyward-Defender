@@ -11,6 +11,8 @@ extends RefCounted
 
 const MAX_TAGS := 3
 const MAX_SUGGEST := 2
+const MINI_NAME := "Mini-boss"   # the boss tag's words on a mini-boss stage (tags)
+const MINI_TEXT := "A mini-boss turns up"
 const SMALL := 36.0   # a "small bug" is this size or under (the swarm)
 
 # a tag shows when that kind of enemy is at least this share of the stage's bugs (bosses apart);
@@ -144,7 +146,10 @@ static func tags(stage: int) -> Array:
 	found.sort_custom(func(a, b): return a[1] > b[1] if a[1] != b[1] else String(a[0]) < String(b[0]))
 	var out: Array = []
 	if has_boss:
-		out.append({"id": "boss", "name": String(TAGS.boss.name), "text": String(TAGS.boss.text)})
+		# H2 (DESIGN-DECISIONS.md 0.1, Luna): a zone's mini-boss is not the planet's boss, and the words say so
+		# (StageData.boss_kind: "mini" ends zone A, "boss" ends the planet). Same id, so the answers stay the same.
+		var mini_b := StageData.boss_kind(stage) == "mini"
+		out.append({"id": "boss", "name": MINI_NAME if mini_b else String(TAGS.boss.name), "text": MINI_TEXT if mini_b else String(TAGS.boss.text)})
 	for f in found:
 		if out.size() >= MAX_TAGS:
 			break

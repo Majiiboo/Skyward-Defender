@@ -40,6 +40,11 @@ extends RefCounted
 const UNLOCKS := {
 	"ability":   {"stage": 0,  "quiet": true, "name": "Hero ability", "go": [], "pic": "el_energy", "where": "fight",   # (stage 1 teaches it in the fight since 2026-12-02)
 		"text": "Your hero's big move: tap the glowing core."},
+	# 1: THE SUPPLY POD card on Home (H1, DESIGN-DECISIONS.md 0.1, 8 Dec): shown after the FIRST WIN, so the first Home is
+	# the first-fight goal and FIGHT. Only the card waits: the free pod itself is kept (its timer and the Store's pods are
+	# untouched, nothing is lost). An old save past stage 1 is not greeted (settle, H1_KEY).
+	"pods":      {"stage": 1,  "name": "Supply Pod", "go": [], "pic": "chest2_u_closed", "where": "home",
+		"text": "Your free pod is ready. Open it for gear."},
 	# 2: THE DAILY GIFT (the 7-day calendar and the 30-day track, in the Store): the Gifts button and the Store's gift dot
 	"gifts":     {"stage": 2,  "name": "Daily gift", "go": ["NavStore", "store_tab", 0], "pic": "ic_gift", "where": "home",
 		"text": "A free gift every day in the Store."},
@@ -118,6 +123,7 @@ const MOVED_2 := {"gifts": 0, "patrol": 4, "elements": 6, "beacon": 5, "twists":
 	"season": 8, "packs": 10, "spin": 4, "deals": 6, "talents": 0}
 const MOVED_2_LEVEL := {"drone": 8}
 const TABLE_V := 2
+const H1_KEY := "unlocks_h1"   # (save) this save has met the table that holds the Supply Pod entry (settle)
 # the entries with no moment before version 2 (new ones, or quiet then): an old save that has them open already is not
 # greeted with their hello now (settle)
 const HELLO_2 := ["gifts", "fuel", "patrol", "daily", "beacon", "research", "season", "spin"]
@@ -240,6 +246,13 @@ static func settle(save: Dictionary) -> void:
 				kept.append(id)
 	save["unlocks_kept"] = kept
 	save["unlocks_v"] = TABLE_V
+	# H1 (8 Dec): the Supply Pod card got its own entry ("pods", after the first win). The first settle of this build on a
+	# save that is already past stage 1 takes it as seen: that player has had the card since his first Home, no hello now.
+	# (A new save meets settle on its first Home, at stage 1, the card not open yet: it gets the one moment after its first win.)
+	if not save.has(H1_KEY):
+		save[H1_KEY] = 1
+		if open_now.has("pods") and save.has("seen_new"):
+			mark_seen(save, "pods")
 	if upgrade and save.has("seen_new"):   # what had no moment before and is open already gets none now (no hello for old news)
 		var seen2: Array = save.get("seen_new", [])
 		for id in HELLO_2:
@@ -279,7 +292,7 @@ static func _tex(p: String) -> Texture2D:
 # a base slot, a new planet, the second hero, the next Expedition and the chip rarities, so late in the
 # game the card still has something a few stages away.
 const DRONE_STAGE_GUESS := 9   # (a "level" entry only: the drone opens by stage since the first-hour ladder)
-const NOT_NEXT := ["elements", "fuel", "twists", "gifts"]   # explainers: their moment tells them, the Next line does not
+const NOT_NEXT := ["elements", "fuel", "twists", "gifts", "pods"]   # explainers: their moment tells them, the Next line does not
 
 static func milestones(save: Dictionary) -> Array:
 	var out: Array = []

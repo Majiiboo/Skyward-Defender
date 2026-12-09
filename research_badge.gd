@@ -12,6 +12,7 @@ extends Control
 const REFRESH_S := 10.0
 
 var round_btn := true
+var idle_col: Color = UIKit.SOFT   # the tag's colour while it only says LAB (Home sets the primary text: its word has no plaque there, H4)
 var _share := 0.0
 var _mode := ""            # "" (nothing shown yet) | "free" | "run" | "done"
 var _tag: Label = null
@@ -129,7 +130,7 @@ func refresh(force: bool = true) -> void:
 	_share = share
 	if _tag != null:
 		_tag.text = "LAB" if left < 0 else ("READY" if left == 0 else Research.time_text(left))
-		_tag.add_theme_color_override("font_color", UIKit.GOLD if left == 0 else (UIKit.CYAN if left > 0 else UIKit.SOFT))
+		_tag.add_theme_color_override("font_color", UIKit.GOLD if left == 0 else (UIKit.CYAN if left > 0 else idle_col))
 	if _line != null:
 		if again:
 			_wants = Research.wants(s)
