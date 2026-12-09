@@ -3,6 +3,8 @@ extends SceneTree
 # never --headless, and only with an override.cfg that has its own save folder (it writes saves):
 #   M2_MODE=col  M2_OUT=captures_review/marks2/after bash tools/dev/marks2_run.sh win 960 --script res://tools/dev/marks2_shots.gd
 #   M2_MODE=glow M2_OUT=...  (the platform's light for each of the six elements, measured, with a sheet to look at)
+#   M2_MODE=glowfit          (the same, then it finds the numbers of gear.gd STAND_LIGHT: a saturation and a strength for each
+#                            element at which all six add the same lightness and the same colour; M2_TL / M2_TC = other targets)
 #   M2_MODE=drawer M2_OUT=... (the All heroes drawer with the Spotlight hero in its second row)
 # M2_NEW=dot|chip = the column's NEW mark in that style (gear.gd COL_NEW); nothing = the game's own.
 # col: the column's states, every picture a 2x crop of the column, the top of the list beside its end:
