@@ -529,6 +529,13 @@ func _build() -> void:
 		colm.name = "HeroColumn"
 		colm.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		stage.add_child(colm)
+		# (R8) THE SPINE: a child of the column, UNDER the list and not in it: it stays while the list scrolls, and
+		# every strip's connector and node are drawn over it
+		_col_spine = Control.new()
+		_col_spine.name = "HeroSpine"
+		_col_spine.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_col_spine.draw.connect(func(): _draw_col_spine(_col_spine))
+		colm.add_child(_col_spine)
 		_col_scroll = KineticScroll.new()
 		_col_scroll.name = "HeroColumnList"
 		colm.add_child(_col_scroll)
@@ -2582,7 +2589,8 @@ func _paint_column() -> void:
 	if same:
 		for i in _roster_faces.size():
 			var b: Button = _roster_faces[i]
-			b.queue_redraw()
+			_shelf_set_viewed(b, String(_roster_ids[i]) == _view_id)   # (the lift: one Motion spring a slot)
+			_shelf_redraw(b)
 			# the ascend badge, the Spotlight tag and the quest mark follow the save (the ascend badge went after an
 			# ASCEND on this page: review 2026-12-05)
 			_face_marks(b, String(_roster_ids[i]), nd)
@@ -2593,18 +2601,23 @@ func _paint_column() -> void:
 			c.queue_free()
 		_roster_faces = []
 		_roster_ids = ids
-		var pad := Control.new()   # (room over the first face for its lift and its quest mark)
-		pad.custom_minimum_size = Vector2(0, 4)
+		var pad := Control.new()   # (room over the first slot: a viewed head and a quest mark reach its top)
+		pad.custom_minimum_size = Vector2(0, COL_PAD)
 		pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_col_list.add_child(pad)
 		for id in ids:
-			var b := _face_btn(String(id), Vector2(COL_W, COL_SLOT), COL_FACE, 6.0, false)
-			b.name = "ColFace_%s" % String(id)
+			var b := _shelf_btn(String(id))   # (R8: a free bust on its landing strip, no frame)
 			_col_list.add_child(b)
 			_roster_faces.append(b)
 			if _new_heroes.has(String(id)):   # a hero who has just joined: NEW until he is tapped (Unlocks.news, "hero")
-				_pin_new(b, Vector2(-6, 0))
+				_pin_new(b, Vector2(0, 0))   # (inside the column: the list clips at its edge; _shelf_layout sets its height in the slot)
 			_face_marks(b, String(id), nd)
+		# (review) air under the last slot: at its very end the list rests on a whole row, like every other stop
+		# (_place_rail gives it its height; without it the end showed the lower half of a "Lv.N" at the list's top)
+		var foot := Control.new()
+		foot.name = "ColFoot"
+		foot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_col_list.add_child(foot)
 		_place_rail.call_deferred()   # (the rows take the column's height: whole faces in view)
 		_col_show_selected.call_deferred()   # (after it: the rows have their height)
 	_paint_all_btn(nd)
@@ -2629,18 +2642,342 @@ func _col_show_selected() -> void:
 	var vl: float = _col_scroll.size.y
 	if vl < slot:
 		return   # (not placed yet: the rebuild asks again after _place_rail)
-	var a0: float = 4.0 + slot * float(i)
+	var a0: float = COL_PAD + slot * float(i)
 	var y: float = _col_scroll.scroll_y
-	# it stops on a whole row (2 px into the empty foot of the row above), so no face shows cut through its Lv tab
-	if a0 - 4.0 < y:
+	# it stops on a whole row (2 px into the empty foot of the row above, under its "Lv.N"), so no slot shows cut
+	if a0 - COL_PAD < y:
 		_col_scroll.scroll_to(0.0 if i == 0 else slot * float(i) + 2.0, false)
 	elif a0 + slot > y + vl:
 		_col_scroll.scroll_to(ceilf((a0 + slot - vl) / slot) * slot + 2.0, false)
 	_paint_col_more.call_deferred()
 
-# One face button (the column's and the drawer's): Luna's rarity frame round his portrait, the state drawn by
-# _draw_framed_face; `face` = the frame's side, `top` = where it starts (room above for the lift), `named` = his name
-# under it (the drawer)
+# ==== THE CREW SHELF (DESIGN-DECISIONS.md R8, "B1 refined"; REVIEW-column2.md) ====
+# The left column has NO squares and NO frames. One slot = a Button the column's width; inside it, back to front:
+#   the slot itself   the lights UNDER the hero: the viewed underlight (selection blue, all of it inside the column)
+#                     and the same faint niche light behind every bust, so a dark hero keeps an edge
+#   "Bust"            Luna's portrait as a free cut-out, about COL_FACE units, standing on its painted bottom edge
+#                     COL_SINK units INTO the landing strip (placed, scaled and tinted only: her picture is untouched)
+#   "Front"           the landing strip (dark; its light channel is the hero's RARITY colour and never changes with any
+#                     state), the connector and mounting node that join it to the spine, "Lv.N" in plain pale text,
+#                     the gold tick (EQUIPPED), the blue chevron (VIEWED), the Spotlight spark
+#   the marks         "AscendBadge" (upper right), "QuestMark" (upper left), "NewChip" (upper right): see _face_marks
+# THE STATES: VIEWED = the underlight, the bust about 10 % bigger and COL_LIFT units up, the chevron, a wider neutral
+# landing surface (COL_SEAT_VIEW; the rarity channel, the touch area and the slot keep their size); EQUIPPED = the one
+# gold tick at the strip's right end; ASCEND-READY = a gold up-arrow on a dark disc. Slots never move or resize by
+# state, nothing moves while idle; the heroes you are not looking at stand at COL_DIM brightness.
+# THE TIE: one hairline SPINE (_col_spine: fixed, NOT part of the scrolling list) down the column's left edge; every
+# strip crosses it with a connector that ends in a small mounting node drawn OVER the line. COLUMN_NODES false = the
+# fallback: the plain hairline with the plain connector.
+const COLUMN_NODES := true     # the mounting nodes on the spine (false = the plain hairline, if they look busy)
+const COL_BUST_VIEW := 64.0    # the bust you are looking at (COL_FACE, about +10 %)
+const COL_LIFT := 2.0          # ... and how far it rises
+const COL_FOOT := 17.0         # from the strip's top edge to the slot's end: the strip, then "Lv.N"
+const COL_SEAT_W := 60.0       # the landing strip
+const COL_SEAT_VIEW := 67.0    # ... its neutral surface under the hero you are looking at
+const COL_SEAT_H := 5.0
+const COL_CHANNEL := 50.0      # the rarity light channel in it: the same width in every state
+const COL_SINK := 2.5          # how far the strip overlaps the bust's painted bottom edge: nobody floats over his landing
+const COL_DIM := 0.92          # the heroes you are not looking at
+const COL_PAD := 4.0           # air over the first slot (a viewed head reaches the top of its slot: the list must not cut it)
+const COL_SPINE_X := 2.0       # the spine: one unit wide, this far in from the column's left edge
+const COL_SPINE_FADE := 12.0   # it fades out over this much at both ends (no caps)
+const COL_TAB_W := 8.0         # the connector, COL_TAB_W x 2 ...
+const COL_NODE := Vector2(3.0, 4.0)   # ... and its mounting node, drawn over the line
+const COL_ARROW := 15.0        # the ascend-ready disc
+const COL_NICHE := Color(0.36, 0.47, 0.62)   # the niche light: the same quiet cool lift behind every bust
+const COL_SEAT_COL := Color(0.05, 0.068, 0.096)
+# FACE CLOSE-UPS, NOT BUSTS (tools/dev/portrait_probe.gd reads every portrait): the picture's own edge cuts through
+# the hero, so a free cut-out would show a hard straight cut. A STOPGAP until Luna repaints them as true busts:
+# these are drawn with a short soft fade (COL_SOFT_FADE units) at the left, right and bottom edges, by a shader on
+# the bust (her PNGs are untouched). When a repaint arrives in heroes/<id>/portrait.png nothing here has to change
+# (a true bust has only air at those edges, so the fade does next to nothing to it); take his id off the list then,
+# and run tools/dev/portrait_probe.gd with PP_WRITE=1 (it writes portrait_feet.gd: where each picture's foot is).
+const COL_SOFT := ["orbit", "mirage", "blaze", "gizmo", "tundra", "inkwell", "cinder", "tusk", "prism", "arc", "solstice", "berg"]
+const COL_SOFT_FADE := 6.0
+const COL_SOFT_SHADER := "shader_type canvas_item;\nuniform float edge = 0.1;\nvoid fragment() {\n\tfloat e = min(min(UV.x, 1.0 - UV.x), 1.0 - UV.y);\n\tCOLOR.a *= smoothstep(0.0, edge, e);\n}\n"
+
+const PortraitFeet := preload("res://portrait_feet.gd")
+static var _col_tex := {}      # the soft lights of the shelf (made once): "glow" radial, "down" / "up" the spine's ends
+static var _col_soft_mat: ShaderMaterial = null
+static var _bust_feet := {}    # a portrait -> where its painted picture ends, as a share of its height
+
+static func _col_grad(kind: String) -> GradientTexture2D:
+	if _col_tex.has(kind):
+		return _col_tex[kind]
+	var g := Gradient.new()
+	var t := GradientTexture2D.new()
+	t.width = 64
+	t.height = 64
+	if kind == "glow":
+		g.offsets = PackedFloat32Array([0.0, 0.3, 0.62, 1.0])
+		g.colors = PackedColorArray([Color(1, 1, 1, 1.0), Color(1, 1, 1, 0.5), Color(1, 1, 1, 0.13), Color(1, 1, 1, 0.0)])
+		t.fill = GradientTexture2D.FILL_RADIAL
+		t.fill_from = Vector2(0.5, 0.5)
+		t.fill_to = Vector2(1.0, 0.5)
+	else:   # "down": clear at the top, full at the bottom; "up": the other way
+		g.offsets = PackedFloat32Array([0.0, 1.0])
+		g.colors = PackedColorArray([Color(1, 1, 1, 0.0 if kind == "down" else 1.0), Color(1, 1, 1, 1.0 if kind == "down" else 0.0)])
+		t.fill_from = Vector2(0, 0)
+		t.fill_to = Vector2(0, 1)
+	t.gradient = g
+	_col_tex[kind] = t
+	return t
+
+static func _col_light(ci: CanvasItem, r: Rect2, col: Color, a: float) -> void:
+	if a > 0.003:
+		ci.draw_texture_rect(_col_grad("glow"), r, false, Color(col.r, col.g, col.b, a))
+
+# where a portrait's painted picture ends (1.0 = at its very bottom): the last row that is a real edge, not a stray
+# wisp. Read once a picture from its pixels, so a repaint by Luna needs no number changed here. (Headless has no
+# pixels to read: 1.0.)
+static func _bust_foot(tex: Texture2D) -> float:
+	if tex == null:
+		return 1.0
+	var key: int = tex.get_instance_id()
+	if _bust_feet.has(key):
+		return _bust_feet[key]
+	# (review) the answer for every portrait in the repo is written down by tools/dev/portrait_probe.gd (PP_WRITE=1)
+	# in portrait_feet.gd: reading 18 pictures back from the graphics card cost the page's first frame about 30 ms on
+	# the PC, and a phone is slower at it. Only a picture that is NOT in that list is read from its pixels, once.
+	if PortraitFeet.AT.has(tex.resource_path):
+		_bust_feet[key] = float(PortraitFeet.AT[tex.resource_path])
+		return _bust_feet[key]
+	var out := 1.0
+	var im: Image = tex.get_image() if DisplayServer.get_name() != "headless" else null
+	if im != null and not im.is_empty():
+		if im.is_compressed():
+			im.decompress()
+		var w: int = im.get_width()
+		var last: int = im.get_height() - 1
+		while last > 0:
+			var n := 0
+			for x in range(0, w, 2):
+				if im.get_pixel(x, last).a > 0.5:
+					n += 2
+			if n > w / 6.0:
+				break
+			last -= 1
+		out = float(last + 1) / float(im.get_height())
+	_bust_feet[key] = out
+	return out
+
+# the strip's top edge inside a slot (the slot's height is the column's row: _col_slot)
+func _shelf_seat_y(b: Control) -> float:
+	var h: float = b.size.y if b.size.y > 1.0 else b.custom_minimum_size.y
+	return h - COL_FOOT
+
+# the bust's rect in its slot: `lift` 0 = at rest, 1 = VIEWED (bigger, COL_LIFT up). Smoke reads it too.
+func _shelf_bust_rect(b: Control, id: String, lift: float) -> Rect2:
+	var by := _shelf_seat_y(b)
+	var s: float = lerpf(COL_FACE, COL_BUST_VIEW, lift)
+	var foot: float = by + (1.0 if COL_SOFT.has(id) else COL_SINK) - COL_LIFT * lift   # (a faded foot shows above the strip, not behind it)
+	var face: Texture2D = b.get_meta("face", null)
+	return Rect2(COL_W * 0.5 - s * 0.5, foot - s * _bust_foot(face), s, s)
+
+# One slot of the shelf (see the head of this block)
+func _shelf_btn(id: String) -> Button:
+	var b := Button.new()
+	b.name = "ColFace_%s" % id
+	b.custom_minimum_size = Vector2(COL_W, COL_SLOT)
+	b.tooltip_text = String(Heroes.ROSTER[id].name)
+	b.focus_mode = Control.FOCUS_NONE
+	b.set_meta("shelf", true)
+	b.set_meta("lift", 1.0 if id == _view_id else 0.0)
+	b.set_meta("lift_to", id == _view_id)
+	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
+		b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+	var bust := Control.new()
+	bust.name = "Bust"
+	bust.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bust.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS   # (a 256 px portrait at about 58: the imports carry mipmaps)
+	bust.set_anchors_preset(Control.PRESET_FULL_RECT)
+	b.add_child(bust)
+	var front := Control.new()
+	front.name = "Front"
+	front.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	front.set_anchors_preset(Control.PRESET_FULL_RECT)
+	b.add_child(front)
+	b.draw.connect(func(): _draw_shelf_under(b, id))
+	bust.draw.connect(func(): _draw_shelf_bust(b, bust, id))
+	front.draw.connect(func(): _draw_shelf_front(b, front, id))
+	b.resized.connect(func(): _shelf_layout(b))
+	var tap := id
+	b.pressed.connect(func(): _tap_hero(tap))
+	UIKit.press_fx(b)
+	return b
+
+func _shelf_redraw(b: Control) -> void:
+	b.queue_redraw()
+	for nm in ["Bust", "Front"]:
+		var c := b.get_node_or_null(nm) as Control
+		if c != null:
+			c.queue_redraw()
+
+# VIEWED comes and goes: the lift (size, rise, underlight, chevron, the wider landing) runs on one Motion spring a
+# slot; reduced motion lands at once (Motion.drive snaps). Nothing moves when nothing changes.
+func _shelf_set_viewed(b: Button, on: bool) -> void:
+	if bool(b.get_meta("lift_to", false)) == on:
+		return
+	b.set_meta("lift_to", on)
+	var to: float = 1.0 if on else 0.0
+	if Motion.reduced or not b.is_inside_tree():
+		b.set_meta("lift", to)
+		_shelf_redraw(b)
+	Motion.drive(b, &"lift", float(b.get_meta("lift", 0.0)), to, Motion.SNAP, func(x: float) -> void:
+		if is_instance_valid(b):
+			b.set_meta("lift", clampf(x, 0.0, 1.0))
+			_shelf_redraw(b))
+
+func _draw_shelf_under(b: Button, id: String) -> void:
+	# who is VIEWED is read when the slot is drawn, like every other state (the page settles on its hero after the
+	# column is built): the first picture of a slot simply IS its state; a change after that moves on the spring
+	var want: bool = id == _view_id
+	if bool(b.get_meta("lift_to", false)) != want:
+		if bool(b.get_meta("drawn", false)):
+			_shelf_set_viewed.call_deferred(b, want)
+		else:
+			b.set_meta("lift_to", want)
+			b.set_meta("lift", 1.0 if want else 0.0)
+	b.set_meta("drawn", true)
+	var lift: float = float(b.get_meta("lift", 0.0))
+	var cx: float = COL_W * 0.5
+	var by := _shelf_seat_y(b)
+	b.set_meta("face", _hero_portrait(id))   # held by the button: a picture nobody holds is freed before it is drawn
+	# VIEWED: a pool of selection light under him, all of it inside the column (never a frame)
+	_col_light(b, Rect2(cx - 37.0, by - 15.0, 74.0, 31.0), UIKit.T_SELECT, 0.78 * lift)
+	_col_light(b, Rect2(cx - 32.0, by - 54.0, 64.0, 68.0), UIKit.T_SELECT, 0.2 * lift)
+	_col_light(b, Rect2(cx - 31.0, by - 59.0, 62.0, 66.0), COL_NICHE, 0.2)   # the same faint niche light in every slot
+
+func _draw_shelf_bust(b: Button, bust: Control, id: String) -> void:
+	var face: Texture2D = _hero_portrait(id)
+	b.set_meta("face", face)
+	if face == null:
+		return
+	var lift: float = float(b.get_meta("lift", 0.0))
+	var soft: bool = COL_SOFT.has(id) and not (face is AtlasTexture)
+	if soft and bust.material == null:
+		if _col_soft_mat == null:
+			var sh := Shader.new()
+			sh.code = COL_SOFT_SHADER
+			_col_soft_mat = ShaderMaterial.new()
+			_col_soft_mat.shader = sh
+			_col_soft_mat.set_shader_parameter("edge", COL_SOFT_FADE / COL_FACE)
+		bust.material = _col_soft_mat
+	elif not soft and bust.material != null:
+		bust.material = null
+	var v: float = lerpf(COL_DIM, 1.0, lift)
+	bust.draw_texture_rect(face, _shelf_bust_rect(b, id, lift), false, Color(v, v, v))
+
+# THE LANDING STRIP: a slim dark seat with one bright channel of light in the hero's rarity colour. (cx, y) = the
+# middle of its top edge; `w` = the dark surface (wider under the viewed hero); the channel keeps COL_CHANNEL.
+func _shelf_seat(ci: CanvasItem, cx: float, y: float, w: float, col: Color) -> void:
+	var x: float = cx - w * 0.5
+	_col_light(ci, Rect2(x - 6.0, y + 0.5, w + 12.0, 11.0), Color.BLACK, 0.5)                          # its shadow on the ground
+	_col_light(ci, Rect2(cx - COL_CHANNEL * 0.5 - 9.0, y - 5.0, COL_CHANNEL + 18.0, 15.0), col, 0.3)   # the channel's bloom
+	ci.draw_style_box(UIKit.pill(COL_SEAT_COL, 2, Vector2.ZERO), Rect2(x, y, w, COL_SEAT_H))
+	ci.draw_rect(Rect2(x + 2.0, y, w - 4.0, 1.0), Color(0.62, 0.72, 0.84, 0.17))                       # the lit top lip
+	ci.draw_rect(Rect2(x + 2.0, y + COL_SEAT_H - 1.0, w - 4.0, 1.0), Color(0, 0, 0, 0.45))
+	var c0: float = cx - COL_CHANNEL * 0.5
+	ci.draw_rect(Rect2(c0, y + 2.0, COL_CHANNEL, 2.0), col)
+	ci.draw_rect(Rect2(c0 + 1.0, y + 2.0, COL_CHANNEL - 2.0, 1.0), Color(1, 1, 1, 0.38))
+
+# what joins a strip to the spine: a COL_TAB_W x 2 connector that CROSSES the line, and (COLUMN_NODES) a small
+# mounting node drawn over the line, so the line is seen to pass behind it. They ride with their strip when the list
+# scrolls. `nodes` false = the fallback: the connector simply meets the line.
+func _shelf_tab(ci: CanvasItem, by: float, nodes: bool) -> void:
+	var x0: float = COL_SPINE_X - (1.0 if nodes else 0.0)
+	ci.draw_rect(Rect2(x0, by + 1.5, COL_TAB_W, 2.0), UIKit.T_BORDER)
+	ci.draw_rect(Rect2(x0 + 2.0, by + 1.5, COL_TAB_W - 2.0, 1.0), Color(0.62, 0.72, 0.84, 0.1))
+	if nodes:
+		var nr := Rect2(COL_SPINE_X + 0.5 - COL_NODE.x * 0.5, by + 2.5 - COL_NODE.y * 0.5, COL_NODE.x, COL_NODE.y)
+		ci.draw_rect(nr.grow(0.5), Color(UIKit.T_BG, 0.9))                                         # a dark seam: the node sits ON the line
+		ci.draw_rect(nr, UIKit.T_BORDER.lerp(UIKit.T_TEXT2, 0.42))
+		ci.draw_rect(Rect2(nr.position, Vector2(nr.size.x, 1.0)), Color(0.74, 0.82, 0.92, 0.5))    # its one lit edge
+
+func _col_nodes_on() -> bool:
+	return COLUMN_NODES and not bool(get_meta("col_nodes_off", false))   # (the meta: a capture of the fallback, tools only)
+
+func _draw_shelf_front(b: Button, front: Control, id: String) -> void:
+	var fs0 := _face_state(id)
+	var lift: float = float(b.get_meta("lift", 0.0))
+	var cx: float = COL_W * 0.5
+	var by := _shelf_seat_y(b)
+	_col_light(front, Rect2(cx - 31.0, by - 5.0, 62.0, 9.0), UIKit.T_SELECT, 0.36 * lift)   # his light catches the front of the seat
+	_shelf_tab(front, by, _col_nodes_on())
+	_shelf_seat(front, cx, by, lerpf(COL_SEAT_W, COL_SEAT_VIEW, lift), Heroes.rarity_color(id))
+	front.draw_string(get_theme_default_font(), Vector2(0.0, by + 15.0), "Lv.%d" % Heroes.level(hero, id), HORIZONTAL_ALIGNMENT_CENTER, COL_W, 11,
+		UIKit.T_TEXT2.lerp(UIKit.T_TEXT, 0.3 + 0.7 * lift))
+	if bool(fs0.in_use):   # EQUIPPED: one small solid gold tick at the strip's right end, clear of the rarity channel
+		UIStates.equip_mark(front, _shelf_tick_at(b), 4.8)
+	if lift > 0.01:   # VIEWED: a small open chevron on the slot's right edge, pointing at the stage
+		var yc: float = by - 27.0
+		var ch := PackedVector2Array([Vector2(COL_W - 5.5, yc - 5.5), Vector2(COL_W - 1.5, yc), Vector2(COL_W - 5.5, yc + 5.5)])
+		front.draw_polyline(ch, Color(UIKit.T_SELECT, 0.25 * lift), 3.6, true)
+		front.draw_polyline(ch, Color(UIKit.T_SELECT.lerp(Color.WHITE, 0.2), lift), 1.6, true)
+	if _shelf_corner(b) == "spot":   # THE WEEKLY SPOTLIGHT: a small soft-gold spark where the arrow would be (the arrow wins)
+		var c := _shelf_corner_at(b)
+		# (no disc and no ring round it: a ringed cross reads as an "add" button; two bare sparkles read as "featured")
+		_col_light(front, Rect2(c - Vector2(11, 11), Vector2(22, 22)), Color.BLACK, 0.55)
+		_col_light(front, Rect2(c - Vector2(10, 10), Vector2(20, 20)), SPOT_COL, 0.22)
+		for sp in [[Vector2(-1.0, -0.5), 6.5], [Vector2(5.0, 5.0), 3.0]]:
+			var pts := PackedVector2Array()
+			for i in 8:
+				var a: float = -PI * 0.5 + float(i) * PI / 4.0
+				pts.append(c + (sp[0] as Vector2) + Vector2(cos(a), sin(a)) * float(sp[1]) * (1.0 if i % 2 == 0 else 0.4))
+			front.draw_colored_polygon(pts, SPOT_COL)
+
+# the tick's middle: just over the right end of the strip (the same place whether or not he is viewed)
+func _shelf_tick_at(b: Control) -> Vector2:
+	return Vector2(COL_W * 0.5 + COL_SEAT_W * 0.5 + 0.5, _shelf_seat_y(b) - 2.5)
+
+# the upper-right place of a slot (the ascend arrow, else the Spotlight spark; NEW covers both until he is tapped)
+func _shelf_corner_at(b: Control) -> Vector2:
+	return Vector2(COL_W - 8.5, _shelf_seat_y(b) - 52.0)
+
+# what the upper-right place shows now: "new" > "ascend" > "spot" > "" (one thing at a time, never a pile)
+func _shelf_corner(b: Control) -> String:
+	if b.get_node_or_null("NewChip") != null:
+		return "new"
+	if bool(b.get_meta("asc", false)):
+		return "ascend"
+	return "spot" if bool(b.get_meta("spot", false)) else ""
+
+# the marks that are nodes keep their place in the slot when the column gives its rows their height
+func _shelf_layout(b: Control) -> void:
+	var asc := b.get_node_or_null("AscendBadge") as Control
+	if asc != null:
+		var c := _shelf_corner_at(b)
+		var full: float = COL_ARROW + 10.0
+		asc.offset_left = c.x - full * 0.5 - COL_W
+		asc.offset_right = c.x + full * 0.5 - COL_W
+		asc.offset_top = c.y - full * 0.5
+		asc.offset_bottom = c.y + full * 0.5
+		asc.visible = _shelf_corner(b) == "ascend"
+	var q := b.get_node_or_null("QuestMark") as Control
+	if q != null:
+		q.position = Vector2(12.0, _shelf_seat_y(b) - 52.0) - Vector2(17, 17)   # (its disc at the bust's upper left)
+	var chip := b.get_node_or_null("NewChip") as Control
+	if chip != null:   # NEW: over the bust's upper right, inside the slot (not on the "Lv.N" of the slot above)
+		var ch: float = chip.offset_bottom - chip.offset_top
+		chip.offset_top = maxf(_shelf_seat_y(b) - 62.0, 0.0)
+		chip.offset_bottom = chip.offset_top + ch
+	_shelf_redraw(b)
+
+# THE SPINE: one hairline in the structural border colour down the column's left edge, fading out at both ends; no
+# caps, no fill, no right wall. It belongs to the column, not to the list: it stays while the strips ride past.
+func _draw_col_spine(sp: Control) -> void:
+	var h: float = sp.size.y
+	if h < COL_SPINE_FADE * 2.0 + 2.0:
+		return
+	var col: Color = UIKit.T_BORDER
+	sp.draw_texture_rect(_col_grad("down"), Rect2(COL_SPINE_X, 0.0, 1.0, COL_SPINE_FADE), false, col)
+	sp.draw_rect(Rect2(COL_SPINE_X, COL_SPINE_FADE, 1.0, h - COL_SPINE_FADE * 2.0), col)
+	sp.draw_texture_rect(_col_grad("up"), Rect2(COL_SPINE_X, h - COL_SPINE_FADE, 1.0, COL_SPINE_FADE), false, col)
+# ==== END THE CREW SHELF ====
+
+# One face button of the ALL HEROES DRAWER (the column's slots are _shelf_btn): a thin rarity border round his
+# portrait, the state drawn by _draw_framed_face; `face` = the tile's side, `top` = where it starts (room above for
+# the lift), `named` = his name under it
 func _face_btn(id: String, sz: Vector2, face: float, top: float, named: bool) -> Button:
 	var b := Button.new()
 	b.custom_minimum_size = sz
@@ -3520,6 +3857,7 @@ var _stats_sq: Button = null
 var _rail_div: Control = null    # the hairline in the gap between the two groups
 var _col_scroll: KineticScroll = null   # the left column (its list of faces)
 var _col_list: VBoxContainer = null
+var _col_spine: Control = null   # (R8) the hairline the landing strips hang on: fixed, not in the list
 var _all_btn: Button = null      # "All heroes" at the column's foot
 var _col_more: Control = null    # the chevron: more of his heroes below in the column
 var _name_box: VBoxContainer = null
@@ -3594,9 +3932,11 @@ func _fit_stage() -> void:
 			_aura.fig_h = HERO_FIG_H * k
 
 # the column's row height: whole faces in view when it rests at the top (no face cut through its Lv tab)
+# (R8) never under COL_SLOT: a bust, its strip and its "Lv.N" need 73, and the VIEWED bust (bigger, lifted) needs 80
+# or its head would sit on the level of the slot above. So a short screen shows fewer whole heroes, not squeezed ones.
 func _col_slot(avail: float) -> float:
-	var n: float = maxf(roundf(avail / COL_SLOT), 1.0)
-	return clampf(floorf(avail / n), 72.0, 92.0)
+	var n: float = maxf(floorf(avail / COL_SLOT), 1.0)
+	return clampf(floorf(avail / n), COL_SLOT, 100.0)
 
 # Luna's rail icon (icons/rail_<kind>.png, 128 x 128 on black keyed away) once it exists; null = the code shape
 func _rail_art(kind: String) -> Texture2D:
@@ -3684,14 +4024,25 @@ func _place_rail() -> void:
 		colm.position = Vector2.ZERO
 		colm.size = Vector2(COL_W, h)
 		var list_h: float = h - ALL_H - COL_MORE_H
-		var slot := _col_slot(list_h - 4.0)
+		var slot := _col_slot(list_h - COL_PAD)
 		# a few heroes (early on): All heroes comes right under the last face, not at the stage's foot
-		list_h = minf(list_h, 4.0 + slot * _roster_faces.size())
+		list_h = minf(list_h, COL_PAD + slot * _roster_faces.size())
 		_col_scroll.position = Vector2.ZERO
 		_col_scroll.size = Vector2(COL_W, list_h)
+		if _col_spine != null and is_instance_valid(_col_spine):   # the spine runs the list's height and stays put
+			_col_spine.position = Vector2.ZERO
+			_col_spine.size = Vector2(COL_W, list_h)
+			_col_spine.queue_redraw()
 		for f in _roster_faces:
 			if is_instance_valid(f) and absf((f as Control).custom_minimum_size.y - slot) > 0.5:
 				(f as Control).custom_minimum_size.y = slot
+		# the end of a column that scrolls: the window's top 2 into the empty foot of the row above (where
+		# _col_show_selected stops too), never through its "Lv.N"
+		var foot: Control = (_col_list.get_node_or_null("ColFoot") as Control) if _col_list != null and is_instance_valid(_col_list) else null
+		if foot != null:
+			var rows: float = floorf((list_h - COL_PAD) / slot)
+			var scrolls: bool = float(_roster_faces.size()) > rows + 0.5
+			foot.custom_minimum_size.y = maxf(COL_PAD + (list_h - COL_PAD - rows * slot) - 2.0, 0.0) if scrolls else 0.0
 		if _col_more != null and is_instance_valid(_col_more):
 			_col_more.position = Vector2(0.0, list_h)
 			_col_more.size = Vector2(COL_W, COL_MORE_H)
@@ -3884,8 +4235,18 @@ func _locked_line(id: String) -> String:
 
 func _face_marks(b: Button, id: String, nd: Dictionary) -> void:
 	var own := Heroes.owned(hero, id)
+	var shelf: bool = b.has_meta("shelf")
+	var asc: bool = own and Heroes.ascend_ready(nd, hero, id)
+	# WHERE EACH MARK LIVES (R8). In the column's slot (no frame corners any more):
+	#   upper right of the bust: NEW (until he is tapped) > the ascend arrow > the Spotlight spark: one at a time;
+	#   upper left: the quest mark;   the strip's right end: the equipped tick;   the slot's right edge: the viewed chevron.
+	#   (The red "he can join" dot never shows in the column: it holds only heroes you own. It lives on All heroes
+	#   under the column, and on his face in the drawer.)
+	# In the drawer the marks keep their corners; the arrow is the same quiet one (a gold arrow on a dark disc).
 	UIKit.dot(b, not own and Heroes.can_afford(nd, id))   # enough shards: he can join
-	UIKit.ascend_badge(b, own and Heroes.ascend_ready(nd, hero, id), 16.0, Vector2(0, 0))   # READY TO ASCEND (Home tidy 2026-12-05)
+	UIKit.ascend_badge(b, asc, COL_ARROW if shelf else 16.0, Vector2(0, 0), true)   # READY TO ASCEND (Home tidy 2026-12-05; R8: quiet, still)
+	if shelf:
+		b.set_meta("asc", asc)
 	# THE WEEKLY SPOTLIGHT (LONGEVITY-MAP.md 4c). (R4) a small mark, about half the old tag, in soft gold from the
 	# palette (the pink is gone: it was the loudest thing on the column)
 	# (drawn by the face itself, _draw_framed_face: the same small pill in the column and in the drawer; a tag node
@@ -3895,6 +4256,8 @@ func _face_marks(b: Button, id: String, nd: Dictionary) -> void:
 		b.set_meta("spot", spot)
 		b.queue_redraw()
 	_quest_mark(b, id, own and HeroQuests.claimable(nd, id))
+	if shelf:
+		_shelf_layout(b)
 
 # A STEP OF HIS QUEST LADDER IS READY: a small gold mark on his face (nothing when nothing is ready); a tap on it
 # opens his ladder in Quests > Career (the Quests chip left the hero card, SETTLED-2026-12-07.md)
@@ -3912,18 +4275,22 @@ func _quest_mark(b: Button, id: String, on: bool) -> void:
 	q.focus_mode = Control.FOCUS_NONE
 	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
 		q.add_theme_stylebox_override(st, StyleBoxEmpty.new())
-	q.position = _face_rect(b).position + Vector2(-15, -15)   # (its disc over the frame's top-left corner, column and drawer alike)
+	# the drawer: its disc over the tile's top-left corner; the column's slot (R8): at the bust's upper left, a
+	# little smaller (placed by _shelf_layout). The touch area is 40 x 40 in both.
+	var shelf: bool = b.has_meta("shelf")
+	q.position = _face_rect(b).position + Vector2(-15, -15)
 	q.size = Vector2(40, 40)
 	q.draw.connect(func():
 		var c := Vector2(17, 17)
+		var r: float = 8.0 if shelf else 10.0
 		var art := _rail_art("quest_mark")
 		if art != null:
-			q.draw_texture_rect(art, Rect2(c - Vector2(11, 11), Vector2(22, 22)), false)
+			q.draw_texture_rect(art, Rect2(c - Vector2(r + 1.0, r + 1.0), Vector2(r + 1.0, r + 1.0) * 2.0), false)
 			return
-		q.draw_circle(c + Vector2(0, 1), 10.5, Color(0, 0, 0, 0.4))
-		q.draw_circle(c, 10.0, UIKit.GOLD)
-		q.draw_arc(c, 10.0, 0.0, TAU, 28, Color(1, 1, 1, 0.5), 1.2, true)
-		q.draw_string(UIKit.title_font(), Vector2(c.x - 10.0, c.y + 6.0), "!", HORIZONTAL_ALIGNMENT_CENTER, 20.0, 16, UIKit.GOLD_INK))
+		q.draw_circle(c + Vector2(0, 1), r + 0.5, Color(0, 0, 0, 0.4), true, -1.0, true)
+		q.draw_circle(c, r, UIKit.GOLD, true, -1.0, true)
+		q.draw_arc(c, r, 0.0, TAU, 28, Color(1, 1, 1, 0.5), 1.2 if not shelf else 1.0, true)
+		q.draw_string(UIKit.title_font(), Vector2(c.x - 10.0, c.y + (5.0 if shelf else 6.0)), "!", HORIZONTAL_ALIGNMENT_CENTER, 20.0, 13 if shelf else 16, UIKit.GOLD_INK))
 	q.pressed.connect(func():
 		get_tree().root.set_meta("quests_hero", id)
 		UIKit.to_tab(self, "NavQuests"))

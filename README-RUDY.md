@@ -1,7 +1,7 @@
 # Skybound Defender — source package for Rudy
 
 This is the full Godot project for the game you have been playtesting.
-Build 1.0-dev482 (version/code=482 and version/name="1.0-dev482" in export_presets.cfg). The phone installs over an existing app only if the version code is HIGHER than the installed one and the APK is signed with the same key. Each push raises the build by the number of updates it carries (dev167 + 4 updates = dev171).
+Build 1.0-dev483 (version/code=483 and version/name="1.0-dev483" in export_presets.cfg). The phone installs over an existing app only if the version code is HIGHER than the installed one and the APK is signed with the same key. Each push raises the build by the number of updates it carries (dev167 + 4 updates = dev171).
 Package name: com.skybound.defender. Main scene: hub.tscn (the Home screen).
 
 ## What you need to open it
@@ -2188,6 +2188,26 @@ Other useful files:
 - menu_style.gd / menu_anim.gd — shared button look and press animation.
 - export_presets.cfg — the Android export settings. Do not change the
   version code to a lower number; the next build must be 54 or higher.
+
+## dev483: the Crew Shelf, a Trophy Wall, an evolution collection, a matte bottom bar (1 update since dev482)
+
+Built on the night of 8-9 Dec. Every part was built, then checked by a second reviewer; the whole game passed the quick
+check and the long check (78 of 78) on the PC. Not yet tried on a phone, and nobody has listened to it.
+
+- **Heroes, the left column:** the Crew Shelf you chose (B1, the hairline). No squares: each hero is a bust on a small
+  lit strip with his level under it; a gold tick marks the equipped hero; the hero you look at lifts a little and gets
+  a blue chevron; a small gold arrow means he can ascend.
+- **Trophy Wall:** a new screen behind the Trophies button of your profile. Luna's trophies stand on shelves in five
+  groups, boss plaques sit beside the spotlight. It pays nothing out; it only shows what you did.
+- **Evolution collection:** the card book's Evolve tab shows every recipe as pictures (A + B = C). Evolutions you have
+  taken show in full, the others as dark shapes. Counting starts with this build.
+- **Bottom bar:** matte and flat; the open tab is no longer gold, so FIGHT is the only gold on Home.
+- **One progression card:** Base, Drone, Research and Forge now show "what is next" in the same shape.
+- **Luna's art:** painted banners on the mode pages, a cloud ring on Home's planet, bigger pods in the Store, and the
+  ten rank insignia.
+- **Home:** while the Supply Pod card stands alone (stages 2 to 6) it takes the whole row. This replaces the "two fixed
+  halves" look you approved: say if you want the old one back.
+- Not in this build: the combat pass (warnings and base wounds) is still in review.
 
 ## dev482: a new Home, one colour set, calmer and easier to tap (1 update since dev481)
 

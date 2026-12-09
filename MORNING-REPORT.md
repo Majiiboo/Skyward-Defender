@@ -1,49 +1,95 @@
 # Morning report for Rudy (night of 8-9 Dec 2026)
 
-Rudy's brief for the night: Claude, ChatGPT and Luna brainstorm, agree and keep building until morning. Anything
-that does NOT change the game in a significant way: build it, review it, push it. Anything that would change the
-game from what Rudy knows: write it up here and leave the decision to him.
+Your brief: Claude, ChatGPT and Luna talk, agree and keep building until morning. Small things get built, reviewed
+and pushed. Anything that would change the game from what you know is written here for you to decide.
 
-This file is filled in as the night goes. Newest state at the top of each section.
+**The honest headline:** less landed than planned. Just after midnight the session hit its usage limit; the hero
+column and the combat pass were built but their second-reviewers died half way and sat for seven hours. They were
+restarted at 07:50. The hero column is in dev483. The combat pass is still in review as this is written.
 
-## 1. What is new this morning (built, reviewed, pushed)
+## 1. What is new this morning (built, reviewed by a second builder, pushed)
 
-(filled in as things land)
+All of it passed the quick check and the long check (78 of 78) on the PC. None of it has been seen on a phone.
 
-## 2. Decisions waiting for you (significant changes we did NOT build)
+- **dev483** is on GitHub and on your Desktop (`skybound-test-dev483.apk`).
+- **Heroes, the left column: the Crew Shelf** (your pick B1, the hairline). Busts on small lit strips, no squares; gold
+  tick = equipped; the hero you look at lifts and gets a blue chevron; small gold arrow = can ascend. REVIEW-column2.md.
+- **Trophy Wall** (new screen, behind Trophies in your profile). Shelves in five groups, boss plaques, nothing paid
+  out. 23 of 30 trophies can be earned today. REVIEW-trophy.md.
+- **Evolution collection** in the card book's Evolve tab: every recipe in pictures, taken ones in full, the rest as
+  dark shapes. Counting starts with this build. REVIEW-evobook.md.
+- **Matte bottom bar:** flat, the open tab no longer gold. REVIEW-navbar.md.
+- **One "what is next" card** under Base, Drone, Research and Forge. REVIEW-pgcard.md.
+- **Luna's art wired in:** mode-page banners, the cloud ring on Home's planet, bigger Store pods, ten rank insignia.
+  REVIEW-lunaart.md.
+- **A fix sweep from ChatGPT's and Luna's review of the above** (REVIEW-sweep1.md): the Trophy Wall lost its "Wall %"
+  header, the secrets count and the thin shelf bars; empty plaque holders are darker; recipe rows are quieter and the
+  main ingredient shows "Lv.3"; the bar's open seat is 18% quieter; Patrol says "Storage full" like Home.
+- **Luna painted all twelve boss and mini-boss busts** (art_src/bosses). They are not in the game yet: they are meant
+  for the boss defeat card in a later combat pass.
 
-Each is a pitch. None is built. Say yes, no or later.
+Still in review, not in dev483: **combat Pass 0 and 1** (a trustworthy combat baseline; clearer enemy warnings; the
+base shows wounds and falls properly). Luna's dome cracks, smoke and hostile-shot core are painted and wait for it.
 
-From ChatGPT (bigger ideas it believes in):
-1. **Combat build identities:** make card combinations support clear playstyles (precision, crowd control, defence, overwhelming power), so the same hero can fight two very different battles.
-2. **Base loadout presets:** save several base set-ups and pick one before a fight.
-3. **A deeper drone identity:** drones that complement different heroes, chosen for how you fight and not for the biggest number.
-4. **Specialisation choices:** at big milestones choose a direction for a weapon, drone or building, not just a bigger number.
-5. **Evolution collection:** the card book becomes a collection of discovered evolutions that rewards experimenting.
-6. **Hero challenges:** optional challenges built round each hero, a reason to use the whole roster.
-7. **Bosses with identities:** bosses remembered for their patterns and phases, not for bigger health bars.
-8. **A training simulator:** try heroes, cards, drones and bases with no rewards and no Fuel.
-9. **Campaign mastery:** optional challenges on cleared stages.
-10. **Planet personalities:** each planet fights differently, not only looks different.
-11. **An evolving base:** the base visibly tells the story of how you played.
-12. **Expedition as the ultimate build experiment.**
+## 2. Decisions waiting for you
 
-From Luna (art-led):
-13. **Purple-night Elite planets** (6 paintings), only if the code wash looks cheap in tonight's pictures.
-14. **Painted evolution bursts**, one per element (6), only if the code ring looks flat.
-15. **A painted base-fall burst**, only if the reused shield shards cannot carry the 1.5 s fall.
-16. **Boss busts** for the defeat card and boss stages (6-8 paintings).
-17. **The Charge Lines art package** (about 11 pieces) painted now for the first event after launch.
-18. **The title and logo verdict:** her title_art and logo_full have waited since 2 Dec.
-19. **Galactic looks** for the first twelve heroes as earned quest looks (about 12 paintings, her biggest commitment).
+Small ones from tonight's work (yes / no each):
 
-From Claude:
-20. **The Trophy Wall as a real screen:** all the art is painted and the plan was approved before the freeze, but it is a new screen, so it is yours to release.
+1. **Home, the lone Supply Pod card.** On stages 2 to 6 it now takes the whole row, centred. This replaces the "two
+   fixed halves" look you approved (DESIGN-DECISIONS 0.1). ChatGPT and Luna both prefer the new one. Keep it?
+2. **Six trophies cannot be earned yet** (Not a Scratch, Clean Kill, Steady Hands, Autopilot Ace, Comeback, Nova
+   Storm): each needs a small counter added inside the fight. Add them?
+3. **Two places are called Trophies:** the new wall, and the old Quests tab that pays 600 crystals in all. Merging
+   them moves crystals, so it is yours. Rename the old tab, or fold it into the wall?
+4. **The top trophy tier (Starmetal) is closed** until a simulation shows it is reachable. Fine to leave closed?
+5. **Bottom bar:** floating as now, or docked to the screen edge? More air (icons 8% smaller or the bar 6 taller)?
+   Should the BATTLE name stay gold?
+6. **Hero column:** level written "Lv.12" (house style) or "Lv 12" smaller, as in the render you approved? Spotlight
+   is two small gold sparkles in the column (the word did not fit over a head): fine, or ask Luna for a small icon?
+7. **Hero column on a short phone** (480 x 800) shows 3 whole heroes, where the squares showed 4. Fine?
+8. **Twelve of eighteen hero portraits are close-ups cut by their picture's edge.** They are drawn with a soft fade
+   for now; six still read as soft squares (Patch, Tundra, Cinder, Tusk, Solstice, Berg). Shall Luna repaint them as
+   cut-out busts? (She has Orbit and Blaze queued already.)
+9. **Luna's Elite painting has no home** in the game yet, and the Store could show the pods bigger still. Want either?
+10. **Caldera's bust** puts the furnace heart in the chest (Luna's reading of the boss). OK?
+11. **The title picture and logo** Luna painted on 2 Dec still wait for your verdict.
+12. **Trophy plan extras not built:** titles, rings round your portrait, a trophy row on the end screen, Share.
 
-## 3. What the team discussed and where we disagreed
+Bigger pitches from the night's brainstorm (none built; say yes, no or later):
 
-(filled in)
+From ChatGPT: combat build identities (card sets that make clear playstyles); base loadout presets; a deeper drone
+identity; specialisation choices at big milestones; hero challenges; bosses remembered for patterns and phases; a
+training simulator (no rewards, no Fuel); campaign mastery challenges; planet personalities; a base that visibly tells
+how you played; Expedition as the ultimate build experiment.
+
+From Luna: purple-night Elite planets (6 paintings); painted evolution bursts (6); a painted base-fall burst; the
+Charge Lines art package for the first event after launch; Galactic looks for the first twelve heroes as earned looks.
+
+(Two of last night's pitches were inside what you approved and are now built: the Trophy Wall and the evolution
+collection. Luna's boss busts are painted.)
+
+## 3. What the team discussed, and where we disagreed
+
+- **Trophy Wall, unearned trophies.** ChatGPT wanted them hidden or greyer; Luna and Claude kept your approved plan
+  (dark outlines, so the shelf shows what exists). Settled: outlines stay, but every number came off the shelf
+  (percent, secrets count, bars), so the wall shows and does not nag.
+- **Trophy "Against the Grain"** was removed by the second reviewer: it rewarded playing against the element, which
+  fights the "favourite hero is viable" rule.
+- **Bottom bar.** All three agree it is right now; ChatGPT says freeze it. Luna checked her icons on the matte bar: no
+  repaint needed.
+- **Evolution rows.** A soft purple light stays on discovered rows (ChatGPT: keep exactly as is; no shimmer).
+- **Boss phases** (for the next combat pass), agreed rules: light tells (a glow that stays), a one-second hush that
+  never hides danger or stops you, a changed posture from the existing pieces; health-bar notches only where a phase
+  really starts at a health mark; no new attacks, health, invulnerability or text.
+- **ChatGPT's last word:** stop iterating on these menus, go to Combat and the remaining preparation pages.
+- Two small notes from ChatGPT are NOT built yet: the Spotlight trophy's pedestal should match its shelf metal, and an
+  empty shelf line at the bottom of Secrets should go.
+- Heroes page notes waiting for the next Heroes sweep: Spotlight pill smaller, the widest heroes sit close to the
+  edge, the element platform glows should be one loudness.
 
 ## 4. Not checked by anyone
 
-- A real phone in the hand, sound by ear, a full play by a person.
+- A real phone in the hand: every picture tonight is from the PC. Touch, scrolling and frame rate are unverified.
+- Sound by ear. A full play by a person.
+- The hero column's lift animation was checked by its numbers, not watched in motion.
+- New trophies and evolutions were placed by test saves, not earned through real play.
