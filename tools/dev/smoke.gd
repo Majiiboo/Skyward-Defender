@@ -261,6 +261,9 @@ func _initialize() -> void:
 	# ---- EVOBOOK: the evolution collection in the card book (DESIGN-DECISIONS N1; REVIEW-evobook.md) ----
 	await _check_evobook()
 	# ---- end EVOBOOK ----
+	# ---- RV_EVOBOOK: the last review of the evolution collection (REVIEW-evobook.md "Review") ----
+	await _check_rv_evobook()
+	# ---- end RV_EVOBOOK ----
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -16328,3 +16331,139 @@ func _evobook_touch(from: Control, what: String) -> void:
 func _evobook_same(a: Dictionary, b: Dictionary) -> bool:
 	return JSON.stringify(JSON.parse_string(JSON.stringify(a))) == JSON.stringify(JSON.parse_string(JSON.stringify(b)))
 # ==== END EVOBOOK ====
+
+# ==== RV_EVOBOOK (the last review of evobook, 9 Dec; REVIEW-evobook.md "Review") ====
+# Saves built here (no save, mid-game, end-game with junk in the record, a dev481-shaped old save) against the book's
+# counts; the total only counts evolutions a player can meet; every sub-tab and both sheets at the smallest screen
+# (480 x 800) for touch size; Back closes the sheet and leaves the book; looking never writes.
+func _check_rv_evobook() -> void:
+	var keep := Progress.read()
+	var f0 := fails
+	var all: Array = HeroCards.collection()
+	var sigs := 0
+	for f in all:
+		if String(f).begins_with("sig_"):
+			sigs += 1
+			_expect(Heroes.shown(String(f).trim_prefix("sig_")), "rv_evobook: %s is counted, so its hero can be met" % String(f))
+	_expect(all.size() - sigs == 9 and sigs == Heroes.pool().size() and all.size() <= Cards.FUSIONS.size(), "rv_evobook: the collection is the 9 shared evolutions + one signature a hero of the pool (%d + %d)" % [all.size() - sigs, sigs])
+	for h in Heroes.pool():
+		for f in HeroCards.evolutions(String(h)):
+			_expect(all.has(String(f)), "rv_evobook: %s of %s's book is in the collection" % [String(f), String(h)])
+	# the saves
+	var full := {}
+	for f in Cards.FUSIONS:
+		full[String(f)] = {"rook": 1234, "frost": 7, "gone_hero": 3}
+	full["retired_evo"] = {"rook": 5}     # an evolution that no longer exists
+	full["burst_fire"] = {"rook": 2}      # a plain card's id
+	full["junk"] = 7                      # an entry of the wrong shape
+	var old: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://tools/dev/save_heroes1.json"))   # (a dev481-shaped save: no record)
+	_expect(typeof(old) == TYPE_DICTIONARY and not (old as Dictionary).has("evo_found"), "rv_evobook: the dev481-shaped test save has no record")
+	var old_d: Dictionary = old if typeof(old) == TYPE_DICTIONARY else {}
+	var mid: Dictionary = old_d.duplicate(true)
+	mid["evo_found"] = {"storm_volley": {"rook": 2, "frost": 1}, "sig_rook": {"rook": 4}, "railstorm": {"frost": 1}, "sig_frost": {"frost": 1.0}}
+	var endg: Dictionary = old_d.duplicate(true)
+	endg["evo_found"] = full
+	var bad: Dictionary = old_d.duplicate(true)
+	bad["evo_found"] = "broken"
+	var n_all := all.size()
+	var mine := HeroCards.evolutions("rook").size()
+	var cases := [
+		[{}, "rook", "0 of %d discovered" % n_all, "With Rook: 0 of %d taken" % mine, "no save"],
+		[old_d, "rook", "0 of %d discovered" % n_all, "With Rook: 0 of %d taken" % mine, "an old save"],
+		[bad, "rook", "0 of %d discovered" % n_all, "With Rook: 0 of %d taken" % mine, "a broken record"],
+		[mid, "rook", "4 of %d discovered" % n_all, "With Rook: 2 of %d taken" % mine, "mid-game, Rook"],
+		[mid, "frost", "4 of %d discovered" % n_all, "With %s: 3 of %d taken" % [String(Heroes.ROSTER["frost"].name), HeroCards.evolutions("frost").size()], "mid-game, Frost"],
+		[endg, "rook", "%d of %d discovered" % [n_all, n_all], "With Rook: %d of %d taken" % [mine, mine], "end-game with junk"],
+		[endg, "berg", "%d of %d discovered" % [n_all, n_all], "With %s: 0 of %d taken" % [String(Heroes.ROSTER["berg"].name), HeroCards.evolutions("berg").size()], "end-game, a hero who took none"],
+	]
+	var host := Control.new()
+	host.size = Vector2(480, 800)
+	root.add_child(host)
+	await process_frame
+	var evo_tab: int = Cards.KIND_ORDER.find("evo")
+	for c in cases:
+		var sv: Dictionary = (c[0] as Dictionary).duplicate(true)
+		var was := JSON.stringify(sv)
+		var bk := HeroCards.show(host, String(c[1]), sv)
+		await process_frame
+		(bk.get_meta("pick_tab") as Callable).call(evo_tab)
+		await process_frame
+		var bd := bk.get_meta("body") as Control
+		var cl := bd.find_child("Count", true, false) as Label
+		_expect(cl != null and cl.text == String(c[2]), "rv_evobook: %s: the count reads %s (%s)" % [String(c[4]), String(c[2]), cl.text if cl != null else "no label"])
+		var hl := bd.find_child("HeroLine", true, false)
+		_expect(hl != null and HeroCards._find_label(hl, String(c[3])) != null, "rv_evobook: %s: the hero's line reads %s" % [String(c[4]), String(c[3])])
+		var rows := 0
+		for rw in bd.find_children("Recipe_*", "Button", true, false):
+			rows += 1
+			var rn := rw as Node
+			var t := int(rn.get_meta("found", -9))
+			var shade := false
+			for e in rn.find_children("Emblem", "TextureRect", true, false):
+				if (e as TextureRect).self_modulate == HeroCards.SHADE_COL:
+					shade = true
+			_expect(shade == (t == 0) and (HeroCards._find_label(rn, HeroCards.HID_NAME) != null) == (t == 0), "rv_evobook: %s: row %s is a dark shape exactly when never taken (%d)" % [String(c[4]), String(rn.name), t])
+		_expect(rows == HeroCards.evolutions(String(c[1])).size(), "rv_evobook: %s: one row an evolution (%d)" % [String(c[4]), rows])
+		_expect(JSON.stringify(sv.get("evo_found")) == JSON.stringify((c[0] as Dictionary).get("evo_found")), "rv_evobook: %s: the book leaves the record it was handed alone" % String(c[4]))   # (the NEW chips keep their own baseline in the save: Unlocks.news, older than this work)
+		bk.queue_free()
+		await process_frame
+	# a discovered evolution locked for THIS hero keeps its padlock and its name, no count (never colour alone)
+	var lk := HeroCards._recipe_row("storm_volley", "Lv.8", 3)
+	_expect(HeroCards._find_label(lk, "Storm Volley") != null and HeroCards._find_label(lk, "Lv.8") != null and lk.find_child("Unknown", true, false) == null, "rv_evobook: a discovered but locked row: its name and its padlock level, no ?")
+	var lk0 := HeroCards._recipe_row("storm_volley", "Lv.8", 0)
+	_expect(HeroCards._find_label(lk0, HeroCards.HID_NAME) != null and HeroCards._find_label(lk0, "Lv.8") != null and lk0.find_child("Unknown", true, false) == null, "rv_evobook: a locked row never taken: Not yet discovered and its padlock level, the ? gives way to the padlock")
+	lk.free()
+	lk0.free()
+	# touch at the smallest screen: every sub-tab of the book, then both sheets and a plain card's sheet
+	var book := HeroCards.show(host, "rook", mid)
+	await process_frame
+	var ctx: Dictionary = book.get_meta("ctx")
+	for i in Cards.KIND_ORDER.size():
+		(book.get_meta("pick_tab") as Callable).call(i)
+		for _w in 45:   # (the tab's press pop shrinks it for a few frames: measured at rest)
+			await process_frame
+		_evobook_touch(book, "rv, 480 x 800, the %s tab" % String(Cards.KIND_ORDER[i]))
+	(book.get_meta("pick_tab") as Callable).call(evo_tab)
+	await process_frame
+	# Back: a tap on a row opens ONE sheet; the phone's Back (AppGuard.close_top_sheet) closes it and the book stays
+	var row := (book.get_meta("body") as Control).find_child("Recipe_storm_volley", true, false) as Button
+	_expect(row != null, "rv_evobook: the Storm Volley row is there")
+	if row != null:
+		row.pressed.emit()
+		await process_frame
+		var open: Array = []
+		for ch in host.get_children():
+			if String(ch.name).begins_with("CardDetail") and not ch.is_queued_for_deletion() and not ch.has_meta("closing"):
+				open.append(ch)
+		_expect(open.size() == 1, "rv_evobook: a tap on a row opens one sheet (%d)" % open.size())
+		if open.size() == 1:
+			var sh := open[0] as Control
+			_expect(int(sh.get_meta("found", -9)) == 3 and sh.find_child("TakenLine", true, false) != null, "rv_evobook: the row's sheet is the discovered one (taken 3 times)")
+			_evobook_touch(sh, "rv, 480 x 800, a discovered evolution's sheet")
+			var AG: GDScript = load("res://app_guard.gd")
+			_expect(bool(AG.close_top_sheet(host)), "rv_evobook: the phone's Back finds a sheet to close")
+			await process_frame
+			await process_frame
+			_expect(not is_instance_valid(sh) or sh.is_queued_for_deletion() or sh.has_meta("closing"), "rv_evobook: Back closes the evolution's sheet")
+			_expect(is_instance_valid(book) and not book.is_queued_for_deletion() and not book.has_meta("closing") and int(book.get_meta("tab", -1)) == evo_tab, "rv_evobook: and the book stays, still on Evolutions")
+	var d_hid := HeroCards.detail(host, "gem_barrage", ctx)
+	await process_frame
+	var l_hid: Control = d_hid.layer
+	_evobook_touch(l_hid, "rv, 480 x 800, an undiscovered evolution's sheet")
+	_expect(int(l_hid.get_meta("found", -9)) == 0 and l_hid.find_child("Go_seeker", true, false) != null and l_hid.find_child("Go_magnet", true, false) != null, "rv_evobook: the undiscovered sheet still leads to its two cards")
+	UIKit.close_sheet(l_hid)
+	var d_card := HeroCards.detail(host, "piercing_rounds", ctx)
+	await process_frame
+	var l_card: Control = d_card.layer
+	_evobook_touch(l_card, "rv, 480 x 800, a plain card's sheet")
+	UIKit.close_sheet(l_card)
+	book.queue_free()
+	host.queue_free()
+	# the record helper never grows what it should not: a wrong-shaped entry, an id that is not an evolution
+	var r0 := Cards.evo_note({"evo_found": {"storm_volley": 4, "junk": "x"}}, "storm_volley", "")
+	_expect(Cards.evo_times(r0, "storm_volley") == 1 and Cards.evo_count(r0) == 1, "rv_evobook: a take over a wrong-shaped entry starts it again at one (no crash)")
+	_expect(Cards.evo_note({}, "retired_evo", "rook").is_empty(), "rv_evobook: an id that is not an evolution is never recorded")
+	Progress.write(keep)
+	await process_frame
+	print("rv_evobook: checked (%d failures of its own)" % (fails - f0))
+# ==== END RV_EVOBOOK ====

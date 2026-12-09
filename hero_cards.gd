@@ -732,9 +732,21 @@ static func ctx_for(save: Dictionary, hero_id: String) -> Dictionary:
 		"pulse": Base.pulse_open(save), "built": _built(save),
 		"found": Cards.evo_found(save)}   # (the collection: which evolutions were taken in a fight, and how often)
 
+# every evolution the collection counts: the shared ones and the signature of each hero a player can meet (review
+# rv_evobook: a signature whose hero is not released yet stays out of the total, so "n of m" can always be filled)
+static func collection() -> Array:
+	var out: Array = []
+	for f in Cards.FUSIONS:
+		var sf := String(f)
+		if sf.begins_with("sig_") and not Heroes.shown(sf.trim_prefix("sig_")):
+			continue
+		out.append(sf)
+	return out
+
 # the collection in words: the whole game's count, and this hero's own
 static func found_text(rec: Dictionary) -> String:
-	return "%d of %d discovered" % [Cards.evo_count(rec), Cards.FUSIONS.size()]
+	var all := collection()
+	return "%d of %d discovered" % [Cards.evo_count(rec, all), all.size()]
 
 static func hero_text(rec: Dictionary, hero_id: String) -> String:
 	var ids := evolutions(hero_id)
