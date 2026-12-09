@@ -127,10 +127,31 @@ func _process(_delta: float) -> bool:
 	_drag_step()
 	if _pending.is_empty():
 		return false
-	if _frames == 10:
+	# CAP_AT=40: the frame CAP_CALL runs at (default 10). CAP_ON=gear.gd: call it on the first node whose script is
+	# that file instead of on the scene (a page shown INSIDE Home with the bottom bar: CAP_SCENE=res://hub.tscn
+	# CAP_META="hub_tab=NavGear" CAP_ON=gear.gd CAP_AT=40)
+	var at_s := OS.get_environment("CAP_AT")
+	if _frames == (int(at_s) if at_s != "" else 10):
 		var args: Array = []
 		for i in range(1, _pending.size()):
 			args.append(_pending[i])
-		current_scene.callv(_pending[0], args)
+		var on: Node = current_scene
+		var on_s := OS.get_environment("CAP_ON")
+		if on_s != "":
+			on = _by_script(root, on_s)
+		if on == null:
+			print("capture.gd: CAP_ON found no node with script ", on_s)
+		else:
+			on.callv(_pending[0], args)
 		_pending = PackedStringArray()
 	return false
+
+func _by_script(n: Node, file: String) -> Node:
+	var s: Script = n.get_script()
+	if s != null and s.resource_path.get_file() == file:
+		return n
+	for c in n.get_children():
+		var got := _by_script(c, file)
+		if got != null:
+			return got
+	return null
