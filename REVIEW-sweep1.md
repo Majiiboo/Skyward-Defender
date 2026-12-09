@@ -79,7 +79,7 @@ To take them again: `OUT=captures_review/sweep1/after bash tools/dev/sweep1_shot
   rule; the seat's strength; tabs do not move; one card takes the row, two share it; one wording).
 - One older check was changed on purpose: it expected "3 secrets left" on the Secrets shelf; it now expects no such
   line. Another expected "Store full" on the Patrol page; it now expects "Storage full".
-- The long check (every way into a fight): see the result in the hand-over message of this work.
+- The long check (every way into a fight): MODES OK: 78 of 78.
 - I looked at every after picture at 960 and 800.
 
 ## What was NOT checked
