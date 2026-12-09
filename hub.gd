@@ -3186,6 +3186,7 @@ func _hero_gift_moment() -> void:
 		"go_text": "FLY WITH HIM", "go": func():
 			get_tree().root.set_meta("gear_page", 0)
 			get_tree().root.set_meta("gear_hero", id)
+			get_tree().root.set_meta("gear_equip", true)   # (R1) "FLY WITH HIM" is his Equip: the Heroes page only VIEWS a linked hero otherwise
 			_on_nav_tap("NavGear", NAV_PATHS["NavGear"])})
 
 # ------------------------------------------------------------- NEW (Unlocks)

@@ -701,6 +701,7 @@ static func sheen(b: Button) -> void:
 	b.set_meta("sheen", true)
 	b.clip_contents = true
 	var band := Control.new()
+	band.name = "Sheen"
 	band.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	band.set_anchors_preset(Control.PRESET_FULL_RECT)
 	var x := [-0.4]
@@ -714,6 +715,15 @@ static func sheen(b: Button) -> void:
 	var tw := b.create_tween().set_loops()
 	tw.tween_method(func(v: float): x[0] = v; band.queue_redraw(), -0.4, 1.4, 0.7).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	tw.tween_interval(2.6)
+
+# A gold button that WAITS (ASCEND while its needs are being collected: DESIGN-DECISIONS.md 0.1, R6) stands still: its
+# sweep is hidden, and shown again when the button is a plain repeatable action (LEVEL UP).
+static func sheen_show(b: Button, on: bool) -> void:
+	if b == null:
+		return
+	var band := b.get_node_or_null("Sheen") as Control
+	if band != null:
+		band.visible = on
 
 # an icon with a number beside it (coins, crystals, parts)
 static func amount(icon: Texture2D, n: int, col: Color, px: float = 18.0, font: int = 13) -> HBoxContainer:

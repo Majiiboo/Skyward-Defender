@@ -31,20 +31,32 @@ static func active(save: Dictionary) -> int:
 	return a if a >= 0 and a < SLOTS and read(save)[a].set else -1
 
 # Store what is worn right now into slot `i` (name "" keeps the old name). Makes it the active one.
-static func save_slot(save: Dictionary, i: int, name: String = "") -> void:
+# `for_hid` (R1, viewed vs equipped): the Heroes page saves a kit for the hero IN VIEW. When he is not the one on duty
+# the kit holds HIM and his weapon (a tap on the kit later puts him on duty), and it is not "the kit in use": he is
+# not worn now. "" = the hero on duty, as ever.
+static func save_slot(save: Dictionary, i: int, name: String = "", for_hid: String = "") -> void:
 	if i < 0 or i >= SLOTS:
 		return
 	var slots := read(save)
 	var raw: Array = []
 	for k in SLOTS:
 		raw.append(_raw(slots[k]))
+	var duty := Heroes.selected(Heroes.read(save))
+	var hid := for_hid if for_hid != "" and Heroes.unlocked(save, for_hid) else duty
 	var gear := GearData.read(save)
+	if hid != duty and typeof(save.get("hero", null)) == TYPE_DICTIONARY:   # his weapon: read from a copy with him in the duty seat (never written)
+		var vc: Dictionary = save.duplicate(true)
+		(vc["hero"] as Dictionary)["selected"] = hid
+		gear.equipped["Weapon"] = GearData.read(vc).equipped["Weapon"]
 	var dr := DroneData.read(save)
 	raw[i] = {"name": name if name != "" else (String(slots[i].name) if slots[i].set else default_name(i)),
 		"gear": gear.equipped.duplicate(), "base": Array(Base.read(save).slots).duplicate(), "turrets": Turrets.read(save).loadout.duplicate(),
-		"drone": {"body": dr.body, "pod": dr.pod}, "hero": Heroes.selected(Heroes.read(save))}   # the hero too (dev172)
+		"drone": {"body": dr.body, "pod": dr.pod}, "hero": hid}   # the hero too (dev172)
 	save["loadouts"] = raw
-	save["loadout_active"] = i
+	if hid == duty:
+		save["loadout_active"] = i
+	elif int(save.get("loadout_active", -1)) == i:
+		save["loadout_active"] = -1   # (the kit in use was saved over with another hero: it is no longer what is worn)
 
 static func rename(save: Dictionary, i: int, name: String) -> void:
 	var slots := read(save)
