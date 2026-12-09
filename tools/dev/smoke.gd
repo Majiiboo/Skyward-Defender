@@ -15045,6 +15045,25 @@ func _check_home_v4() -> void:
 	var d6: Dictionary = await _v4_hub({}, 960)
 	_expect((d6.hub as Node).find_child("PlayButton", true, false) != null and (d6.hub as Node).find_child("MissionCard", true, false) != null, "home v4: an empty old save opens the new Home")
 	await _v4_free(d6)
+	# --- 7. (review 8 Dec) a long goal beside Standard / Elite: "Clear stage 50: Sentinel World + base slot 4" (~310 wide)
+	# beside the toggle widened the whole page past the screen (top bar, card and FIGHT 521 wide at 800). It drops under
+	# the toggle now; the page keeps its 448 and FIGHT its place.
+	for h7: int in [800, 960]:
+		var d7: Dictionary = await _v4_hub(_v4_save(46, 45), h7)
+		var hub7: Control = d7.hub
+		var gb7 := hub7.get("_goal_btn") as Button
+		var tg7 := hub7.find_child("ModeToggle", true, false) as Control
+		gb7.text = "Solstice is strong on Crystal World: level him up   ›"
+		for i in 3:
+			await process_frame
+		var c7 := _v4_rect(hub7, "MissionCard")
+		var f7 := _v4_rect(hub7, "PlayButton")
+		var g7 := gb7.get_global_rect()
+		_expect(tg7 != null and tg7.is_visible_in_tree() and absf(c7.end.x - 464.0) <= 1.0 and fight_at.has(h7) and f7 == fight_at[h7],
+			"home v4 (review): a long goal beside Standard / Elite keeps the card at 448 and FIGHT in place at %d (card %s, FIGHT %s)" % [h7, str(c7), str(f7)])
+		_expect(g7.end.x <= c7.end.x and g7.position.y >= tg7.get_global_rect().end.y - 0.5, "home v4 (review): ... the long goal drops under the toggle, inside the card at %d (%s)" % [h7, str(g7)])
+		_expect(_v4_rect(hub7, "WorldZone").size.y >= float(HUB.get("V4_WORLD_MIN")) - 0.5, "home v4 (review): ... and the world keeps its minimum at %d" % h7)
+		await _v4_free(d7)
 	Progress.write(keep)
 	DevTools.on = was_dev
 	print("home v4: checked (%d failures in all so far)" % fails)

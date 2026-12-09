@@ -10,7 +10,7 @@ drone_tab.gd 1 0 0 0 0 0
 flow.gd 2 0 2 0 0 0
 forge.gd 5 1 2 4 0 0
 gear.gd 11 6 8 15 0 0
-hub.gd 12 8 22 45 0 0
+hub.gd 11 7 20 43 0 0
 modes.gd 1 0 2 0 0 0
 moment.gd 7 2 8 8 0 0
 motion_fx.gd 1 0 1 0 0 0

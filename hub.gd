@@ -748,7 +748,7 @@ var _shortcuts: HBoxContainer = null
 var _mission: PanelContainer = null
 var _ops_row: HBoxContainer = null
 var _face_row: HBoxContainer = null
-var _goal_row: HBoxContainer = null
+var _goal_row: HFlowContainer = null   # (a flow: a goal too long to stand beside Standard / Elite drops to its own line, never past the card)
 var _toggle: Control = null
 var _arrows: Array[Button] = []
 var _el_btn: Button = null           # the element chip (its icon, and "Strong here" when the hero on duty is strong here)
@@ -1087,10 +1087,13 @@ func _mission_card_v4(hs: Dictionary) -> PanelContainer:
 	_twist_box.add_theme_constant_override("v_separation", 4)
 	_twist_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sb.add_child(_twist_box)
-	# WHAT AM I WORKING TOWARD: Standard / Elite (once Elite is open) and the goal line, one tap
-	_goal_row = HBoxContainer.new()
+	# WHAT AM I WORKING TOWARD: Standard / Elite (once Elite is open) and the goal line, one tap. A FLOW (review 8 Dec): a
+	# long goal ("Clear stage 50: Sentinel World + base slot 4", ~310 wide) beside the 148-wide toggle widened the whole
+	# page past the screen; now it drops under the toggle (the card grows one row: content-driven height)
+	_goal_row = HFlowContainer.new()
 	_goal_row.name = "GoalRow"
-	_goal_row.add_theme_constant_override("separation", 8)
+	_goal_row.add_theme_constant_override("h_separation", 8)
+	_goal_row.add_theme_constant_override("v_separation", 4)
 	_goal_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var toggle := PanelContainer.new()
 	toggle.name = "ModeToggle"
