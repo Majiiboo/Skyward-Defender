@@ -13827,7 +13827,7 @@ func _thorn_draw(e: Dictionary, size: float, a: float, bright: float) -> void:
 		var first: float = -float(n - 1) * 0.5 * THORN_STEP + (THORN_STEP * 0.5 * float(sg.side) if n % 2 == 0 else 0.0)
 		for i in n:
 			var d: Vector2 = aim.rotated(first + float(i) * THORN_STEP)
-			draw_line(tip + d * 14.0, tip + d * (40.0 + 70.0 * k), Color(venom, 0.15 + 0.5 * k), 1.6, true)
+			_w_line(tip + d * 14.0, tip + d * (40.0 + 70.0 * k), Color(venom, 0.15 + 0.5 * k), 1.6, true)
 		return
 	# the wall to come: a dotted line across the sky, two posts at its gap
 	var y: float = tip.y + 34.0
@@ -13836,10 +13836,10 @@ func _thorn_draw(e: Dictionary, size: float, a: float, bright: float) -> void:
 	var x: float = 6.0
 	while x < FIELD_W - 6.0:
 		if x + 10.0 < gl or x > gr:
-			draw_line(Vector2(x, y), Vector2(minf(x + 10.0, FIELD_W), y), Color(venom, 0.2 + 0.55 * k), 2.0, true)
+			_w_line(Vector2(x, y), Vector2(minf(x + 10.0, FIELD_W), y), Color(venom, 0.2 + 0.55 * k), 2.0, true)
 		x += 18.0
 	for gx in [gl, gr]:
-		draw_line(Vector2(gx, y - 14.0 - 6.0 * k), Vector2(gx, y + 14.0 + 6.0 * k), Color(0.85, 1.0, 0.6, 0.35 + 0.6 * k), 2.5, true)
+		_w_line(Vector2(gx, y - 14.0 - 6.0 * k), Vector2(gx, y + 14.0 + 6.0 * k), Color(0.85, 1.0, 0.6, 0.35 + 0.6 * k), 2.5, true)
 
 # LUNA'S WALL (5 Dec 2026, art_src/thornwing_wall, tools/cut_thorn_wall.gd -> fx/boss/thorn_wall_seg / _end): her
 # band of mist and brambles laid along each side, overlapping and drifting slowly, and her curled tip closing each
@@ -19000,11 +19000,11 @@ func _c1_draw_cores(c: CanvasItem) -> void:
 		var v := Vector2(eb.vel)
 		if kind == "crescent":   # the Monolith's bow: a dark line along its middle (bright rim, dark core)
 			var d: Vector2 = v.normalized()
-			var rad: float = CRES_W * 0.62
+			var bow: Array = _c1_cres_bow(p, d)
 			var mid: float = d.angle()
-			var half: float = asin(clampf(CRES_W * 0.5 / rad, 0.0, 1.0)) * 0.9
+			var half: float = float(bow[2]) * 0.82
 			c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-			c.draw_arc(p - d * rad * 0.59, rad, mid - half, mid + half, 24, Color(0.08, 0.02, 0.12, 0.85), 2.6)
+			c.draw_arc(bow[0], float(bow[1]), mid - half, mid + half, 24, Color(0.08, 0.02, 0.12, 0.85), 2.6)
 			continue
 		var spec: Array = CORE_OF.get(kind, CORE_OF[""])
 		var r: float = float(spec[0])
@@ -19050,10 +19050,21 @@ func _c1_nimbus_warn() -> void:
 
 # the ghost of a slash where it is going: the bow's hollow edge (Luna's faint bow of light stays under it, on the enemy light sheet)
 func _c1_cres_edge(p: Vector2, d: Vector2, a: float) -> void:
-	var rad: float = CRES_W * 0.62
+	var bow: Array = _c1_cres_bow(p, d)
 	var mid: float = d.angle()
-	var half: float = asin(clampf(CRES_W * 0.5 / rad, 0.0, 1.0))
-	_w_arc(p - d * rad * 0.59, rad, mid - half, mid + half, 28, Color(0.92, 0.6, 1.0, clampf(0.25 + a * 1.5, 0.0, 0.9)), 1.6)
+	var half: float = float(bow[2]) * 0.94
+	_w_arc(bow[0], float(bow[1]), mid - half, mid + half, 28, Color(0.92, 0.6, 1.0, clampf(0.25 + a * 1.5, 0.0, 0.9)), 1.6)
+
+# the bow's middle line as an arc: [its centre, its radius, half its angle]. Luna's painted bow (fx/boss/crescent.png,
+# drawn by _draw_bossfx: its front 13 px ahead of the shot, its tips 150 apart and about 42 px behind its middle) is
+# flatter and sits further back than the code-drawn one, so each has its own arc (review: the dark line of the first
+# version followed the code bow and flew 25 px ahead of her picture)
+func _c1_cres_bow(p: Vector2, d: Vector2) -> Array:
+	if _bfx.has("crescent"):
+		var rl: float = CRES_W * 0.578
+		return [p + d * (2.0 - rl), rl, asin(clampf(CRES_W * 0.5 / rl, 0.0, 1.0)) * 0.97]
+	var rad: float = CRES_W * 0.62
+	return [p - d * rad * 0.59, rad, asin(clampf(CRES_W * 0.5 / rad, 0.0, 1.0))]
 
 # ---- the warm planets: the middle of the sky a little darker (over the painted sky, under the base and everything that moves)
 func _c1_sky_band(bg: String) -> void:
