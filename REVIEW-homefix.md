@@ -144,3 +144,66 @@ Pictures (not in git): `captures_review/homefix/`
 2. Shortcut words: white with a soft shadow. Clear enough on the phone, or do you miss the plaques?
 3. The hero 18% bigger: keep, go to 15 or 20, or back?
 4. Wallets: full numbers up to 999,999 and "1.2M" after. Fine, or would you rather see "1,234k"?
+
+## Review (full review)
+
+A second, independent pass (8 Dec, night) on branch `review-homefix-a`: the builder's branch merged on top of main
+(base 56fc9e30 confirmed), every H row read in the code AND run, my own pictures taken and looked at one by one
+(`captures_review/rv_homefixa/`, 31 pictures, not in git).
+
+**Verdict: the eight rows are built as approved. Two real things found and fixed, nothing else changed.**
+
+| Row | Checked how | Result |
+|---|---|---|
+| H1 | fresh stage 1 at 800 / 960; the hello; Home after the first win; three old save shapes | holds; one fix (below) |
+| H2 | stages 20, 23, 25, 26, 45 and all six planets; every stage 1-60 by script | holds on stages 5 and 10 of a planet; one fix (below) |
+| H3 | picture at rest and a picture WITH A FINGER DOWN (the builder had none) | flat gold, no ornaments, dark text; pressed = a slightly deeper gold, seen; never moves by itself |
+| H4 | all six planets at 960, plus the Lab's running time ("2h 06m", cyan) over the pale Crystal planet | the three words read everywhere with the soft shadow; no plaque needed |
+| H5 | code + the builder's check | Portraits by default, the Settings switch is there |
+| H6 | pictures before / after; the constant | only the hero grew; `HERO_HOME_K` 1.0 puts him back |
+| H7 | Sparks on stage 15 ("Strong here" shows), Rook there (does not); also Rook on the Sentinel World (shows: true); Patrol's five lines; Standard and Elite picked; 12.5M | holds |
+| H8 | the diff: no picture added or changed | holds |
+
+**Fixed in this review**
+
+1. **"Boss" beside "Mini-boss" for the same creature.** From the third planet on, the planet's mini-boss also flies on
+   its stages 2, 4, 6 and 8 (the Smelter of stage 25 is on 22, 24, 26 and 28; 16 such stages in all). Those stages
+   still said "Boss", so stage 25 said "Mini-boss" and stage 26 said "Boss" for the very same Smelter. Now "Boss" is
+   said only where a planet's boss stands; a sky whose only big one is a mini-boss says "Mini-boss" (the game's own
+   list of mini-bosses and bosses decides, StageData.FAMILY_BOSS). Stages 5 and 10 of every planet are unchanged.
+   Side effect, seen: "Mini-boss" is a longer word, so on those stages, on a day with twists, the "+20%" coin chip
+   drops to a second line more often (nothing is cut; the builder already listed this wrap for long twist names).
+2. **The hello said "Your free pod is ready" even when it was not.** The Store's pods are open from the first minute,
+   so a player can open the free pod in the Store before his first win (and a dev481 save still at stage 1 may have
+   opened it on Home already). The hello after the first win now says "Pods hold gear. A free one comes every day."
+   in that case, and "Your free pod is ready. Open it for gear." only when one really waits (picture `rv_w1taken_960`).
+
+**Checked and fine (no change)**
+- Old saves, in the real Home, not only by rule: a dev481 save at stage 26 and one at stage 2 (the card was there
+  before) keep the card and get NO hello; a very old save with no unlock list is not greeted; a dev481 save still at
+  stage 1 loses the card until its first win (as approved) and its free pod is still there afterwards.
+- Every Home entry is still a live button on a full save: profile, Fuel, coins, crystals, menu, Recruit, Lab, Gifts,
+  Map, the two arrows, Enemies, the goal line, Patrol, Supply Pod, Standard / Elite, FIGHT.
+- One gold action: FIGHT is the only gold-filled button on Home (the hello's own SHOW ME is gold while Home is dimmed
+  behind it, which is the moment's rule).
+- FIGHT held down: pressed, stays in its place (its small squash only), and stops being stepped after 0.3 s.
+- The Patrol card's longest lines at 480 x 800 ("Resting till tomorrow", "125.4k coins waiting"): two lines at most,
+  inside the card, nothing cut.
+- Touch audit: 0 small on Home at 800 / 960 / 1100 with four saves. Nothing under the bottom bar, no overlap, no cut
+  text in any of the 31 pictures.
+- No new tween or timer (menu motion still only through Motion); no new colour (only UIKit.T_* tokens); Luna's
+  pictures only placed.
+
+**Checks:** a new block HOMEFIX-RVA in `tools/dev/smoke.gd` (13 checks: the two fixes, the old-save shapes in the real
+Home, FIGHT under a finger, every entry live, one gold, the Patrol lines at 800). SMOKE OK (0 failures).
+Long check after the last code change, in its own save folder: MODES OK: 78 of 78 cases passed.
+
+**NOT checked in this review either:** a real phone (the pressed gold was seen in a PC picture, not under a thumb; the
+18% hero and the shadowed words still want Rudy's eye); sound; Luna and ChatGPT have not seen the pictures. The pressed
+picture was made with a mouse press held by a small throw-away script, not with a finger.
+
+**Still open, as the builder listed (agreed, not changed):** the pod card alone on the right for stages 2-6 (question
+1); "Storage full" on Home against "Store full" on the Patrol page; DESIGN-DECISIONS.md rows H1-H8 still read
+APPROVED, not BUILT; CLAUDE.md, README-RUDY.md, What's New and the build number untouched; the motion-lint ratchet not
+lowered (smoke still prints "10 count(s) went down", as before this work). One more for the list: the three helper
+scripts `tools/dev/homefix_*.sh` use the save folder `skybound_sim_homefix` (safe, separate from the real save).
