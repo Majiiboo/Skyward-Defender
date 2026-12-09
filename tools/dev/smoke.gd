@@ -7758,7 +7758,8 @@ func _check_gameplay_polish() -> void:
 	# hero; the spit warning over the bug's body, on the very point the shot leaves from
 	var d0 := bsrc.find("func _draw() -> void:")
 	_expect(bsrc.find("\t_draw_fire_patches()", d0) < bsrc.find("\t_draw_lanes()", d0) and bsrc.find("\t_draw_lava_pools()", d0) < bsrc.find("\t_draw_lanes()", d0), "polish: the burning ground is drawn under lanes, gems and shots")
-	_expect(bsrc.contains("_eb_layer.draw.connect(_draw_eb_layer)") and bsrc.find("_eb_layer.draw.connect") > bsrc.find("add_child(_rig_view)") and bsrc.find("_eb_layer.draw.connect") < bsrc.find("add_child(_fx)") and bsrc.contains("_eb_layer.queue_redraw()"), "polish: the enemy shots have their own layer between the hero and the light layer")
+	_expect(bsrc.contains("_eb_layer.draw.connect(_draw_eb_layer)") and bsrc.find("_eb_layer.draw.connect") > bsrc.find("add_child(_rig_view)") and bsrc.find("_eb_layer.draw.connect") > bsrc.find("add_child(_fx)") and bsrc.contains("_eb_layer.queue_redraw()"), "polish: the enemy shots have their own layer above the hero and (c1warn) above his light")
+	_check_c1warn()   # c1warn: its own block is at the end of this file
 	var es := bsrc.substr(bsrc.find("func _draw_enemy_shots(c: CanvasItem)"), 9000)
 	es = es.substr(0, es.find("\nfunc ", 10))
 	_expect(not es.contains("self") and es.contains("for eb in enemy_bullets:") and not bsrc.substr(d0, bsrc.find("\nfunc ", d0 + 10) - d0).contains("for eb in enemy_bullets:"), "polish: every enemy shot is drawn on the shot layer, none in the fight's own _draw")
@@ -16155,3 +16156,95 @@ func _check_heroes1_review() -> void:
 		"heroes1 review: both kit saves of the page name the hero in view, and no path hands the page the duty hero's weapon view")
 	print("heroes1 review: checked (%d failures in all so far)" % fails)
 # ==== END HEROES1 ====
+
+# ==== c1warn ==== COMBAT-PLAN pass 1, the SEEING half (REVIEW-c1warn.md): the sheets' order, the warning pen, the
+# hostile shots' dark core, the hero's outline and his clearing in the light, the damage numbers' ceiling, the softer
+# boss flash. (Called from _check_gameplay_polish, whose own layer check this pass changed.)
+func _check_c1warn() -> void:
+	var bsrc := FileAccess.get_file_as_string("res://battle.gd")
+	var f0 := fails
+	# 1. the sheets over the world, bottom to top: hero, friendly light, enemy shots, enemy light, warnings, HUD
+	var r0 := bsrc.find("func _ready() -> void:")
+	var o_hero := bsrc.find("add_child(_rig_view)", r0)
+	var o_fx := bsrc.find("add_child(_fx)", r0)
+	var o_eb := bsrc.find("add_child(_eb_layer)", r0)
+	var o_c1 := bsrc.find("\t_c1_sheets()", r0)
+	var o_hc := bsrc.find("add_child(_hc)", r0)
+	_expect(o_hero > 0 and o_hero < o_fx and o_fx < o_eb and o_eb < o_c1 and o_c1 < o_hc, "c1warn: the sheets are added hero, friendly light, enemy shots, (enemy light, warnings), HUD")
+	var sh := bsrc.substr(bsrc.find("func _c1_sheets() -> void:"), 700)
+	_expect(sh.find("add_child(_eb_light)") > 0 and sh.find("add_child(_eb_light)") < sh.find("add_child(_warn)") and sh.contains("_eb_light.draw.connect(_draw_bossfx)"), "c1warn: the enemy's painted light sits under the warning sheet and draws Luna's boss shots")
+	var rd := bsrc.substr(bsrc.find("func _c1_redraw() -> void:"), 600)
+	_expect(rd.find("_fx.queue_redraw()") < rd.find("_eb_layer.queue_redraw()") and rd.find("_eb_layer.queue_redraw()") < rd.find("_eb_light.queue_redraw()") and rd.find("_eb_light.queue_redraw()") < rd.find("_warn.queue_redraw()"), "c1warn: the sheets are redrawn bottom to top (the shots' notes reach the enemy light sheet in the same frame)")
+	var fxs := bsrc.substr(bsrc.find("func _draw_fx() -> void:"), 1500)
+	_expect(not fxs.contains("\t_draw_bossfx()"), "c1warn: the friendly light sheet no longer draws the enemy's light")
+	# 2. every warning helper draws with the pen (no stroke on the world's own sheet), and nothing filled on the pen
+	for fn: String in ["_draw_spot(s: Dictionary, still: bool)", "_draw_strikes()", "_sting_draw(e: Dictionary, size: float)", "_draw_boss_warn(e: Dictionary, _size: float)", "_c1_nimbus_warn()", "_c1_lane_edge(x: float, k: float, gold: Color)"]:
+		var at := bsrc.find("func " + fn)
+		var body := bsrc.substr(at, bsrc.find("\nfunc ", at + 10) - at)
+		_expect(at > 0 and not body.contains("\tdraw_arc(") and not body.contains("\tdraw_line(") and not body.contains("\tdraw_polyline(") and (body.contains("_w_arc(") or body.contains("_w_line(") or body.contains("_w_poly(")), "c1warn: %s draws its warning with the pen" % fn.get_slice("(", 0))
+	var lob := bsrc.substr(bsrc.find("func _lob_shadows() -> void:"), 900)
+	_expect(lob.contains("Backdrop.dot(self, at, sr") and lob.contains("_w_arc(at, LOB_R,") and lob.contains("lerpf(1.9, 1.0, u)"), "c1warn: a lob keeps its dark disc on the ground; its ring is on the warning sheet and CLOSES")
+	var bn = load("res://battle.gd").new()
+	bn._w_line(Vector2.ZERO, Vector2(10, 0), Color.RED, 2.0, true)
+	bn._w_arc(Vector2.ZERO, 12.0, 0.0, TAU, 16, Color.RED, 2.0, true)
+	bn._w_poly(PackedVector2Array([Vector2.ZERO, Vector2(4, 4)]), Color.RED, 1.0, true)
+	bn._w_ell(Vector2.ZERO, 10.0, 4.0, Color.RED, 1.2)
+	_expect((bn._wq as Array).size() == 4 and int(bn._wq[0][0]) == 0 and int(bn._wq[1][0]) == 1 and int(bn._wq[3][0]) == 2, "c1warn: the pen notes lines, arcs and polylines for the warning sheet")
+	var dw := bsrc.substr(bsrc.find("func _c1_draw_warn() -> void:"), 1500)
+	_expect(dw.find("WARN_INK") > 0 and dw.find("WARN_INK") < dw.find("_warn.draw_line(it[1], it[2], it[3], it[4], true)") and not dw.contains("draw_circle") and not dw.contains("draw_colored_polygon"), "c1warn: every warning stroke gets its dark edge first; the sheet draws nothing filled")
+	_expect(float(bn.WARN_INK.get_luminance()) < 0.05 and float(bn.WARN_INK_W) >= 2.0, "c1warn: the edge is dark and wider than its stroke")
+	# 3. hostile shots: a dark core in a bright rim, a tail below it (the stand-in until fx/hostile_core.png)
+	var ct: Texture2D = bn._c1_core_tex()
+	var ci: Image = ct.get_image()
+	var cc: Vector2 = Vector2(ci.get_width(), ci.get_height()) * Vector2(bn.CORE_AT)
+	var core_px: Color = ci.get_pixelv(Vector2i(cc))
+	var rim_px: Color = ci.get_pixelv(Vector2i(cc + Vector2(ci.get_width() * float(bn.CORE_RIM) * 0.85, 0.0)))
+	var tail_px: Color = ci.get_pixelv(Vector2i(cc + Vector2(0.0, ci.get_width() * float(bn.CORE_RIM) * 1.6)))
+	var out_px: Color = ci.get_pixelv(Vector2i(2, ci.get_height() - 3))
+	if not ResourceLoader.exists("res://fx/hostile_core.png"):
+		_expect(core_px.get_luminance() < 0.12 and core_px.a > 0.85 and rim_px.get_luminance() > 0.9 and rim_px.a > 0.9 and tail_px.a > 0.15 and tail_px.a < 0.9 and out_px.a < 0.02, "c1warn: the hostile shot stand-in is a dark core in a bright rim with a fading tail (core %s, rim %s, tail %s)" % [str(core_px), str(rim_px), str(tail_px)])
+	_expect(not (bn.CORE_OF as Dictionary).has("msl") and (bn.CORE_OF as Dictionary).has("") and bsrc.contains("if kind == \"msl\" or p.x < -100.0:"), "c1warn: every hostile shot kind has a core (a homing missile is a little Dart: none)")
+	# 4. damage numbers: at most DMG_CAP on screen; a crowded screen sums per bug; a crit always shows
+	bn._dmg_numbers = true
+	bn.time_alive = 10.0
+	for i in 60:
+		bn._show_dmg({"id": i, "pos": Vector2(8.0 * i, 100.0), "r": 10.0, "hp_max": 100.0}, 1.0, false)
+	bn.time_alive = 10.3
+	bn._flush_dmg()
+	var n1: int = bn._c1_dmg_count()
+	_expect(n1 == int(bn.DMG_CAP) and (bn._dmg_acc as Dictionary).size() == 60 - n1, "c1warn: 60 bugs hit at once show %d numbers (the ceiling), the rest go on adding up (%d)" % [n1, n1])
+	bn._show_dmg({"id": 3, "pos": Vector2(40, 100), "r": 10.0, "hp_max": 100.0}, 4.0, true)
+	_expect(int(bn._c1_dmg_count()) == int(bn.DMG_CAP) and bool((bn.floaters as Array).back().big), "c1warn: a crit on a full screen takes the place of the oldest small number")
+	bn._show_dmg({"id": 59, "pos": Vector2(40, 100), "r": 10.0, "hp_max": 100.0}, 80.0, false)
+	bn._flush_dmg(59)
+	_expect(int(bn._c1_dmg_count()) == int(bn.DMG_CAP) and String((bn.floaters as Array).back().text) == str(roundi(81.0 * float(bn.DMG_SHOW))), "c1warn: a big hit (most of a bug's health) shows on a full screen too")
+	bn._flush_dmg(58)
+	_expect(not (bn._dmg_acc as Dictionary).has(58) and int(bn._c1_dmg_count()) == int(bn.DMG_CAP), "c1warn: a dead bug's small last number is dropped on a full screen, not queued")
+	(bn.floaters as Array).clear()
+	(bn._dmg_acc as Dictionary).clear()
+	bn._flush_dmg()
+	bn._show_dmg({"id": 1, "pos": Vector2(40, 100), "r": 10.0, "hp_max": 100.0}, 1.0, false)
+	bn.time_alive = 10.3 + float(bn.DMG_BATCH) + 0.02
+	bn._flush_dmg()
+	_expect(int(bn._c1_dmg_count()) == 1, "c1warn: on a quiet screen a bug's number still shows after a quarter second")
+	_expect(int(bn.DMG_CROWD) < int(bn.DMG_CAP) and float(bn.DMG_BATCH_BUSY) > float(bn.DMG_BATCH) * 2.0, "c1warn: a busy screen sums a bug's hits for longer")
+	# 5. the boss burst's flash: brief, partial, none under Reduce motion
+	var bh := bsrc.substr(bsrc.find("func _boss_scene_hud(e: Dictionary) -> void:"), 900)
+	_expect(float(bn.BOSS_FLASH_A) <= 0.4 and float(bn.BOSS_FLASH_T) <= 0.3 and bh.contains("BOSS_FLASH_A * fa * fa") and bh.contains("not (fmo != null and fmo.reduced)") and not bh.contains("0.9 * fa * fa"), "c1warn: the boss flash is brief and partial, and off under Reduce motion")
+	# 6. the hero: a dark outline in the fight only; friendly light held back over him
+	var pv := PilotRigView.new()
+	_expect(not pv.ink and pv.get("_ink") != null and (pv.get("_ink") as Node2D).get_index() < (pv.get("_rim") as Node2D).get_index() and PilotRigView.INK_COL.get_luminance() < 0.08, "c1warn: the hero's ink outline sits behind his rim, off unless the fight asks")
+	pv.free()
+	_expect(bsrc.contains("_rig_view.ink = true") and not FileAccess.get_file_as_string("res://hub.gd").contains(".ink = true"), "c1warn: only the fight turns the outline on")
+	var lm: Material = bn._c1_light_mat(null)
+	_expect(lm is ShaderMaterial and (lm as ShaderMaterial).shader.code.contains("render_mode blend_add") and float((lm as ShaderMaterial).get_shader_parameter("keep")) <= 0.6 and float((lm as ShaderMaterial).get_shader_parameter("keep")) >= 0.3, "c1warn: the friendly light sheet still adds light, and keeps only part of it right over the hero")
+	# 7. the small machines' outline, the warm sky's band
+	_expect((bn.INK_BUGS as Dictionary).has("shardling") and (bn.INK_BUGS as Dictionary).has("sliver") and (bn.INK_BUGS as Dictionary).has("coal") and bsrc.contains("\t_c1_bug_ink(e, size, ang, a)"), "c1warn: Shardlings, Slivers and Hot Coals get a dark outline under the body")
+	for k: String in bn.INK_BUGS:
+		_expect(EnemyRig.is_machine(k), "c1warn: %s is drawn as one machine picture (the outline needs that)" % k)
+	_expect((bn.SKY_BAND as Dictionary).has("magma") and float(bn.SKY_BAND.magma) > 0.1 and float(bn.SKY_BAND.magma) <= 0.4 and not (bn.SKY_BAND as Dictionary).has("hive_a"), "c1warn: only the warm sky gets the darker middle, and gently")
+	# 8. only danger closes inward: the friendly marks that used to shrink are still, or fade in; a shooter's aim mark is on the pen
+	_expect(bsrc.contains("_sp_pic(\"mark\", o.pos, 96.0, time_alive * 1.5") and not bsrc.contains("150.0 - 70.0 * k") and FileAccess.get_file_as_string("res://pilot_rig_view.gd").contains("var d := maxf(2.0, h / 24.0)") and bsrc.contains("var lr: float = lerpf(18.0, 10.0, la)") and bsrc.contains("_w_arc(at, r, 0.0, TAU, 20, c, 1.5, true)"), "c1warn: the orbital mark and the Aegis band no longer close inward; the dive mark does")
+	bn.free()
+	print("c1warn: checked (%d failures)" % (fails - f0))
+# ==== END c1warn ====

@@ -557,18 +557,22 @@ func _ready() -> void:
 	_fx = Node2D.new()
 	var fx_mat := CanvasItemMaterial.new()
 	fx_mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-	_fx.material = fx_mat
+	_fx.material = _c1_light_mat(fx_mat)   # c1warn: the friendly light is held back right over the hero, so his own effects never cover him
 	if PilotRig.ENABLED:
 		_rig_view = PilotRigView.new()
 		_rig_view.fight = true   # a hero with fight pieces flies from above, in moving parts (HeroFight)
+		_rig_view.ink = true     # c1warn: a thin dark outline, so he reads inside his own light
 		_rig_view.height = PILOT_HEIGHT
 		add_child(_rig_view)
-	_eb_layer = Node2D.new()   # the enemy shots: above the hero, under the light layer (_draw_eb_layer)
-	_eb_layer.draw.connect(_draw_eb_layer)
-	add_child(_eb_layer)
+	# c1warn (COMBAT-PLAN pass 1): the sheets over the world, bottom to top: the hero, the FRIENDLY light, the enemy
+	# shots, the enemy's painted light, the WARNING sheet (every danger mark, hollow with a dark edge), the HUD
 	_fx.draw.connect(_draw_fx)
 	HomeProp.load_drone()   # Wingman Drone card
 	add_child(_fx)
+	_eb_layer = Node2D.new()   # the enemy shots: above the hero AND his light (_draw_eb_layer)
+	_eb_layer.draw.connect(_draw_eb_layer)
+	add_child(_eb_layer)
+	_c1_sheets()   # the enemy's painted light (_eb_light), then the warning sheet (_warn)
 	# the top bar (and boss bar, NEW ENEMY card) on a layer above the pilot and effects but
 	# below the menus, so he flies BEHIND it when he leaves the stage
 	_hc = Node2D.new()
@@ -1852,20 +1856,7 @@ func _draw_ways() -> void:   # on the light layer
 		else:
 			var n: Vector2 = (b - a).orthogonal().normalized() * sin(time_alive * 30.0) * 2.0
 			_fx.draw_polyline(PackedVector2Array([a, a.lerp(b, 0.5) + n, b]), Color(1.0, 0.8, 0.3, 0.8), 1.5, true)
-	for e in enemies:   # a Nimbus about to strike: the line the lightning will take
-		var w: float = float(e.get("bolt_w", 0.0))
-		if w <= 0.0:
-			continue
-		var k: float = 1.0 - w / BOLT_WARN
-		var x: float = e.pos.x
-		var y0: float = e.pos.y + float(e.r) * 0.6
-		var y1: float = BASE_Y - DOME_RY - 8.0
-		var flick: float = 0.5 + 0.5 * sin(time_alive * (26.0 + 30.0 * k))
-		var y := y0
-		while y < y1:   # a dashed line that fills in as the strike nears
-			_fx.draw_line(Vector2(x, y), Vector2(x, minf(y + 6.0 + 10.0 * k, y1)), Color(1.0, 0.92, 0.35, (0.3 + 0.6 * k) * (0.6 + 0.4 * flick)), 1.5 + 1.5 * k, true)
-			y += 18.0
-		_fx.draw_arc(Vector2(e.pos), float(e.r) * (1.5 - 0.3 * k), 0.0, TAU, 24, Color(1.0, 0.95, 0.5, 0.35 + 0.5 * k * flick), 1.5, true)
+	# (c1warn: a Nimbus about to strike, the line its lightning will take, is a WARNING: on the warning sheet now, _c1_nimbus_warn)
 
 # ENEMY BRAINS (Rudy 2026-12-02: enemies should not just "come down, get shot, die"; they think a little outside
 # the box in how they move and shoot, without being super hard). The hero fires STRAIGHT UP, so a smart bug is
@@ -2312,28 +2303,28 @@ func _draw_spot(s: Dictionary, still: bool) -> void:
 	var a: float = smoothstep(0.0, 0.1, float(s.t))
 	var hot: Color = col.lerp(Color.WHITE, smoothstep(0.75, 1.0, u) * 0.6)
 	if float(s.t) < 0.22:   # where it came from: a thin line from the spotter, for a blink
-		draw_line(Vector2(s.from), at, Color(col, 0.35 * (1.0 - float(s.t) / 0.22)), 1.0, true)
+		_w_line(Vector2(s.from), at, Color(col, 0.35 * (1.0 - float(s.t) / 0.22)), 1.0, true)
 	Backdrop.dot(self, at, SPOT_R, Color(col.darkened(0.55), (0.1 + 0.22 * u) * a))
 	var spin: float = 0.0 if still else float(s.t) * 0.8
 	match fam:
 		0:   # the Hive's mortar: a splat-ring, blobs of goo round the edge
-			draw_arc(at, SPOT_R, 0.0, TAU, 40, Color(hot, 0.75 * a), 2.0, true)
+			_w_arc(at, SPOT_R, 0.0, TAU, 40, Color(hot, 0.75 * a), 2.0, true)
 			for i in 9:
 				var ang: float = float(s.ph) + TAU * i / 9.0
 				var wob: float = 0.0 if still else sin(float(s.t) * 9.0 + i) * 1.2
 				Backdrop.dot(self, at + Vector2(cos(ang), sin(ang)) * (SPOT_R + 1.5 * sin(i * 2.3)), 3.2 + (i % 3) * 0.9 + wob, Color(hot, 0.7 * a))
 		1:   # the Scrap's artillery: a crosshair
-			draw_arc(at, SPOT_R, 0.0, TAU, 40, Color(hot, 0.8 * a), 1.8, true)
+			_w_arc(at, SPOT_R, 0.0, TAU, 40, Color(hot, 0.8 * a), 1.8, true)
 			for i in 4:
 				var d := Vector2.RIGHT.rotated(i * PI * 0.5)
-				draw_line(at + d * (SPOT_R - 9.0), at + d * (SPOT_R + 7.0), Color(hot, 0.9 * a), 2.0, true)
-				draw_line(at + d * 4.0, at + d * 10.0, Color(hot, 0.7 * a), 1.4, true)
+				_w_line(at + d * (SPOT_R - 9.0), at + d * (SPOT_R + 7.0), Color(hot, 0.9 * a), 2.0, true)
+				_w_line(at + d * 4.0, at + d * 10.0, Color(hot, 0.7 * a), 1.4, true)
 		_:   # the others: a ring with six notches, turning slowly
-			draw_arc(at, SPOT_R, 0.0, TAU, 40, Color(hot, 0.75 * a), 1.8, true)
+			_w_arc(at, SPOT_R, 0.0, TAU, 40, Color(hot, 0.75 * a), 1.8, true)
 			for i in 6:
 				var d2 := Vector2.RIGHT.rotated(spin + i * TAU / 6.0)
-				draw_line(at + d2 * (SPOT_R - 6.0), at + d2 * (SPOT_R + 3.0), Color(hot, 0.85 * a), 2.0, true)
-	draw_arc(at, lerpf(SPOT_R * SPOT_OPEN, SPOT_R, u), 0.0, TAU, 48, Color(hot, (0.3 + 0.6 * u) * a), 1.6 + 1.4 * u, true)   # the closing ring
+				_w_line(at + d2 * (SPOT_R - 6.0), at + d2 * (SPOT_R + 3.0), Color(hot, 0.85 * a), 2.0, true)
+	_w_arc(at, lerpf(SPOT_R * SPOT_OPEN, SPOT_R, u), 0.0, TAU, 48, Color(hot, (0.3 + 0.6 * u) * a), 1.6 + 1.4 * u, true)   # the closing ring
 
 # --- the homing missiles
 func _msl_live() -> int:
@@ -2635,7 +2626,7 @@ func _sting_draw(e: Dictionary, size: float) -> void:
 		return
 	var dir: Vector2 = to.normalized()
 	var a: Vector2 = Vector2(e.pos) + dir * size * 0.3
-	draw_line(a, a + dir * _sting_next_len(e) * STING_FLICK, Color(0.55, 1.0, 0.45, 0.3 * fk), 2.0, true)
+	_w_line(a, a + dir * _sting_next_len(e) * STING_FLICK, Color(0.55, 1.0, 0.45, 0.3 * fk), 2.0, true)
 
 # --- the Spitter's lob: a goo glob in an arc from `from` to `to` (onto the dome when `base`)
 func _lob(from: Vector2, to: Vector2, base: bool) -> void:
@@ -2677,8 +2668,11 @@ func _lob_shadows() -> void:
 		var u: float = clampf(float(eb.lt) / maxf(float(eb.lT), 0.01), 0.0, 1.0)
 		var at: Vector2 = eb.to
 		var sr: float = LOB_R * (0.55 + 0.45 * u)
-		Backdrop.dot(self, at, sr, Color(0.0, 0.0, 0.0, 0.16 + 0.2 * u))
-		draw_arc(at, sr, 0.0, TAU, 24, Color(0.78, 0.45, 1.0, 0.25 + 0.45 * u), 1.5, true)
+		Backdrop.dot(self, at, sr, Color(0.0, 0.0, 0.0, 0.16 + 0.2 * u))   # the dark disc stays on the ground, under him
+		# c1warn: the RING is the warning, so it is on the warning sheet: the splash's true edge, and a ring closing onto it
+		# (danger contracts: the old ring grew with the shadow)
+		_w_arc(at, LOB_R, 0.0, TAU, 24, Color(0.78, 0.45, 1.0, 0.35 + 0.45 * u), 1.5, true)
+		_w_arc(at, LOB_R * lerpf(1.9, 1.0, u), 0.0, TAU, 24, Color(0.86, 0.6, 1.0, 0.2 + 0.5 * u), 1.2, true)
 
 # a lob drawn (its shadow ring is _lob_shadows): the glob growing as it rises and shrinking as it falls
 func _lob_draw(c: CanvasItem, eb: Dictionary) -> void:
@@ -3001,8 +2995,7 @@ func _mis_draw(e: Dictionary, size: float, ang: float) -> void:
 		var pp: Vector2 = e.mpp
 		var pul: float = 0.6 + 0.4 * sin(time_alive * 9.0 + float(e.ph))
 		var pr: float = Backdrop.POD_D * 0.5 * FIELD_W / 480.0 + 3.0
-		Backdrop.dot(self, pp, pr * 1.25, Color(1.0, 0.65, 0.2, 0.12 * pul))
-		draw_arc(pp, pr, 0.0, TAU, 32, Color(1.0, 0.68, 0.25, 0.4 + 0.4 * pul), 2.5, true)
+		_w_arc(pp, pr, 0.0, TAU, 32, Color(1.0, 0.68, 0.25, 0.4 + 0.4 * pul), 2.5, true)   # (c1warn: hollow, on the warning sheet; its soft filled glow is gone)
 
 # --- Rebuild: a bolt has reached its machine
 func _rebuild_start(m: Dictionary) -> void:
@@ -3154,10 +3147,10 @@ func _draw_brains(e: Dictionary, size: float) -> void:
 		var at: Vector2 = _brain_aim(e, Vector2(e.pos), 200.0 if shot == "rivet" else (230.0 if shot == "laser" else (185.0 if shot == "arc" else (170.0 if shot == "shard" else (150.0 if shot == "lava" else 135.0)))))   # (the speeds of the hover shot)
 		var c := Color(1.0, 0.45, 0.35, 0.25 + 0.55 * wk)
 		var r: float = 13.0 - 5.0 * wk
-		draw_arc(at, r, 0.0, TAU, 20, c, 1.5, true)
+		_w_arc(at, r, 0.0, TAU, 20, c, 1.5, true)   # (c1warn: a shooter s aim mark is a warning: on the warning sheet)
 		for k in 4:   # four ticks closing on the spot
 			var d := Vector2.RIGHT.rotated(PI * 0.5 * k)
-			draw_line(at + d * (r + 2.0), at + d * (r + 7.0), c, 1.5, true)
+			_w_line(at + d * (r + 2.0), at + d * (r + 7.0), c, 1.5, true)
 
 # captures (tools/dev/capture.gd CAP_CALL="_dbg_brains|sidestep"): one habit staged in the sky
 func _dbg_brains(which: String) -> void:
@@ -5609,12 +5602,13 @@ func _show_dmg(e: Dictionary, dmg: float, crit: bool, mult: float = 1.0) -> void
 		return
 	if dmg <= 0.0:
 		return
-	if crit:
-		_float_text(e.pos + Vector2(0, -float(e.r) - 10.0), str(roundi(dmg * DMG_SHOW)), Color(1.0, 0.82, 0.32), true)
+	if crit:   # (c1warn: a crit always shows; on a full screen it takes the place of the oldest small number)
+		_c1_dmg_float(e.pos + Vector2(0, -float(e.r) - 10.0), str(roundi(dmg * DMG_SHOW)), Color(1.0, 0.82, 0.32), true, true)
 		return
 	var a: Dictionary = _dmg_acc.get(int(e.id), {"v": 0.0, "t": time_alive, "m": mult})
 	a.v = float(a.v) + dmg
 	a.pos = e.pos + Vector2(0, -float(e.r) - 6.0)
+	a["hm"] = float(e.get("hp_max", 0.0))   # (c1warn: a BIG hit is one that took DMG_BIG of the bug's whole health)
 	_dmg_acc[int(e.id)] = a
 
 func _dmg_col(mult: float) -> Color:
@@ -5624,12 +5618,22 @@ func _dmg_col(mult: float) -> Color:
 
 # show what a bug has taken so far (its id; -1 = every bug whose batch is due)
 func _flush_dmg(id: int = -1) -> void:
+	# c1warn, DENSITY-AWARE NUMBERS (COMBAT-PLAN pass 1; 40-70 numbers at once were measured): at most DMG_CAP damage
+	# numbers on screen. On a busy screen (DMG_CROWD of them) a bug's hits add up for longer (DMG_BATCH_BUSY), so each
+	# bug shows ONE number; at the cap a bug keeps adding up until there is room. Crits and big hits (DMG_BIG of a
+	# bug's health in one batch) always show: they take the place of the oldest small number.
 	var done: Array = []
+	if id < 0:
+		_dn_live = _c1_dmg_count()
+	var wait: float = DMG_BATCH if _dn_live < DMG_CROWD else DMG_BATCH_BUSY
 	for k in _dmg_acc:
 		var a: Dictionary = _dmg_acc[k]
-		if int(k) == id or (id < 0 and time_alive - float(a.t) >= DMG_BATCH):
+		var dead: bool = int(k) == id
+		if dead or (id < 0 and time_alive - float(a.t) >= wait):
+			var big: bool = float(a.v) >= DMG_BIG * float(a.get("hm", 0.0)) and float(a.get("hm", 0.0)) > 0.0
 			if float(a.v) * DMG_SHOW >= 0.5:
-				_float_text(Vector2(a.get("pos", Vector2.ZERO)), str(roundi(float(a.v) * DMG_SHOW)), _dmg_col(float(a.get("m", 1.0))))
+				if not _c1_dmg_float(Vector2(a.get("pos", Vector2.ZERO)), str(roundi(float(a.v) * DMG_SHOW)), _dmg_col(float(a.get("m", 1.0))), false, big) and not dead:
+					continue   # no room: it goes on adding up (a dead bug's last small number is simply dropped)
 			done.append(k)
 	for k in done:
 		_dmg_acc.erase(k)
@@ -8170,6 +8174,7 @@ func _crown_tex() -> Texture2D:
 # ------------------------------------------------------------------ drawing
 
 func _draw() -> void:
+	_wq.clear()   # c1warn: this frame s warning strokes (the pen: _w_line, _w_arc, _w_poly), drawn on the warning sheet
 	var fsize := Vector2(FIELD_W, FIELD_H)
 	var sec := StageData.sector(_cstage())
 	draw_rect(Rect2(Vector2(0, -_safe_top - 20.0), get_viewport_rect().size + Vector2(0, 40.0)), sec.sky_bot)
@@ -8179,6 +8184,7 @@ func _draw() -> void:
 		Backdrop.draw_sky_palette(self, fsize, _stars, time_alive, sec.sky_top, sec.sky_bot, sec.glow, soldier_pos.x / FIELD_W - 0.5)
 		Backdrop.draw_horizon(self, fsize, BASE_Y, elite, _city, time_alive, sec.rim)
 	Backdrop.draw_crown(self, _crown_tex(), FIELD_W, CROWN_RIM, String(sec.get("bg", "")))   # a Campaign fight: the enemies' planet at the top of the sky, behind everything (REVIEW-fight-top.md)
+	_c1_sky_band(String(sec.get("bg", "")))   # c1warn: the warm planets, the middle of the sky a little darker, so orange bugs do not melt into it
 	_sp_draw_dim()   # SET-PIECES: the hush dims the sky (the base, the bugs and the hero stay lit)
 	Backdrop.draw_base_shade(self, Vector2(FIELD_W * 0.5, BASE_Y), DOME_RX, DOME_RY)
 	Backdrop.draw_force_field(self, Vector2(FIELD_W * 0.5, BASE_Y), DOME_RX, DOME_RY, clampf(shield / shield_max, 0.0, 1.0), clampf(hull / hull_max, 0.0, 1.0), time_alive, elite, hit_t, _p2.get("dome_shell"), _theme_col)   # a whole theme fielded: the shield in its colour (Base.THEMES)
@@ -8192,6 +8198,7 @@ func _draw() -> void:
 	if STYLES:
 		_lob_shadows()   # ENEMY STYLES: where the Spitters' lobs will land (under the hero)
 	_draw_spots()   # SPOTTERS: the target circles on the ground (under the hero)
+	_c1_nimbus_warn()   # c1warn: a Nimbus about to strike (was on the light sheet)
 	_sp_draw_ground()   # SET-PIECES: the ring's gap, the meteor lanes' circles
 	# gems
 	for g in gems:
@@ -8308,9 +8315,7 @@ func _draw() -> void:
 			var tw: float = (title_font if big else hud_font).get_string_size(f.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18 if big else 14).x
 			fx0 = clampf(fx0, 8.0, FIELD_W - tw - 8.0)
 		draw_string(title_font if big else hud_font, Vector2(fx0, f.pos.y), f.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18 if big else 14, Color(f.col, clampf(f.life * 1.5, 0.0, 1.0)))
-	_hc.queue_redraw()   # the top bar lives on its own layer above the pilot (_hc)
-	_eb_layer.queue_redraw()
-	_fx.queue_redraw()
+	_c1_redraw()   # c1warn: the sheets over the world, redrawn bottom to top (the light, the enemy shots, their light, the warnings, the HUD)
 
 # the gems' glitter lines are noted while the gems are drawn and put on screen together after them
 # (performance pass 2026-11-30: a line between two gem pictures split the gems into a draw call each)
@@ -8552,10 +8557,9 @@ func _draw_enemy(e: Dictionary) -> void:
 		var n := int(seg.length() / 14.0)
 		for k in n:
 			if k % 2 == 0:
-				draw_line(e.pos + seg * (float(k) / n), e.pos + seg * (float(k + 1) / n), Color(1.0, 0.3, 0.3, 0.55 * la), 1.2)
-		draw_set_transform(tgt, 0.0, Vector2(1.0, 0.4))
-		draw_arc(Vector2.ZERO, 10.0 + 4.0 * sin(time_alive * 10.0), 0.0, TAU, 20, Color(1.0, 0.3, 0.3, 0.7 * la), 1.2, true)
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+				_w_line(e.pos + seg * (float(k) / n), e.pos + seg * (float(k + 1) / n), Color(1.0, 0.3, 0.3, 0.55 * la), 1.2)   # (c1warn: on the warning sheet)
+		var lr: float = lerpf(18.0, 10.0, la) if e.state == "aim" else 10.0   # (c1warn: the mark closes as the dive nears; it used to throb)
+		_w_ell(tgt, lr, lr * 0.4, Color(1.0, 0.3, 0.3, 0.7 * la), 1.2)
 	var size: float = float(def.size) * 1.35 * float(e.get("dscale", 1.0))   # (dscale: a bug riding a meteor, drawn small)
 	var is_bs: bool = _is_boss(e)   # asked once a bug a frame (night round 6): its type never changes inside a draw
 	if is_bs:
@@ -8599,6 +8603,7 @@ func _draw_enemy(e: Dictionary) -> void:
 	# small enemy, one batched dot (Backdrop.dot), so the silhouette stands out without a new picture
 	if size < SMALL_GLOW_AT and not is_bs and a > 0.05:
 		Backdrop.dot(self, e.pos, size * 0.95, Color(0.55, 0.8, 1.0, 0.11 * a))
+	_c1_bug_ink(e, size, ang, a)   # c1warn: a thin dark outline under the smallest machines
 	if e.type == "thornwing":   # the Hive's mini-boss (THORNWING block)
 		_thorn_draw(e, size, a, bright)
 	elif e.type == "hive_mother":
@@ -8629,7 +8634,7 @@ func _draw_enemy(e: Dictionary) -> void:
 	EnemyRig.tint = Color.WHITE
 	if warn_k >= 0.0:   # the spit telegraph's ring, over the body, closing on the very point the shot leaves from (_muzzle_of at def.size * 1.35, as the shot)
 		var mouth := _muzzle_of(e, float(def.size) * 1.35, ang)
-		draw_arc(mouth, size * (0.6 - 0.4 * warn_k), 0.0, TAU, 24, Color(warn_col.lerp(Color(1.0, 0.45, 0.6), 0.5), 0.3 + 0.5 * warn_k), 2.0)
+		_w_arc(mouth, size * (0.6 - 0.4 * warn_k), 0.0, TAU, 24, Color(warn_col.lerp(Color(1.0, 0.45, 0.6), 0.5), 0.3 + 0.5 * warn_k), 2.0)
 	_draw_status(e, size)
 	_draw_variant(e, size)
 	_draw_runner(e, size)
@@ -8823,7 +8828,7 @@ func _draw_fx() -> void:
 	_draw_guard_light()
 	_draw_patches()
 	_draw_special()
-	_draw_bossfx()   # Luna s boss shots: noted by the fight s drawing, drawn here as light
+	# (c1warn: Luna s boss shots are drawn on their own sheet now, over the friendly light: _c1_draw_eb_light)
 	_hk_draw()   # the second six: cones, ability effects
 	_mx.draw_light(_fx, soldier_pos, Backdrop.core_eye(FIELD_W, BASE_Y))   # Luna s motion extras (motion_fx.gd)
 	_draw_death_pops()   # Luna s death pop and its sparks (light, like fx/impact.png), when painted
@@ -9922,16 +9927,15 @@ func _draw_lanes() -> void:
 			draw_set_transform(Vector2(x, BASE_Y - 150.0), 0.0, Vector2.ONE)
 			_p1_strip(_p2["lane"], BASE_Y - 150.0 - HUD_H, 46.0, time_alive * 240.0, Color(1, 1, 1, 0.45 + 0.5 * clampf(k, 0.0, 1.0)), 40.0)
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			_c1_lane_edge(x, k, gold)   # c1warn: her light stays on the ground; the lane's EDGES and arrowheads go on the warning sheet
 			continue
+		_c1_lane_edge(x, k, gold)
 		draw_rect(Rect2(x - 15.0, HUD_H, 30.0, BASE_Y - 150.0 - HUD_H), Color(gold, 0.05 + 0.06 * k))
 		var off: float = fmod(time_alive * 260.0, 36.0)
 		var y: float = HUD_H + off
 		while y < BASE_Y - 160.0:
 			draw_line(Vector2(x, y), Vector2(x, y + 14.0), Color(gold, 0.3 + 0.4 * k), 2.0)
 			y += 36.0
-		for c in 2:
-			var cy: float = HUD_H + 26.0 + c * 12.0 + sin(time_alive * 10.0) * 2.0
-			draw_polyline(PackedVector2Array([Vector2(x - 9.0, cy - 6.0), Vector2(x, cy + 3.0), Vector2(x + 9.0, cy - 6.0)]), Color(gold, 0.9), 2.5, true)
 
 # a MARKED bug (every hit on it is a crit): Luna s reticle on it, small, slowly turning, red-pink.
 # Nothing showed on a marked bug before effects pack 2; without the picture nothing is drawn still.
@@ -11431,11 +11435,11 @@ func _draw_strikes() -> void:
 	for s in _strikes:
 		var k: float = 1.0 - float(s.t) / (STRIKE_WARN * _warn_mult)
 		Backdrop.dot(self, s.pos, STRIKE_R, Color(col, 0.07 + 0.12 * k))
-		draw_arc(s.pos, STRIKE_R, 0.0, TAU, 48, Color(col, 0.5 + 0.5 * k), 2.0, true)
-		draw_arc(s.pos, STRIKE_R * (2.2 - 1.2 * k), 0.0, TAU, 48, Color(col, 0.25 + 0.5 * k), 2.0, true)
+		_w_arc(s.pos, STRIKE_R, 0.0, TAU, 48, Color(col, 0.5 + 0.5 * k), 2.0, true)
+		_w_arc(s.pos, STRIKE_R * (2.2 - 1.2 * k), 0.0, TAU, 48, Color(col, 0.25 + 0.5 * k), 2.0, true)
 		for i in 4:
 			var a := time_alive * 1.5 + i * PI * 0.5
-			draw_line(s.pos + Vector2(cos(a), sin(a)) * STRIKE_R * 0.75, s.pos + Vector2(cos(a), sin(a)) * STRIKE_R, Color(col, 0.8), 2.0, true)
+			_w_line(s.pos + Vector2(cos(a), sin(a)) * STRIKE_R * 0.75, s.pos + Vector2(cos(a), sin(a)) * STRIKE_R, Color(col, 0.8), 2.0, true)
 
 # capture hook (CAP_CALL="_dbg_strike"): a hazard circle closing on the hero and a streak on the HUD
 func _dbg_strike() -> void:
@@ -13966,6 +13970,8 @@ func _eb_hit(b: Dictionary) -> bool:
 
 # the Monolith's crescent: a wide thin bow of violet light, bulging the way it flies
 func _draw_crescent(p: Vector2, d: Vector2, a: float) -> void:
+	if a < 0.9:
+		_c1_cres_edge(p, d, a)   # c1warn: the ghost of a slash is a warning: its hollow edge goes on the warning sheet
 	if _bfx.has("crescent"):   # Luna s bow of light, on the light layer
 		_bfx_add({"k": "cres", "pos": p, "dir": d, "a": a})
 		return
@@ -13993,7 +13999,7 @@ func _draw_boss_sig(e: Dictionary, col: Color) -> void:
 			if not _bfx_charge(from, k, col, 70.0):
 				draw_circle(from, 7.0 + 9.0 * k, Color(col, 0.25 + 0.3 * k))
 				draw_circle(from, 3.0 + 3.0 * k, Color(hot, 0.9))
-			draw_line(from, to, Color(col, 0.12 + 0.2 * k), 1.0, true)
+			_w_line(from, to, Color(col, 0.12 + 0.2 * k), 1.0, true)
 			_draw_crescent(to, (to - from).normalized(), 0.12 + 0.3 * k)   # a ghost of it where it is going
 		"spiral":
 			if not hs.is_empty() and not _bfx_charge(hs[int(sg.i) % hs.size()], 0.7, col, 50.0):
@@ -14004,7 +14010,7 @@ func _draw_boss_sig(e: Dictionary, col: Color) -> void:
 				var b0: Vector2 = hs[(i + 1) % hs.size()]
 				var jit: float = 5.0 * (1.0 if fmod(time_alive * 18.0 + float(i), 2.0) < 1.0 else -1.0)
 				var mid2: Vector2 = (a0 + b0) * 0.5 + (b0 - a0).orthogonal().normalized() * jit
-				draw_polyline(PackedVector2Array([a0, mid2, b0]), Color(hot, 0.35 + 0.55 * k), 1.6, true)
+				_w_poly(PackedVector2Array([a0, mid2, b0]), Color(hot, 0.35 + 0.55 * k), 1.6, true)
 				if not _bfx_charge(a0, k, col, 40.0):
 					draw_circle(a0, 4.0 + 4.0 * k, Color(col, 0.5))
 		"sweep":
@@ -14017,13 +14023,13 @@ func _draw_boss_sig(e: Dictionary, col: Color) -> void:
 				var tgt: Vector2 = soldier_pos + Vector2((-46.0 if i == 0 else 46.0) if wide else 0.0, 0.0)
 				if not _bfx_charge(hs[i], k, col, 48.0):
 					draw_circle(hs[i], 5.0 + 5.0 * k, Color(col, 0.35 + 0.3 * k))
-				draw_line(hs[i], tgt, Color(col, 0.15 + 0.3 * k), 1.0, true)
-				draw_arc(tgt, 16.0 - 8.0 * k, 0.0, TAU, 20, Color(hot, 0.4 + 0.5 * k), 1.4, true)
+				_w_line(hs[i], tgt, Color(col, 0.15 + 0.3 * k), 1.0, true)
+				_w_arc(tgt, 16.0 - 8.0 * k, 0.0, TAU, 20, Color(hot, 0.4 + 0.5 * k), 1.4, true)
 		"beam":
 			var o: Vector2 = _beam_eye(e)
 			if float(sg.sweep) < 0.0:   # the thin line where it will start, growing harder
 				var d0: Vector2 = Vector2.DOWN.rotated(-BEAM_SIG_ARC * float(sg.dir))
-				draw_line(o, o + d0 * 1200.0, Color(col, 0.2 + 0.5 * k), 1.2 + 1.2 * k, true)
+				_w_line(o, o + d0 * 1200.0, Color(col, 0.2 + 0.5 * k), 1.2 + 1.2 * k, true)
 				if not _bfx_charge(o, k, col, 76.0):
 					draw_circle(o, 8.0 + 8.0 * k, Color(col, 0.3 + 0.3 * k))
 			else:
@@ -14076,9 +14082,12 @@ func _bfx_charge(p: Vector2, k: float, col: Color, size: float) -> bool:
 	if not _bfx.has("charge_0"):
 		return false
 	_bfx_add({"k": "charge", "pos": p, "t": clampf(k, 0.0, 1.0), "col": col, "size": size})
+	# c1warn: her gathering glow is light (the enemy light sheet); the WARNING is a hollow ring closing on the same point
+	_w_arc(p, size * lerpf(0.62, 0.26, clampf(k, 0.0, 1.0)), 0.0, TAU, 28, Color(col.lerp(Color.WHITE, 0.35), 0.4 + 0.5 * clampf(k, 0.0, 1.0)), 1.6, true)
 	return true
 
-func _draw_bossfx() -> void:
+func _draw_bossfx() -> void:   # c1warn: on the enemy light sheet (_eb_light), over the friendly light and the enemy shots
+	var bl: CanvasItem = _eb_light
 	if _bfx_q.is_empty():
 		return
 	if Engine.get_process_frames() - _bfx_stamp > 1:   # the fight has stopped drawing them
@@ -14091,30 +14100,30 @@ func _draw_bossfx() -> void:
 				var st: Texture2D = _bfx[String(it.n)]
 				var sh: float = float(it.len) * 1.12
 				var sw: float = sh * st.get_width() / st.get_height()
-				_fx.draw_set_transform(Vector2(it.pos) + Vector2(it.dir) * 7.0, Vector2(it.dir).angle() - PI * 0.5, Vector2.ONE)
-				_fx.draw_texture_rect(st, Rect2(-sw * 0.5, -sh * float(BFX_TIP[String(it.n)]), sw, sh), false)
-				_fx.draw_texture_rect(st, Rect2(-sw * 0.5, -sh * float(BFX_TIP[String(it.n)]), sw, sh), false, Color(1, 1, 1, 0.6))   # twice: a thin shot must read over a bright sky
+				bl.draw_set_transform(Vector2(it.pos) + Vector2(it.dir) * 7.0, Vector2(it.dir).angle() - PI * 0.5, Vector2.ONE)
+				bl.draw_texture_rect(st, Rect2(-sw * 0.5, -sh * float(BFX_TIP[String(it.n)]), sw, sh), false)
+				bl.draw_texture_rect(st, Rect2(-sw * 0.5, -sh * float(BFX_TIP[String(it.n)]), sw, sh), false, Color(1, 1, 1, 0.6))   # twice: a thin shot must read over a bright sky
 			"orb":
 				var ot: Texture2D = _bfx["orb_%d" % ((tick + int(float(it.ph) * 3.0)) % 4)]
 				var os: float = float(it.r) * 4.2   # her ball is 300 of its 512 square: drawn a little over the size that hits, so her forks can be seen
-				_fx.draw_set_transform(Vector2(it.pos), float(it.ph), Vector2.ONE)
-				_fx.draw_texture_rect(ot, Rect2(-os * 0.5, -os * 0.5, os, os), false, Color(1, 1, 1, float(it.a)))
+				bl.draw_set_transform(Vector2(it.pos), float(it.ph), Vector2.ONE)
+				bl.draw_texture_rect(ot, Rect2(-os * 0.5, -os * 0.5, os, os), false, Color(1, 1, 1, float(it.a)))
 			"cres":
 				var ct: Texture2D = _bfx["crescent"]
 				var cw: float = CRES_W / 0.88   # her tips are 900 apart on the 1024 picture
 				var chh: float = cw * ct.get_height() / ct.get_width()
-				_fx.draw_set_transform(Vector2(it.pos) + Vector2(it.dir) * 13.0, Vector2(it.dir).angle() - PI * 0.5, Vector2.ONE)
-				_fx.draw_texture_rect(ct, Rect2(-cw * 0.5, -chh * 0.8, cw, chh), false, Color(1, 1, 1, float(it.a)))   # the front of the bow is 0.8 down her picture
+				bl.draw_set_transform(Vector2(it.pos) + Vector2(it.dir) * 13.0, Vector2(it.dir).angle() - PI * 0.5, Vector2.ONE)
+				bl.draw_texture_rect(ct, Rect2(-cw * 0.5, -chh * 0.8, cw, chh), false, Color(1, 1, 1, float(it.a)))   # the front of the bow is 0.8 down her picture
 				if float(it.a) > 0.9:
-					_fx.draw_texture_rect(ct, Rect2(-cw * 0.5, -chh * 0.8, cw, chh), false, Color(1, 1, 1, 0.5))
+					bl.draw_texture_rect(ct, Rect2(-cw * 0.5, -chh * 0.8, cw, chh), false, Color(1, 1, 1, 0.5))
 			"charge":
 				var f4: float = float(it.t) * 3.0
 				var fi: int = clampi(int(f4), 0, 2)
 				var cs: float = float(it.size)
 				var cc: Color = Color(it.col).lerp(Color.WHITE, 0.35)
-				_fx.draw_set_transform(Vector2(it.pos), 0.0, Vector2.ONE)
-				_fx.draw_texture_rect(_bfx["charge_%d" % fi], Rect2(-cs * 0.5, -cs * 0.5, cs, cs), false, Color(cc, 1.0 - (f4 - float(fi))))
-				_fx.draw_texture_rect(_bfx["charge_%d" % (fi + 1)], Rect2(-cs * 0.5, -cs * 0.5, cs, cs), false, Color(cc, f4 - float(fi)))
+				bl.draw_set_transform(Vector2(it.pos), 0.0, Vector2.ONE)
+				bl.draw_texture_rect(_bfx["charge_%d" % fi], Rect2(-cs * 0.5, -cs * 0.5, cs, cs), false, Color(cc, 1.0 - (f4 - float(fi))))
+				bl.draw_texture_rect(_bfx["charge_%d" % (fi + 1)], Rect2(-cs * 0.5, -cs * 0.5, cs, cs), false, Color(cc, f4 - float(fi)))
 			"beam":
 				var bt: Texture2D = _bfx["deathbeam"]
 				var bk: float = float(it.get("w", 1.0))   # (SET-PIECES: the firing line's beams are thinner and tinted)
@@ -14122,18 +14131,18 @@ func _draw_bossfx() -> void:
 				var bw: float = 40.0 * float(it.fl) * bk
 				var seg: float = 40.0 * bk * bt.get_height() / bt.get_width()
 				var off: float = fmod(time_alive * 520.0, seg)   # the light runs outward from the eye
-				_fx.draw_set_transform(Vector2(it.pos), Vector2(it.dir).angle() - PI * 0.5, Vector2.ONE)
+				bl.draw_set_transform(Vector2(it.pos), Vector2(it.dir).angle() - PI * 0.5, Vector2.ONE)
 				var th: float = bt.get_height()
-				_fx.draw_texture_rect_region(bt, Rect2(-bw * 0.5, 0.0, bw, off), Rect2(0.0, th * (1.0 - off / seg), bt.get_width(), th * off / seg), bc)
+				bl.draw_texture_rect_region(bt, Rect2(-bw * 0.5, 0.0, bw, off), Rect2(0.0, th * (1.0 - off / seg), bt.get_width(), th * off / seg), bc)
 				var by: float = off
 				while by < 1200.0:
-					_fx.draw_texture_rect(bt, Rect2(-bw * 0.5, by, bw, seg), false, bc)
+					bl.draw_texture_rect(bt, Rect2(-bw * 0.5, by, bw, seg), false, bc)
 					by += seg
 				if _bfx.has("deathbeam_eye"):
 					var es: float = 84.0 * float(it.fl) * bk
-					_fx.draw_set_transform(Vector2(it.pos), time_alive * 0.6, Vector2.ONE)
-					_fx.draw_texture_rect(_bfx["deathbeam_eye"], Rect2(-es * 0.5, -es * 0.5, es, es), false, bc)
-	_fx.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+					bl.draw_set_transform(Vector2(it.pos), time_alive * 0.6, Vector2.ONE)
+					bl.draw_texture_rect(_bfx["deathbeam_eye"], Rect2(-es * 0.5, -es * 0.5, es, es), false, bc)
+	bl.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 # a ball of plasma (the Stormheart's): a white-hot middle in a yellow shell, forks of lightning crawling
 # over it and jumping off. Luna s painted ball when it is there (fx/boss/orb_0..3, on the light layer);
@@ -14176,6 +14185,7 @@ func _draw_boss_warn(e: Dictionary, _size: float) -> void:
 		for i in mini(hs.size(), 2):
 			if i >= thrown:
 				_draw_orb(hs[i], ORB_R * (0.25 + 0.75 * grown), float(e.ph) + float(i) * 2.0, 0.5 + 0.5 * grown)
+				_w_arc(hs[i], ORB_R * lerpf(2.6, 1.3, grown), 0.0, TAU, 24, Color(col.lerp(Color.WHITE, 0.4), 0.35 + 0.5 * grown), 1.5, true)   # c1warn: a hollow ring closing on the ball as it grows
 		return
 	var m := _boss_mouth(e)
 	if e.has("lock"):
@@ -14185,13 +14195,13 @@ func _draw_boss_warn(e: Dictionary, _size: float) -> void:
 		var at: Vector2 = lk.at
 		var hot := col.lerp(Color.WHITE, 0.0 if follow else 0.6)
 		var a: float = (0.45 + 0.4 * k) if follow else 1.0
-		draw_line(m, at, Color(hot, (0.22 + 0.3 * k) if follow else 0.7), 1.0 if follow else 1.6, true)
-		draw_arc(at, 46.0 - 24.0 * k, 0.0, TAU, 36, Color(hot, a), 1.6, true)   # the ring closes on him
-		draw_arc(at, 9.0, 0.0, TAU, 20, Color(hot, a), 1.4, true)
+		_w_line(m, at, Color(hot, (0.22 + 0.3 * k) if follow else 0.7), 1.0 if follow else 1.6, true)
+		_w_arc(at, 46.0 - 24.0 * k, 0.0, TAU, 36, Color(hot, a), 1.6, true)   # the ring closes on him
+		_w_arc(at, 9.0, 0.0, TAU, 20, Color(hot, a), 1.4, true)
 		for i in 4:   # four ticks, turning while it follows, square once it has stopped
 			var ta: float = (time_alive * 2.5 if follow else 0.0) + i * PI * 0.5
 			var d := Vector2(cos(ta), sin(ta))
-			draw_line(at + d * (14.0 if follow else 12.0), at + d * (24.0 if follow else 28.0), Color(hot, a), 1.6, true)
+			_w_line(at + d * (14.0 if follow else 12.0), at + d * (24.0 if follow else 28.0), Color(hot, a), 1.6, true)
 		if not _bfx_charge(m, k if follow else 1.0, col, 56.0):
 			draw_circle(m, 8.0 + 5.0 * k, Color(col, 0.2 + 0.25 * k))
 		return
@@ -14209,7 +14219,7 @@ func _draw_boss_warn(e: Dictionary, _size: float) -> void:
 	if _bfx_charge(m, k2, wcol, 64.0):   # Luna s gathering glow in place of the closing ring
 		return
 	draw_circle(m, 10.0 + 6.0 * k2, Color(wcol, 0.18 + 0.2 * k2))
-	draw_arc(m, 34.0 - 22.0 * k2, 0.0, TAU, 28, Color(wcol, 0.35 + 0.5 * k2), 2.0, true)
+	_w_arc(m, 34.0 - 22.0 * k2, 0.0, TAU, 28, Color(wcol, 0.35 + 0.5 * k2), 2.0, true)
 
 func _update_poison(delta: float) -> void:
 	if _poison_t <= 0.0:
@@ -14754,9 +14764,12 @@ func _boss_name(e: Dictionary) -> String:
 func _boss_scene_hud(e: Dictionary) -> void:
 	var col := _boss_col(String(e.type))
 	if e.has("boom"):
-		var fa: float = 1.0 - (float(e.dying) - float(e.boom)) / 0.5
-		if fa > 0.0:
-			_hc.draw_rect(Rect2(0.0, -_safe_top - 20.0, FIELD_W, FIELD_H + _safe_top + 40.0), Color(1, 1, 1, 0.9 * fa * fa))
+		# c1warn (COMBAT-PLAN pass 1): the burst's flash was the whole screen white (0.9) for half a second: it hid every
+		# warning and shot. Now a brief partial flash (BOSS_FLASH_A at its peak, BOSS_FLASH_T long), none under Reduce motion
+		var fa: float = 1.0 - (float(e.dying) - float(e.boom)) / BOSS_FLASH_T
+		var fmo := UIKit.mo()
+		if fa > 0.0 and not (fmo != null and fmo.reduced):
+			_hc.draw_rect(Rect2(0.0, -_safe_top - 20.0, FIELD_W, FIELD_H + _safe_top + 40.0), Color(1, 1, 1, BOSS_FLASH_A * fa * fa))
 		return
 	if e.has("intro") and float(e.t) < BOSS_INTRO_T and not _preview:
 		# the little introduction: one stripe slides in, the name on it, and it is gone
@@ -15317,8 +15330,8 @@ func _draw_special() -> void:
 					_fx.draw_line(Vector2(o.pos) + Vector2.RIGHT.rotated(za) * 14.0, Vector2(o.pos) + Vector2.RIGHT.rotated(za + 0.5) * (24.0 + 6.0 * sin(time_alive * 31.0 + zi)), Color(core, 0.8), 1.5, true)
 				_fx.draw_arc(o.pos, 165.0, 0.0, TAU, 48, Color(glow, 0.22), 1.2, true)
 			"orbital":
-				if not _sp_pic("mark", o.pos, 150.0 - 70.0 * k, time_alive * 1.5, 0.6 + 0.4 * k):   # Luna s reticle closes on the bug
-					_fx.draw_arc(o.pos, 58.0 * (1.0 - k) + 14.0, 0.0, TAU, 32, Color(core, 0.5 + 0.5 * k), 2.0, true)
+				if not _sp_pic("mark", o.pos, 96.0, time_alive * 1.5, 0.45 + 0.55 * k):   # Luna s reticle on the bug, brightening (c1warn: it used to close inward; only danger does now)
+					_fx.draw_arc(o.pos, 30.0, 0.0, TAU, 32, Color(core, 0.5 + 0.5 * k), 2.0, true)
 					_fx.draw_line(Vector2(o.pos) + Vector2(-9, 0), Vector2(o.pos) + Vector2(9, 0), Color(core, 0.9), 1.5)
 					_fx.draw_line(Vector2(o.pos) + Vector2(0, -9), Vector2(o.pos) + Vector2(0, 9), Color(core, 0.9), 1.5)
 			"beam":
@@ -17668,7 +17681,7 @@ func _hk_sp_draw(o: Dictionary, k: float, core: Color, glow: Color) -> void:
 			_fx.draw_circle(at, 5.0, Color(core, bl))
 			for i in 4:
 				var ma: float = time_alive * 3.0 + i * 1.5708
-				_fx.draw_arc(p, 130.0 * (1.0 - fposmod(time_alive * 0.9 + i * 0.25, 1.0)), ma, ma + 0.9, 8, Color(glow, 0.35), 1.4, true)
+				_fx.draw_arc(p, 130.0 * (0.25 + 0.2 * i), ma, ma + 0.9, 8, Color(glow, 0.35), 1.4, true)   # (c1warn: turning, not closing inward)
 		"hk_wall":  # a wall of ice blocks across the sky in front of the base
 			var wa: float = clampf(k * 8.0, 0.0, 1.0) * clampf(float(o.t) * 2.0, 0.0, 1.0)
 			if _fx_tex.has("spec_icewall"):   # Luna's wall is drawn solid; here only the cold light along its foot
@@ -18659,8 +18672,8 @@ func _sp_draw_line() -> void:
 			var k: float = clampf(1.0 - float(bm.t) / LINE_LOCK, 0.0, 1.0)
 			var d0: Vector2 = _line_dir(-LINE_ARC * float(bm.dir))
 			var blink: float = 1.0 if k < 0.7 else (0.6 + 0.4 * absf(sin(time_alive * 26.0)))   # it flickers just before it turns solid
-			draw_line(o, o + d0 * 1200.0, Color(LINE_COL, (0.07 + 0.12 * k) * blink), 7.0, true)   # a soft glow round it, so the thin line reads on a dark sky
-			draw_line(o, o + d0 * 1200.0, Color(LINE_COL.lerp(Color.WHITE, 0.25), (0.4 + 0.5 * k) * blink), 1.4 + 1.4 * k, true)
+			# (c1warn: on the warning sheet, a hard line with a dark edge; the soft glow that stood in for an edge is gone)
+			_w_line(o, o + d0 * 1200.0, Color(LINE_COL.lerp(Color.WHITE, 0.25), (0.4 + 0.5 * k) * blink), 1.4 + 1.4 * k, true)
 			if not _bfx_charge(o, k, LINE_COL, 54.0):
 				draw_circle(o, 5.0 + 6.0 * k, Color(LINE_COL, 0.3 + 0.3 * k))
 		elif String(bm.ph) == "fire":
@@ -18780,13 +18793,13 @@ func _sp_draw_ground() -> void:
 				var lt: float = float(ln.lt)
 				var fa: float = smoothstep(0.0, 0.25, lt)
 				var c0: Vector2 = Vector2(ln.circ[0].pos) if not ln.circ.is_empty() else Vector2(ln.a)
-				draw_line(c0, Vector2(ln.b), Color(col, 0.13 * fa), 2.0, true)   # the lane
+				_w_line(c0, Vector2(ln.b), Color(col, 0.13 * fa), 2.0, true)   # the lane
 				for c in ln.circ:
 					var start: float = float(c.at) - float(ln.T)
 					if lt > float(c.at) + 0.05:
 						continue
 					if lt < start:   # waiting its turn: a faint still ring
-						draw_arc(Vector2(c.pos), SPOT_R, 0.0, TAU, 32, Color(col, 0.24 * fa), 1.4, true)
+						_w_arc(Vector2(c.pos), SPOT_R, 0.0, TAU, 32, Color(col, 0.24 * fa), 1.4, true)
 					else:   # its turn: the target circle closing, as a spotter's
 						_draw_spot({"pos": c.pos, "t": lt - start, "T": float(ln.T), "fam": 2, "from": c.pos, "ph": 0.0}, still)
 
@@ -18802,3 +18815,320 @@ func _dbg_setpiece(kind: String) -> void:
 	soldier_pos = Vector2(150.0, BASE_Y - 200.0)
 	_sp_start(kind)
 	_sp.side = 1.0
+
+# ================================================================== c1warn ==================================================================
+# COMBAT-PLAN pass 1, the SEEING half (REVIEW-c1warn.md). Luna's line: "filled light is yours, hollow light is coming
+# for you". Everything of this pass that is new lives under this banner:
+#  - THE SHEETS over the world, bottom to top: the hero (_rig_view), the FRIENDLY light (_fx, additive), the enemy
+#    shots (_eb_layer), the enemy's painted light (_eb_light, additive: Luna's boss shots and gathering glows), the
+#    WARNING SHEET (_warn), the HUD (_hc). Before, every ground warning and most tells were on the world's own sheet,
+#    under the bugs, the hero, the shots and all the light.
+#  - THE WARNING PEN (_w_line, _w_arc, _w_poly, _w_ell): the fight's drawing code notes a warning's strokes while the
+#    world is drawn (as _bfx_add notes Luna's boss shots) and the warning sheet draws them: first every stroke's dark
+#    edge, then every stroke in its colour. So a warning is always HOLLOW (strokes only, never a filled glow), always
+#    has a dark edge that reads over bright light, and nothing but the HUD is above it.
+#  - HOSTILE SHOTS: a dark core in a bright rim of the enemy's colour, with a short tail (fx/hostile_core.png when Luna
+#    has painted it; a code stand-in of the same shape until then), drawn first on the warning sheet, over the shot.
+#  - the hero's light cap (_c1_light_mat), the dark outline on the smallest bugs, the warm sky's darker middle, the
+#    damage numbers' ceiling, the softer boss flash.
+const WARN_INK := Color(0.02, 0.0, 0.05)   # the dark edge under every warning stroke
+const WARN_INK_W := 2.4                     # px wider than the stroke it edges
+const WARN_INK_A := 0.72                    # its strongest
+const CORE_AT := Vector2(0.5, 0.3)          # fx/hostile_core.png: the core's middle in the picture (it flies UP its picture, the tail below)
+const CORE_RIM := 0.27                      # ...and the rim's outer radius, as a share of the picture's width
+const CORE_OF := {                          # a shot's kind -> [the rim's radius on screen, the enemy's colour]
+	"lob": [7.0, Color(0.82, 0.52, 1.0)], "goo": [6.5, Color(0.82, 0.52, 1.0)], "bossgoo": [8.5, Color(1.0, 0.42, 0.82)],
+	"poison": [10.0, Color(0.55, 1.0, 0.4)], "lava": [7.0, Color(1.0, 0.52, 0.16)], "laser": [5.5, Color(1.0, 0.26, 0.32)],
+	"arc": [5.5, Color(1.0, 0.92, 0.3)], "shard": [5.5, Color(1.0, 0.42, 0.86)], "rivet": [5.0, Color(0.4, 0.92, 1.0)],
+	"spine": [5.0, Color(0.6, 1.0, 0.42)], "orb": [8.0, Color(1.0, 0.92, 0.3)], "": [5.5, Color(1.0, 0.36, 0.66)],
+}
+const DMG_CAP := 20            # damage numbers on screen at most
+const DMG_CROWD := 10          # from this many, a bug's hits add up for DMG_BATCH_BUSY: one number a bug
+const DMG_BATCH_BUSY := 0.7
+const DMG_BIG := 0.5           # a batch that took this share of a bug's whole health is a big hit: it always shows
+const BOSS_FLASH_A := 0.32     # the boss burst's flash at its peak (it was 0.9: the whole screen white)
+const BOSS_FLASH_T := 0.22     # ...and its length in seconds (it was 0.5)
+const HERO_CLEAR := [18.0, 46.0, 0.5]   # friendly light over the hero: inside the first radius it keeps this share of its strength, full again at the second
+const SKY_BAND := {"magma": 0.3}        # a planet's sky -> how dark the band across its middle (the warm planets: orange bugs on an orange sky)
+const INK_BUGS := {"bolt": true, "coal": true, "shardling": true, "static": true, "nanite": true, "sliver": true}   # the smallest machines get a thin dark outline
+const INK_BUG_PX := 1.3
+var _warn: Node2D              # the warning sheet
+var _eb_light: Node2D          # the enemy's painted light
+var _wq: Array = []            # this frame's warning strokes: [0, a, b, col, w] a line, [1, c, r, a0, a1, n, col, w] an arc, [2, pts, col, w] a polyline
+var _c1_mat: ShaderMaterial    # the friendly light's material (the hero's clearing)
+var _core_tex: Texture2D
+var _dn_live := 0              # damage numbers on screen now
+
+func _c1_sheets() -> void:
+	_eb_light = Node2D.new()
+	var lm := CanvasItemMaterial.new()
+	lm.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	_eb_light.material = lm
+	_eb_light.draw.connect(_draw_bossfx)
+	add_child(_eb_light)
+	_warn = Node2D.new()
+	_warn.draw.connect(_c1_draw_warn)
+	add_child(_warn)
+
+# the sheets are redrawn in this order (a sheet's drawing may leave notes for the next: the enemy shots note Luna's
+# light shots, drawn on _eb_light)
+func _c1_redraw() -> void:
+	if _c1_mat != null:
+		_c1_mat.set_shader_parameter("hero", _fx.get_global_transform() * (soldier_pos + Vector2(0.0, -4.0)))
+	_fx.queue_redraw()
+	_eb_layer.queue_redraw()
+	_eb_light.queue_redraw()
+	_warn.queue_redraw()
+	_hc.queue_redraw()
+
+# THE HERO READABLE INSIDE HIS OWN EFFECTS: the friendly light sheet adds light as before, but within a small circle
+# round the hero it keeps only a share of its strength (HERO_CLEAR), so an ability or an explosion on top of him can
+# never white him out. One line in the sheet's own shader; nothing is drawn twice.
+func _c1_light_mat(plain: Material) -> Material:
+	var sh := Shader.new()
+	sh.code = "shader_type canvas_item;
+render_mode blend_add;
+uniform vec2 hero = vec2(-9999.0, -9999.0);
+uniform float r0 = 18.0;
+uniform float r1 = 46.0;
+uniform float keep = 0.5;
+varying vec2 wp;
+void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 0.0, 1.0)).xy; }
+void fragment() { COLOR.a *= mix(keep, 1.0, smoothstep(r0, r1, distance(wp, hero))); }"
+	if float(HERO_CLEAR[2]) >= 1.0:
+		return plain   # (switched off: the sheet's plain additive material)
+	_c1_mat = ShaderMaterial.new()
+	_c1_mat.shader = sh
+	_c1_mat.set_shader_parameter("r0", float(HERO_CLEAR[0]))
+	_c1_mat.set_shader_parameter("r1", float(HERO_CLEAR[1]))
+	_c1_mat.set_shader_parameter("keep", float(HERO_CLEAR[2]))
+	return _c1_mat
+
+# ---- the warning pen (the same arguments as draw_line / draw_arc / draw_polyline; the last one is ignored)
+func _w_line(a: Vector2, b: Vector2, col: Color, w: float = 1.0, _aa: bool = false) -> void:
+	_wq.append([0, a, b, col, w])
+
+func _w_arc(c: Vector2, r: float, a0: float, a1: float, n: int, col: Color, w: float = 1.0, _aa: bool = false) -> void:
+	if r > 0.5:
+		_wq.append([1, c, r, a0, a1, n, col, w])
+
+func _w_poly(pts: PackedVector2Array, col: Color, w: float = 1.0, _aa: bool = false) -> void:
+	_wq.append([2, pts, col, w])
+
+func _w_ell(c: Vector2, rx: float, ry: float, col: Color, w: float = 1.0) -> void:
+	var pts := PackedVector2Array()
+	for i in 21:
+		var a: float = TAU * float(i) / 20.0
+		pts.append(c + Vector2(cos(a) * rx, sin(a) * ry))
+	_wq.append([2, pts, col, w])
+
+# the warning sheet: the hostile shots' cores, then every warning stroke (its dark edge, then its colour)
+func _c1_draw_warn() -> void:
+	_c1_draw_cores(_warn)
+	if _wq.is_empty():
+		return
+	for it in _wq:
+		match int(it[0]):
+			0:
+				var lc: Color = it[3]
+				_warn.draw_line(it[1], it[2], Color(WARN_INK, minf(WARN_INK_A, lc.a * 1.2 + 0.05)), float(it[4]) + WARN_INK_W)
+			1:
+				var ac: Color = it[6]
+				_warn.draw_arc(it[1], it[2], it[3], it[4], it[5], Color(WARN_INK, minf(WARN_INK_A, ac.a * 1.2 + 0.05)), float(it[7]) + WARN_INK_W)
+			2:
+				var pc: Color = it[2]
+				_warn.draw_polyline(it[1], Color(WARN_INK, minf(WARN_INK_A, pc.a * 1.2 + 0.05)), float(it[3]) + WARN_INK_W)
+	for it in _wq:
+		match int(it[0]):
+			0:
+				_warn.draw_line(it[1], it[2], it[3], it[4], true)
+			1:
+				_warn.draw_arc(it[1], it[2], it[3], it[4], it[5], it[6], it[7], true)
+			2:
+				_warn.draw_polyline(it[1], it[2], it[3], true)
+
+# ---- hostile shots: the dark core
+func _c1_core_tex() -> Texture2D:
+	if _core_tex == null:
+		if ResourceLoader.exists("res://fx/hostile_core.png"):   # Luna's (ART-QUEUE: the hostile-shot sprite)
+			_core_tex = load("res://fx/hostile_core.png")
+		else:
+			_core_tex = _c1_core_stand_in()
+	return _core_tex
+
+# the stand-in, built once: a near-black disc in a white rim (tinted to the enemy's colour when drawn), a short tail
+# fading out below it. The same layout as Luna's picture will have (CORE_AT, CORE_RIM), so hers drops in.
+func _c1_core_stand_in() -> Texture2D:
+	var w := 64
+	var h := 107
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	var cx: float = w * CORE_AT.x
+	var cy: float = h * CORE_AT.y
+	var ro: float = w * CORE_RIM       # the rim's outer edge
+	var ri: float = ro * 0.64          # the core's edge
+	var tail: float = float(h) - cy - 1.0
+	for y in h:
+		for x in w:
+			var px: float = float(x) + 0.5
+			var py: float = float(y) + 0.5
+			var d: float = Vector2(px - cx, py - cy).length()
+			var col := Color(1, 1, 1, 0)
+			if py > cy:   # the tail
+				var u: float = (py - cy) / tail
+				var hw: float = ro * 0.62 * pow(1.0 - u, 1.2)
+				var ta: float = 0.7 * pow(1.0 - u, 1.5) * clampf(hw - absf(px - cx) + 0.5, 0.0, 1.0)
+				col = Color(1, 1, 1, ta)
+			if d < ro + 3.0:
+				var rim_a: float = clampf((ro + 3.0 - d) / 3.0, 0.0, 1.0)   # a thin soft edge outside the rim
+				rim_a = rim_a * rim_a if d > ro else 1.0
+				var rim := Color(1, 1, 1, maxf(rim_a, col.a))
+				var k: float = clampf(ri - d + 0.5, 0.0, 1.0)             # 1 inside the core
+				col = rim.lerp(Color(0.05, 0.03, 0.07, 0.94), k)
+			img.set_pixel(x, y, col)
+	return ImageTexture.create_from_image(img)
+
+func _c1_draw_cores(c: CanvasItem) -> void:
+	if enemy_bullets.is_empty():
+		return
+	var tx: Texture2D = _c1_core_tex()
+	var asp: float = float(tx.get_height()) / float(tx.get_width())
+	for eb in enemy_bullets:
+		var kind: String = String(eb.get("kind", ""))
+		var p: Vector2 = eb.pos
+		if kind == "msl" or p.x < -100.0:   # (a missile is a little Dart with its own flame; a shot the Guard took is parked off the screen)
+			continue
+		var v := Vector2(eb.vel)
+		if kind == "crescent":   # the Monolith's bow: a dark line along its middle (bright rim, dark core)
+			var d: Vector2 = v.normalized()
+			var rad: float = CRES_W * 0.62
+			var mid: float = d.angle()
+			var half: float = asin(clampf(CRES_W * 0.5 / rad, 0.0, 1.0)) * 0.9
+			c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			c.draw_arc(p - d * rad * 0.59, rad, mid - half, mid + half, 24, Color(0.08, 0.02, 0.12, 0.85), 2.6)
+			continue
+		var spec: Array = CORE_OF.get(kind, CORE_OF[""])
+		var r: float = float(spec[0])
+		if kind == "orb":
+			r = (ORB_BIG_R if eb.get("big", false) else ORB_R) * 0.72
+		elif kind == "lob":
+			r *= 1.0 + LOB_GROW * sin(PI * clampf(float(eb.lt) / maxf(float(eb.lT), 0.01), 0.0, 1.0))
+		elif eb.get("boss", false):
+			r *= 1.3
+		var w: float = r / CORE_RIM
+		c.draw_set_transform(p, v.angle() + PI * 0.5, Vector2.ONE)
+		c.draw_texture_rect(tx, Rect2(-w * CORE_AT.x, -w * asp * CORE_AT.y, w, w * asp), false, spec[1])
+	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+# ---- warnings that moved here whole
+# a runner's lane: Luna's light stays on the ground; its two edges and the arrowheads at its top are the warning
+func _c1_lane_edge(x: float, k: float, gold: Color) -> void:
+	var a: float = 0.35 + 0.45 * clampf(k, 0.0, 1.0)
+	var bot: float = BASE_Y - 150.0
+	_w_line(Vector2(x - 17.0, HUD_H), Vector2(x - 17.0, bot), Color(gold, a), 1.2)
+	_w_line(Vector2(x + 17.0, HUD_H), Vector2(x + 17.0, bot), Color(gold, a), 1.2)
+	var mo := UIKit.mo()
+	var bob: float = 0.0 if (mo != null and mo.reduced) else sin(time_alive * 10.0) * 2.0
+	for i in 2:
+		var cy: float = HUD_H + 26.0 + i * 12.0 + bob
+		_w_poly(PackedVector2Array([Vector2(x - 9.0, cy - 6.0), Vector2(x, cy + 3.0), Vector2(x + 9.0, cy - 6.0)]), Color(gold, 0.9), 2.5)
+
+# a Nimbus about to strike: the dashed line its lightning will take, a ring closing on the bug (it was on the light sheet)
+func _c1_nimbus_warn() -> void:
+	for e in enemies:
+		var w: float = float(e.get("bolt_w", 0.0))
+		if w <= 0.0:
+			continue
+		var k: float = 1.0 - w / BOLT_WARN
+		var x: float = e.pos.x
+		var y: float = e.pos.y + float(e.r) * 0.6
+		var y1: float = BASE_Y - DOME_RY - 8.0
+		var flick: float = 0.5 + 0.5 * sin(time_alive * (26.0 + 30.0 * k))
+		while y < y1:   # a dashed line that fills in as the strike nears
+			_w_line(Vector2(x, y), Vector2(x, minf(y + 6.0 + 10.0 * k, y1)), Color(1.0, 0.92, 0.35, (0.3 + 0.6 * k) * (0.6 + 0.4 * flick)), 1.5 + 1.5 * k)
+			y += 18.0
+		_w_arc(Vector2(e.pos), float(e.r) * (1.5 - 0.3 * k), 0.0, TAU, 24, Color(1.0, 0.95, 0.5, 0.35 + 0.5 * k * flick), 1.5)
+
+# the ghost of a slash where it is going: the bow's hollow edge (Luna's faint bow of light stays under it, on the enemy light sheet)
+func _c1_cres_edge(p: Vector2, d: Vector2, a: float) -> void:
+	var rad: float = CRES_W * 0.62
+	var mid: float = d.angle()
+	var half: float = asin(clampf(CRES_W * 0.5 / rad, 0.0, 1.0))
+	_w_arc(p - d * rad * 0.59, rad, mid - half, mid + half, 28, Color(0.92, 0.6, 1.0, clampf(0.25 + a * 1.5, 0.0, 0.9)), 1.6)
+
+# ---- the warm planets: the middle of the sky a little darker (over the painted sky, under the base and everything that moves)
+func _c1_sky_band(bg: String) -> void:
+	var a: float = float(SKY_BAND.get(bg, 0.0))
+	if a <= 0.0:
+		return
+	var dark := Color(0.03, 0.0, 0.02, a)
+	var clear := Color(0.03, 0.0, 0.02, 0.0)
+	var y0: float = FIELD_H * 0.1
+	var y1: float = FIELD_H * 0.26
+	var y2: float = FIELD_H * 0.6
+	var y3: float = BASE_Y - DOME_RY - 30.0
+	draw_polygon(PackedVector2Array([Vector2(0, y0), Vector2(FIELD_W, y0), Vector2(FIELD_W, y1), Vector2(0, y1)]), PackedColorArray([clear, clear, dark, dark]))
+	draw_rect(Rect2(0.0, y1, FIELD_W, y2 - y1), dark)
+	draw_polygon(PackedVector2Array([Vector2(0, y2), Vector2(FIELD_W, y2), Vector2(FIELD_W, y3), Vector2(0, y3)]), PackedColorArray([dark, dark, clear, clear]))
+
+# ---- the smallest machines (the Shardlings and Slivers, the Hot Coals, their cousins): a thin dark outline, their own
+# picture in ink nudged a pixel each way under the body (four copies; two on Battery saver)
+func _c1_bug_ink(e: Dictionary, size: float, ang: float, a: float) -> void:
+	if not INK_BUGS.has(e.type) or a < 0.3 or not EnemyRig.is_machine(String(e.type)):
+		return
+	var keep: Color = EnemyRig.tint
+	EnemyRig.tint = Color(0.03, 0.01, 0.05)
+	var d: float = INK_BUG_PX
+	for o in ([Vector2(-d, -d), Vector2(d, d)] if Perf.lite() else [Vector2(-d, -d), Vector2(d, d), Vector2(d, -d), Vector2(-d, d)]):
+		EnemyRig.draw_machine(self, e.type, Vector2(e.pos) + o, size, time_alive, float(e.ph), ang, a * 0.85, 1.0, -1.0, 0.0, 0.0, float(e.get("stretch_s", 0.0)), e.vel.angle())
+	EnemyRig.tint = keep
+
+# ---- damage numbers (the ceiling: _flush_dmg)
+func _c1_dmg_count() -> int:
+	var n := 0
+	for f in floaters:
+		if f.has("dn"):
+			n += 1
+	return n
+
+# one damage number; false = the screen is full and this one may not push another out (force: a crit or a big hit)
+func _c1_dmg_float(p: Vector2, text: String, col: Color, big: bool, force: bool) -> bool:
+	if _dn_live >= DMG_CAP:
+		if not force:
+			return false
+		var at := -1
+		for i in floaters.size():
+			var f: Dictionary = floaters[i]
+			if f.has("dn"):
+				if not bool(f.big):   # the oldest small one goes
+					at = i
+					break
+				if at < 0:
+					at = i
+		if at >= 0:
+			floaters.remove_at(at)
+			_dn_live -= 1
+	floaters.append({"pos": p + Vector2(rng.randf_range(-6, 6), 0), "text": text, "life": 1.1 if big else 0.9, "col": col, "big": big, "dn": true})
+	_dn_live += 1
+	return true
+
+# capture hook (CAP_CALL="_dbg_c1warn"): the warning sheet at a glance: a lane, a hazard circle, two Spotter circles,
+# a lob, a row of every hostile shot, under a friendly explosion
+func _dbg_c1warn() -> void:
+	wave_spawn_t = 99.0
+	enemy_bullets.clear()
+	_spots.clear()
+	soldier_pos = Vector2(240.0, BASE_Y - 220.0)
+	_spot_place(0, Vector2(150.0, FIELD_H * 0.3))
+	_spots[0].pos = soldier_pos + Vector2(-90.0, -40.0)
+	_spots[0].t = float(_spots[0].T) * 0.5
+	_spot_place(2, Vector2(330.0, FIELD_H * 0.3))
+	_spots[1].pos = soldier_pos + Vector2(70.0, -120.0)
+	_spots[1].t = float(_spots[1].T) * 0.6
+	_strikes.append({"pos": soldier_pos + Vector2(-60.0, -170.0), "t": STRIKE_WARN * 0.5})
+	_lanes.append({"x": 420.0, "t": RUNNER_WARN * 0.5})
+	var kinds := ["goo", "lava", "rivet", "poison", "bossgoo", "laser", "arc", "shard", "orb", ""]
+	for i in kinds.size():
+		enemy_bullets.append({"pos": Vector2(40.0 + 44.0 * i, soldier_pos.y - 250.0), "vel": Vector2(0.0, 1.0), "kind": kinds[i], "ph": float(i), "boss": false})
+	enemy_bullets.append({"pos": soldier_pos + Vector2(26.0, -30.0), "vel": Vector2(-0.3, 1.0), "kind": "shard", "ph": 0.0, "boss": false})
+	_fx_add("nova", soldier_pos + Vector2(-40.0, -60.0), 120.0, 0.6, 0.0, 1.5, Color(1.0, 0.8, 0.5))
+	_fx_add("impact", soldier_pos, 150.0, 0.5)
