@@ -613,6 +613,8 @@ func _tick() -> void:
 		"dry":
 			if b.time_alive > 1.0 and steps % 10 == 0:
 				b._gain_xp(b._xp_need())   # a card pick three times a second: far more picks than any stage gives
+				b._c2a_since = 100.0   # (c2a: the pick bank would gather these into a few stops of four; here every pick is to open at once, so the pool does run dry)
+				b._c2a_wait = 100.0
 
 func _tick_bounty() -> void:
 	if not _first("rule", 0.0):

@@ -229,6 +229,7 @@ func _report() -> void:
 	var mid: int = sorted[sorted.size() / 2] if not sorted.is_empty() else 0
 	print("  %-28s %9s %9s %9s %9s" % ["", "middle", "average", "99 in 100", "worst"])
 	print("  %-28s %9s %9s %9s %9s" % ["_process (the rules)", _ms(mid), _ms(float(sum) / n), _ms(p99), _ms(worst)])
+	print("  %-28s %9s   (c2b: 95 in 100)" % ["_process, 95 in 100", _ms(sorted[mini(int(sorted.size() * 0.95), sorted.size() - 1)] if not sorted.is_empty() else 0)])
 	if _split:
 		var script_mid: float = float(mid)
 		var script_total: float = float(sum) / n
@@ -238,6 +239,7 @@ func _report() -> void:
 				all.sort()
 				print("  %-28s %9s %9s %9s %9s   (%d frames drawn)" % [k + (" (the field)" if k == "_draw" else (" (light layer)" if k == "_draw_fx" else " (top bar)")),
 					_ms(all[all.size() / 2]), _ms(float(b._pp_sum[k]) / float(b._pp_n[k])), _ms(all[mini(int(all.size() * 0.99), all.size() - 1)]), _ms(float(b._pp_max[k])), int(b._pp_n[k])])
+				print("  %-28s %9s   (c2b: 95 in 100)" % [k + ", 95 in 100", _ms(all[mini(int(all.size() * 0.95), all.size() - 1)])])
 				script_mid += float(all[all.size() / 2])
 				script_total += float(b._pp_sum[k]) / float(b._pp_n[k])
 		print("  %-28s %9s %9s" % ["the fight script, all told", _ms(script_mid), _ms(script_total)])

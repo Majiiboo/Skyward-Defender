@@ -720,6 +720,7 @@ func _start_stage() -> void:
 	time_alive = 0.0
 	run_xp = 0.0
 	run_level = 1
+	_c2a_reset()
 	refreshes = 1
 	card_levels = {}
 	_crit6 = false
@@ -816,6 +817,7 @@ func _start_stage() -> void:
 		_cards_seen_k[String(cid)] = true
 	_ann_reset()
 	sparks.clear(); rings.clear(); floaters.clear(); _pops.clear(); _boss_fx.clear()
+	_c2b_reset()   # c2b: the fight-feel state of the last fight
 	fxs.clear()
 	stat_pilot_dmg = 0.0
 	stat_special_dmg = 0.0
@@ -1082,7 +1084,7 @@ func _start_wave(forced: bool = false) -> void:
 	_wave_born = time_alive   # SPOTTERS: no circle in a wave's first SPOT_CALM s
 	wave_queue.clear()
 	if wave_index > 0 and wave_index < waves.size():
-		Sfx.play("wave")
+		_c2a_wave_sound(forced)   # c2a: a cleared wave has its own small sound; the next wave's call comes when its first bug does
 	if wave_index >= waves.size():
 		return
 	_checkpoint()   # RESUME AFTER A CRASH: where the fight stands as this wave starts
@@ -1121,7 +1123,7 @@ func _start_wave(forced: bool = false) -> void:
 			wave_queue.insert(wave_queue.size() / 2, bid)
 		else:
 			wave_queue.append(bid)
-	wave_spawn_t = 0.6 if wave_index == _fz_from else 0.12   # the next wave comes straight in (Rudy 2026-12-02: no pause between waves)
+	wave_spawn_t = 0.6 if wave_index == _fz_from else (0.12 if forced else _c2a_breath())   # c2a (COMBAT-PLAN Pass 2, approved 8 Dec): a breath after a CLEARED wave; a wave the timer pushed in still comes straight in (it was 0.12 for both: Rudy 2026-12-02, no pause between waves)
 	_vanguard = roundi(wave_queue.size() * VANGUARD * clampf((stage - 30) / 20.0, 0.0, 1.0)) if not (horde or (_is_trial() and bounty == "") or _preview) else 0
 	var wlines: Array = []   # the WAVE banner and the wave's kind are one announcement, two lines (_announce)
 	if not _preview and wave_index == _fz_from:   # only the first: later waves flow on with no banner (Rudy 2026-12-02)
@@ -1246,6 +1248,7 @@ func _input(event: InputEvent) -> void:
 		return
 	if paused or picking or game_over or stage_cleared or _outro_t >= 0.0:
 		_ct = {}   # (CORE TAP: a touch held when a pick or the pause opened is not a tap any more)
+		_c2a_touch(event)   # c2a: any touch on an open pick starts AUTO's own count again, and it does not run while a finger is down (the player picks first)
 		return
 	_core_input(event)   # CORE TAP (LONGEVITY-MAP.md): a tap on the core fires the hero's move and the base layer
 	# long-press tracking for the turret range ring (where the finger went down, how far it moved)
@@ -1318,10 +1321,13 @@ func _process(delta: float) -> void:
 		BASE_Y = FIELD_H - 14.0 - _safe_bot
 	_hurt_edge_t = maxf(_hurt_edge_t - delta, 0.0)   # (in real time, so the killing hit's flash fades under the end card too)
 	_c1b_frame(delta)   # c1base: the frame's real length (warnings run on it), the base's edge pulse, the base's own clock
+	_c2a_frame(delta)   # c2a: on AUTO an open pick takes a card by itself after C2A_AUTO_S real seconds
 	if paused or picking or game_over or stage_cleared:
 		position = Vector2(0, _safe_top)
 		_c1b_fall_step(delta)   # c1base: THE BASE FALL plays over the decided loss (it moves `position` for its shake)
 		queue_redraw()
+		return
+	if _c2a_held(delta):   # c2a, THE SAFE RETURN: half a second after a stop the world stands still (nothing starts, nothing lands); the hero already follows the thumb
 		return
 	_hud_bars_step(delta)
 	delta *= game_speed
@@ -1453,6 +1459,7 @@ func _process(delta: float) -> void:
 			_crate_due = -1.0   # (a supply crate still due does not drop over the winning flight)
 		else:
 			_start_wave()
+	_c2a_tick(delta)   # c2a: banked picks open as ONE stop at a good moment
 	queue_redraw()
 
 # FORMATIONS (Rudy 2026-11-18: bugs come down in formations, not at random, and from early on). A group is
@@ -3289,6 +3296,7 @@ func _spawn_step(delta: float) -> void:
 		return
 	wave_spawn_t -= delta
 	if wave_spawn_t <= 0.0:
+		_c2a_wave_in()   # c2a: the breath is over, the next wave's call sounds now
 		if heat > 0 and enemies.size() >= _field_top():   # HEAT: a full sky waits (the frame-rate ceiling, below)
 			wave_spawn_t = 0.5
 			return
@@ -4242,7 +4250,8 @@ func _update_bullets(delta: float) -> void:
 							while _ice_patches.size() > 3:   # never more than three on the field: the oldest goes
 								_ice_patches.pop_front()
 						Sfx.play("boom", rng.randf_range(0.94, 1.06))
-						hitstop = maxf(hitstop, 0.03)
+						if _c2b_beat_ok(false):   # (c2b: no hit-stop for a boulder landing)
+							hitstop = maxf(hitstop, 0.03)
 				if int(b.get("weld", 0)) > 0:   # Arc Weld (Sparks card)
 					_chain(e, int(b.weld), dmg * 0.6)
 				if int(b.get("spark", 0)) > 0:
@@ -4375,6 +4384,7 @@ func _update_enemies(delta: float) -> void:
 	_update_poison(delta)
 	_spots_step(delta)   # SPOTTERS: the circles close and land
 	_escort_tick(delta)   # BOSS ESCORTS: a group due?
+	_c2b_tick(delta)   # c2b: the phase hush counts down
 	var live: Array = []
 	var centre := Vector2(FIELD_W / 2, BASE_Y)
 	_update_auras(delta)   # support variants (boosters, healers)
@@ -4962,7 +4972,7 @@ func _kill(e: Dictionary) -> void:
 			pass   # (a shout text stood here: trimmed, Rudy 2026-11-18: less clutter)
 			_fx_add("nova", soldier_pos, 80.0, 0.4, 0.0, 2.0, Color(1.0, 0.6, 0.3))
 			Sfx.play("level", 1.4)
-	Sfx.play("boss_kill" if _is_boss(e) else "kill", rng.randf_range(0.9, 1.1))
+	Sfx.play("boss_kill" if _is_boss(e) else "kill", rng.randf_range(0.9, 1.1) * _c2b_kill_pitch(e, def))   # (c2b: a bigger bug, a lower note)
 	kills += 1
 	if String(def.move) != "spore":
 		_streak_add()   # the kill streak (more coins from the bugs you kill while it runs)
@@ -4971,12 +4981,13 @@ func _kill(e: Dictionary) -> void:
 	_kills_by[e.type] = int(_kills_by.get(e.type, 0)) + 1
 	if _is_boss(e) and not e.get("mini", false):
 		_hq_boss = true
-	_death_burst(e.pos, float(e.r), Color(1.0, 0.8, 0.4), 12 if _is_boss(e) else 7)
+	_c2b_death(e, def)   # c2b: sized by the enemy, lit by the killer
 	if _is_boss(e):
-		hitstop = 0.18
+		if _c2b_beat_ok(_boss_falling):   # (c2b: only her fall)
+			hitstop = 0.18
 		shake = maxf(shake, 0.8)
 		_escorts_go_with(e)
-	elif int(def.xp_tier) >= 1:
+	elif int(def.xp_tier) >= 1 and _c2b_beat_ok(false):   # (c2b: no hit-stop for a tough bug: COMBAT-PLAN Pass 2 keeps it for hero hit, base hit, Core Pulse, evolution)
 		hitstop = maxf(hitstop, 0.05)
 	pass   # (a shout text stood here: trimmed, Rudy 2026-11-18: less clutter)
 	if not e.get("boom_kill", false):   # (a bug that dies in a planet boss's burst leaves nothing that fights on)
@@ -5078,7 +5089,7 @@ func _gain_xp(amount: float) -> void:
 		Sfx.play("level")
 		pass   # (a shout text stood here: trimmed, Rudy 2026-11-18: less clutter)
 		if _outro_t < 0.0 and not stage_cleared:   # (the gems that fly in as the stage ends open no pick)
-			_open_cards()
+			_c2a_earn()   # c2a: the pick is BANKED; the stop opens at a good moment, several picks in one stop (_c2a_tick)
 
 func _xp_need() -> float:
 	# cards build up over the whole stage (they reset only when a new stage starts). Rudy
@@ -5124,6 +5135,7 @@ func _hurt_base(amount: float, soft: bool = false) -> void:   # soft = a small s
 	if _evo_plate():   # Bastion Plate (Hull Plating Lv.10): the first hit of a wave does nothing
 		return
 	amount *= (1.0 - _base_dr) * _base_hit()   # gear milestones (Chest); bugs hit the base harder (dev272)
+	_c2b_plating_ping()   # c2b: Hull Plating took the edge off this hit: its pod shows it (at most once every C2B_PLATE_GAP s)
 	if (_bcards.has("reflective_barrier") or _bonds.has("mirror_dome")) and shield > 0.0:
 		_bc_reflect()
 	hit_t = 0.0
@@ -5917,13 +5929,14 @@ func _end_run(won: bool) -> void:
 	# (e1) A PILOT LEVEL UP TOPS UP THE FUEL (Rudy 7 Dec, SETTLED-2026-12-07.md FIRST-HOUR FIXES): +Energy.LEVEL_FUEL a level
 	# gained, up to capacity + 30 since 8 Dec (Energy.level_gain; Fuel above that is kept), once Fuel is in use (before
 	# stage 5 nothing costs it). The end card says what was really paid (nothing when at the cap).
-	# Home flies it to the counter (save "fuel_fly", hub.gd _fly_fuel). A loss refunds nothing.
+	# Home flies it to the counter (save "fuel_fly", hub.gd _fly_fuel). (A lost uncleared stage gives 2 back: _c2a_loss_fuel.)
 	_fuel_got = 0
 	if _level_after > _level_before and not _preview and Energy.in_use(d):
 		var fe := {"energy": d.get("energy", Energy.MAX), "energy_t": d.get("energy_t", Time.get_unix_time_from_system()), "fuel_fly": d.get("fuel_fly", 0)}
 		_fuel_got = Energy.level_gain(fe, _level_after - _level_before)
 		for fk in fe:
 			patch[fk] = fe[fk]
+	_c2a_loss_fuel(won, was, d, patch)   # c2a: a LOST Standard stage not cleared before gives Energy.LOSS_BACK of its Fuel back (Rudy 8 Dec)
 	if won and not _is_trial() and not elite:   # the goal line after a loss names what helps most (Goals.next): a win clears it
 		patch["last_lost"] = 0
 	elif not won and not _is_trial() and not elite and not horde and not boss_rush:
@@ -6016,6 +6029,7 @@ func _objectives(won: bool = false) -> Array:
 # counted as what the bug actually lost, like the share stats
 func _count_dmg(src: String, dmg: float, e: Dictionary) -> void:
 	_dmg_by[src] = float(_dmg_by.get(src, 0.0)) + minf(dmg, maxf(float(e.hp), 0.0))
+	e["ksrc"] = src   # c2b: who hit it last (its death takes that light: _c2b_kill_col)
 
 # the DAMAGE block for the pause menu and the clear screen: every source with its share
 # and total, biggest first, a thin bar each; compact = fewer rows, smaller
@@ -6581,6 +6595,7 @@ func _open_cards() -> void:
 				tw.tween_property(ctl, "modulate:a", 1.0, 0.15)
 			else:
 				tw.tween_property(ctl, "modulate:a", 1.0, 0.18).set_delay(0.25)
+	_c2a_dress_pick()   # c2a: a pip for each pick of this stop, and on AUTO the bar that runs down to its own pick (no words)
 	_card_panel.visible = true
 
 # A card's picture: Luna's cards/pic_<id>.png, else a menu icon. A fusion without its
@@ -6952,7 +6967,7 @@ func _pick_card(id: String) -> void:
 			_fx_add("nova", soldier_pos, 130.0, 0.6, 0.0, 2.4, Color(1.0, 0.85, 0.4))
 			_burst(soldier_pos, 40.0, Color(1.0, 0.85, 0.4), 18)
 			pass   # (a shout text stood here: trimmed, Rudy 2026-11-18: less clutter)
-			hitstop = maxf(hitstop, 0.12)
+			if _c2b_beat_ok(false): hitstop = maxf(hitstop, 0.12)   # (c2b: no hit-stop for an overcharge)
 			shake = maxf(shake, 0.35)
 		if not _replaying:
 			Sfx.play("level", 1.3)
@@ -7088,6 +7103,7 @@ func _pick_card(id: String) -> void:
 	# middle of every pick, _offer. The count stays for old saves and the resume.)
 	if Cards.is_hero_card(id):
 		_hero_picks += 1
+	_c2a_next()   # c2a: the next banked pick of this stop, or the stop ends (the safe return)
 
 # a card taken TWICE (the ad offer on a pick): two levels of it; the first lands quietly
 func _pick_twice(id: String) -> void:
@@ -7286,6 +7302,7 @@ func _owed_pick() -> void:
 	if _evo_due > 0:
 		if _outro_t < 0.0 and not stage_cleared:   # (the gems that fly in as the stage ends open no pick)
 			_open_cards()
+	_c2a_next()   # c2a (an evolution or a bond was taken: the same as the end of _pick_card)
 
 # the card levels the draw sees: a spent Second Wind counts as full, so its card is not dealt again (it would do nothing now)
 func _draw_levels() -> Dictionary:
@@ -7432,6 +7449,8 @@ func _update_drone(delta: float) -> void:
 	_drone_p += _drone_v * dt
 	_drone_bank = lerpf(_drone_bank, clampf(_drone_v.x / 600.0, -0.35, 0.35), minf(1.0, dt * 8.0))
 	_drone_tilt = lerpf(_drone_tilt, _drone_bank, minf(1.0, dt * 4.0))   # the thrusters follow a beat later
+	_c2b_drone_e = {}   # c2b: what it is working on this frame (its eye-light: _c2b_draw_drone_eye); set again below
+	_c2b_drone_job = ""
 	var body: Dictionary = DroneData.BODIES[_drone.body]
 	var pod: Dictionary = DroneData.PODS[_drone.pod]
 	var p := _drone_pos()
@@ -7453,6 +7472,7 @@ func _update_drone(delta: float) -> void:
 		"repair":
 			# patches the base shield a little every second (the shield never regenerates on its own)
 			if shield < shield_max:
+				_c2b_drone_job = "repair"   # (c2b: only while it really mends)
 				shield = minf(shield + float(pod.get("heal", 1.5)) * delta, shield_max)
 				if rng.randf() < delta * 2.0:
 					_drone_beam = {"a": p, "b": Vector2(FIELD_W * 0.5, BASE_Y - DOME_RY * 0.6), "life": 0.25, "col": Color(0.4, 1.0, 0.8)}
@@ -7481,6 +7501,7 @@ func _update_drone(delta: float) -> void:
 		_drone_aim = lerp_angle(_drone_aim, -PI / 2.0, delta * 3.0)
 		return
 	_drone_aim = lerp_angle(_drone_aim, (Vector2(best.pos) - p).angle(), minf(1.0, delta * 10.0))
+	_c2b_drone_e = best   # c2b: the bug it has picked (the same pick as before, only shown)
 	_drone_cd -= delta * float(body.rate) * DroneData.rate_bonus(int(_drone.level)) * _evo_drone_rate * (PULSE_DRONE_RATE if _pulse_drone_t > 0.0 else 1.0) * _lab_drone_rate * (2.0 if _ks_overclock > 0.0 else 1.0)   # Hangar in slot 1: the pulse scrambles the drone; the Research Tree: Drone Feed, Overclock
 	if _drone_cd > 0.0:
 		return
@@ -7521,6 +7542,7 @@ func _draw_drone() -> void:
 	if not _drone_on:
 		return
 	var p := _drone_pos()
+	_c2b_drone_ring(p)   # c2b: a thin ring in the hero's colour under it, so it reads as yours
 	var rot := _drone_aim + PI / 2.0   # the painted drones face up
 	var pt: Texture2D = _tex["pod_" + DroneData.pod_art(String(_drone.pod))]
 	var bt: Texture2D = _tex["body_" + String(_drone.body)]
@@ -7862,6 +7884,8 @@ func _show_end(won: bool) -> void:
 	var loss_fix := {}   # (a lost campaign stage: the hero upgrade he can pay for now; its line, and the gold button below)
 	if not won and not horde and not boss_rush:   # (those two already say the wave they reached)
 		v.add_child(UIKit.label("Reached wave %d of %d" % [mini(wave_index + 1, waves.size()), waves.size()], 12, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
+		if _c2a_fuel_back > 0:   # c2a: the Fuel a lost stage gave back, the bolt and its number
+			v.add_child(_c2a_fuel_row())
 		if not _is_trial() and not elite:   # ONE line on what to do about it (first-30-minutes review: a loss gave no advice)
 			loss_fix = _loss_fix()
 			# (no wrap of its own: a wrapping label with no width yet measured one letter a line, and the loss card stood
@@ -8213,6 +8237,7 @@ func _draw() -> void:
 	Backdrop.draw_crown(self, _crown_tex(), FIELD_W, CROWN_RIM, String(sec.get("bg", "")))   # a Campaign fight: the enemies' planet at the top of the sky, behind everything (REVIEW-fight-top.md)
 	_c1_sky_band(String(sec.get("bg", "")))   # c1warn: the warm planets, the middle of the sky a little darker, so orange bugs do not melt into it
 	_sp_draw_dim()   # SET-PIECES: the hush dims the sky (the base, the bugs and the hero stay lit)
+	_c2b_draw_hush()   # c2b: a boss phase starts: the sky alone dims for a second, UNDER everything that can hurt
 	Backdrop.draw_base_shade(self, Vector2(FIELD_W * 0.5, BASE_Y), DOME_RX, DOME_RY)
 	Backdrop.draw_force_field(self, Vector2(FIELD_W * 0.5, BASE_Y), DOME_RX, DOME_RY, clampf(shield / shield_max, 0.0, 1.0), clampf(hull / hull_max, 0.0, 1.0), time_alive, elite, hit_t, _p2.get("dome_shell"), _theme_col)   # a whole theme fielded: the shield in its colour (Base.THEMES)
 	_mx.draw_crack(self, Vector2(FIELD_W * 0.5, BASE_Y), DOME_RX, DOME_RY, clampf(shield / shield_max, 0.0, 1.0), hit_t)   # the shell cracks as the shield goes
@@ -8596,6 +8621,7 @@ func _draw_enemy(e: Dictionary) -> void:
 		if _boss_scene_draw(e):   # BOSS ENTRANCE AND DEFEAT: the sky dims behind her entrance; she is gone once she has burst
 			return
 		size *= _boss_grow(e)   # larger than life while she comes in
+		_c2b_boss_under(e, size)   # c2b: past a health mark: the hotter glow under her that stays, and her changed posture (EnemyRig.posture)
 	var ang: float = float(e.tilt_s) if e.has("tilt_s") else _enemy_tilt(e)   # (get()'s default was worked out every time)
 	var fold: float = float(e.get("fold", 0.0))
 	var st_ang: float = (Vector2(e.target) - Vector2(e.pos)).angle() if e.state == "stop" and e.has("target") else e.vel.angle()   # (ENEMY STYLES: a Stinger in a stop stretches toward its next dart, not its twitch)
@@ -8662,6 +8688,7 @@ func _draw_enemy(e: Dictionary) -> void:
 	else:
 		EnemyRig.draw_bug(self, e.type, e.pos, size, time_alive, float(e.ph), ang, fold, 1.0 + float(e.speed) / 150.0, a, float(e.get("stretch_s", 0.0)), st_ang, bright, sac_k)
 	EnemyRig.tint = Color.WHITE
+	EnemyRig.posture = 0.0   # (c2b: a boss's phase posture is hers alone)
 	if warn_k >= 0.0:   # the spit telegraph's ring, over the body, closing on the very point the shot leaves from (_muzzle_of at def.size * 1.35, as the shot)
 		var mouth := _muzzle_of(e, float(def.size) * 1.35, ang)
 		_w_arc(mouth, size * (0.6 - 0.4 * warn_k), 0.0, TAU, 24, Color(warn_col.lerp(Color(1.0, 0.45, 0.6), 0.5), 0.3 + 0.5 * warn_k), 2.0)
@@ -8861,6 +8888,7 @@ func _draw_fx() -> void:
 	# (c1warn: Luna s boss shots are drawn on their own sheet now, over the friendly light: _c1_draw_eb_light)
 	_hk_draw()   # the second six: cones, ability effects
 	_mx.draw_light(_fx, soldier_pos, Backdrop.core_eye(FIELD_W, BASE_Y))   # Luna s motion extras (motion_fx.gd)
+	_c2b_draw_fx()   # c2b: the soft light under a big death, the drone's eye-light on what it works on
 	_draw_death_pops()   # Luna s death pop and its sparks (light, like fx/impact.png), when painted
 	_draw_boss_fx()   # Luna s boss blast, shock and debris (job 6), when painted
 	_draw_fx7()   # Luna s job 7: the Core Pulse wave, theme powers, the hero s cast (when painted)
@@ -9183,6 +9211,7 @@ func _draw_hud() -> void:
 	if not _rc_on: _hc.draw_style_box(UIKit.pill(Color(0.094, 0.145, 0.239, 0.95), 9, Vector2.ZERO), chip)
 	if not _rc_on: _hc.draw_string(title_font, Vector2(chip.position.x, chip.position.y + 14), "LV %d" % run_level, HORIZONTAL_ALIGNMENT_CENTER, chip.size.x, 11, Color(0.9, 0.84, 1.0))
 	_draw_card_row(Vector2(14.0, HUD_H + 26.0))   # its own row under the XP bar
+	_c2a_draw_bank(chip)   # c2a: a small gold pip on the LV chip for each pick waiting
 	_draw_auto_btn()
 	if _lesson == 3 and _outro_t < 0.0:
 		_draw_lesson()   # the ability lesson: rings and the hand at the core while the world waits (CORE TAP)
@@ -9243,6 +9272,7 @@ func _draw_boss_bar(e: Dictionary) -> void:
 	for k in range(1, 4):
 		var tx := r.position.x + bw * k * 0.25
 		_hc.draw_line(Vector2(tx, r.position.y), Vector2(tx, r.end.y), Color(0.03, 0.045, 0.10, 0.6 * a), 1.0)
+	_c2b_bar_notches(e, r, cur, layers, a)   # c2b: a bright notch where a phase really starts (only on the layer that holds it)
 	var edge := Color(1, 1, 1, a).lerp(Color(col, a), 1.0 - _boss_flash)
 	_hc.draw_polyline(frame, Color(edge, (0.6 + 0.4 * _boss_flash) * a), 1.0 + _boss_flash, true)
 	var bname: String = String(StageData.ENEMIES[e.type].get("name", String(e.type).replace("_", " "))).to_upper()
@@ -10022,7 +10052,8 @@ func _draw_runner(e: Dictionary, size: float) -> void:
 func _runner_caught(e: Dictionary) -> void:
 	_runners_caught += 1
 	Sfx.play("caught")
-	_pod_ping("radar")
+	if _base_perks.has("radar") or (_radar_heal and shield < shield_max):   # c2b: the Radar lights only when it does something here (double pay at Lv.5, or the shield it mends); catching the runner is the hero's own work
+		_pod_ping("radar")
 	if _radar_heal and shield < shield_max:
 		shield = minf(shield + shield_max * 0.03, shield_max)
 	pass   # (a shout text stood here: trimmed, Rudy 2026-11-18: less clutter)
@@ -10032,11 +10063,11 @@ func _runner_caught(e: Dictionary) -> void:
 			"value": worth / 4.0, "vel": Vector2(rng.randf_range(-70, 70), rng.randf_range(-110, -40))})
 	if not _rc_on:   # (an Expedition: no XP gems)
 		gems.append({"pos": e.pos, "tier": 2, "life": 16.0, "vel": Vector2(0, -60)})
-	hitstop = maxf(hitstop, 0.05)
+	if _c2b_beat_ok(false):   # (c2b: no hit-stop for a caught runner)
+		hitstop = maxf(hitstop, 0.05)
 
 func _wave_patch() -> void:
-	_pod_ping("repair_bay")
-	_pod_ping("medbay")
+	_c2b_wave_pings()   # c2b: the Repair Bay and the Med Bay light only when they have something to mend (they lit after every wave, full or not)
 	var low: bool = _base_perks.has("repair_bay") and hull < hull_max * 0.5   # read ONCE, as the wave ends: the hull repair used to lift it past half before the shield's turn (night round 5)
 	if _wave_coins:   # Rich Seam overcharged: the Refinery throws up a pile of coins
 		var from := Backdrop.core_eye(FIELD_W, BASE_Y) + Vector2(0, -DOME_RY)
@@ -10127,7 +10158,7 @@ func _use_ability() -> void:
 	_ai_ult = 1.0
 	_ult_flash = 1.0
 	_abilities_used += 1
-	_buzz(30)
+	_c2b_buzz_extra(30)   # (c2b: the ability cast: no buzz any more; the plan keeps the motor for hero hit, base hit, Core Pulse, evolution)
 	_ability_effect(_hero_id, false)
 	if _ks_on("C-a"):
 		_ks_overclock = KS_OVERCLOCK_T   # the Research Tree: Overclock (the drone, not the ability, gets faster)
@@ -10185,7 +10216,7 @@ func _ability_effect(hid: String, assist: bool) -> void:
 	if _fx7_pic("flare") != null:   # Luna s cast flare bursts up from him (job 7), in his element
 		_fx7_live.append({"kind": "flare", "born": time_alive, "col": col, "h": 150.0 if not assist else 110.0})
 	if not assist:
-		hitstop = maxf(hitstop, 0.1)
+		if _c2b_beat_ok(false): hitstop = maxf(hitstop, 0.1)   # (c2b: no hit-stop for the ability)
 		shake = maxf(shake, 0.4)
 	Sfx.play("ab_" + hid, 1.0 if not assist else 1.15)
 	var base := _hero_unit()   # (not the weapon s own shot: with one weapon a hero a launcher s shell is five times a twin pistol s ball, and so were the abilities)
@@ -11643,6 +11674,7 @@ func _supply_pick(i: int) -> void:
 	var id: String = _supply_offer[i]
 	_supply_open = false
 	picking = false
+	_c2a_hold = C2A_SAFE   # c2a: the safe return after a supply choice too
 	_supplies_taken += 1
 	if _supply_panel:
 		_supply_panel.visible = false
@@ -12196,6 +12228,7 @@ func _pod_ping(id: String) -> void:
 	var i := _base_slots.find(id)
 	if i >= 0:
 		_pod_ping_t[i] = time_alive
+		_c2b_pod_spark(i)   # c2b: a few sparks off the pod, in its building's colour (the flash alone was easy to miss)
 
 func _draw_core_base() -> void:
 	var pods: Array = []
@@ -12610,6 +12643,8 @@ func _core_input(event: InputEvent) -> void:
 
 # the hero's ring pops as it fills (called from _update_ability with the wait before this frame)
 func _core_hero_pop(was: float, delta: float) -> void:
+	if was > 0.0 and _ult_t <= 0.0 and _ability_open():
+		_pod_ping("reactor")   # c2b: the Reactor charged it faster: its pod shows the moment the ability is ready (nothing when no Reactor is fielded)
 	if was > 0.0 and _ult_t <= 0.0 and _ability_open() and not Perf.lite():
 		_ult_pop = CORE_POP_T
 	_ult_pop = maxf(_ult_pop - delta, 0.0)
@@ -14535,6 +14570,7 @@ func _boss_move(e: Dictionary, def: Dictionary, delta: float, live: Array) -> vo
 	if e.has("enter"):
 		_boss_enter_step(e, delta)
 		return
+	_c2b_boss_step(e, delta)   # c2b: which phase she is in (read from her health; it changes nothing she does)
 	var enraged: bool = e.hp < e.hp_max * 0.5
 	var hover_y := 210.0 + (80.0 if enraged else 0.0) + (THORN_HOVER_DROP if e.type == "thornwing" else 0.0)   # (the Thornwing: a little lower, so its long tail stays clear of the boss bar)
 	if e.pos.y < hover_y:
@@ -14638,7 +14674,7 @@ var esc_picks := 0
 
 # once a frame, before the bugs move (_update_enemies): a group due? (no allocation unless one is sent)
 func _escort_tick(delta: float) -> void:
-	if not ESCORTS or _boss_falling or _preview or horde or boss_rush or not ((run_mode and _run_kind() == "boss") or _boss_stage_fight()):   # (an Expedition: its boss stop only, not a Champion)
+	if _boss_falling or not _c2b_escorts_fly():   # (an Expedition: its boss stop only, not a Champion; c2b: the rule has a name, the phase marks read it too)
 		return
 	var bi := -1   # (the boss by index: no new Dictionary every frame)
 	var n_esc := 0
@@ -14844,7 +14880,7 @@ func _boss_arrives(e: Dictionary) -> void:
 		_runner_due[i] = float(_runner_due[i]) + BOSS_ENTER_T + 1.5
 	wave_spawn_t = maxf(wave_spawn_t, BOSS_ENTER_T + 0.4)
 	shake = maxf(shake, 0.6)
-	_buzz(120)
+	_c2b_buzz_extra(120)   # (c2b: her entrance)
 
 func _boss_enter_step(e: Dictionary, delta: float) -> void:
 	if not _intro.is_empty() and String(_intro.get("id", "")) == String(e.type) and not e.has("card"):
@@ -14862,13 +14898,13 @@ func _boss_enter_step(e: Dictionary, delta: float) -> void:
 			e["landed"] = true
 			Sfx.play("boss")
 			shake = maxf(shake, 0.7)
-			_buzz(90)
+			_c2b_buzz_extra(90)
 			_fx_add("nova", e.pos, 150.0, 0.5, 0.0, 2.4, Color(_boss_col(String(e.type)), 0.9))
 			rings.append({"pos": Vector2(e.pos), "life": 0.6, "max": 0.6, "r": 300.0, "col": _boss_col(String(e.type))})
 			_mx.dust(Vector2(e.pos), _boss_col(String(e.type)).lerp(Color.WHITE, 0.5))   # Luna s dust ring on the ground
 	shake = maxf(shake, 0.42)   # a steady, gentle tremble
 	if int(float(e.t) / 0.4) != int((float(e.t) - delta) / 0.4):
-		_buzz(45)
+		_c2b_buzz_extra(45)
 	enemy_bullets.clear()
 	_thorn_walls.clear()
 	_spots.clear()
@@ -15026,7 +15062,7 @@ func _boss_defeat_step(e: Dictionary, delta: float, live: Array) -> bool:
 		_spots.clear()
 		hitstop = 0.4   # the beat
 		shake = maxf(shake, 0.7)
-		_buzz(160)
+		_c2b_buzz_extra(160)   # (c2b: her fall)
 		Sfx.play("boss_kill", 0.7)
 		_flush_dmg(int(e.id))
 		live.append(e)
@@ -15043,7 +15079,7 @@ func _boss_defeat_step(e: Dictionary, delta: float, live: Array) -> bool:
 			_burst(bp, rng.randf_range(12.0, 22.0), bc, 8)
 			_fx_add(["nova", "impact", "prism_burst", "pop"][rng.randi() % 4], bp, rng.randf_range(46.0, 80.0), 0.35, rng.randf() * TAU, 1.8, bc)
 			Sfx.play("kill", rng.randf_range(0.7, 1.2))
-			_buzz(20)
+			_c2b_buzz_extra(20)
 		if float(e.dying) < BOSS_DIE_T:
 			live.append(e)
 			return true
@@ -15095,7 +15131,7 @@ func _boss_defeat_step(e: Dictionary, delta: float, live: Array) -> bool:
 				"vel": Vector2(rng.randf_range(-200, 200), rng.randf_range(-280, -60))})
 		hitstop = 0.3
 		shake = 1.0
-		_buzz(260)
+		_c2b_buzz_extra(260)
 		live.append(e)
 		return true
 	_boss_bar_in = maxf(_boss_bar_in - delta * 3.0, 0.0)
@@ -17946,7 +17982,7 @@ func _checkpoint() -> void:
 		# (night round 2: these came back as zero, so a hurt hero still earned "Take no damage" and the parts picked
 		# up before the crash were lost)
 		"hp_lost": _hp_lost, "hurt": _took_damage, "parts": _parts_got.duplicate(), "gems": _gems_got,
-		"kills_by": _kills_by.duplicate(), "abilities": _abilities_used, "heat": heat}})   # (heat: a resume keeps the Heat it was fought at)
+		"kills_by": _kills_by.duplicate(), "bank": _c2a_bank, "debt": _c2a_debt, "abilities": _abilities_used, "heat": heat}})   # (heat: a resume keeps the Heat it was fought at)
 
 func _resume_clear() -> void:
 	if _preview:
@@ -17979,6 +18015,8 @@ func _resume_begin() -> void:
 	_evo_due = 0
 	run_level = maxi(int(rs.get("level", 1)), 1)
 	run_xp = maxf(float(rs.get("xp", 0.0)), 0.0)
+	_c2a_bank = clampi(int(rs.get("bank", 0)), 0, 9)   # c2a: picks earned and not yet offered when it crashed (an older note has none)
+	_c2a_debt = clampi(int(rs.get("debt", 0)), 0, 2)   # (and picks it had been handed ahead of their level)
 	refreshes = maxi(int(rs.get("refreshes", refreshes)), 0)
 	pilot_hp = clampf(float(rs.get("hp", 1.0)), 0.05, 1.0) * pilot_hp_max
 	shield = clampf(float(rs.get("shield", 1.0)), 0.0, 1.0) * shield_max
@@ -19797,3 +19835,763 @@ func _c1b_refresh_arm(refresh: Button, confirm: Button) -> void:
 			confirm.visible = false
 			refresh.visible = true)
 # ==== END C1BASE ====
+
+# ======================================================================================================================
+# ==== C2A (COMBAT-PLAN.md Pass 2, part A: THE PICK FLOW; REVIEW-c2a.md) ================================================
+# The baseline (COMBAT-BASELINE.md) measured a card stop every 10 to 20 seconds: 12-13 stops on stages 10-12, 16-20
+# from stage 20, five of them in the first 30 seconds. Nothing here changes what a card does or how many are earned:
+#   THE BANK      (stops of two and three from stage C2A_FROM. The first three stages still give a card as soon as it
+#                 is earned: a new player meets his cards one at a time, and the plan's targets for them are the
+#                 counts they already have. Only the gap between two stops holds there too.)
+#                 A level up no longer stops the fight at once. Its pick is banked (the level sound still plays, a gold
+#                 pip shows on the LV chip) and picks are offered together in ONE stop, one after the other.
+#   NO POWER CUT  only holding picks back would give every card LATER than today, and that was measured as a real cut
+#                 (Rook by hand, stages 8-12: 33 wins of 60 before, 19 of 60 with a hold-back-only bank). So a stop also
+#                 hands out the NEXT pick ahead of its level (an ADVANCE; that level up then banks nothing: _c2a_debt).
+#                 One card of a stop comes a little late, one a little early: on average a card comes when it did.
+#   WHEN IT OPENS (_c2a_due) never within C2A_GAP seconds of the fight's start or of the last stop, and then:
+#                 - a pick is banked and the next level is half earned (C2A_HALF): both, as a stop of two;
+#                 - while the levels of a stage come fast (from stage 10 the first six are cheap, EARLY_XP): two picks
+#                   are banked: those two and the third, as a stop of three (stops at the 2nd and the 5th level up);
+#                 - an evolution or a bond is ready and a pick is banked: now, that pick alone (the big moment comes
+#                   exactly when it did before);
+#                 - the stage is on its last wave with no boss in it (it is about to end): what is banked, now (and
+#                   the next one too if it is half earned); only C2A_GAP_END seconds between stops there, as a
+#                   pick held back at the very end was simply lost with the stage;
+#                 - a lone pick has waited C2A_WAIT seconds (a slow stretch, few gems): that pick alone.
+#                 Never more than C2A_MOST picks in one stop: what is over stays banked for the next.
+#   THE SAFE RETURN  after the last card of a stop the world stands still for C2A_SAFE seconds of real time: nothing
+#                 starts, nothing moves, nothing lands, no shot is fired by either side. The hero already follows the
+#                 thumb (the drag is relative, so nothing jumps). It is the stop lasting half a second longer, not a
+#                 shield: no time passes for anybody, and a stop cannot be called up by the player. AUTO does not move in it.
+#   THE BREATH    C2A_BREATH seconds before the next wave's first bug, after a wave that was really CLEARED (a wave the
+#                 timer pushed in over bugs still alive comes straight in, as before), with a small sound of its own
+#                 (Sfx "wave_clear"); the next wave's call ("wave") now sounds when its first bug comes.
+#   AUTO          with AUTO on, an open pick takes a card by itself after C2A_AUTO_S real seconds (c2a_choice: it
+#                 builds firepower and follows an evolution). It never refreshes, so it never spends crystals and never watches an ad. A touch anywhere
+#                 starts the count again and it waits while a finger is down; a thin bar in AUTO's colour under the
+#                 cards shows the count. Never in manual.
+#   FUEL BACK     a LOST Standard campaign stage that was not cleared before gives Energy.LOSS_BACK of its Fuel back
+#                 (_c2a_loss_fuel), written with the loss itself; the loss card shows the bolt and "+2".
+# No word is added to the fight screen. Dials for the simulator: SIM_C2A=0 (all of it off: the fight as it was),
+# SIM_C2A_BANK=0 (no bank, the rest on), SIM_C2A_FROM=1 (the bank from stage 1), SIM_C2A_ADV=0 (no advance: a hold-back-only bank), SIM_C2A_TRIPLE=0,
+# SIM_C2A_HALF / _WAIT / _GAP / _GAP_END / _SAFE / _BREATH.
+static var C2A_ON: bool = OS.get_environment("SIM_C2A") != "0"
+static var C2A_BANK: bool = OS.get_environment("SIM_C2A") != "0" and OS.get_environment("SIM_C2A_BANK") != "0"   # (off = every pick its own stop at once, as it was; the safe return and the breath stay)
+static var C2A_FROM: int = int(OS.get_environment("SIM_C2A_FROM")) if OS.get_environment("SIM_C2A_FROM") != "" else 4   # stops of two and three from this stage on (stages 1-3: a card as soon as it is earned, as they were: the plan's own targets for them, 2 / 2-3 / 3-4 stops, are what they already have)
+static var C2A_ADV: bool = OS.get_environment("SIM_C2A_ADV") != "0"
+static var C2A_TRIPLE: bool = OS.get_environment("SIM_C2A_TRIPLE") != "0"
+static var C2A_HALF: float = float(OS.get_environment("SIM_C2A_HALF")) if OS.get_environment("SIM_C2A_HALF") != "" else 0.5
+static var C2A_WAIT: float = float(OS.get_environment("SIM_C2A_WAIT")) if OS.get_environment("SIM_C2A_WAIT") != "" else 12.0
+static var C2A_GAP: float = float(OS.get_environment("SIM_C2A_GAP")) if OS.get_environment("SIM_C2A_GAP") != "" else 8.0
+static var C2A_GAP_END: float = float(OS.get_environment("SIM_C2A_GAP_END")) if OS.get_environment("SIM_C2A_GAP_END") != "" else 3.0
+static var C2A_SAFE: float = (float(OS.get_environment("SIM_C2A_SAFE")) if OS.get_environment("SIM_C2A_SAFE") != "" else 0.5) if OS.get_environment("SIM_C2A") != "0" else 0.0
+static var C2A_BREATH: float = (float(OS.get_environment("SIM_C2A_BREATH")) if OS.get_environment("SIM_C2A_BREATH") != "" else 0.9) if OS.get_environment("SIM_C2A") != "0" else 0.12
+const C2A_MOST := 4            # the most picks one stop holds (in play two or three; four when a pick came while the last stop's gap ran)
+const C2A_AUTO_S := 3.0
+const C2A_AUTO_COL := Color(0.31, 0.88, 1.0)   # (the AUTO button's own cyan)
+
+var _c2a_bank := 0          # picks earned and not yet offered
+var _c2a_debt := 0          # picks handed out ahead of their level (the next level ups bank nothing for them)
+var _c2a_wait := 0.0        # fight seconds the oldest banked pick has waited
+var _c2a_since := 0.0       # fight seconds since the last stop closed (since the fight began, before the first)
+var _c2a_evo := false       # an evolution or a bond was ready when the last pick was banked
+var _c2a_in_stop := false   # a stop opened by the bank is running
+var _c2a_left := 0          # picks of the running stop still to open
+var _c2a_done := 0          # cards taken in the running stop
+var _c2a_total := 0         # picks the running stop holds in all
+var _c2a_lv0 := 1           # the level the running stop's first pick belongs to (the title of each pick says its own level)
+var _c2a_hold := 0.0        # the safe return's seconds left (real time)
+var _c2a_auto_t := 0.0      # real seconds the open pick has stood untouched on AUTO
+var _c2a_finger := false    # a finger is down on the open pick (he is reading a card: AUTO waits)
+var _c2a_bar: Control = null
+var _c2a_wave_due := false  # the next wave's call waits for its first bug
+var _c2a_fuel_back := 0     # the Fuel the lost stage gave back (the loss card shows it)
+# (the test player and the baseline read these: tools/balance_sim.gd)
+var c2a_stops := 0          # stops this fight
+var c2a_stop_t: Array = []  # the fight clock at each
+var c2a_cards := 0          # picks offered through stops
+var c2a_most := 0           # the most picks one stop held
+var c2a_held_s := 0.0       # seconds of safe return in all
+
+func _c2a_reset() -> void:
+	_c2a_bank = 0
+	_c2a_debt = 0
+	_c2a_wait = 0.0
+	_c2a_since = 0.0
+	_c2a_evo = false
+	_c2a_in_stop = false
+	_c2a_left = 0
+	_c2a_done = 0
+	_c2a_total = 0
+	_c2a_hold = 0.0
+	_c2a_auto_t = 0.0
+	_c2a_finger = false
+	_c2a_wave_due = false
+	_c2a_fuel_back = 0
+	c2a_stops = 0
+	c2a_stop_t = []
+	c2a_cards = 0
+	c2a_most = 0
+	c2a_held_s = 0.0
+
+# a level came (_gain_xp): its pick is banked, unless a stop already handed it out ahead
+func _c2a_earn() -> void:
+	if _c2a_debt > 0:
+		_c2a_debt -= 1
+		return
+	_c2a_bank += 1
+	if _c2a_bank == 1:
+		_c2a_wait = 0.0
+	_c2a_evo = _evo_any()
+	if not C2A_BANK:   # (the simulator's "as it was": every pick its own stop, at once)
+		_c2a_open_stop(_c2a_bank)
+
+# once a frame of the live fight, after the wave logic
+func _c2a_tick(delta: float) -> void:
+	_c2a_since += delta
+	if _c2a_bank <= 0:
+		return
+	_c2a_wait += delta
+	if picking or game_over or stage_cleared or _outro_t >= 0.0 or _boss_falling or _preview or _lesson == 2 or _lesson == 3:   # (the stage-1 lesson's rush and its slowed moment)
+		return
+	var n: int = _c2a_due() if C2A_BANK else _c2a_bank
+	if n > 0:
+		_c2a_open_stop(n)
+
+# how many picks the stop holds if it opens now; 0 = not yet (the rule in the block's header)
+func _c2a_due() -> int:
+	if _c2a_bank <= 0:
+		return 0
+	var ending: bool = not (horde or boss_rush) and wave_index >= waves.size() - 1 and not _wave_has_boss(wave_index)   # the stage is about to end: nothing is held back (a pick held here was simply lost with the stage)
+	if _c2a_since < (C2A_GAP_END if ending else C2A_GAP):
+		return 0
+	if stage < C2A_FROM:   # the first stages: a card as soon as it is earned, as it was; only never two stops close together
+		return mini(_c2a_bank, C2A_MOST)
+	var adv: int = 1 if C2A_ADV and _c2a_debt == 0 else 0
+	var half: bool = run_xp >= _xp_need() * C2A_HALF
+	var n := 0
+	if ending:
+		n = _c2a_bank + (adv if half else 0)
+	else:
+		if C2A_TRIPLE and stage >= GENTLE_FROM and run_level <= EARLY_PICKS:   # the fast first levels of a later stage
+			if _c2a_bank >= 2:
+				n = _c2a_bank + adv
+		elif half:
+			n = _c2a_bank + adv
+		if n == 0 and (_c2a_evo or _c2a_wait >= C2A_WAIT or _c2a_bank >= C2A_MOST - 1):
+			n = _c2a_bank
+	return mini(n, C2A_MOST)   # (never a long row of picks in one stop: what is over stays banked for the next)
+
+# the stop opens with `n` picks: what is banked, and (n above the bank) picks handed out ahead of their level
+func _c2a_open_stop(n: int) -> void:
+	_c2a_total = n
+	_c2a_left = n - 1
+	_c2a_done = 0
+	_c2a_in_stop = true
+	var ahead: int = maxi(n - _c2a_bank, 0)
+	_c2a_lv0 = run_level - _c2a_bank + 1
+	_c2a_bank -= n - ahead
+	var down: bool = dragging   # (review) a finger steering the hero when the stop opens is still down: AUTO waits for it to lift, as for any other touch (_open_cards clears `dragging`, and no new press comes for a finger that never left)
+	_open_cards()
+	if not picking:   # nothing left to offer (every card he can be dealt is at its top): the picks go, as a lone one did before
+		_c2a_bank = 0
+		_c2a_left = 0
+		_c2a_in_stop = false
+		return
+	_c2a_finger = down
+	_c2a_debt += ahead
+	c2a_stops += 1
+	c2a_stop_t.append(time_alive)
+	c2a_cards += 1
+	c2a_most = maxi(c2a_most, _c2a_total)
+
+# a card of the running stop was taken (the end of _pick_card and of _owed_pick): the stop's next pick opens over the
+# same dim, like a refresh; after the last one the stop ends with the safe return
+func _c2a_next() -> void:
+	if _replaying or picking or not _c2a_in_stop:   # (picking: an owed evolution has opened inside the stop)
+		return
+	_c2a_done += 1
+	if _c2a_left > 0 and not game_over and not stage_cleared and _outro_t < 0.0:
+		_c2a_left -= 1
+		var was_shown: bool = _card_panel.visible
+		_card_panel.visible = true   # (the dim stays and does not fade in a second time, as on a refresh)
+		_open_cards()
+		if picking:
+			c2a_cards += 1
+			return
+		_card_panel.visible = was_shown
+		_c2a_left = 0
+	_c2a_in_stop = false
+	_c2a_since = 0.0
+	_c2a_wait = 0.0
+	_c2a_evo = false
+	_c2a_hold = C2A_SAFE
+
+# THE SAFE RETURN: true while the world stands still after a stop (real seconds: the speed button does not shorten it)
+func _c2a_held(delta: float) -> bool:
+	if _c2a_hold <= 0.0:
+		return false
+	_c2a_hold -= delta
+	c2a_held_s += delta
+	position = Vector2(0, _safe_top)
+	_hud_bars_step(delta)
+	queue_redraw()
+	return true
+
+# every frame, also while a pick is open: AUTO's own pick
+func _c2a_frame(delta: float) -> void:
+	if not picking:
+		_c2a_finger = false
+	if not picking or _supply_open or paused or game_over or not auto_on or _preview or not _card_panel.visible or _c2a_finger or _c2a_reading() or get_node_or_null("AdStandIn") != null:
+		_c2a_auto_t = 0.0   # (AdStandIn: an ad the player chose to watch is playing over the pick, ads.gd)
+		return
+	_c2a_auto_t += delta
+	if is_instance_valid(_c2a_bar):
+		_c2a_bar.queue_redraw()
+	if _c2a_auto_t < C2A_AUTO_S:
+		return
+	_c2a_auto_t = 0.0
+	var id := _c2a_auto_choice()
+	if id == "":
+		return
+	_pick_card(id)   # (a card only: never the refresh, so never crystals or an ad)
+	if not _card_panel.visible:
+		_undim()
+
+# (review) the player is busy with this pick: the "read more" panel is open (he held a card; it stays up after the
+# finger lifts, and AUTO took a card 3 s later while he was still reading), or the paid refresh is asking him to
+# confirm (that state lasts REFRESH_CONFIRM_S = AUTO's own 3 s, so AUTO took a card the moment it turned back). AUTO
+# waits; its count starts again when the confirm has turned back. A card he has read he picks himself.
+func _c2a_reading() -> bool:
+	for c in _card_panel.get_children():
+		if c.is_queued_for_deletion() or not (c is Control):
+			continue
+		if c.name == &"CardInfo" or (c.has_meta("refresh_confirm") and (c as Control).visible):
+			return true
+	return false
+
+func _c2a_touch(event: InputEvent) -> void:
+	_c2a_auto_t = 0.0
+	if event is InputEventScreenTouch or event is InputEventMouseButton:
+		_c2a_finger = event.pressed
+
+# the cards on offer in the open pick, left to right
+func _c2a_offered() -> Array:
+	var ids: Array = []
+	for c in _card_panel.get_children():
+		if c.has_meta("pick_id") and not c.is_queued_for_deletion():
+			ids.append(String(c.get_meta("pick_id")))
+	return ids
+
+# AUTO'S CARD. It builds firepower and follows an evolution, in this order: an evolution or a bond on offer; the
+# partner of a main card he holds (the card with the "pairs with what you have" badge); his hero's own card; a main
+# card he has started (it leads to an evolution); any card that is not a defence card; a defence card. Within one step
+# the card he holds at the higher level, else the leftmost. It does not look at his health or the base, so a player
+# who reads the fight picks better. (A first version took "the card held at the highest level, else the first": with
+# it AUTO won 5 fights of 84 where the test player's own card sense won 30. REVIEW-c2a.md.)
+func _c2a_auto_choice() -> String:
+	return c2a_choice(_c2a_offered(), card_levels, _hero_id, _hero_lv)
+
+static func c2a_choice(ids: Array, levels: Dictionary, hero: String = "", hero_lv: int = 99) -> String:
+	var best := ""
+	var top := -1
+	for id in ids:
+		var s := String(id)
+		var lv: int = int(levels.get(s, 0))
+		var v: int = lv
+		if Cards.is_evo(s):
+			v = 500
+		elif lv == 0 and Cards.partner_for(s, levels, hero, hero_lv) != "":
+			v = 400
+		elif hero != "" and s == Cards.hero_card(hero):
+			v = 300 + lv
+		elif lv > 0 and c2a_leads(s, levels, hero, hero_lv):
+			v = 200 + lv
+		elif Cards.type_of(s) != "def":
+			v = 100 + lv
+		if v > top:
+			top = v
+			best = s
+	return best
+
+# is this card the main card of an evolution he can still reach?
+static func c2a_leads(id: String, levels: Dictionary, hero: String, hero_lv: int) -> bool:
+	for f in Cards.FUSIONS:
+		if String(Cards.FUSIONS[f].parts[0]) == id and not levels.has(f) and Cards.within_reach(String(f), hero, hero_lv):
+			return true
+	return false
+
+# the open pick's two small signs, no words: a row of pips when the stop holds more than one pick (taken, this one,
+# still to come), and on AUTO the bar that runs down to AUTO's own pick
+func _c2a_dress_pick() -> void:
+	_c2a_auto_t = 0.0
+	_c2a_bar = null
+	if _c2a_in_stop and _c2a_total > 1:   # each pick of a stop under its own level, not all under the last one (an evolution's title stays)
+		for c in _card_panel.get_children():   # (the last pick's own title may still stand here, on its way out)
+			if c is Label and not c.is_queued_for_deletion() and (c as Label).text.begins_with("LEVEL "):
+				(c as Label).text = "LEVEL %d" % (_c2a_lv0 + _c2a_done)
+				break
+	if _c2a_in_stop and _c2a_total > 1:
+		var n: int = _c2a_total
+		var done: int = _c2a_done
+		var pips := Control.new()
+		pips.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pips.position = Vector2(FIELD_W * 0.5, FIELD_H * 0.5 - 262.0)
+		pips.draw.connect(func():
+			for i in n:
+				var at := Vector2((float(i) - float(n - 1) * 0.5) * 16.0, 0.0)
+				if i < done:
+					pips.draw_circle(at, 3.0, Color(1.0, 0.82, 0.32, 0.45))
+				elif i == done:
+					pips.draw_circle(at, 5.0, Color(1.0, 0.82, 0.32))
+				else:
+					pips.draw_arc(at, 3.5, 0.0, TAU, 16, Color(1.0, 0.82, 0.32, 0.8), 1.5, true))
+		_card_panel.add_child(pips)
+	if auto_on and not _preview:
+		var bar := Control.new()
+		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bar.position = Vector2(FIELD_W * 0.5 - 120.0, FIELD_H * 0.5 + 132.0)
+		bar.size = Vector2(240.0, 4.0)
+		bar.draw.connect(func():
+			var k: float = clampf(1.0 - _c2a_auto_t / C2A_AUTO_S, 0.0, 1.0)
+			bar.draw_style_box(UIKit.pill(Color(0.1, 0.153, 0.25, 0.9), 2, Vector2.ZERO), Rect2(Vector2.ZERO, bar.size))
+			if k > 0.01:
+				bar.draw_style_box(UIKit.pill(C2A_AUTO_COL, 2, Vector2.ZERO), Rect2(Vector2(bar.size.x * (1.0 - k) * 0.5, 0.0), Vector2(bar.size.x * k, bar.size.y))))
+		_card_panel.add_child(bar)
+		_c2a_bar = bar
+
+# the HUD: a small gold pip on the LV chip's bottom edge for each pick waiting (at most three shown; the top edge is the wave timer's)
+func _c2a_draw_bank(chip: Rect2) -> void:
+	if _c2a_bank <= 0 or _rc_on:
+		return
+	for i in mini(_c2a_bank, 3):
+		var at := Vector2(chip.end.x - 7.0 - 8.0 * float(i), chip.end.y + 0.5)
+		_hc.draw_circle(at, 3.6, Color(0.03, 0.05, 0.12, 0.95))
+		_hc.draw_circle(at, 2.6, Color(1.0, 0.82, 0.32))
+
+# (review) THE BREATH is not for a fight against the clock: the Swift Strike bounty ("Win in under 3:00") counts the fight
+# clock, and a breath after each cleared wave put 7 to 20 seconds on it (stages 8-9 are won in about 165 s against a
+# limit of 180). There the next wave comes straight in, as it always did: the bounty is exactly as hard as it was.
+func _c2a_breath() -> float:
+	return 0.12 if bounty == "swift" else C2A_BREATH
+
+# THE WAVE'S SOUNDS: a cleared wave has its own small one; the next wave's call waits for its first bug (_c2a_wave_in).
+# A wave the timer pushed in was not cleared: its call sounds at once, as before.
+func _c2a_wave_sound(forced: bool) -> void:
+	if forced or not C2A_ON or time_alive < 1.0:   # (time_alive: a fight picked up after a crash starts at a later wave, nothing was cleared)
+		Sfx.play("wave")
+		return
+	_c2a_wave_due = true
+	Sfx.play("wave_clear")
+
+func _c2a_wave_in() -> void:
+	if _c2a_wave_due:
+		_c2a_wave_due = false
+		Sfx.play("wave")
+
+# FUEL BACK (Rudy 8 Dec, COMBAT-PLAN.md section 5.1): 2 of the 5, on a lost Standard campaign stage not cleared before.
+# Not Elite, a Heat replay, Horde, an Expedition, Boss Rush, a trial, Today's Mission, an event or a bounty (a lost
+# bounty already gives its whole cost back). Not on Leave from the pause menu (that is not a loss and shows no card).
+# Not in dev mode (no Fuel was paid). It can never pay more than was paid, so nothing loops: a lost try costs 3.
+func _c2a_loss_fuel(won: bool, was: int, d: Dictionary, patch: Dictionary) -> void:
+	_c2a_fuel_back = 0
+	if won or _preview or elite or horde or heat > 0 or _is_trial() or DevTools.on or stage < was:
+		return
+	var back: int = mini(Energy.LOSS_BACK, Energy.cost(false, stage))
+	if back <= 0:
+		return
+	var fe := {"energy": patch.get("energy", d.get("energy", Energy.MAX)), "energy_t": patch.get("energy_t", d.get("energy_t", Time.get_unix_time_from_system())),
+		"fuel_fly": patch.get("fuel_fly", d.get("fuel_fly", 0))}
+	Energy.gain(fe, back)   # (noted in "fuel_fly" as every gain: Home flies the bolt to its counter)
+	for fk in fe:
+		patch[fk] = fe[fk]
+	_c2a_fuel_back = back
+
+# the loss card's line for it: the Fuel bolt and the number, in the Fuel counter's own colour (no words)
+func _c2a_fuel_row() -> Control:
+	var row := HBoxContainer.new()
+	row.name = "FuelBack"
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 4)
+	var ic := TextureRect.new()
+	ic.texture = Energy.bolt()
+	ic.custom_minimum_size = Vector2(18, 18)
+	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	row.add_child(ic)
+	var num := UIKit.label("+%d" % _c2a_fuel_back, 15, Energy.COL)
+	num.add_theme_font_override("font", title_font)
+	row.add_child(num)
+	_tip_on(row, "%s back" % Energy.WORD)
+	return row
+
+# capture hooks (tools/dev/capture.gd CAP_CALL): "_dbg_c2a|3" = a stop of three picks, the first open; "_dbg_c2a|3|1" =
+# the same with AUTO on (its bar); "_dbg_c2a_bank|2" = two picks waiting (the pips on the LV chip), the fight running;
+# "_dbg_c2a_lost" = the loss card of an uncleared Standard stage (Fuel back)
+func _dbg_c2a(n: String = "3", auto: String = "0") -> void:
+	auto_on = auto == "1"
+	_c2a_bank = maxi(int(n), 1)
+	run_level += _c2a_bank
+	_c2a_open_stop(_c2a_bank)
+
+func _dbg_c2a_bank(n: String = "2") -> void:
+	_c2a_bank = maxi(int(n), 1)
+	_c2a_since = -999.0
+	_c2a_wait = -999.0
+
+func _dbg_c2a_lost() -> void:
+	hull = 0.0
+	_end_run(false)
+# ==== END C2A ====
+
+# ======================================================================================================================
+# ==== C2B (COMBAT-PLAN.md Pass 2, part B: FIGHT FEEL; REVIEW-c2b.md) ==================================================
+# What the plan's Pass 2 says about feel, and nothing else. NOTHING here changes what an enemy, a boss, the drone or a
+# building DOES: no attack, no health, no damage, no timing of theirs. It only shows what already happens.
+#   1. DEATHS: a bigger enemy dies bigger (it died like a Scout), in the light of who made the kill: the hero's
+#      element, the drone's violet, the base's white. Filled light only (hollow light is danger: c1warn).
+#   2. BOSS PHASES: every boss already changes at half health (her round quickens, she fires more, she hangs lower:
+#      "enraged" in _boss_attack / _boss_move), and where escorts fly they come twice as often under a quarter
+#      (ESCORT_QUARTER). Those two real marks now SHOW: a hotter glow under her that stays, about a second in which the
+#      sky alone dims and the music dips (nothing stops, nothing slows, nothing that can hurt is covered), her existing
+#      pieces held differently from then on (EnemyRig.posture), and a notch on her bar where the mark is.
+#   3. THE DRONE: a thin ring in the hero's colour under it, and an eye-light on what it is working on.
+#   4. BUILDINGS: a pod throws a few sparks when its building really acts (_pod_ping); the two pings that fired with
+#      nothing behind them are gated (the wave-end mend with nothing to mend, the Radar on every caught runner).
+#   5. SOUND AND MOTOR (written blind: nobody has heard or felt it): the phone buzzes only for a hero hit, a base hit,
+#      the Core Pulse and an evolution; hit-stop only for the Core Pulse and an evolution (and the beat of a planet
+#      boss's fall, which is a scene after the fight is decided). A bigger bug dies on a lower note.
+# Reduce motion (_c1b_still) and Battery saver (Perf.lite) get the cheap version: today's death burst with only the
+# colour changed, the glow without its breath, the posture at once, no dimmed sky, no sparks off the pods.
+# A crash-resume and an old save: nothing is saved; a boss's phase is read from her health when she is first seen.
+static var C2B: bool = OS.get_environment("SIM_C2B") != "0"   # (SIM_C2B=0: the fight as c2a left it, for a before/after)
+const C2B_STRICT := true          # the plan's rule for the motor and the hit-stop (false = every buzz and beat as before)
+const C2B_TINT := 0.7             # how far a death's light leans from the old gold toward the killer's colour
+const C2B_DRONE_COL := Color(0.8, 0.6, 1.0)    # the drone's violet (the DAMAGE list's own)
+const C2B_BASE_COL := Color(0.92, 0.97, 1.0)   # the base's white (cyan, the shield's own, was the Laser heroes' colour too)
+const C2B_GOLD := Color(1.0, 0.8, 0.4)         # the death burst's colour until now (and still, when nobody knows who did it)
+const C2B_SIZE := [1.0, 1.22, 1.45, 1.75]      # the death burst's size by the enemy's class (_c2b_class: Scout, diver or shooter, armoured, armoured variant)
+const C2B_LIFE := [0.4, 0.46, 0.52, 0.6]       # and how long it stays (s)
+const C2B_MORE := [0, 3, 6, 10]                # extra sparks on top of the usual 7
+const C2B_PITCH := [1.0, 0.92, 0.85, 0.78]     # the kill sound's note (written blind)
+const C2B_MARKS := [0.5, 0.25]                 # the health shares where a boss really changes (the second only where escorts fly)
+const C2B_HUSH := 1.0             # s the sky dims and the music dips as a phase starts
+const C2B_HUSH_DIM := 0.34        # how dark the sky goes at the middle of it
+const C2B_POSE_T := 0.8           # s her pieces take to settle into the new posture
+const C2B_POSE := [0.0, 0.6, 1.0] # EnemyRig.posture in each phase
+const C2B_GLOW := [0.0, 0.6, 1.0] # how hot the glow under her is in each phase
+const C2B_PLATE_GAP := 1.5        # s between two shows of Hull Plating taking a hit
+const C2B_SPARK_GAP := 0.35       # s between two spark throws of one pod
+var _c2b_rng := RandomNumberGenerator.new()   # this part's own dice: nothing here draws from the fight's (rng), so a seeded fight plays as before
+var _c2b_hero_col := Color(0, 0, 0, 0)        # the hero's element colour (read once a fight)
+var _c2b_hush_t := 0.0            # s of the phase hush left
+var _c2b_drone_e: Dictionary = {} # the bug the drone has picked this frame ({} = none)
+var _c2b_drone_job := ""          # "repair" while its Repair Pod really mends the shield
+var _c2b_plate_at := -99.0
+var _c2b_spark_at: Array = [-9.0, -9.0, -9.0, -9.0]
+var _c2b_pod_fx: Array = []       # {i, t0, col, seed}: a pod's spark throw, drawn on the light layer
+const C2B_SPARK_T := 0.5          # s a throw lasts
+var _c2b_n := {"death": 0, "big": 0, "phase": 0, "spark": 0, "buzz_cut": 0, "beat_cut": 0}   # counted for the checks
+
+func _c2b_reset() -> void:
+	_c2b_hero_col = Color(0, 0, 0, 0)
+	_c2b_hush_t = 0.0
+	_c2b_drone_e = {}
+	_c2b_drone_job = ""
+	_c2b_plate_at = -99.0
+	_c2b_spark_at = [-9.0, -9.0, -9.0, -9.0]
+	_c2b_pod_fx.clear()
+	_c2b_n = {"death": 0, "big": 0, "phase": 0, "spark": 0, "buzz_cut": 0, "beat_cut": 0}
+	EnemyRig.posture = 0.0
+
+# SIM_C2B_SHOW=0: everything this part DRAWS is off (deaths as before, no glow, ring, eye-light, notch, sparks, hush) while
+# its rules for the motor and the hit-stop stay on: the same seeded fight then plays frame for frame, so the cost of the
+# drawing alone can be measured (tools/dev/perf_probe.gd).
+static var C2B_SHOW: bool = OS.get_environment("SIM_C2B_SHOW") != "0"
+func _c2b_show() -> bool:
+	return C2B and C2B_SHOW
+
+func _c2b_cheap() -> bool:   # Reduce motion or Battery saver: the cheap, still version of everything here
+	return Perf.lite() or _c1b_still()
+
+func _c2b_hero() -> Color:
+	if _c2b_hero_col.a <= 0.0:
+		_c2b_hero_col = Color(Heroes.element_color(Heroes.element_of(_hero_id)), 1.0)
+	return _c2b_hero_col
+
+# ---- 1. DEATHS
+# the enemy's class, from the health its kind is born with (StageData.ENEMIES "hp", the stage-1 value: a Scout 1.6-1.9,
+# a diver or a shooter 3-5, the armoured ones 6-7.4), one up for a tougher variant. 0 = dies as before.
+const C2B_HP_MID := 2.5
+const C2B_HP_BIG := 5.5
+func _c2b_class(e: Dictionary, def: Dictionary) -> int:
+	if _is_boss(e) or String(def.get("move", "")) == "spore" or String(e.get("type", "")) == "crate":
+		return 0   # (a boss has her own fall: _boss_defeat_step; a mini-boss's burst is already twelve sparks wide)
+	var hp0: float = float(def.get("hp", 1.0))
+	return clampi((2 if hp0 >= C2B_HP_BIG else (1 if hp0 >= C2B_HP_MID else 0)) + (1 if e.has("variant") else 0), 0, 3)
+
+# whose light the death takes: the last one to hurt it, where the game knows ("ksrc", _count_dmg); else the old gold
+func _c2b_kill_col(e: Dictionary) -> Color:
+	if not _c2b_show() or not e.has("ksrc"):
+		return C2B_GOLD
+	var src := String(e.ksrc)
+	var who: Color = C2B_DRONE_COL if src == "drone" else (C2B_BASE_COL if src == "base" else _c2b_hero())   # (an evolution's name = the hero's own)
+	return C2B_GOLD.lerp(who, C2B_TINT).lightened(0.12)
+
+func _c2b_kill_pitch(e: Dictionary, def: Dictionary) -> float:
+	return float(C2B_PITCH[_c2b_class(e, def)]) if C2B else 1.0
+
+# the burst itself. The fight's own dice are drawn exactly as _death_burst always drew them (7 sparks, 12 for a boss);
+# what a bigger enemy gets on top comes from this part's dice.
+func _c2b_death(e: Dictionary, def: Dictionary) -> void:
+	var n: int = 12 if _is_boss(e) else 7
+	if not _c2b_show():
+		_death_burst(e.pos, float(e.r), C2B_GOLD, n)
+		return
+	var col := _c2b_kill_col(e)
+	var k: int = _c2b_class(e, def)
+	_c2b_n.death = int(_c2b_n.death) + 1
+	if k <= 0 or _c2b_cheap():
+		_death_burst(e.pos, float(e.r), col, n)   # the cheap version: the burst as it was, only its light changed
+		return
+	_c2b_n.big = int(_c2b_n.big) + 1
+	var pops0: int = _pops.size()
+	_death_burst(e.pos, float(e.r) * float(C2B_SIZE[k]), col, n)
+	if _pops.size() > pops0:   # (Luna's pop pictures are in: it stays a little longer and a soft light sits under it)
+		var pop: Dictionary = _pops[-1]
+		pop["life"] = float(C2B_LIFE[k])
+		pop["max"] = float(C2B_LIFE[k])
+		pop["glow"] = k
+	var fast: float = 120.0 + 30.0 * k
+	for i in int(C2B_MORE[k]):
+		var v := Vector2(_c2b_rng.randf_range(-fast, fast), _c2b_rng.randf_range(-fast, fast))
+		var s := {"pos": Vector2(e.pos), "vel": v, "life": 0.4 + 0.04 * k, "col": col}
+		if not _dspark_tex.is_empty():
+			s["pic"] = int(_c2b_n.big) % _dspark_tex.size()   # (one spark picture a death: the extra sparks of one burst batch into one draw)
+		sparks.append(s)
+
+# on the light layer, under the pops: one soft filled light under each big death (gone with it)
+func _c2b_draw_fx() -> void:
+	if not _c2b_show():
+		return
+	_fx.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	for r in _pops:
+		if not r.has("glow"):
+			continue
+		var k: float = 1.0 - float(r.life) / float(r.max)
+		var c: Color = r.col
+		Backdrop.soft_glow(_fx, Vector2(r.pos), float(r.r) * (0.55 + 0.3 * k), Color(c.r, c.g, c.b, (0.2 + 0.06 * int(r.glow)) * (1.0 - k) * (1.0 - k)))
+	_c2b_draw_drone_eye()
+	_c2b_draw_pod_fx()
+
+# ---- 2. BOSS PHASES
+func _c2b_tick(delta: float) -> void:   # once a frame (beside _escort_tick): the hush runs out by itself, boss or no boss
+	_c2b_hush_t = maxf(_c2b_hush_t - delta, 0.0)
+
+# where escorts fly (the rule _escort_tick always had, by name)
+func _c2b_escorts_fly() -> bool:
+	return ESCORTS and not _preview and not horde and not boss_rush and ((run_mode and _run_kind() == "boss") or _boss_stage_fight())
+
+# the health shares at which THIS boss really changes: half (every boss turns angry there), and a quarter only where
+# her escorts fly (they come twice as often from there). Nothing else is marked: a mark with nothing behind it would lie.
+func _c2b_marks() -> Array:
+	return C2B_MARKS if _c2b_escorts_fly() else [C2B_MARKS[0]]
+
+func _c2b_phase_of(e: Dictionary) -> int:
+	var frac: float = float(e.hp) / maxf(float(e.hp_max), 1.0)
+	var n := 0
+	for m in _c2b_marks():
+		if frac < float(m):
+			n += 1
+	return n
+
+# once a frame for a boss that has arrived and is not falling (_boss_move). It READS her health; it never writes it.
+func _c2b_boss_step(e: Dictionary, delta: float) -> void:
+	if not C2B:
+		return
+	var ph: int = _c2b_phase_of(e)
+	if not e.has("c2b_ph"):   # first seen (she has just arrived, or the fight came back after a crash): where she is, without a show
+		e["c2b_ph"] = ph
+		e["c2b_k"] = float(ph)
+		return
+	if ph > int(e.c2b_ph):    # a phase starts (never back: a mended boss keeps the posture she took)
+		e["c2b_ph"] = ph
+		_c2b_n.phase = int(_c2b_n.phase) + 1
+		if _c2b_show() and not _c2b_cheap():
+			_c2b_hush_t = C2B_HUSH
+		Music.duck(7.0, C2B_HUSH)   # the hush you hear: the music dips for that second (no new sound; written blind)
+	var want: float = float(e.c2b_ph)
+	e["c2b_k"] = want if _c2b_cheap() else move_toward(float(e.get("c2b_k", 0.0)), want, delta / C2B_POSE_T)
+
+# 0..2, eased: how far into her phases she is shown (posture and glow follow it)
+func _c2b_shown(e: Dictionary) -> float:
+	return clampf(float(e.get("c2b_k", 0.0)), 0.0, 2.0) if _c2b_show() and not e.has("dying") else 0.0
+
+func _c2b_step_of(table: Array, k: float) -> float:   # a value between the table's steps (k 0..2)
+	var i: int = clampi(int(floor(k)), 0, table.size() - 2)
+	return lerpf(float(table[i]), float(table[i + 1]), clampf(k - float(i), 0.0, 1.0))
+
+# just before she is drawn (under her, over the world): the glow, and how she holds her pieces
+func _c2b_boss_under(e: Dictionary, size: float) -> void:
+	var k: float = _c2b_shown(e)
+	if k <= 0.001:
+		return
+	EnemyRig.posture = _c2b_step_of(C2B_POSE, k)
+	var heat: float = _c2b_step_of(C2B_GLOW, k)
+	var hot: Color = _boss_col(String(e.type)).lerp(Color(1.0, 0.72, 0.42), 0.35 + 0.3 * heat)
+	var cheap: bool = _c2b_cheap()
+	var breath: float = 1.0 if cheap else 1.0 + 0.06 * sin(time_alive * 2.2)
+	var rr: float = size * (0.72 if e.get("mini", false) else 0.98) * (0.9 + 0.25 * heat) * breath   # (wide enough that a rim of it shows round the largest bodies)
+	Backdrop.soft_glow(self, Vector2(e.pos), rr, Color(hot, 0.27 * heat))
+	if not cheap and heat > 0.7:   # the second phase: a hotter heart inside it
+		Backdrop.soft_glow(self, Vector2(e.pos), rr * 0.5, Color(hot.lerp(Color.WHITE, 0.4), 0.2 * (heat - 0.6) / 0.4))
+
+# under everything live (right after the sky): the sky alone dims while a phase starts. Shots, warnings, bugs, the base
+# and the hero are drawn after it, at full light: nothing that can hurt is hidden, and nothing is slowed.
+func _c2b_draw_hush() -> void:
+	if _c2b_hush_t <= 0.0:
+		return
+	var k: float = 1.0 - _c2b_hush_t / C2B_HUSH
+	var env: float = smoothstep(0.0, 0.18, k) * (1.0 - smoothstep(0.55, 1.0, k))
+	draw_rect(Rect2(0.0, -_safe_top - 20.0, FIELD_W, FIELD_H + _safe_top + 40.0), Color(0.0, 0.004, 0.03, C2B_HUSH_DIM * env))   # (the base, the dome and everything live are drawn after it)
+
+# on her bar: a bright notch where a phase starts, only while the layer in use holds that mark (her bar is layers:
+# half of 8 layers is the left end of the fifth). A mark already passed is not drawn.
+func _c2b_bar_notches(e: Dictionary, r: Rect2, cur: int, layers: int, a: float) -> void:
+	if not _c2b_show() or not e.get("arrived", false) or e.has("dying"):
+		return
+	var frac: float = float(e.hp) / maxf(float(e.hp_max), 1.0)
+	for m in _c2b_marks():
+		if frac < float(m):
+			continue
+		var at: float = _c2b_notch_at(float(m), cur, layers)
+		if at < 0.0:
+			continue
+		var x: float = r.position.x + r.size.x * at
+		_hc.draw_rect(Rect2(x - 2.0, r.position.y - 4.0, 4.0, r.size.y + 8.0), Color(0.03, 0.045, 0.10, 0.9 * a))
+		_hc.draw_rect(Rect2(x - 1.0, r.position.y - 3.0, 2.0, r.size.y + 6.0), Color(1.0, 0.95, 0.8, a))
+
+# where on the layer in use (0..1 from its left end) the mark m lies; -1 = not on this layer
+func _c2b_notch_at(m: float, cur: int, layers: int) -> float:
+	var at: float = m * float(layers) - float(cur - 1)
+	return at if at > -0.0005 and at < 0.9995 else -1.0
+
+# ---- 3. THE DRONE
+func _c2b_drone_ring(p: Vector2) -> void:
+	if not _c2b_show():
+		return
+	var c := _c2b_hero()
+	draw_arc(p, 15.0, 0.0, TAU, 28, Color(c.r, c.g, c.b, 0.6), 1.2, true)   # steady, thin, never shrinking (only danger shrinks)
+
+# on the light layer: a small filled light on the bug it has picked (or on the dome while its Repair Pod mends)
+func _c2b_draw_drone_eye() -> void:
+	if not _drone_on:
+		return
+	var at := Vector2.ZERO
+	if not _c2b_drone_e.is_empty() and float(_c2b_drone_e.get("hp", 0.0)) > 0.0:
+		at = Vector2(_c2b_drone_e.pos)
+	elif _c2b_drone_job == "repair":
+		at = Vector2(FIELD_W * 0.5, BASE_Y - DOME_RY * 0.6)
+	else:
+		return
+	var c := _c2b_hero()
+	Backdrop.dot(_fx, at, 3.2, Color(c.r, c.g, c.b, 0.9))
+	if not Perf.lite():
+		Backdrop.soft_glow(_fx, at, 11.0, Color(c.r, c.g, c.b, 0.28))
+
+# ---- 4. BUILDINGS
+# a few sparks off a pod whose building has just acted (_pod_ping is only ever called for something that happened)
+func _c2b_pod_spark(i: int) -> void:
+	if not _c2b_show() or _preview or _c2b_cheap() or time_alive - float(_c2b_spark_at[i]) < C2B_SPARK_GAP:
+		return
+	_c2b_spark_at[i] = time_alive
+	_c2b_n.spark = int(_c2b_n.spark) + 1
+	var id: String = _base_slots[i]
+	var col: Color = Color(Base.BUILDINGS[id].col).lightened(0.25) if Base.BUILDINGS.has(id) else Color.WHITE
+	_c2b_pod_fx.append({"i": i, "t0": time_alive, "col": col, "seed": _c2b_rng.randf() * TAU})
+	if _c2b_pod_fx.size() > 6:
+		_c2b_pod_fx.pop_front()
+
+# on the light layer: the throw itself, C2B_SPARK_T long: a soft light on the pod and six sparks fanning up from it
+# (filled light; the 2-pixel dots of the first version could not be seen against the base's own picture)
+func _c2b_draw_pod_fx() -> void:
+	if _c2b_pod_fx.is_empty():
+		return
+	var live := false
+	for f in _c2b_pod_fx:
+		var k: float = (time_alive - float(f.t0)) / C2B_SPARK_T
+		if k < 0.0 or k >= 1.0:
+			continue
+		live = true
+		var at: Vector2 = Backdrop.pod_pos(int(f.i), FIELD_W, BASE_Y)
+		var c: Color = f.col
+		var out: float = 1.0 - (1.0 - k) * (1.0 - k)   # fast at first, settling
+		Backdrop.soft_glow(_fx, at, 28.0 + 12.0 * k, Color(c.r, c.g, c.b, 0.4 * (1.0 - k)))
+		for j in 6:
+			var ang: float = -PI * 0.5 + (float(j) - 2.5) * 0.34 + 0.2 * sin(float(f.seed) + float(j) * 1.7)
+			var far: float = (30.0 + 10.0 * float(j % 3)) * out
+			Backdrop.dot(_fx, at + Vector2(0.0, -6.0) + Vector2(cos(ang), sin(ang)) * far, 3.2 * (1.0 - 0.6 * k), Color(c.r, c.g, c.b, 1.0 - k))
+	if not live:
+		_c2b_pod_fx.clear()
+
+# the wave has ended: the Repair Bay lights if there is shield or hull to mend, the Med Bay if the hero is hurt
+# (asked BEFORE _wave_patch mends, with its own conditions)
+func _c2b_wave_pings() -> void:
+	if not C2B:
+		_pod_ping("repair_bay")
+		_pod_ping("medbay")
+		return
+	if (_base_repair > 0.0 and hull < hull_max) or (shield < shield_max and shield_max > 0.0):
+		_pod_ping("repair_bay")
+	if _base_heal > 0.0 and pilot_hp < pilot_hp_max and pilot_hp > 0.0:
+		_pod_ping("medbay")
+
+# Hull Plating takes a share off every hit on the base (_base_dr): its pod shows it, not more often than C2B_PLATE_GAP
+func _c2b_plating_ping() -> void:
+	if not C2B or time_alive - _c2b_plate_at < C2B_PLATE_GAP:
+		return
+	_c2b_plate_at = time_alive
+	_pod_ping("plating")   # (nothing when no Hull Plating is fielded)
+
+# ---- 5. THE MOTOR AND THE HIT-STOP
+# a buzz the plan no longer wants (the ability, a boss's entrance and fall): silent while C2B_STRICT
+func _c2b_buzz_extra(ms: int) -> void:
+	if C2B and C2B_STRICT:
+		_c2b_n.buzz_cut = int(_c2b_n.buzz_cut) + 1
+		return
+	_buzz(ms)
+
+# may this moment slow the world? (scene = it is the beat of a planet boss's fall: the fight is already decided)
+func _c2b_beat_ok(scene: bool) -> bool:
+	if not C2B or not C2B_STRICT or scene:
+		return true
+	_c2b_n.beat_cut = int(_c2b_n.beat_cut) + 1
+	return false
+
+# ---- for the pictures and the checks
+func _dbg_c2b_phase(n: String) -> void:   # the boss on screen put just under her n-th mark (1 or 2); her health only, as a hit would
+	for e in enemies:
+		if _is_boss(e) and float(e.hp) > 0.0:
+			var marks: Array = _c2b_marks()
+			e.hp = float(e.hp_max) * (float(marks[clampi(int(n), 1, marks.size()) - 1]) - 0.02)
+			_boss_bar_hp = e.hp
+
+func _dbg_c2b_deaths(src: String) -> void:   # a row of bugs of every class dies at once, killed by src (hero | drone | base | "")
+	var col := 0
+	for want in 4:   # two of each class, smallest on the left (class 3 = the armoured ones as a tougher variant)
+		var n := 0
+		for id in StageData.ENEMIES:
+			var def: Dictionary = StageData.ENEMIES[id]
+			if n >= 2 or int(def.get("xp_tier", -1)) < 0 or _c2b_class({"type": String(id)}, def) != mini(want, 2):
+				continue
+			n += 1
+			var e := _make_enemy(String(id), Vector2(40.0 + 56.0 * col, 300.0 + 80.0 * (col % 2)), true)
+			col += 1
+			if want == 3:
+				e["variant"] = "armoured"
+			if src != "":
+				e["ksrc"] = src
+			e.hp = 0.0
+			_c2b_death(e, def)
+# ==== END C2B ====
