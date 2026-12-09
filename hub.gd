@@ -126,6 +126,10 @@ var _nav_icons := {}    # tab name -> NavIcon
 var _nav_prev := ""     # the tab that was open before the last tap (its icon settles as the socket leaves)
 var _nav_box: StyleBoxEmpty   # the bar's padding (its bottom grows by the phone's gesture bar)
 const NAV_PAD_BOTTOM := 14
+# the matte bar (navbar, 9 Dec): the names sit 4 units lower, clear of the icons (which no longer rise into a socket);
+# the row gap grows by the same 4 (_setup_nav), so the bar keeps its exact height
+static func _nav_pad_bottom() -> int:
+	return NAV_PAD_BOTTOM - 4 if NavDock.matte() else NAV_PAD_BOTTOM
 
 func _ready() -> void:
 	get_viewport().size_changed.connect(func() -> void: _nav_inset = -1.0)
@@ -1794,7 +1798,7 @@ func _setup_nav() -> void:
 			if NavDock.is_floating():   # the floating crystal: icons 15% bigger (Battle a little more), closed ones
 				ic.soft = true          # in soft full colour; the open one rises into the socket's bowl as it arrives
 				ic.big = 1.22 if tab == "NavBattle" else 1.15
-				ic.lift = NavDock.F_LIFT
+				ic.lift = NavDock.open_lift()   # (the matte bar: a touch higher only)
 				ic.lift_closed = 0.0
 				ic.seated = true
 				ic.seat = 1.0 if tab == "NavBattle" else 0.0
@@ -1805,13 +1809,13 @@ func _setup_nav() -> void:
 	# The bar's look is drawn by nav_dock.gd; the PanelContainer only keeps padding.
 	var bar_box := StyleBoxEmpty.new()
 	bar_box.content_margin_top = 10
-	bar_box.content_margin_bottom = NAV_PAD_BOTTOM   # + the phone's gesture bar (_process keeps it up to date)
+	bar_box.content_margin_bottom = _nav_pad_bottom()   # + the phone's gesture bar (_process keeps it up to date)
 	bar_box.content_margin_left = 20 if _nav3 else 14   # keeps the end tabs' capsule over the pill
 	bar_box.content_margin_right = 20 if _nav3 else 14
 	$NavBar.add_theme_stylebox_override("panel", bar_box)
 	_nav_box = bar_box
 	# the names sit under the icons (a little lower in the crystal bar: clear of the socket's ring)
-	$NavBar/NavVBox.add_theme_constant_override("separation", -6 if NavDock.is_floating() else -8)
+	$NavBar/NavVBox.add_theme_constant_override("separation", (-2 if NavDock.matte() else -6) if NavDock.is_floating() else -8)
 	_nav_empty = StyleBoxEmpty.new()
 	for tab in NAV_TABS:
 		var nb := _nav_btn(tab)
@@ -1827,7 +1831,7 @@ func _setup_nav() -> void:
 			nl.add_theme_font_override("font", UIKit.title_font())
 			if NavDock.is_floating():   # every tab keeps its name (Rudy chose "B, plus the names"); a soft glow
 				nl.add_theme_font_size_override("font_size", 12)   # under the open one (_paint_nav_label)
-				nl.add_theme_constant_override("shadow_outline_size", 5)
+				nl.add_theme_constant_override("shadow_outline_size", 0 if NavDock.matte() else 5)   # (the matte bar: no glow under a name)
 				nl.add_theme_constant_override("shadow_offset_x", 0)
 				nl.add_theme_constant_override("shadow_offset_y", 0)
 				nl.add_theme_constant_override("outline_size", 0)
@@ -1924,8 +1928,8 @@ func _process(_delta: float) -> void:
 		if _nav_inset < 0.0:
 			_nav_inset = NavDock.gesture_inset(get_viewport())
 		var inset := _nav_inset
-		if int(_nav_box.content_margin_bottom) != NAV_PAD_BOTTOM + int(inset):
-			_nav_box.content_margin_bottom = NAV_PAD_BOTTOM + int(inset)
+		if int(_nav_box.content_margin_bottom) != _nav_pad_bottom() + int(inset):
+			_nav_box.content_margin_bottom = _nav_pad_bottom() + int(inset)
 			nb.update_minimum_size()   # (the bar grows upward: anchored to the bottom)
 		_nav_dock.bottom_pad = float(int(inset))
 	# The crystal bar: each icon's size and lift follow the socket (the open one and the one it just left)
@@ -2693,8 +2697,14 @@ func _paint_nav_label(tab: String, on: bool) -> void:
 		# a calm blue-grey that still reads on the dark glass
 		var gold_on := tab == "NavBattle"
 		var lit_c: Color = GOLD if gold_on else Color(0.45, 0.9, 1.0)
-		l.add_theme_color_override("font_color", lit_c if on else Color(0.62, 0.70, 0.82))
-		l.add_theme_color_override("font_shadow_color", Color(lit_c, 0.35) if on else Color(0, 0, 0, 0.0))
+		if NavDock.matte():
+			# the matte bar (navbar, 9 Dec): the open tab's name in the primary text token on its selected seat, as a
+			# selected pill's words are everywhere else; no glow, no gold (gold is the page's ONE main action)
+			l.add_theme_color_override("font_color", UIKit.T_TEXT if on else UIKit.T_TEXT2)
+			l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.0))
+		else:
+			l.add_theme_color_override("font_color", lit_c if on else Color(0.62, 0.70, 0.82))
+			l.add_theme_color_override("font_shadow_color", Color(lit_c, 0.35) if on else Color(0, 0, 0, 0.0))
 		if NAV_NAME_OPEN_ONLY:   # only the open tab's name shows; it fades in as the bowl arrives, the old one fades out
 			var want := 1.0 if on else 0.0
 			if not is_equal_approx(l.modulate.a, want):
