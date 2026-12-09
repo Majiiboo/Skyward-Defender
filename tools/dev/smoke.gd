@@ -18077,6 +18077,16 @@ func _check_c2a() -> void:
 	B.C2A_ADV = false
 	_expect(bn._c2a_due() == 1, "c2a: (the simulator's dial SIM_C2A_ADV=0: nothing ahead of its level)")
 	B.C2A_ADV = adv0
+	var fs = B.new()
+	fs.stage = int(B.C2A_FROM) - 1
+	fs.waves = [[["scout", 3]], [["scout", 3]], [["scout", 3]]]
+	fs._c2a_reset()
+	fs._c2a_bank = 1
+	fs._c2a_since = float(B.C2A_GAP) + 0.1
+	_expect(int(B.C2A_FROM) == 4 and fs._c2a_due() == 1, "c2a: stages 1 to 3 give a card as soon as it is earned, nothing ahead (a new player meets his cards one at a time)")
+	fs._c2a_since = float(B.C2A_GAP) - 0.1
+	_expect(fs._c2a_due() == 0, "c2a: but never two stops close together there either")
+	fs.free()
 	# ---- the safe return and the breath
 	_expect(is_equal_approx(float(B.C2A_SAFE), 0.5), "c2a: the safe return is half a second (%.2f)" % float(B.C2A_SAFE))
 	_expect(float(B.C2A_BREATH) >= 0.6 and float(B.C2A_BREATH) <= 1.0, "c2a: the breath after a cleared wave is 0.6 to 1.0 s (%.2f)" % float(B.C2A_BREATH))

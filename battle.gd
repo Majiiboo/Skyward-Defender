@@ -19607,7 +19607,10 @@ func _c1b_refresh_arm(refresh: Button, confirm: Button) -> void:
 # ==== C2A (COMBAT-PLAN.md Pass 2, part A: THE PICK FLOW; REVIEW-c2a.md) ================================================
 # The baseline (COMBAT-BASELINE.md) measured a card stop every 10 to 20 seconds: 12-13 stops on stages 10-12, 16-20
 # from stage 20, five of them in the first 30 seconds. Nothing here changes what a card does or how many are earned:
-#   THE BANK      a level up no longer stops the fight at once. Its pick is banked (the level sound still plays, a gold
+#   THE BANK      (stops of two and three from stage C2A_FROM. The first three stages still give a card as soon as it
+#                 is earned: a new player meets his cards one at a time, and the plan's targets for them are the
+#                 counts they already have. Only the gap between two stops holds there too.)
+#                 A level up no longer stops the fight at once. Its pick is banked (the level sound still plays, a gold
 #                 pip shows on the LV chip) and picks are offered together in ONE stop, one after the other.
 #   NO POWER CUT  only holding picks back would give every card LATER than today, and that was measured as a real cut
 #                 (Rook by hand, stages 8-12: 33 wins of 60 before, 19 of 60 with a hold-back-only bank). So a stop also
@@ -19638,10 +19641,11 @@ func _c1b_refresh_arm(refresh: Button, confirm: Button) -> void:
 #   FUEL BACK     a LOST Standard campaign stage that was not cleared before gives Energy.LOSS_BACK of its Fuel back
 #                 (_c2a_loss_fuel), written with the loss itself; the loss card shows the bolt and "+2".
 # No word is added to the fight screen. Dials for the simulator: SIM_C2A=0 (all of it off: the fight as it was),
-# SIM_C2A_BANK=0 (no bank, the rest on), SIM_C2A_ADV=0 (no advance: a hold-back-only bank), SIM_C2A_TRIPLE=0,
+# SIM_C2A_BANK=0 (no bank, the rest on), SIM_C2A_FROM=1 (the bank from stage 1), SIM_C2A_ADV=0 (no advance: a hold-back-only bank), SIM_C2A_TRIPLE=0,
 # SIM_C2A_HALF / _WAIT / _GAP / _GAP_END / _SAFE / _BREATH.
 static var C2A_ON: bool = OS.get_environment("SIM_C2A") != "0"
 static var C2A_BANK: bool = OS.get_environment("SIM_C2A") != "0" and OS.get_environment("SIM_C2A_BANK") != "0"   # (off = every pick its own stop at once, as it was; the safe return and the breath stay)
+static var C2A_FROM: int = int(OS.get_environment("SIM_C2A_FROM")) if OS.get_environment("SIM_C2A_FROM") != "" else 4   # stops of two and three from this stage on (stages 1-3: a card as soon as it is earned, as they were: the plan's own targets for them, 2 / 2-3 / 3-4 stops, are what they already have)
 static var C2A_ADV: bool = OS.get_environment("SIM_C2A_ADV") != "0"
 static var C2A_TRIPLE: bool = OS.get_environment("SIM_C2A_TRIPLE") != "0"
 static var C2A_HALF: float = float(OS.get_environment("SIM_C2A_HALF")) if OS.get_environment("SIM_C2A_HALF") != "" else 0.5
@@ -19726,16 +19730,17 @@ func _c2a_tick(delta: float) -> void:
 func _c2a_due() -> int:
 	if _c2a_bank <= 0:
 		return 0
+	var ending: bool = not (horde or boss_rush) and wave_index >= waves.size() - 1 and not _wave_has_boss(wave_index)   # the stage is about to end: nothing is held back (a pick held here was simply lost with the stage)
+	if _c2a_since < (C2A_GAP_END if ending else C2A_GAP):
+		return 0
+	if stage < C2A_FROM:   # the first stages: a card as soon as it is earned, as it was; only never two stops close together
+		return mini(_c2a_bank, C2A_MOST)
 	var adv: int = 1 if C2A_ADV and _c2a_debt == 0 else 0
 	var half: bool = run_xp >= _xp_need() * C2A_HALF
 	var n := 0
-	if not (horde or boss_rush) and wave_index >= waves.size() - 1 and not _wave_has_boss(wave_index):   # the stage is about to end: nothing is held back (a pick held here was simply lost with the stage)
-		if _c2a_since < C2A_GAP_END:
-			return 0
+	if ending:
 		n = _c2a_bank + (adv if half else 0)
 	else:
-		if _c2a_since < C2A_GAP:
-			return 0
 		if C2A_TRIPLE and stage >= GENTLE_FROM and run_level <= EARLY_PICKS:   # the fast first levels of a later stage
 			if _c2a_bank >= 2:
 				n = _c2a_bank + adv
