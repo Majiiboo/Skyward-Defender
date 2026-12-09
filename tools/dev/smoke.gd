@@ -258,6 +258,9 @@ func _initialize() -> void:
 	# ---- HOMEFIX-RVA: the full review of the Home refinements (REVIEW-homefix.md "Review (full review)") ----
 	await _check_homefix_rva()
 	# ---- end HOMEFIX-RVA ----
+	# ---- EVOBOOK: the evolution collection in the card book (DESIGN-DECISIONS N1; REVIEW-evobook.md) ----
+	await _check_evobook()
+	# ---- end EVOBOOK ----
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -16155,3 +16158,173 @@ func _check_heroes1_review() -> void:
 		"heroes1 review: both kit saves of the page name the hero in view, and no path hands the page the duty hero's weapon view")
 	print("heroes1 review: checked (%d failures in all so far)" % fails)
 # ==== END HEROES1 ====
+
+# ==== EVOBOOK (key evobook, 9 Dec; DESIGN-DECISIONS N1; REVIEW-evobook.md) ====
+# The evolution collection: the fight records each evolution taken (save "evo_found", one call at the end of _fuse,
+# never in a replay or the Try window, nothing else in the save moves); the card book shows a taken one in full with
+# its count, one never taken as a dark shape with its recipe whole; the tab counts the whole collection; an old save
+# starts empty.
+func _check_evobook() -> void:
+	var keep := Progress.read()
+	var f0 := fails
+	# 1. the record's helpers
+	var r1 := Cards.evo_note({}, "storm_volley", "rook")
+	r1 = Cards.evo_note({"evo_found": r1}, "storm_volley", "rook")
+	r1 = Cards.evo_note({"evo_found": r1}, "storm_volley", "frost")
+	r1 = JSON.parse_string(JSON.stringify(r1))   # (as it comes back from the file: whole numbers as floats)
+	_expect(Cards.evo_times(r1, "storm_volley") == 3 and Cards.evo_times(r1, "storm_volley", "rook") == 2 and Cards.evo_times(r1, "railstorm") == 0, "evobook: times taken, by anyone and by one hero")
+	_expect(Cards.evo_count(r1) == 1 and Cards.evo_count(r1, ["storm_volley", "railstorm"], "frost") == 1 and Cards.evo_count(r1, ["railstorm"]) == 0, "evobook: how many are discovered")
+	_expect(Cards.evo_found({}).is_empty() and Cards.evo_found({"evo_found": 5}).is_empty() and Cards.evo_note({}, "burst_fire", "rook").is_empty(), "evobook: an old save (no record), a broken record and a plain card all give an empty collection")
+	_expect(Cards.evo_times({"storm_volley": 4}, "storm_volley") == 0, "evobook: a record entry of the wrong shape counts as none (no crash)")
+	# 2. the fight writes it: once a take, not in a replay, not in the Try window, and nothing else in the save moves
+	var src := FileAccess.get_file_as_string("res://battle.gd")
+	var fi := src.find("\nfunc _fuse(id: String) -> void:")
+	var last := src.find("hitstop = maxf(hitstop, 0.15)", fi)
+	var fe := src.find("\n\n", last)
+	var call_at := src.find("Cards.evo_note(", fi)
+	_expect(fi > 0 and src.count("Cards.evo_note(") == 1 and call_at > src.find("if _replaying:\n\t\treturn", fi) and call_at > last and call_at < fe, "evobook: battle.gd has ONE record call, the last line of _fuse, after the replay return")
+	var clean := keep.duplicate(true)
+	clean.erase("evo_found")
+	Progress.write(clean)
+	var B = load("res://battle.gd")
+	var bn = B.new()
+	bn._mx.setup()
+	bn.soldier_pos = Vector2(240.0, 300.0)
+	bn._hero_id = "rook"
+	bn._fuse("storm_volley")
+	var s1 := Progress.read()
+	_expect(Cards.evo_times(Cards.evo_found(s1), "storm_volley", "rook") == 1, "evobook: an evolution taken in a fight is in the save")
+	var rest := s1.duplicate(true)
+	rest.erase("evo_found")
+	var was := clean.duplicate(true)
+	for k in ["rev", "saved_at", "version"]:   # (the file's own stamps move with every write)
+		rest.erase(k)
+		was.erase(k)
+	_expect(_evobook_same(rest, was),"evobook: taking an evolution changes nothing else in the save (no reward, no currency, no unlock)")
+	bn._replaying = true
+	bn._fuse("railstorm")
+	bn._replaying = false
+	bn._preview = true
+	bn._fuse("flak_wall")
+	bn._preview = false
+	bn._fuse("sig_rook")
+	bn._fuse("storm_volley")
+	var rec := Cards.evo_found(Progress.read())
+	_expect(Cards.evo_times(rec, "railstorm") == 0 and Cards.evo_times(rec, "flak_wall") == 0, "evobook: a crash-resume replay and the Try window record nothing")
+	_expect(Cards.evo_times(rec, "storm_volley") == 2 and Cards.evo_times(rec, "sig_rook") == 1 and Cards.evo_count(rec) == 2, "evobook: a second take counts up; a signature is recorded too")
+	bn.free()
+	# 3. the book
+	var host := Control.new()
+	host.size = Vector2(480, 960)
+	root.add_child(host)
+	await process_frame
+	var sv := Progress.read()
+	sv["evo_found"] = {"storm_volley": {"rook": 2, "frost": 1}}
+	var book := HeroCards.show(host, "rook", sv)
+	await process_frame
+	var ctx: Dictionary = book.get_meta("ctx")
+	(book.get_meta("pick_tab") as Callable).call(Cards.KIND_ORDER.find("evo"))
+	await process_frame
+	var body := book.get_meta("body") as Control
+	var cnt := body.find_child("Count", true, false) as Label
+	_expect(cnt != null and cnt.text == "1 of %d discovered" % Cards.FUSIONS.size(), "evobook: the Evolutions tab counts the whole collection (%s)" % (cnt.text if cnt != null else "no label"))
+	var hl := body.find_child("HeroLine", true, false)
+	var mine := HeroCards.evolutions("rook").size()
+	_expect(hl != null and HeroCards._find_label(hl, "With Rook: 1 of %d taken" % mine) != null, "evobook: the hero's own quiet line (With Rook: 1 of %d taken)" % mine)
+	var got := body.find_child("Recipe_storm_volley", true, false) as Control
+	var not_got := body.find_child("Recipe_railstorm", true, false) as Control
+	_expect(got != null and int(got.get_meta("found", -9)) == 3 and not_got != null and int(not_got.get_meta("found", -9)) == 0, "evobook: each row knows how often its evolution was taken")
+	if got != null and not_got != null:
+		_expect(got.size.x >= 300.0 and got.size.y >= 100.0 and not_got.size.x >= 300.0 and not_got.size.y >= 100.0 and not_got.find_child("Unknown", true, false) != null, "evobook: the rows are whole-width touch targets (well over 50), an undiscovered one marked with a ? (%s)" % str(got.size))
+		_expect(HeroCards._find_label(got, "Storm Volley") != null and HeroCards._find_label(got, HeroCards.HID_NAME) == null, "evobook: a discovered evolution shows its name")
+		_expect(HeroCards._find_label(not_got, HeroCards.HID_NAME) != null and HeroCards._find_label(not_got, String(Cards.FUSIONS["railstorm"].name)) == null, "evobook: one never taken says Not yet discovered in place of its name")
+		for p in Cards.FUSIONS["railstorm"].parts:
+			_expect(HeroCards._find_label(not_got, String(Cards.def(String(p)).name)) != null, "evobook: its recipe stays readable (%s)" % String(p))
+		var dark := 0
+		var lit := 0
+		for e in not_got.find_children("Emblem", "TextureRect", true, false):
+			if (e as TextureRect).self_modulate == HeroCards.SHADE_COL:
+				dark += 1
+				_expect((e as TextureRect).texture == HeroCards.pic("railstorm"), "evobook: the dark shape is the evolution's own emblem, tinted")
+			else:
+				lit += 1
+		_expect(dark == 1 and lit == 2, "evobook: only the evolution's emblem is a dark shape, its two cards are in full (%d dark, %d lit)" % [dark, lit])
+		for e in got.find_children("Emblem", "TextureRect", true, false):
+			_expect((e as TextureRect).self_modulate == Color.WHITE, "evobook: a discovered row has no dark shape")
+	_evobook_touch(book, "the Evolutions tab")
+	# the count at the right: only for one taken and open; the padlock keeps its place on a locked one
+	var ra := HeroCards._recipe_row("storm_volley", "", 3)
+	var rb := HeroCards._recipe_row("storm_volley", "Lv.8", 3)
+	var rc := HeroCards._recipe_row("storm_volley", "", 0)
+	var rd := HeroCards._recipe_row("storm_volley", "")
+	_expect(ra.find_child("Taken", true, false) != null and HeroCards._find_label(ra, "x3") != null and HeroCards._find_label(ra, "taken") != null, "evobook: a discovered row says x3 taken (words, not colour alone)")
+	_expect(rb.find_child("Taken", true, false) == null and rc.find_child("Taken", true, false) == null and rd.find_child("Taken", true, false) == null and HeroCards._find_label(rd, "Storm Volley") != null, "evobook: no count on a locked row, a never-taken row, or a row asked without the collection")
+	for x in [ra, rb, rc, rd]:
+		_expect((x as Control).custom_minimum_size.y >= 50.0, "evobook: a row is a full touch target")
+		(x as Node).free()
+	# the sheets
+	var d0 := HeroCards.detail(host, "railstorm", ctx)
+	await process_frame
+	var l0: Control = d0.layer
+	_expect(HeroCards._find_label(l0, HeroCards.HID_NAME) != null and HeroCards._find_label(l0, HeroCards.HID_HINT) != null and HeroCards._find_label(l0, String(Cards.FUSIONS["railstorm"].name)) == null and HeroCards._find_label(l0, Cards.flavour("railstorm")) == null, "evobook: the sheet of one never taken keeps its name and what it does back")
+	_expect(l0.find_child("Go_piercing_rounds", true, false) != null and l0.find_child("Go_far_reach", true, false) != null and HeroCards._find_label(l0, HeroCards.EVO_RULE) != null and l0.find_child("TakenLine", true, false) == null, "evobook: its recipe is whole and still leads to its two cards")
+	_evobook_touch(l0, "an undiscovered evolution's sheet")
+	var big := l0.find_child("Emblem", true, false) as TextureRect
+	_expect(big != null and big.self_modulate == HeroCards.SHADE_COL, "evobook: the sheet's big emblem is the dark shape")
+	UIKit.close_sheet(l0)
+	var d1 := HeroCards.detail(host, "storm_volley", ctx)
+	await process_frame
+	var l1: Control = d1.layer
+	var tk := l1.find_child("TakenLine", true, false) as Label
+	_expect(HeroCards._find_label(l1, "Storm Volley") != null and HeroCards._find_label(l1, Cards.flavour("storm_volley")) != null and tk != null and tk.text == "Taken 3 times  ·  2 with Rook", "evobook: a discovered evolution's sheet: name, what it does, and how often (%s)" % (tk.text if tk != null else "no line"))
+	UIKit.close_sheet(l1)
+	_expect(HeroCards._taken_line({"railstorm": {"frost": 1}}, "railstorm", "rook") == "Taken once  ·  not yet with Rook" and HeroCards._taken_line({"sig_rook": {"rook": 4}}, "sig_rook", "rook") == "Taken 4 times", "evobook: the taken line for another hero's take and for a signature")
+	# a plain card's Evolves row uses the same two looks
+	var d2 := HeroCards.detail(host, "piercing_rounds", ctx)
+	await process_frame
+	var l2: Control = d2.layer
+	_expect(HeroCards._find_label(l2, HeroCards.HID_NAME) != null and l2.find_child("Go_railstorm", true, false) != null, "evobook: a card's Evolves row shows an undiscovered evolution as such, still a way to it")
+	UIKit.close_sheet(l2)
+	book.queue_free()
+	await process_frame
+	# 4. an old save (no record): the book opens, nothing discovered; the book itself never writes the record
+	var old := Progress.read()
+	old.erase("evo_found")
+	Progress.write(old)
+	var book2 := HeroCards.show(host, "rook", Progress.read())
+	await process_frame
+	(book2.get_meta("pick_tab") as Callable).call(Cards.KIND_ORDER.find("evo"))
+	await process_frame
+	var c2 := (book2.get_meta("body") as Control).find_child("Count", true, false) as Label
+	_expect(c2 != null and c2.text == "0 of %d discovered" % Cards.FUSIONS.size() and not Progress.read().has("evo_found"), "evobook: an old save opens with an empty collection and looking at the book writes nothing")
+	# the other tabs keep their own count
+	(book2.get_meta("pick_tab") as Callable).call(0)
+	await process_frame
+	var c3 := (book2.get_meta("body") as Control).find_child("Count", true, false) as Label
+	_expect(c3 != null and c3.text.ends_with(" open"), "evobook: the other tabs still count what is open")
+	# every evolution has a picture to show (its own emblem, or the card it grew from)
+	for f in Cards.FUSIONS:
+		_expect(HeroCards.pic(String(f)) != null, "evobook: %s has an emblem" % String(f))
+	book2.queue_free()
+	host.queue_free()
+	Progress.write(keep)
+	await process_frame
+	print("evobook: checked (%d failures of its own)" % (fails - f0))
+
+# every control a finger can press under `from` has a touch area of at least 50 x 50 (the touch audit's own rules:
+# tools/dev/touch_audit.gd pressable / touch_rect; that tool's walk does not open the card book)
+func _evobook_touch(from: Control, what: String) -> void:
+	var TA: GDScript = load("res://tools/dev/touch_audit.gd")
+	for x in from.find_children("*", "Control", true, false):
+		var c := x as Control
+		if not c.is_visible_in_tree() or not bool(TA.pressable(c)):
+			continue
+		var r: Rect2 = TA.touch_rect(c)
+		if r.size.x < 1.0 or r.size.y < 1.0:
+			continue
+		_expect(r.size.x >= 50.0 and r.size.y >= 50.0, "evobook touch: %s: %s (%s) is %d x %d" % [what, String(c.name), String(TA.words(c)), int(r.size.x), int(r.size.y)])
+
+# two saves hold the same things (numbers compared as numbers: a file read turns 3 into 3.0)
+func _evobook_same(a: Dictionary, b: Dictionary) -> bool:
+	return JSON.stringify(JSON.parse_string(JSON.stringify(a))) == JSON.stringify(JSON.parse_string(JSON.stringify(b)))
+# ==== END EVOBOOK ====

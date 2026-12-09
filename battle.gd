@@ -7235,6 +7235,7 @@ func _fuse(id: String) -> void:
 	_evo_fly = false
 	shake = maxf(shake, 0.35)
 	hitstop = maxf(hitstop, 0.15)   # the bigger event gets the bigger beat (an overcharge has 0.12): motion pass 2026-12-02
+	_write_save({Cards.EVO_FOUND: Cards.evo_note(_read_save(), id, _hero_id)})   # EVOBOOK (9 Dec): the card book's record of evolutions taken (a record only, nothing is granted). Keep it LAST in _fuse, after the replay return: a crash-resume replay must not count twice
 
 # The three cards of a pick; a ready fusion takes the middle slot.
 # capture hook (tools/dev/capture.gd CAP_CALL="_dbg_cards|sparks_weld,frost_freeze,nyx_mark"): a pick of these cards
