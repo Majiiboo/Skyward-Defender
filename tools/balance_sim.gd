@@ -1039,9 +1039,7 @@ func _step() -> bool:
 		_pk_log = []
 		_pk_t = []
 		_evo_t = -1.0
-	if b.run_level > _pk_lvl:   # when each card pick lands (for the card rework: when would an evolution arrive?)
-		for _i in b.run_level - _pk_lvl:   # (two levels in one step = two stops)
-			_pk_t.append(float(b.time_alive))
+	if b.run_level > _pk_lvl:   # when each card pick is EARNED (c2a: since the pick bank a level no longer stops the fight at once; the stops are read from the fight itself, below)
 		_pk_lvl = b.run_level
 		_pk_log.append("%d:%ds/w%d" % [b.run_level - 1, int(b.time_alive), b.wave_index + 1])
 	if b.pilot_hp < hp_before:
@@ -1384,6 +1382,7 @@ func _finish() -> void:
 	var gap_min := -1.0
 	var gap_max := -1.0
 	var early := 0
+	_pk_t = b.c2a_stop_t.duplicate()   # c2a: the card STOPS, from the fight's own count (a stop may hold several picks)
 	for i in _pk_t.size():
 		if float(_pk_t[i]) <= 30.0:
 			early += 1
@@ -1391,8 +1390,10 @@ func _finish() -> void:
 			var g := float(_pk_t[i]) - float(_pk_t[i - 1])
 			gap_min = g if gap_min < 0.0 else minf(gap_min, g)
 			gap_max = maxf(gap_max, g)
-	print("BL %d %d %s %.0f %d %d %d %.0f %.1f %.1f %d %.0f %d %.0f %.0f" % [int(r.stage), int(cur[1]), why, float(r.t), int(r.wave), int(r.waves), _pk_t.size(),
-		float(_pk_t[0]) if not _pk_t.is_empty() else -1.0, gap_min, gap_max, early, _evo_t, int(b.stat_peak), float(r.min_hull), float(r.get("min_hp", 100.0))])
+	# (c2a: three more at the end: cards offered through stops, picks still banked when the fight ended, the most picks one stop held)
+	print("BL %d %d %s %.0f %d %d %d %.0f %.1f %.1f %d %.0f %d %.0f %.0f %d %d %d" % [int(r.stage), int(cur[1]), why, float(r.t), int(r.wave), int(r.waves), _pk_t.size(),
+		float(_pk_t[0]) if not _pk_t.is_empty() else -1.0, gap_min, gap_max, early, _evo_t, int(b.stat_peak), float(r.min_hull), float(r.get("min_hp", 100.0)),
+		int(b.c2a_cards), int(b._c2a_bank), int(b.c2a_most)])
 	print("    untouched: the hero lost %.1f%% of his health in all (battle _hp_lost / pilot_hp_max)" % (100.0 * float(b._hp_lost) / maxf(b.pilot_hp_max, 1.0)))   # (the third star / mission step: LONGEVITY-MAP.md item 3)
 	print("    ways: %s" % str(b._ways_n))   # FAMILY WAYS: how often each family habit happened
 	r["ways"] = Dictionary(b._ways_n).duplicate()   # (ENEMY STYLES: their counters averaged in the summary)

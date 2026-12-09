@@ -720,6 +720,7 @@ func _start_stage() -> void:
 	time_alive = 0.0
 	run_xp = 0.0
 	run_level = 1
+	_c2a_reset()
 	refreshes = 1
 	card_levels = {}
 	_crit6 = false
@@ -1082,7 +1083,7 @@ func _start_wave(forced: bool = false) -> void:
 	_wave_born = time_alive   # SPOTTERS: no circle in a wave's first SPOT_CALM s
 	wave_queue.clear()
 	if wave_index > 0 and wave_index < waves.size():
-		Sfx.play("wave")
+		_c2a_wave_sound(forced)   # c2a: a cleared wave has its own small sound; the next wave's call comes when its first bug does
 	if wave_index >= waves.size():
 		return
 	_checkpoint()   # RESUME AFTER A CRASH: where the fight stands as this wave starts
@@ -1121,7 +1122,7 @@ func _start_wave(forced: bool = false) -> void:
 			wave_queue.insert(wave_queue.size() / 2, bid)
 		else:
 			wave_queue.append(bid)
-	wave_spawn_t = 0.6 if wave_index == _fz_from else 0.12   # the next wave comes straight in (Rudy 2026-12-02: no pause between waves)
+	wave_spawn_t = 0.6 if wave_index == _fz_from else (0.12 if forced else C2A_BREATH)   # c2a (COMBAT-PLAN Pass 2, approved 8 Dec): a breath after a CLEARED wave; a wave the timer pushed in still comes straight in (it was 0.12 for both: Rudy 2026-12-02, no pause between waves)
 	_vanguard = roundi(wave_queue.size() * VANGUARD * clampf((stage - 30) / 20.0, 0.0, 1.0)) if not (horde or (_is_trial() and bounty == "") or _preview) else 0
 	var wlines: Array = []   # the WAVE banner and the wave's kind are one announcement, two lines (_announce)
 	if not _preview and wave_index == _fz_from:   # only the first: later waves flow on with no banner (Rudy 2026-12-02)
@@ -1246,6 +1247,7 @@ func _input(event: InputEvent) -> void:
 		return
 	if paused or picking or game_over or stage_cleared or _outro_t >= 0.0:
 		_ct = {}   # (CORE TAP: a touch held when a pick or the pause opened is not a tap any more)
+		_c2a_touch(event)   # c2a: any touch on an open pick starts AUTO's own count again, and it does not run while a finger is down (the player picks first)
 		return
 	_core_input(event)   # CORE TAP (LONGEVITY-MAP.md): a tap on the core fires the hero's move and the base layer
 	# long-press tracking for the turret range ring (where the finger went down, how far it moved)
@@ -1318,10 +1320,13 @@ func _process(delta: float) -> void:
 		BASE_Y = FIELD_H - 14.0 - _safe_bot
 	_hurt_edge_t = maxf(_hurt_edge_t - delta, 0.0)   # (in real time, so the killing hit's flash fades under the end card too)
 	_c1b_frame(delta)   # c1base: the frame's real length (warnings run on it), the base's edge pulse, the base's own clock
+	_c2a_frame(delta)   # c2a: on AUTO an open pick takes a card by itself after C2A_AUTO_S real seconds
 	if paused or picking or game_over or stage_cleared:
 		position = Vector2(0, _safe_top)
 		_c1b_fall_step(delta)   # c1base: THE BASE FALL plays over the decided loss (it moves `position` for its shake)
 		queue_redraw()
+		return
+	if _c2a_held(delta):   # c2a, THE SAFE RETURN: half a second after a stop the world stands still (nothing starts, nothing lands); the hero already follows the thumb
 		return
 	_hud_bars_step(delta)
 	delta *= game_speed
@@ -1453,6 +1458,7 @@ func _process(delta: float) -> void:
 			_crate_due = -1.0   # (a supply crate still due does not drop over the winning flight)
 		else:
 			_start_wave()
+	_c2a_tick(delta)   # c2a: banked picks open as ONE stop at a good moment
 	queue_redraw()
 
 # FORMATIONS (Rudy 2026-11-18: bugs come down in formations, not at random, and from early on). A group is
@@ -3289,6 +3295,7 @@ func _spawn_step(delta: float) -> void:
 		return
 	wave_spawn_t -= delta
 	if wave_spawn_t <= 0.0:
+		_c2a_wave_in()   # c2a: the breath is over, the next wave's call sounds now
 		if heat > 0 and enemies.size() >= _field_top():   # HEAT: a full sky waits (the frame-rate ceiling, below)
 			wave_spawn_t = 0.5
 			return
@@ -5078,7 +5085,7 @@ func _gain_xp(amount: float) -> void:
 		Sfx.play("level")
 		pass   # (a shout text stood here: trimmed, Rudy 2026-11-18: less clutter)
 		if _outro_t < 0.0 and not stage_cleared:   # (the gems that fly in as the stage ends open no pick)
-			_open_cards()
+			_c2a_earn()   # c2a: the pick is BANKED; the stop opens at a good moment, several picks in one stop (_c2a_tick)
 
 func _xp_need() -> float:
 	# cards build up over the whole stage (they reset only when a new stage starts). Rudy
@@ -5917,13 +5924,14 @@ func _end_run(won: bool) -> void:
 	# (e1) A PILOT LEVEL UP TOPS UP THE FUEL (Rudy 7 Dec, SETTLED-2026-12-07.md FIRST-HOUR FIXES): +Energy.LEVEL_FUEL a level
 	# gained, up to capacity + 30 since 8 Dec (Energy.level_gain; Fuel above that is kept), once Fuel is in use (before
 	# stage 5 nothing costs it). The end card says what was really paid (nothing when at the cap).
-	# Home flies it to the counter (save "fuel_fly", hub.gd _fly_fuel). A loss refunds nothing.
+	# Home flies it to the counter (save "fuel_fly", hub.gd _fly_fuel). (A lost uncleared stage gives 2 back: _c2a_loss_fuel.)
 	_fuel_got = 0
 	if _level_after > _level_before and not _preview and Energy.in_use(d):
 		var fe := {"energy": d.get("energy", Energy.MAX), "energy_t": d.get("energy_t", Time.get_unix_time_from_system()), "fuel_fly": d.get("fuel_fly", 0)}
 		_fuel_got = Energy.level_gain(fe, _level_after - _level_before)
 		for fk in fe:
 			patch[fk] = fe[fk]
+	_c2a_loss_fuel(won, was, d, patch)   # c2a: a LOST Standard stage not cleared before gives Energy.LOSS_BACK of its Fuel back (Rudy 8 Dec)
 	if won and not _is_trial() and not elite:   # the goal line after a loss names what helps most (Goals.next): a win clears it
 		patch["last_lost"] = 0
 	elif not won and not _is_trial() and not elite and not horde and not boss_rush:
@@ -6581,6 +6589,7 @@ func _open_cards() -> void:
 				tw.tween_property(ctl, "modulate:a", 1.0, 0.15)
 			else:
 				tw.tween_property(ctl, "modulate:a", 1.0, 0.18).set_delay(0.25)
+	_c2a_dress_pick()   # c2a: a pip for each pick of this stop, and on AUTO the bar that runs down to its own pick (no words)
 	_card_panel.visible = true
 
 # A card's picture: Luna's cards/pic_<id>.png, else a menu icon. A fusion without its
@@ -7088,6 +7097,7 @@ func _pick_card(id: String) -> void:
 	# middle of every pick, _offer. The count stays for old saves and the resume.)
 	if Cards.is_hero_card(id):
 		_hero_picks += 1
+	_c2a_next()   # c2a: the next banked pick of this stop, or the stop ends (the safe return)
 
 # a card taken TWICE (the ad offer on a pick): two levels of it; the first lands quietly
 func _pick_twice(id: String) -> void:
@@ -7286,6 +7296,7 @@ func _owed_pick() -> void:
 	if _evo_due > 0:
 		if _outro_t < 0.0 and not stage_cleared:   # (the gems that fly in as the stage ends open no pick)
 			_open_cards()
+	_c2a_next()   # c2a (an evolution or a bond was taken: the same as the end of _pick_card)
 
 # the card levels the draw sees: a spent Second Wind counts as full, so its card is not dealt again (it would do nothing now)
 func _draw_levels() -> Dictionary:
@@ -7862,6 +7873,8 @@ func _show_end(won: bool) -> void:
 	var loss_fix := {}   # (a lost campaign stage: the hero upgrade he can pay for now; its line, and the gold button below)
 	if not won and not horde and not boss_rush:   # (those two already say the wave they reached)
 		v.add_child(UIKit.label("Reached wave %d of %d" % [mini(wave_index + 1, waves.size()), waves.size()], 12, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
+		if _c2a_fuel_back > 0:   # c2a: the Fuel a lost stage gave back, the bolt and its number
+			v.add_child(_c2a_fuel_row())
 		if not _is_trial() and not elite:   # ONE line on what to do about it (first-30-minutes review: a loss gave no advice)
 			loss_fix = _loss_fix()
 			# (no wrap of its own: a wrapping label with no width yet measured one letter a line, and the loss card stood
@@ -9183,6 +9196,7 @@ func _draw_hud() -> void:
 	if not _rc_on: _hc.draw_style_box(UIKit.pill(Color(0.094, 0.145, 0.239, 0.95), 9, Vector2.ZERO), chip)
 	if not _rc_on: _hc.draw_string(title_font, Vector2(chip.position.x, chip.position.y + 14), "LV %d" % run_level, HORIZONTAL_ALIGNMENT_CENTER, chip.size.x, 11, Color(0.9, 0.84, 1.0))
 	_draw_card_row(Vector2(14.0, HUD_H + 26.0))   # its own row under the XP bar
+	_c2a_draw_bank(chip)   # c2a: a small gold pip on the LV chip for each pick waiting
 	_draw_auto_btn()
 	if _lesson == 3 and _outro_t < 0.0:
 		_draw_lesson()   # the ability lesson: rings and the hand at the core while the world waits (CORE TAP)
@@ -11643,6 +11657,7 @@ func _supply_pick(i: int) -> void:
 	var id: String = _supply_offer[i]
 	_supply_open = false
 	picking = false
+	_c2a_hold = C2A_SAFE   # c2a: the safe return after a supply choice too
 	_supplies_taken += 1
 	if _supply_panel:
 		_supply_panel.visible = false
@@ -17841,7 +17856,7 @@ func _checkpoint() -> void:
 		# (night round 2: these came back as zero, so a hurt hero still earned "Take no damage" and the parts picked
 		# up before the crash were lost)
 		"hp_lost": _hp_lost, "hurt": _took_damage, "parts": _parts_got.duplicate(), "gems": _gems_got,
-		"kills_by": _kills_by.duplicate(), "abilities": _abilities_used, "heat": heat}})   # (heat: a resume keeps the Heat it was fought at)
+		"kills_by": _kills_by.duplicate(), "bank": _c2a_bank, "debt": _c2a_debt, "abilities": _abilities_used, "heat": heat}})   # (heat: a resume keeps the Heat it was fought at)
 
 func _resume_clear() -> void:
 	if _preview:
@@ -17874,6 +17889,8 @@ func _resume_begin() -> void:
 	_evo_due = 0
 	run_level = maxi(int(rs.get("level", 1)), 1)
 	run_xp = maxf(float(rs.get("xp", 0.0)), 0.0)
+	_c2a_bank = clampi(int(rs.get("bank", 0)), 0, 9)   # c2a: picks earned and not yet offered when it crashed (an older note has none)
+	_c2a_debt = clampi(int(rs.get("debt", 0)), 0, 2)   # (and picks it had been handed ahead of their level)
 	refreshes = maxi(int(rs.get("refreshes", refreshes)), 0)
 	pilot_hp = clampf(float(rs.get("hp", 1.0)), 0.05, 1.0) * pilot_hp_max
 	shield = clampf(float(rs.get("shield", 1.0)), 0.0, 1.0) * shield_max
@@ -19585,3 +19602,356 @@ func _c1b_refresh_arm(refresh: Button, confirm: Button) -> void:
 			confirm.visible = false
 			refresh.visible = true)
 # ==== END C1BASE ====
+
+# ======================================================================================================================
+# ==== C2A (COMBAT-PLAN.md Pass 2, part A: THE PICK FLOW; REVIEW-c2a.md) ================================================
+# The baseline (COMBAT-BASELINE.md) measured a card stop every 10 to 20 seconds: 12-13 stops on stages 10-12, 16-20
+# from stage 20, five of them in the first 30 seconds. Nothing here changes what a card does or how many are earned:
+#   THE BANK      a level up no longer stops the fight at once. Its pick is banked (the level sound still plays, a gold
+#                 pip shows on the LV chip) and picks are offered together in ONE stop, one after the other.
+#   NO POWER CUT  only holding picks back would give every card LATER than today, and that was measured as a real cut
+#                 (Rook by hand, stages 8-12: 33 wins of 60 before, 19 of 60 with a hold-back-only bank). So a stop also
+#                 hands out the NEXT pick ahead of its level (an ADVANCE; that level up then banks nothing: _c2a_debt).
+#                 One card of a stop comes a little late, one a little early: on average a card comes when it did.
+#   WHEN IT OPENS (_c2a_due) never within C2A_GAP seconds of the fight's start or of the last stop, and then:
+#                 - a pick is banked and the next level is half earned (C2A_HALF): both, as a stop of two;
+#                 - while the levels of a stage come fast (from stage 10 the first six are cheap, EARLY_XP): two picks
+#                   are banked: those two and the third, as a stop of three (stops at the 2nd and the 5th level up);
+#                 - an evolution or a bond is ready and a pick is banked: now, that pick alone (the big moment comes
+#                   exactly when it did before);
+#                 - the stage is on its last wave with no boss in it (it is about to end): what is banked, now (and
+#                   the next one too if it is half earned); only C2A_GAP_END seconds between stops there, as a
+#                   pick held back at the very end was simply lost with the stage;
+#                 - a lone pick has waited C2A_WAIT seconds (a slow stretch, few gems): that pick alone.
+#   THE SAFE RETURN  after the last card of a stop the world stands still for C2A_SAFE seconds of real time: nothing
+#                 starts, nothing moves, nothing lands, no shot is fired by either side. The hero already follows the
+#                 thumb (the drag is relative, so nothing jumps). It is the stop lasting half a second longer, not a
+#                 shield: no time passes for anybody, and a stop cannot be called up by the player. AUTO does not move in it.
+#   THE BREATH    C2A_BREATH seconds before the next wave's first bug, after a wave that was really CLEARED (a wave the
+#                 timer pushed in over bugs still alive comes straight in, as before), with a small sound of its own
+#                 (Sfx "wave_clear"); the next wave's call ("wave") now sounds when its first bug comes.
+#   AUTO          with AUTO on, an open pick takes a card by itself after C2A_AUTO_S real seconds (c2a_choice: an
+#                 evolution or bond if one is offered, else the offered card he holds at the highest level, else the
+#                 first). It never refreshes, so it never spends crystals and never watches an ad. A touch anywhere
+#                 starts the count again and it waits while a finger is down; a thin bar in AUTO's colour under the
+#                 cards shows the count. Never in manual.
+#   FUEL BACK     a LOST Standard campaign stage that was not cleared before gives Energy.LOSS_BACK of its Fuel back
+#                 (_c2a_loss_fuel), written with the loss itself; the loss card shows the bolt and "+2".
+# No word is added to the fight screen. Dials for the simulator: SIM_C2A=0 (all of it off: the fight as it was),
+# SIM_C2A_BANK=0 (no bank, the rest on), SIM_C2A_ADV=0 (no advance: a hold-back-only bank), SIM_C2A_TRIPLE=0,
+# SIM_C2A_HALF / _WAIT / _GAP / _GAP_END / _SAFE / _BREATH.
+static var C2A_ON: bool = OS.get_environment("SIM_C2A") != "0"
+static var C2A_BANK: bool = OS.get_environment("SIM_C2A") != "0" and OS.get_environment("SIM_C2A_BANK") != "0"   # (off = every pick its own stop at once, as it was; the safe return and the breath stay)
+static var C2A_ADV: bool = OS.get_environment("SIM_C2A_ADV") != "0"
+static var C2A_TRIPLE: bool = OS.get_environment("SIM_C2A_TRIPLE") != "0"
+static var C2A_HALF: float = float(OS.get_environment("SIM_C2A_HALF")) if OS.get_environment("SIM_C2A_HALF") != "" else 0.5
+static var C2A_WAIT: float = float(OS.get_environment("SIM_C2A_WAIT")) if OS.get_environment("SIM_C2A_WAIT") != "" else 12.0
+static var C2A_GAP: float = float(OS.get_environment("SIM_C2A_GAP")) if OS.get_environment("SIM_C2A_GAP") != "" else 8.0
+static var C2A_GAP_END: float = float(OS.get_environment("SIM_C2A_GAP_END")) if OS.get_environment("SIM_C2A_GAP_END") != "" else 3.0
+static var C2A_SAFE: float = (float(OS.get_environment("SIM_C2A_SAFE")) if OS.get_environment("SIM_C2A_SAFE") != "" else 0.5) if OS.get_environment("SIM_C2A") != "0" else 0.0
+static var C2A_BREATH: float = (float(OS.get_environment("SIM_C2A_BREATH")) if OS.get_environment("SIM_C2A_BREATH") != "" else 0.9) if OS.get_environment("SIM_C2A") != "0" else 0.12
+const C2A_AUTO_S := 3.0
+const C2A_AUTO_COL := Color(0.31, 0.88, 1.0)   # (the AUTO button's own cyan)
+
+var _c2a_bank := 0          # picks earned and not yet offered
+var _c2a_debt := 0          # picks handed out ahead of their level (the next level ups bank nothing for them)
+var _c2a_wait := 0.0        # fight seconds the oldest banked pick has waited
+var _c2a_since := 0.0       # fight seconds since the last stop closed (since the fight began, before the first)
+var _c2a_evo := false       # an evolution or a bond was ready when the last pick was banked
+var _c2a_in_stop := false   # a stop opened by the bank is running
+var _c2a_left := 0          # picks of the running stop still to open
+var _c2a_done := 0          # cards taken in the running stop
+var _c2a_total := 0         # picks the running stop holds in all
+var _c2a_hold := 0.0        # the safe return's seconds left (real time)
+var _c2a_auto_t := 0.0      # real seconds the open pick has stood untouched on AUTO
+var _c2a_finger := false    # a finger is down on the open pick (he is reading a card: AUTO waits)
+var _c2a_bar: Control = null
+var _c2a_wave_due := false  # the next wave's call waits for its first bug
+var _c2a_fuel_back := 0     # the Fuel the lost stage gave back (the loss card shows it)
+# (the test player and the baseline read these: tools/balance_sim.gd)
+var c2a_stops := 0          # stops this fight
+var c2a_stop_t: Array = []  # the fight clock at each
+var c2a_cards := 0          # picks offered through stops
+var c2a_most := 0           # the most picks one stop held
+var c2a_held_s := 0.0       # seconds of safe return in all
+
+func _c2a_reset() -> void:
+	_c2a_bank = 0
+	_c2a_debt = 0
+	_c2a_wait = 0.0
+	_c2a_since = 0.0
+	_c2a_evo = false
+	_c2a_in_stop = false
+	_c2a_left = 0
+	_c2a_done = 0
+	_c2a_total = 0
+	_c2a_hold = 0.0
+	_c2a_auto_t = 0.0
+	_c2a_finger = false
+	_c2a_wave_due = false
+	_c2a_fuel_back = 0
+	c2a_stops = 0
+	c2a_stop_t = []
+	c2a_cards = 0
+	c2a_most = 0
+	c2a_held_s = 0.0
+
+# a level came (_gain_xp): its pick is banked, unless a stop already handed it out ahead
+func _c2a_earn() -> void:
+	if _c2a_debt > 0:
+		_c2a_debt -= 1
+		return
+	_c2a_bank += 1
+	if _c2a_bank == 1:
+		_c2a_wait = 0.0
+	_c2a_evo = _evo_any()
+	if not C2A_BANK:   # (the simulator's "as it was": every pick its own stop, at once)
+		_c2a_open_stop(_c2a_bank)
+
+# once a frame of the live fight, after the wave logic
+func _c2a_tick(delta: float) -> void:
+	_c2a_since += delta
+	if _c2a_bank <= 0:
+		return
+	_c2a_wait += delta
+	if picking or game_over or stage_cleared or _outro_t >= 0.0 or _boss_falling or _preview or _lesson == 2 or _lesson == 3:   # (the stage-1 lesson's rush and its slowed moment)
+		return
+	var n: int = _c2a_due() if C2A_BANK else _c2a_bank
+	if n > 0:
+		_c2a_open_stop(n)
+
+# how many picks the stop holds if it opens now; 0 = not yet (the rule in the block's header)
+func _c2a_due() -> int:
+	if _c2a_bank <= 0:
+		return 0
+	var adv: int = 1 if C2A_ADV and _c2a_debt == 0 else 0
+	if not (horde or boss_rush) and wave_index >= waves.size() - 1 and not _wave_has_boss(wave_index):   # the stage is about to end: nothing is held back (a pick held here was simply lost with the stage)
+		if _c2a_since < C2A_GAP_END:
+			return 0
+		return _c2a_bank + (adv if run_xp >= _xp_need() * C2A_HALF else 0)
+	if _c2a_since < C2A_GAP:
+		return 0
+	if C2A_TRIPLE and stage >= GENTLE_FROM and run_level <= EARLY_PICKS:   # the fast first levels of a later stage
+		if _c2a_bank >= 2:
+			return _c2a_bank + adv
+	elif run_xp >= _xp_need() * C2A_HALF:
+		return _c2a_bank + adv
+	if _c2a_evo or _c2a_wait >= C2A_WAIT:
+		return _c2a_bank
+	return 0
+
+# the stop opens with `n` picks: what is banked, and (n above the bank) picks handed out ahead of their level
+func _c2a_open_stop(n: int) -> void:
+	_c2a_total = n
+	_c2a_left = n - 1
+	_c2a_done = 0
+	_c2a_in_stop = true
+	var ahead: int = maxi(n - _c2a_bank, 0)
+	_c2a_bank = 0
+	_open_cards()
+	if not picking:   # nothing left to offer (every card he can be dealt is at its top): the picks go, as a lone one did before
+		_c2a_left = 0
+		_c2a_in_stop = false
+		return
+	_c2a_debt += ahead
+	c2a_stops += 1
+	c2a_stop_t.append(time_alive)
+	c2a_cards += 1
+	c2a_most = maxi(c2a_most, _c2a_total)
+
+# a card of the running stop was taken (the end of _pick_card and of _owed_pick): the stop's next pick opens over the
+# same dim, like a refresh; after the last one the stop ends with the safe return
+func _c2a_next() -> void:
+	if _replaying or picking or not _c2a_in_stop:   # (picking: an owed evolution has opened inside the stop)
+		return
+	_c2a_done += 1
+	if _c2a_left > 0 and not game_over and not stage_cleared and _outro_t < 0.0:
+		_c2a_left -= 1
+		var was_shown: bool = _card_panel.visible
+		_card_panel.visible = true   # (the dim stays and does not fade in a second time, as on a refresh)
+		_open_cards()
+		if picking:
+			c2a_cards += 1
+			return
+		_card_panel.visible = was_shown
+		_c2a_left = 0
+	_c2a_in_stop = false
+	_c2a_since = 0.0
+	_c2a_wait = 0.0
+	_c2a_evo = false
+	_c2a_hold = C2A_SAFE
+
+# THE SAFE RETURN: true while the world stands still after a stop (real seconds: the speed button does not shorten it)
+func _c2a_held(delta: float) -> bool:
+	if _c2a_hold <= 0.0:
+		return false
+	_c2a_hold -= delta
+	c2a_held_s += delta
+	position = Vector2(0, _safe_top)
+	_hud_bars_step(delta)
+	queue_redraw()
+	return true
+
+# every frame, also while a pick is open: AUTO's own pick
+func _c2a_frame(delta: float) -> void:
+	if not picking:
+		_c2a_finger = false
+	if not picking or _supply_open or paused or game_over or not auto_on or _preview or not _card_panel.visible or _c2a_finger or get_node_or_null("AdStandIn") != null:
+		_c2a_auto_t = 0.0   # (AdStandIn: an ad the player chose to watch is playing over the pick, ads.gd)
+		return
+	_c2a_auto_t += delta
+	if is_instance_valid(_c2a_bar):
+		_c2a_bar.queue_redraw()
+	if _c2a_auto_t < C2A_AUTO_S:
+		return
+	_c2a_auto_t = 0.0
+	var id := _c2a_auto_choice()
+	if id == "":
+		return
+	_pick_card(id)   # (a card only: never the refresh, so never crystals or an ad)
+	if not _card_panel.visible:
+		_undim()
+
+func _c2a_touch(event: InputEvent) -> void:
+	_c2a_auto_t = 0.0
+	if event is InputEventScreenTouch or event is InputEventMouseButton:
+		_c2a_finger = event.pressed
+
+# the cards on offer in the open pick, left to right
+func _c2a_offered() -> Array:
+	var ids: Array = []
+	for c in _card_panel.get_children():
+		if c.has_meta("pick_id") and not c.is_queued_for_deletion():
+			ids.append(String(c.get_meta("pick_id")))
+	return ids
+
+# AUTO's card: an evolution or a bond when one is offered; else the offered card he already holds at the highest
+# level (it builds on what he has, which is also the road to an evolution); else the first
+func _c2a_auto_choice() -> String:
+	return c2a_choice(_c2a_offered(), card_levels)
+
+static func c2a_choice(ids: Array, levels: Dictionary) -> String:
+	if ids.is_empty():
+		return ""
+	for id in ids:
+		if Cards.is_evo(String(id)):
+			return String(id)
+	var best := String(ids[0])
+	var top := 0
+	for id in ids:
+		var lv: int = int(levels.get(String(id), 0))
+		if lv > top:
+			top = lv
+			best = String(id)
+	return best
+
+# the open pick's two small signs, no words: a row of pips when the stop holds more than one pick (taken, this one,
+# still to come), and on AUTO the bar that runs down to AUTO's own pick
+func _c2a_dress_pick() -> void:
+	_c2a_auto_t = 0.0
+	_c2a_bar = null
+	if _c2a_in_stop and _c2a_total > 1:
+		var n: int = _c2a_total
+		var done: int = _c2a_done
+		var pips := Control.new()
+		pips.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pips.position = Vector2(FIELD_W * 0.5, FIELD_H * 0.5 - 262.0)
+		pips.draw.connect(func():
+			for i in n:
+				var at := Vector2((float(i) - float(n - 1) * 0.5) * 16.0, 0.0)
+				if i < done:
+					pips.draw_circle(at, 3.0, Color(1.0, 0.82, 0.32, 0.45))
+				elif i == done:
+					pips.draw_circle(at, 5.0, Color(1.0, 0.82, 0.32))
+				else:
+					pips.draw_arc(at, 3.5, 0.0, TAU, 16, Color(1.0, 0.82, 0.32, 0.8), 1.5, true))
+		_card_panel.add_child(pips)
+	if auto_on and not _preview:
+		var bar := Control.new()
+		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bar.position = Vector2(FIELD_W * 0.5 - 120.0, FIELD_H * 0.5 + 132.0)
+		bar.size = Vector2(240.0, 4.0)
+		bar.draw.connect(func():
+			var k: float = clampf(1.0 - _c2a_auto_t / C2A_AUTO_S, 0.0, 1.0)
+			bar.draw_style_box(UIKit.pill(Color(0.1, 0.153, 0.25, 0.9), 2, Vector2.ZERO), Rect2(Vector2.ZERO, bar.size))
+			if k > 0.01:
+				bar.draw_style_box(UIKit.pill(C2A_AUTO_COL, 2, Vector2.ZERO), Rect2(Vector2(bar.size.x * (1.0 - k) * 0.5, 0.0), Vector2(bar.size.x * k, bar.size.y))))
+		_card_panel.add_child(bar)
+		_c2a_bar = bar
+
+# the HUD: a small gold pip on the LV chip's top edge for each pick waiting (at most three shown)
+func _c2a_draw_bank(chip: Rect2) -> void:
+	if _c2a_bank <= 0 or _rc_on:
+		return
+	for i in mini(_c2a_bank, 3):
+		var at := Vector2(chip.end.x - 6.0 - 8.0 * float(i), chip.position.y)
+		_hc.draw_circle(at, 3.6, Color(0.03, 0.05, 0.12, 0.95))
+		_hc.draw_circle(at, 2.6, Color(1.0, 0.82, 0.32))
+
+# THE WAVE'S SOUNDS: a cleared wave has its own small one; the next wave's call waits for its first bug (_c2a_wave_in).
+# A wave the timer pushed in was not cleared: its call sounds at once, as before.
+func _c2a_wave_sound(forced: bool) -> void:
+	if forced or not C2A_ON or time_alive < 1.0:   # (time_alive: a fight picked up after a crash starts at a later wave, nothing was cleared)
+		Sfx.play("wave")
+		return
+	_c2a_wave_due = true
+	Sfx.play("wave_clear")
+
+func _c2a_wave_in() -> void:
+	if _c2a_wave_due:
+		_c2a_wave_due = false
+		Sfx.play("wave")
+
+# FUEL BACK (Rudy 8 Dec, COMBAT-PLAN.md section 5.1): 2 of the 5, on a lost Standard campaign stage not cleared before.
+# Not Elite, a Heat replay, Horde, an Expedition, Boss Rush, a trial, Today's Mission, an event or a bounty (a lost
+# bounty already gives its whole cost back). Not on Leave from the pause menu (that is not a loss and shows no card).
+# Not in dev mode (no Fuel was paid). It can never pay more than was paid, so nothing loops: a lost try costs 3.
+func _c2a_loss_fuel(won: bool, was: int, d: Dictionary, patch: Dictionary) -> void:
+	_c2a_fuel_back = 0
+	if won or _preview or elite or horde or heat > 0 or _is_trial() or DevTools.on or stage < was:
+		return
+	var back: int = mini(Energy.LOSS_BACK, Energy.cost(false, stage))
+	if back <= 0:
+		return
+	var fe := {"energy": patch.get("energy", d.get("energy", Energy.MAX)), "energy_t": patch.get("energy_t", d.get("energy_t", Time.get_unix_time_from_system())),
+		"fuel_fly": patch.get("fuel_fly", d.get("fuel_fly", 0))}
+	Energy.gain(fe, back)   # (noted in "fuel_fly" as every gain: Home flies the bolt to its counter)
+	for fk in fe:
+		patch[fk] = fe[fk]
+	_c2a_fuel_back = back
+
+# the loss card's line for it: the Fuel bolt and the number, in the Fuel counter's own colour (no words)
+func _c2a_fuel_row() -> Control:
+	var row := HBoxContainer.new()
+	row.name = "FuelBack"
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 4)
+	var ic := TextureRect.new()
+	ic.texture = Energy.bolt()
+	ic.custom_minimum_size = Vector2(18, 18)
+	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	row.add_child(ic)
+	var num := UIKit.label("+%d" % _c2a_fuel_back, 15, Energy.COL)
+	num.add_theme_font_override("font", title_font)
+	row.add_child(num)
+	_tip_on(row, "%s back" % Energy.WORD)
+	return row
+
+# capture hooks (tools/dev/capture.gd CAP_CALL): "_dbg_c2a|3" = a stop of three picks, the first open; "_dbg_c2a|3|1" =
+# the same with AUTO on (its bar); "_dbg_c2a_bank|2" = two picks waiting (the pips on the LV chip), the fight running;
+# "_dbg_c2a_lost" = the loss card of an uncleared Standard stage (Fuel back)
+func _dbg_c2a(n: String = "3", auto: String = "0") -> void:
+	auto_on = auto == "1"
+	_c2a_bank = maxi(int(n), 1)
+	_c2a_open_stop(_c2a_bank)
+
+func _dbg_c2a_bank(n: String = "2") -> void:
+	_c2a_bank = maxi(int(n), 1)
+	_c2a_since = -999.0
+	_c2a_wait = -999.0
+
+func _dbg_c2a_lost() -> void:
+	hull = 0.0
+	_end_run(false)
+# ==== END C2A ====

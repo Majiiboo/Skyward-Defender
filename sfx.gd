@@ -228,6 +228,9 @@ const DEFS := {
 	"wave": {"role": "ui", "trim": -2.0, "unhush": true, "layers": [
 		{"wave": "sine", "f": 440, "f2": 660, "t": 0.16, "a": 0.02, "vol": 0.4},
 		{"wave": "sine", "f": 660, "f2": 880, "t": 0.22, "a": 0.02, "vol": 0.35, "delay": 0.12}]},
+	"wave_clear": {"role": "ui", "trim": -5.0, "gap": 1500, "layers": [   # c2a: a wave CLEARED: one soft bell with a higher shimmer, quieter than the next wave's call (written blind, nobody has heard it)
+		{"wave": "sine", "f": 1047, "f2": 1047, "t": 0.2, "a": 0.004, "dec": 1.6, "h2": 0.2, "vol": 0.4},
+		{"wave": "sine", "f": 1568, "f2": 1568, "t": 0.26, "a": 0.006, "dec": 1.8, "vol": 0.2, "delay": 0.06}]},
 	"boss": {"role": "big", "duck": 6.0, "layers": [          # a low growl, with a sour pair of notes a phone can play
 		{"wave": "saw", "f": 110, "f2": 65, "t": 1.1, "a": 0.08, "dec": 1.2, "lp": 0.45, "vol": 0.4},
 		{"wave": "square", "f": 55, "f2": 55, "t": 1.1, "a": 0.1, "dec": 1.2, "lp": 0.3, "vol": 0.12},

@@ -98,8 +98,8 @@ for hero in $HEROES; do
 			echo ""
 			echo "### $hero, $( [ "$pilot" = human ] && echo "by hand" || echo "$pilot" )"
 			echo ""
-			echo "| Stage | Kit (hero / weapon / buildings) | Won | Fight length, won (s) | Fight length, lost (s) | Ended by | Wave reached when lost | Card stops | First stop (s) | Stops in first 30 s | Shortest / longest gap (s) | Seconds a stop | First evolution (s) | Most bugs on screen | Lowest hull %, average of won fights |"
-			echo "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"
+			echo "| Stage | Kit (hero / weapon / buildings) | Won | Fight length, won (s) | Fight length, lost (s) | Ended by | Wave reached when lost | Card stops | First stop (s) | Stops in first 30 s | Shortest / longest gap (s) | Seconds a stop | First evolution (s) | Most bugs on screen | Lowest hull %, average of won fights | Cards offered | Earned, not offered | Most picks in one stop |"
+			echo "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"
 			awk -v pilot="$pilot" '
 				# (AUTO opens after stage 3 in the game: before that the sim hero just stands there, so no AUTO rows for 1-2)
 				/^BL / && pilot == "auto" && $2 + 0 < 3 { next }
@@ -124,6 +124,8 @@ for hero in $HEROES; do
 					e30[s] += $12; tt[s] += $5
 					if ($13 >= 0) { ev[s] += $13; evn[s]++ }
 					if ($14 > peak[s]) peak[s] = $14
+					# (c2a: since the pick bank a stop may hold several picks; a log from before it has no such columns: one card a stop)
+					if (NF >= 18) { cards[s] += $16; left[s] += $17; if ($18 > most[s]) most[s] = $18 } else { cards[s] += $8; if ($8 > 0 && most[s] < 1) most[s] = 1 }
 				}
 				END {
 					for (i = 1; i <= ns; i++) {
@@ -132,11 +134,12 @@ for hero in $HEROES; do
 						if (why[s, "hull"] > 0) by = by "base " why[s, "hull"]
 						if (why[s, "hp"] > 0) by = by (by == "" ? "" : ", ") "hero " why[s, "hp"]
 						if (why[s, "timeout"] > 0) by = by (by == "" ? "" : ", ") "sim time limit " why[s, "timeout"]
-						printf "| %d | %s | %d of %d | %s | %s | %s | %s | %.1f | %s | %.1f | %s | %s | %s | %d | %s |\n", s, kit[s], w[s], n[s],
+						printf "| %d | %s | %d of %d | %s | %s | %s | %s | %.1f | %s | %.1f | %s | %s | %s | %d | %s | %.1f | %.1f | %d |\n", s, kit[s], w[s], n[s],
 							(w[s] > 0 ? sprintf("%.0f", tw[s] / w[s]) : "-"), (l > 0 ? sprintf("%.0f", tl[s] / l) : "-"), (by == "" ? "-" : by),
 							(l > 0 ? sprintf("%.1f of %d", wv[s] / l, waves[s]) : "-"), pk[s] / n[s], (fn[s] > 0 ? sprintf("%.0f", f[s] / fn[s]) : "-"), e30[s] / n[s],
 							((s in gmin) ? sprintf("%.0f / %.0f", gmin[s], gmax[s]) : "-"), (pk[s] > 0 ? sprintf("%.0f", tt[s] / pk[s]) : "-"),
-							(evn[s] > 0 ? sprintf("%.0f (%d of %d fights)", ev[s] / evn[s], evn[s], n[s]) : "none"), peak[s], (w[s] > 0 ? sprintf("%.0f", hull[s] / w[s]) : "-")
+							(evn[s] > 0 ? sprintf("%.0f (%d of %d fights)", ev[s] / evn[s], evn[s], n[s]) : "none"), peak[s], (w[s] > 0 ? sprintf("%.0f", hull[s] / w[s]) : "-"),
+							cards[s] / n[s], left[s] / n[s], most[s]
 					}
 				}' "$log"
 		} >> "$TABLES"
