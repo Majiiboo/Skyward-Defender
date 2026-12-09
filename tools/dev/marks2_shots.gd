@@ -208,9 +208,19 @@ func _run() -> void:
 		var c := Vector2(plat.size.x * 0.5, plat.size.y - 40.0)
 		var rx: float = minf(plat.size.x * 0.38, float(plat.get("disc_w")) * 0.5)
 		var rr := Rect2i(Rect2(plat.global_position + c - Vector2(rx * 1.35, rx * 0.62), Vector2(rx * 2.7, rx * 1.1)))
+		if OS.get_environment("M2_LITE") == "1":   # (review) battery saver: the pooled light is not drawn, the rings and beads are
+			Perf.apply("saver")
 		for el in heroes.keys():
 			gp3.call("_tap_hero", String(heroes[el]))
 			await _wait(20)
+			if OS.get_environment("M2_GLOW") != "":   # (review) the light at another star count: 0 = one star, 1 = five stars
+				plat.set("glow", float(OS.get_environment("M2_GLOW")))
+				var sl2: Array = gp3.call("stand_light", el, float(OS.get_environment("M2_GLOW")))   # (as _paint_hero does for a hero with those stars)
+				plat.set("glow_col", sl2[0])
+				plat.set("light_k", sl2[1])
+			if OS.get_environment("M2_RAW") == "1":   # (review) the light as it was before marks2: the palette colour, strength 1
+				plat.set("glow_col", Heroes.element_color(el))
+				plat.set("light_k", 1.0)
 			sc.visible = false
 			if au != null and is_instance_valid(au):
 				(au as CanvasItem).visible = false
@@ -251,6 +261,8 @@ func _run() -> void:
 			for el in heroes.keys():
 				gp3.call("_tap_hero", String(heroes[el]))
 				await _wait(20)
+				if OS.get_environment("M2_GLOW") != "":   # (review) fit at another star count
+					plat.set("glow", float(OS.get_environment("M2_GLOW")))
 				sc.visible = false
 				var base: Color = Heroes.element_color(el)
 				var sat: float = (plat.get("glow_col") as Color).s

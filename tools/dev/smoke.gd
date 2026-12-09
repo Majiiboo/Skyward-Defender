@@ -18125,17 +18125,33 @@ func _check_marks2() -> void:
 	var sl_ok := (gp.STAND_LIGHT as Dictionary).size() == 6
 	var k_lo := 9.0
 	var k_hi := 0.0
+	# (review) at one star, at three and at five: the light is fitted at both ends and slides between them with the stars
 	for el in Heroes.ELEMENTS.keys():
-		var got: Array = gp.stand_light(String(el))
 		var pal: Color = Heroes.element_color(String(el))
-		sl_ok = sl_ok and (gp.STAND_LIGHT as Dictionary).has(el) and absf((got[0] as Color).h - pal.h) < 0.002 and is_equal_approx((got[0] as Color).v, 1.0)
-		k_lo = minf(k_lo, float(got[1]))
-		k_hi = maxf(k_hi, float(got[1]))
+		sl_ok = sl_ok and (gp.STAND_LIGHT as Dictionary).has(el) and ((gp.STAND_LIGHT as Dictionary)[el] as Array).size() == 4
+		for sk: float in [0.0, 0.5, 1.0, 3.0]:
+			var got: Array = gp.stand_light(String(el), sk)
+			sl_ok = sl_ok and absf((got[0] as Color).h - pal.h) < 0.002 and is_equal_approx((got[0] as Color).v, 1.0)
+			k_lo = minf(k_lo, float(got[1]))
+			k_hi = maxf(k_hi, float(got[1]))
+		var e0: Array = gp.stand_light(String(el), 0.0)
+		var e1: Array = gp.stand_light(String(el), 1.0)
+		var mid: Array = gp.stand_light(String(el), 0.5)
+		sl_ok = sl_ok and is_equal_approx(float(mid[1]), (float(e0[1]) + float(e1[1])) * 0.5) and is_equal_approx(float(gp.stand_light(String(el), 3.0)[1]), float(e1[1]))
 	gp._tap_hero("frost")
 	await process_frame
 	var plat: Control = gp.get("_plat")
-	var want: Array = gp.stand_light("frost")
-	_expect(sl_ok and k_lo >= 0.8 and k_hi <= 1.25 and (plat.get("glow_col") as Color).is_equal_approx(want[0] as Color) and is_equal_approx(float(plat.get("light_k")), float(want[1])),
+	var want: Array = gp.stand_light("frost", float(plat.get("glow")))
+	var frost_ok: bool = (plat.get("glow_col") as Color).is_equal_approx(want[0] as Color) and is_equal_approx(float(plat.get("light_k")), float(want[1]))
+	# (review) a five-star hero takes the five-star pair
+	((gp.get("hero") as Dictionary).tiers as Dictionary)["rook"] = Heroes.MAX_TIER
+	gp._tap_hero("rook")
+	await process_frame
+	gp._paint_hero()
+	var w5: Array = gp.stand_light(Heroes.element_of("rook"), 1.0)
+	_expect(is_equal_approx(float(plat.get("glow")), 1.0) and (plat.get("glow_col") as Color).is_equal_approx(w5[0] as Color) and is_equal_approx(float(plat.get("light_k")), float(w5[1])),
+		"marks2 C3 (review): a five-star hero's platform takes the light fitted at five stars (glow %.2f, strength %.3f)" % [float(plat.get("glow")), float(plat.get("light_k"))])
+	_expect(sl_ok and k_lo >= 0.8 and k_hi <= 1.25 and frost_ok,
 		"marks2 C3: the platform's light takes each element's own hue with a measured saturation and strength (%.2f to %.2f), and the stage uses it" % [k_lo, k_hi])
 	gp.queue_free()
 	for i in 3:

@@ -3576,7 +3576,7 @@ func _paint_hero() -> void:
 	if _plat:   # (the hero IN VIEW: a locked hero's platform is his element's colour, never the hero on duty's)
 		var dt := Heroes.tier(hero, id) if own else 1
 		_plat.glow = clampf((dt - 1) / 4.0, 0.0, 1.0)   # brighter with every star (Gates)
-		var sl := stand_light(Heroes.element_of(id))
+		var sl := stand_light(Heroes.element_of(id), _plat.glow)   # (review: fitted at one star and at five, sliding between)
 		_plat.glow_col = sl[0]
 		_plat.light_k = sl[1]
 
@@ -3585,15 +3585,25 @@ func _paint_hero() -> void:
 # colour, so it read grey and faint; Void and Dark added the most colour). Each element's light keeps its HUE and
 # takes a saturation and a strength found by measurement, so that all six add the same lightness and the same amount
 # of colour to the bare stage (tools/dev/marks2_shots.gd, M2_MODE=glow measures, M2_MODE=glowfit finds the numbers;
-# REVIEW-marks2.md has the table). [saturation, strength]; an element not listed keeps its palette colour.
+# REVIEW-marks2.md has the table). [saturation, strength] at ONE star, then [saturation, strength] at FIVE stars; an
+# element not listed keeps its palette colour.
+# (review) The light grows with a hero's stars (HeroStand.glow), and the six colours do not grow alike: with the
+# one-star numbers alone the six drifted apart again at five stars (colour 1.27 x, Electric the loudest, Fire the
+# faintest: the very thing the team saw on a four-star Ember). So each element has a second pair fitted at five stars
+# (M2_GLOW=1 M2_MODE=glowfit) and the light slides between the two with the stars.
 const STAND_LIGHT := {
-	"ion": [0.72, 1.0], "scavenger": [0.76, 1.05], "frost": [0.65, 0.9], "void": [0.25, 0.86], "nightmare": [0.48, 1.18], "solar": [0.9, 0.94],
+	# (review: the first pair was fitted on six test heroes who arrive with one to four stars, so it was a fit at mixed
+	# star counts; both pairs are now fitted with the star count held, M2_GLOW=0 and M2_GLOW=1)
+	"ion": [0.702, 0.904, 0.797, 0.95], "scavenger": [0.78, 0.976, 0.712, 0.931], "frost": [0.64, 0.922, 0.728, 0.973],
+	"void": [0.25, 0.86, 0.295, 0.92], "nightmare": [0.481, 1.224, 0.49, 1.207], "solar": [0.921, 1.071, 0.87, 1.032],
 }
-static func stand_light(el: String) -> Array:
+static func stand_light(el: String, stars_k: float = 0.0) -> Array:   # stars_k = HeroStand.glow: 0 at one star, 1 at five
 	var c: Color = Heroes.element_color(el)
 	if not STAND_LIGHT.has(el):
 		return [c, 1.0]
-	return [Color.from_hsv(c.h, float(STAND_LIGHT[el][0]), 1.0), float(STAND_LIGHT[el][1])]
+	var v: Array = STAND_LIGHT[el]
+	var g: float = clampf(stars_k, 0.0, 1.0)
+	return [Color.from_hsv(c.h, lerpf(float(v[0]), float(v[2]), g), 1.0), lerpf(float(v[1]), float(v[3]), g)]
 
 # THE CLEAN PAGE (SETTLED-2026-12-07.md, HEROES PAGE). On the stage: his name, the element chip and his stars just
 # above him. The card: "Lv.N" and the bar with its milestone ticks, ATTACK / HEALTH / DEFENCE, one "Next:" line, one
