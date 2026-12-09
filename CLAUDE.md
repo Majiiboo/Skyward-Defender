@@ -19,7 +19,7 @@ reviews are in the REVIEW-*.md files.
   clean vine strand for the Thornwing wall (not wired); a medal icon for the Milestones tab is asked for later.
 - NOT started: combat Pass 3 and 4 (boss defeat card with the twelve busts), the six trophy counters (0.9 row 9.d).
 
-## LATEST OF ALL (2026-12-09, morning): dev483 PUSHED; read MORNING-REPORT.md (what landed overnight, 12 decisions for Rudy)
+## Earlier the same day (2026-12-09, morning): dev483 PUSHED; read MORNING-REPORT.md (what landed overnight, 12 decisions for Rudy)
 - In dev483 (each built + second-reviewed in a worktree, SMOKE OK, MODES OK 78/78; nothing seen on a phone): the Crew
   Shelf hero column (gear.gd "THE CREW SHELF", DESIGN-DECISIONS R8; REVIEW-column2.md; portrait_feet.gd, COLUMN_NODES),
   Trophy Wall (trophies.gd, trophy_wall.gd, tools/cut_trophies.gd; REVIEW-trophy.md; Trophies.STAR_OPEN false),
