@@ -324,3 +324,52 @@ wall_w480 sheets show it whole. Luna has not seen it in the wall yet.
 
 **For Luna (nothing blocking).** If the joint at the knot should be perfect: the knot's vines and the strand's vines
 at the same thickness (either a strand with thicker vines, or a knot whose three vines leave its left edge thinner).
+
+### Review of the vine strand (independent, 9 Dec 2026, branch review-strand)
+
+**Verdict: good to merge. The strand beats the old band in every state I looked at; nothing in the game's code
+needed fixing.**
+
+- **Scope.** The whole diff against 41174552 read: battle.gd only inside the Thornwing drawing block (one load
+  line, eight constants, `_thorn_draw_strand`, one extra argument on `_thorn_mist_run` whose default is the old
+  value, the old band kept under an `else`), the cutter, smoke, two capture scripts, three docs, the new picture.
+  Nothing else.
+- **Rules.** `_thorn_tick` and `_thorn_threat` cut out of the file before and after: the same fingerprints. Two
+  seeded stage 5 fights (seeds 1 and 2, to their end, step 8009 for seed 2) played with the battle.gd of before
+  and of now, the fight's state written every 250 steps: 64 lines each, **no line differs**
+  (captures_review/rv_strand/trace/). Smoke OK, 0 failures; the thorn3 and strand checks pass.
+- **The cutter** run again: writes the same bytes for the strand and for the other three pictures. The cut
+  picture is her painting at its own proportions (867 x 256 of hers -> 543 x 160): not stretched or squashed.
+- **Draw calls**, measured again: 198.0 -> 199.0 with one wall (battery saver 195.0 -> 196.0), the same at 480
+  and 864 wide. One more.
+- **Own pictures** (captures_review/rv_strand/: 57 frames a width before and after, 83 sheets, stacked into
+  strips). Opened: every gap close-up (Hive, Reduce motion, battery saver, ice; 480 and 864); all seven breath
+  frames on the Hive at 864 and at 480; the breath with Reduce motion, on battery saver and on the ice planet at
+  864 (all seven each); at 480 the first four with Reduce motion, all seven on the ice planet and frames 22-40
+  on battery saver; mid-sky and near the hero on the Hive (864, 480), the ice planet (864), Reduce motion and
+  battery saver (480), low by the base (864, 480); plus close-ups at 2.6x-4x of the knot's joint and of where
+  two copies cross-fade.
+  NOT opened (about 15 of the 83, each the same state as one I did open at the other width): at 480 the breath
+  with Reduce motion frames 22-40 and battery saver frames 1-16; mid-sky / near the hero at 864 with Reduce
+  motion and battery saver; the ice planet's whole field at 480.
+- **What I see.** Better than the band everywhere: the lime ribbon with its own mist is gone, the wall is one
+  green, and the gap is the first thing the eye finds (the two knots and the posts are the brightest, thickest
+  pieces; the vines between are dark with a thin lit rim). No seam and no doubled vine ends where copies
+  overlap, at 4x either (the one vine stub you can find mid-wall is in Luna's painting: a pruned branch). No hard
+  edge at the breath's front: the vines thin out with the mist, frame after frame, no jump between frames. With
+  Reduce motion it fades in whole and stands still. Thickness: the weave of vines is about as tall as the old
+  band and thorn tip to thorn tip it is 48 against the 44 that hurts; the wall looks neither thicker nor thinner
+  than before.
+- **The one soft spot: the joint at the knot.** At 864 wide, if you look for it, the knot's three thick vines
+  end about 14 px before their picture's edge and the strand's thinner vines run on from under them. It reads
+  as vines tying into a knot, and the old band had the same joint (thin black brambles under the same thick
+  ends), so it is not worse. I tried the cheap fix (the knot's inner end fading over 26 px instead of 14): the
+  thick ends dissolve a little more softly, but the strand's vines then show through the half-faded knot vines
+  as a double. Not clearly better, so taken out again; the knot picture is untouched. The real fix is Luna's
+  (the "For Luna" note above: the same vine thickness in both pictures).
+- **Fixed by the reviewer (tools only).** The 480-wide sheets were cropped too high (the wall sat on the bottom
+  edge of the gap close-ups and left the breath sheets after frame 16): crops moved in tools/dev/strand_sheets.sh.
+  Both capture scripts take STRAND_KEY (another save folder and picture folder), so a reviewer's set does not
+  overwrite the builder's.
+- **NOT checked.** A phone (how fine the vines are in a hand, the drift, frame time). The enraged wall, a wall
+  fading away, two walls at once, in pictures. Sound. Luna has not seen it in the wall.

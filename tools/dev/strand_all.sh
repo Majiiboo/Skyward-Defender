@@ -5,10 +5,11 @@
 # thorn3); after = with it. The wall from rear to hero on the Hive sky (plain, Reduce motion, battery saver, low by
 # the base) and on the ice planet, and what one wall costs to draw, at 480 and 864 wide. Save folder: skybound_sim_strand.
 N="$1"
-export S2_KEY=strand
+K="${STRAND_KEY:-strand}"   # STRAND_KEY: another save folder and picture folder (a reviewer's own set)
+export S2_KEY=$K
 [ "$N" = "before" ] && export SIM_THORN3_OFF=strand
 R="sh tools/dev/shots2_run.sh"
-D="captures_review/strand/$N"
+D="captures_review/$K/$N"
 mkdir -p "$D"
 for W in ${STRAND_W:-480 864}; do
 	O="$D/w$W"
