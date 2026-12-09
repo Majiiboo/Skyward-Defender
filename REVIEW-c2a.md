@@ -114,7 +114,9 @@ build (bank, safe return and breath switched off: `SIM_C2A=0`), and the NEW flow
 "first 30 s", "first stop", "shortest gap", "cards" and "first evolution" compare the old flow played again with
 the new one, because the old baseline tool counted one stop too many in most won fights (see "Found on the way").
 Kit: today's kit from the game (`SIM_KIT=auto`, the same file before and after: no economy change). "Most cards in
-one stop": the 5 in one Sparks cell is from before the cap of four was added.
+one stop": the 5 in one Sparks cell is from before the cap of four was added. The rows of stages 4 to 12 and 20
+were played an hour before the last small changes (the cap of four, AUTO's card rule, the title of each pick); stages
+1 to 3 and the 36-fight re-plays in section 3 are on the final code and agree with them.
 
 ### rook, by hand
 
