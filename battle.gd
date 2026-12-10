@@ -9275,6 +9275,7 @@ func _draw_boss_bar(e: Dictionary) -> void:
 	_c2b_bar_notches(e, r, cur, layers, a)   # c2b: a bright notch where a phase really starts (only on the layer that holds it)
 	var edge := Color(1, 1, 1, a).lerp(Color(col, a), 1.0 - _boss_flash)
 	_hc.draw_polyline(frame, Color(edge, (0.6 + 0.4 * _boss_flash) * a), 1.0 + _boss_flash, true)
+	_c2b_bar_show(e, r, frame, cur, layers, a)   # pn_fight: the mark's own moment on her bar (a white flash, the notch breaking), and the hot rim that stays
 	var bname: String = String(StageData.ENEMIES[e.type].get("name", String(e.type).replace("_", " "))).to_upper()
 	if e.get("mini", false) and e.type != "wrecker" and e.type != "smelter" and e.type != "refractor" and e.type != "tempest" and e.type != "overseer" and e.type != "thornwing":
 		bname = "YOUNG " + bname   # a mid-stage or zone-A young boss (the Wrecker is its own thing)
@@ -13976,9 +13977,10 @@ func _thorn_draw(e: Dictionary, size: float, a: float, bright: float) -> void:
 #  - GREEN: her olive-yellow pictures are tinted to the Thornwing's venom (THORN_GREEN).
 #  - BREATHED OUT: over THORN_EXHALE s the mist spreads sideways from the Thornwing (the wall's "ox") to both edges.
 #    The wall can hurt from its first moment over its whole width, as it always could: so where the mist has not yet
-#    reached, the warning's dashes stay lit until it has, and the gap's posts are there from the first frame.
-#  - THE GAP IS THE STAR: the warning's two posts ride the wall for its whole life (on the warning sheet), and her
-#    two end pieces are the brightest part of the wall: a lighter tint, and a soft light behind each.
+#    reached, the warning's dashes stay lit until it has.
+#  - THE GAP IS THE STAR: her two end pieces are the brightest part of the wall: a lighter tint, and a soft light
+#    behind each. (pn_fight, 10 Dec: the warning's two posts no longer ride the wall. Rudy: "The lines don't seem
+#    like part of the render. It's like they were put there in code." They stand only in the warning before it.)
 #  - A WALL, NOT A RIBBON: her band twice, a taller dimmer copy upside down behind, the two drifting opposite ways;
 #    both run on UNDER the end piece as far as its curl, so the seam where the band stopped at the knot is gone.
 #  - Reduce motion: nothing drifts or bobs and the wall fades in whole (as it did), under lit dashes. Battery saver:
@@ -13990,7 +13992,6 @@ const THORN_CAP_GREEN := Color(0.75, 1.3, 0.6)     # ... and the lighter one on 
 const THORN_BAND_H := 1.2                           # the band's height, against her picture's own
 const THORN_BACK_H := 1.65                          # ... and the copy behind it
 const THORN_CAP_IN := 16.0                          # the bands stop this far short of the gap, under the end piece's curl
-const THORN_POST := 20.0                            # half the height of a gap post riding the wall
 const THORN_SIDE := 220.0                           # the bands run this far past either side of the field (a window wider than the field shows it)
 const THORN_FRONT := 44.0                           # the breath's front thins away over this many px (looks only)
 const THORN_FRONT_N := 6                            # ... in this many slices of her picture
@@ -14021,7 +14022,7 @@ const THORN_MIST_A := Vector2(0.92, 0.5)            # how strong each is: the fr
 const THORN_MIST_EDGE := 30.0                       # the mist thins to nothing over this many px before the gap's edge
 const THORN_CAP_W := 88.0                           # her gap cap's width on screen (its height from the picture: about 52)
 const THORN_CAP2_IN := 40.0                         # with her cap the vine band stops this far short of the gap, under the cap's knot
-const THORN_CAP_LIT := 1.15                         # her cap is drawn this much brighter than painted (the brightest thing in the wall)
+const THORN_CAP_LIT := 1.35                         # her cap is drawn this much brighter than painted (the brightest thing in the wall; pn_fight: 1.15 until the gap posts went, the knot alone marks the gap now)
 const THORN_BAND_DIM := 0.85                        # ... and the vine band this much dimmer when it lies over her mist
 static var THORN3_OFF: String = OS.get_environment("SIM_THORN3_OFF")   # a test dial: "spine", "mist", "cap", "strand" or several ("spine mist cap") = play as if that picture were missing (before / after pictures, the fallback)
 var _thorn_mist: Texture2D
@@ -14043,11 +14044,10 @@ func _thorn_reach(w: Dictionary) -> float:
 	var ox: float = float(w.get("ox", FIELD_W * 0.5))
 	return (maxf(ox, FIELD_W - ox) + 24.0) * (1.0 - (1.0 - u) * (1.0 - u))   # fast out of its tip, slowing toward the edges
 
-# the wall's line work, on the warning sheet: the gap's two posts for the wall's whole life; and, where the mist is
-# not there yet (the exhale between xl and xr; the fade-in under Reduce motion), the warning's dashes
+# the wall's line work, on the warning sheet: where the mist is not there yet (the exhale between xl and xr; the
+# fade-in under Reduce motion), the warning's dashes. Nothing else: once the mist is out the wall is Luna's pictures
+# alone (pn_fight: no posts at the gap; her bright knot at each side marks it)
 func _thorn_wall_marks(y: float, gl: float, gr: float, xl: float, xr: float, fade: float, a: float) -> void:
-	for gx: float in [gl, gr]:
-		_w_line(Vector2(gx, y - THORN_POST), Vector2(gx, y + THORN_POST), Color(0.85, 1.0, 0.6, 0.95 * fade), 2.5, true)
 	if xl < -6.0 and xr > FIELD_W + 6.0 and fade - a < 0.02:
 		return
 	var out := PackedVector2Array()   # not reached yet
@@ -20428,7 +20428,7 @@ const C2B_MORE := [0, 3, 6, 10]                # extra sparks on top of the usua
 const C2B_PITCH := [1.0, 0.92, 0.85, 0.78]     # the kill sound's note (written blind)
 const C2B_MARKS := [0.5, 0.25]                 # the health shares where a boss really changes (the second only where escorts fly)
 const C2B_HUSH := 1.0             # s the sky dims and the music dips as a phase starts
-const C2B_HUSH_DIM := 0.34        # how dark the sky goes at the middle of it
+const C2B_HUSH_DIM := 0.55        # how dark the sky goes at the middle of it (pn_fight: 0.34 could not be seen on a sky that is almost black already)
 const C2B_POSE_T := 0.8           # s her pieces take to settle into the new posture
 const C2B_POSE := [0.0, 0.6, 1.0] # EnemyRig.posture in each phase
 const C2B_GLOW := [0.0, 0.6, 1.0] # how hot the glow under her is in each phase
@@ -20437,6 +20437,7 @@ const C2B_SPARK_GAP := 0.35       # s between two spark throws of one pod
 var _c2b_rng := RandomNumberGenerator.new()   # this part's own dice: nothing here draws from the fight's (rng), so a seeded fight plays as before
 var _c2b_hero_col := Color(0, 0, 0, 0)        # the hero's element colour (read once a fight)
 var _c2b_hush_t := 0.0            # s of the phase hush left
+var _c2b_clock := 0.0             # pn_fight: s of this fight in the player's own seconds (the mark's moment is timed on it; nothing else reads it)
 var _c2b_drone_e: Dictionary = {} # the bug the drone has picked this frame ({} = none)
 var _c2b_drone_job := ""          # "repair" while its Repair Pod really mends the shield
 var _c2b_plate_at := -99.0
@@ -20448,6 +20449,7 @@ var _c2b_n := {"death": 0, "big": 0, "phase": 0, "spark": 0, "buzz_cut": 0, "bea
 func _c2b_reset() -> void:
 	_c2b_hero_col = Color(0, 0, 0, 0)
 	_c2b_hush_t = 0.0
+	_c2b_clock = 0.0
 	_c2b_drone_e = {}
 	_c2b_drone_job = ""
 	_c2b_plate_at = -99.0
@@ -20539,6 +20541,7 @@ func _c2b_draw_fx() -> void:
 # ---- 2. BOSS PHASES
 func _c2b_tick(delta: float) -> void:   # once a frame (beside _escort_tick): the hush runs out by itself, boss or no boss
 	_c2b_hush_t = maxf(_c2b_hush_t - delta / maxf(game_speed, 1.0), 0.0)   # (review: in the player's own seconds: on the x2 button the sky dimmed for half a second while the music dipped for a whole one)
+	_c2b_clock += delta / maxf(game_speed, 1.0)   # pn_fight: the clock the mark's moment is read against (looks only)
 
 # where escorts fly (the rule _escort_tick always had, by name)
 func _c2b_escorts_fly() -> bool:
@@ -20572,6 +20575,9 @@ func _c2b_boss_step(e: Dictionary, delta: float) -> void:
 		if _c2b_show() and not _c2b_cheap():
 			_c2b_hush_t = C2B_HUSH
 		Music.duck(7.0, C2B_HUSH)   # the hush you hear: the music dips for that second (no new sound; written blind)
+		if _c2b_show():   # pn_fight: the mark's own moment (her flare, the burst of light, the bar's flash): looks only, read by the drawing alone
+			e["c2b_pop"] = _c2b_clock   # (when, on this part's own clock: the player's seconds, as the hush)
+			e["c2b_pop_m"] = float(_c2b_marks()[clampi(ph - 1, 0, _c2b_marks().size() - 1)])
 	var want: float = float(e.c2b_ph)
 	e["c2b_k"] = want if _c2b_cheap() else move_toward(float(e.get("c2b_k", 0.0)), want, delta / C2B_POSE_T)
 
@@ -20586,12 +20592,21 @@ func _c2b_step_of(table: Array, k: float) -> float:   # a value between the tabl
 # just before she is drawn (under her, over the world): the glow, and how she holds her pieces
 func _c2b_boss_under(e: Dictionary, size: float) -> void:
 	var k: float = _c2b_shown(e)
-	if k <= 0.001:
+	var u: float = _c2b_pop_u(e)   # pn_fight: 0..1 through the mark's moment (-1 = not in it)
+	if k <= 0.001 and u < 0.0:
 		return
-	EnemyRig.posture = _c2b_step_of(C2B_POSE, k)
+	var cheap: bool = _c2b_cheap()
+	# pn_fight: for the mark's moment she throws her pieces fully open (the "open" pose she already has, whole), then
+	# settles into the phase's posture; and a burst of her own glow widens from her and fades. Nothing moves under
+	# Reduce motion or Battery saver.
+	var flare: float = 0.0 if (u < 0.0 or cheap) else smoothstep(0.0, 0.16, u) * (1.0 - smoothstep(0.4, 1.0, u))
+	EnemyRig.posture = lerpf(_c2b_step_of(C2B_POSE, k), 1.0 / EnemyRig.POSTURE_OPEN, flare)
 	var heat: float = _c2b_step_of(C2B_GLOW, k)
 	var hot: Color = _boss_col(String(e.type)).lerp(Color(1.0, 0.72, 0.42), 0.35 + 0.3 * heat)
-	var cheap: bool = _c2b_cheap()
+	if u >= 0.0 and not cheap:
+		var grow: float = 1.0 - (1.0 - u) * (1.0 - u)
+		var br: float = size * (0.72 if e.get("mini", false) else 0.7) * lerpf(1.0, C2B_POP_REACH, grow)   # (a grown boss is twice a young one: the same reach would wash half the sky)
+		Backdrop.soft_glow(self, Vector2(e.pos), br, Color(hot.lerp(Color.WHITE, 0.45), C2B_POP_A * (1.0 - u) * (1.0 - u)))
 	var breath: float = 1.0 if cheap else 1.0 + 0.06 * sin(time_alive * 2.2)
 	var rr: float = size * (0.72 if e.get("mini", false) else 0.98) * (0.9 + 0.25 * heat) * breath   # (wide enough that a rim of it shows round the largest bodies)
 	Backdrop.soft_glow(self, Vector2(e.pos), rr, Color(hot, 0.27 * heat))
@@ -20622,6 +20637,49 @@ func _c2b_bar_notches(e: Dictionary, r: Rect2, cur: int, layers: int, a: float) 
 		var x: float = r.position.x + r.size.x * at
 		_hc.draw_rect(Rect2(x - 2.0, r.position.y - 4.0, 4.0, r.size.y + 8.0), Color(0.03, 0.045, 0.10, 0.9 * a))
 		_hc.draw_rect(Rect2(x - 1.0, r.position.y - 3.0, 2.0, r.size.y + 6.0), Color(1.0, 0.95, 0.8, a))
+
+# pn_fight (10 Dec, REVIEW-pn_fight.md): Rudy did not notice the marks in a real play. Measured on the stage 5 fight:
+# the sky dimmed by a third of almost black, the notch simply vanished from an 8 px bar, the glow under her was 27%
+# strong at most, and the bar already flashes its edge at every broken layer (four times a fight). So the mark gets a
+# moment of its own, C2B_POP s long, with NO text, no hit-stop, no buzz and nothing the fight reads:
+#   her pieces thrown open and a burst of her glow (_c2b_boss_under), a deeper hush (C2B_HUSH_DIM), and on her bar a
+#   white flash over the whole bar with the notch breaking tall; after it a hot rim round the bar that STAYS (amber
+#   past half, red past a quarter), so a glance at the bar any time later tells the phase.
+const C2B_POP := 0.7              # s the mark's moment lasts
+const C2B_POP_REACH := 2.6        # the burst of glow widens to this many times the glow under her
+const C2B_POP_A := 0.9            # ... and starts this strong
+const C2B_RIM := [Color(1.0, 0.66, 0.22), Color(1.0, 0.3, 0.24)]   # the rim that stays round her bar: past the first mark, past the second
+
+# 0..1 through the mark's moment of this boss; -1 = not in it (or the show is off)
+func _c2b_pop_u(e: Dictionary) -> float:
+	if not e.has("c2b_pop") or not _c2b_show() or e.has("dying"):
+		return -1.0
+	var u: float = (_c2b_clock - float(e.c2b_pop)) / C2B_POP
+	return u if u >= 0.0 and u < 1.0 else -1.0   # (a fight that came back after a crash starts its clock again: no second show)
+
+func _c2b_bar_show(e: Dictionary, r: Rect2, frame: PackedVector2Array, cur: int, layers: int, a: float) -> void:
+	if not _c2b_show() or not e.get("arrived", false) or e.has("dying"):
+		return
+	var ph: int = int(e.get("c2b_ph", 0))
+	var cheap: bool = _c2b_cheap()
+	var u: float = _c2b_pop_u(e)
+	if ph > 0:   # the rim that stays: the bar's own frame again, 2 px out, in the phase's colour (a slow beat; still under Reduce motion)
+		var rim: Color = C2B_RIM[mini(ph, C2B_RIM.size()) - 1]
+		var mid: Vector2 = r.get_center()
+		var out := PackedVector2Array()
+		for p in frame:
+			out.append(p + Vector2(signf(p.x - mid.x), signf(p.y - mid.y)) * 2.0)
+		var beat: float = 1.0 if cheap else 0.78 + 0.22 * sin(time_alive * (2.5 + 1.5 * float(ph)))
+		_hc.draw_polyline(out, Color(rim, 0.95 * a * beat), 1.5 + (1.5 * (1.0 - u) if (u >= 0.0 and not cheap) else 0.0), true)
+	if u < 0.0 or cheap:
+		return
+	var env: float = (1.0 - u) * (1.0 - u)
+	_hc.draw_rect(r.grow(1.0), Color(1.0, 1.0, 1.0, 0.85 * env * a))   # the whole bar flashes white
+	var at: float = clampf(float(e.get("c2b_pop_m", 0.5)) * float(layers) - float(cur - 1), 0.0, 1.0)
+	var x: float = r.position.x + r.size.x * at
+	var hh: float = r.size.y * 0.5 + lerpf(4.0, 14.0, 1.0 - env)   # the notch breaks: it shoots tall and thins away
+	var hw: float = lerpf(2.5, 1.0, u)
+	_hc.draw_rect(Rect2(x - hw, r.get_center().y - hh, hw * 2.0, hh * 2.0), Color(1.0, 0.95, 0.8, env * a))
 
 # where on the layer in use (0..1 from its left end) the mark m lies; -1 = not on this layer
 func _c2b_notch_at(m: float, cur: int, layers: int) -> float:
