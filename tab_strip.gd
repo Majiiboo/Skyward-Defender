@@ -449,7 +449,7 @@ func _input(ev: InputEvent) -> void:
 		_sw_last_x = mm.position.x
 		var travel := mm.position - _sw_start
 		if not _sw_drag:
-			var ax := Gesture.axis(travel)
+			var ax: int = Gesture.axis(travel) if _sw_pair else Gesture.page_axis(travel)   # (a still row: the pages' later takeover, Gesture.PAGE_SLOP)
 			if ax == Gesture.AXIS_NONE:
 				return
 			_sw_down = false

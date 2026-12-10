@@ -15,11 +15,15 @@ extends RefCounted
 #
 # `reward` is what Progress.grant takes ({"coins", "crystals", a part or material id: n,
 # "materials": {id: n}, "shards": {hero: n}, "gear": [..]}), or the same with an "items" list
-# ([{k, n, rarity}], what Store.chest_open_in returns). GRANT IT FIRST, then show it: the tiles read
-# "you now have" from the save.
+# ([{k, n, rarity}], what Store.chest_open_in returns). GRANT IT FIRST, then show it: the tiles read NEW and a hero's
+# shard bar from the save. (10 Dec, Rudy: "it says what you're getting ... and then it says now you have this much. It
+# doesn't need to say that": a tile no longer prints "Now n", SHOW_HAVE below; what you GOT stays.)
 #
 # RARITY HAS ONE COLOUR EVERYWHERE: Rewards.rarity_col (GearData.RARITY). A pod's tier is a rarity:
 # Uncommon green, Epic purple, Legendary gold (Rewards.tier_col).
+
+# false = a reward tile says what you got and nothing about what you hold now (the counters on the page show that)
+const SHOW_HAVE := false
 
 const TIER_RARITY := {"u": "uncommon", "e": "epic", "l": "legendary"}
 const TIER_NAME := {"u": "UNCOMMON POD", "e": "EPIC POD", "l": "LEGENDARY POD"}
@@ -287,7 +291,7 @@ static func tile(item: Dictionary, sz: Vector2, save: Dictionary = {}) -> Contro
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var tr := TextureRect.new()
 	tr.texture = icon_of(item)
-	tr.custom_minimum_size = Vector2(0, sz.y * (0.40 if small else 0.42))
+	tr.custom_minimum_size = Vector2(0, sz.y * ((0.40 if small else 0.42) if SHOW_HAVE else (0.43 if small else 0.47)))   # (no "Now n" line under it: the picture takes the room)
 	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -313,7 +317,7 @@ static func tile(item: Dictionary, sz: Vector2, save: Dictionary = {}) -> Contro
 		bar.custom_minimum_size = Vector2(0, 14)
 		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		v.add_child(bar)
-	elif int(info.have) >= 0:
+	elif SHOW_HAVE and int(info.have) >= 0:
 		var hv := UIKit.label("Now %s" % UIKit.num(int(info.have)), 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
 		hv.clip_text = true
 		v.add_child(hv)
