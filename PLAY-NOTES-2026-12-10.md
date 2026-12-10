@@ -73,3 +73,8 @@ menus, work on the rest of the pages, start putting things together."
 24. Rook in the fight: his jetpack does not show and there is no fire from it ("it's a main thing"). The way his body
     is put together it looks like he has no torso: his legs look attached directly to his arms. "Maybe he needs to
     be fixed."
+25. Thornwing's poison (he knows he is only a mini-boss, "I just want him to look good"; the main bosses should get
+    the same care, he has not met them yet). Today it comes out of his mouth and just spreads out. His idea: a GAS
+    comes out of his mouth and stretches across the width of the screen as it moves down. If he is closer to one side
+    when he does it, the gas closes that side off and you have only one area to escape through. Luna animates it so
+    it does not look stale and static.
