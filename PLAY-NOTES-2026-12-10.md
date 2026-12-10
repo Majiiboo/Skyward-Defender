@@ -68,3 +68,8 @@ menus, work on the rest of the pages, start putting things together."
     top is cut off square (the hologram circle in it is cut). It should fade into the page background so it looks
     seamless. The page needs a better explanation of what you get. It says "fight stage 8" at the bottom (the stage
     you are on is the stage you fight): "maybe that system needs a little bit of an overhaul."
+23. Home, top: Recruit and Gifts are spaced far from each other, he does not know why. Maybe a vertical column would
+    look better: "review that as well and take a look."
+24. Rook in the fight: his jetpack does not show and there is no fire from it ("it's a main thing"). The way his body
+    is put together it looks like he has no torso: his legs look attached directly to his arms. "Maybe he needs to
+    be fixed."
