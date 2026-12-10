@@ -113,3 +113,27 @@ Why a trace and not a recorded fight: fights use dice (bug paths, drops), so two
 2. **Rook's legs.** His separate leg pieces end in a round cap that shows as a small dark oval under the hips. A
    pair of legs with the upper thigh painted in (as on the whole picture) would close it. Small; only visible large.
 3. Optional, if Rudy wants it: flames in the Neon colours for Rook's three Neon looks.
+
+## Review (independent, 10 Dec; branch review-rook10; full write-up in REVIEW-rv_rook10.md)
+
+**Verdict: good to merge.** Nothing in the fix was changed by the review.
+
+- **The cause is confirmed** with the reviewer's own before and after pictures (main's old files put back, then the
+  new ones): the old body piece showed a collar ring and a tucked-in pack, the three flame pictures were slivers,
+  the helmet was drawn over the pack. Not a recent break. One correction: the old and new body pieces are almost the
+  same size (141 x 106 and 143 x 108); "squat" describes what is painted in them, not their measurements.
+- **Would Rudy see a torso, a jetpack and fire?** On the PC at phone size, yes: `captures_review/rv_rook10/
+  fight_zoom_before_after.png` shows the same moment of a real fight with the old and the new look side by side.
+- **The fight plays the same, proved on real fights.** The report said real fights cannot be compared because of the
+  dice; they can, with fixed dice. New tool `tools/dev/rv_fight_trace.gd` plays a real fight for 2,400 steps and
+  prints positions, fire point, kills, damage, shots and hits. Old look against new look: Rook stage 12, Nyx stage
+  25, Sparks stage 33 and Tundra stage 8 are the same, letter for letter. The builder's fire-point trace also
+  repeats the same before and after.
+- **Quick check:** SMOKE OK, 0 failures (four "rv_rook10:" checks added). **Long check**, alone in its own save
+  folder: MODES OK: 78 of 78 cases passed.
+- **All 18 heroes and Rook's three Neon looks looked at.** Weakest fire, not broken and the same as before: Frost
+  (pale on a white suit), Mirage (small, as painted), Blaze and Arc (painted orange, comes out near white).
+- **Small:** the builder's check "the body piece is the tall pack" would also pass with the old piece (same size);
+  the pictures carry that proof.
+- **Still not checked:** a phone, motion as video, every planet's sky, the Home background fight. The Recruit and
+  Gifts spacing from the same message is a separate step.

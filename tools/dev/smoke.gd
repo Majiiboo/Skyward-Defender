@@ -301,6 +301,7 @@ func _initialize() -> void:
 	# ---- end C2B ----
 	# ---- rook10: Rook's torso, pack and jet fire in the fight; every jet hero's flame big enough to see (REVIEW-rook10.md) ----
 	_check_rook10()
+	_check_rv_rook10()
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -19128,3 +19129,36 @@ func _check_rook10() -> void:
 		"rook10: the old cutter no longer puts Rook's squat body and sliver flame back; tools/cut_fight_whole.gd cuts them")
 	print("rook10: checked (%d failures); Rook body %dx%d, flame colours rook %s nyx %s sparks %s" % [fails - f0, body.get_width(), body.get_height(), rc, nc, sc])
 # ==== END ROOK10 ====
+
+# ==== RV_ROOK10 (the independent review of rook10; REVIEW-rv_rook10.md) ====
+func _check_rv_rook10() -> void:
+	var f0 := fails
+	var kit: Dictionary = HeroFight.SETS["rook"]
+	var body: Texture2D = load("res://heroes/rook/fight/body.png")
+	var legs: Texture2D = load("res://heroes/rook/fight/leg_l.png")
+	# the new pack piece hangs from the same neck point and ends above his soles: his outline is no taller than it was
+	var body_low := float((kit.body.at as Vector2).y) + (1.0 - float((kit.body.pv as Vector2).y)) * body.get_height() * 2.0
+	var feet_low := float((kit.leg_l.at as Vector2).y) + (1.0 - float((kit.leg_l.pv as Vector2).y)) * legs.get_height() * 2.0
+	_expect(body_low < feet_low - 20.0 and body_low > float((kit.leg_l.at as Vector2).y) - 10.0,
+		"rv_rook10: Rook's pack reaches down to his hips and ends above his soles (pack ends at %.0f, hips at %.0f, soles at %.0f on her whole picture)" % [body_low, float((kit.leg_l.at as Vector2).y), feet_low])
+	# a look's own kit is the normal kit with its own lines laid over: the Neon hood must stay over the jacket
+	var keep_dir := PilotRig.fight_look_dir
+	var keep_hero := PilotRig.fight_hero
+	PilotRig.fight_hero = "rook"
+	PilotRig.fight_look_dir = "res://heroes/rook/skins/neon/arcade/fight/"
+	var nk: Dictionary = HeroFight.kit_for("rook")
+	_expect(not bool(nk.get("head_under", false)) and (nk.jets as Array)[0] == Vector2(425, 650),
+		"rv_rook10: Rook's Neon looks (Arcade and Toxic too) keep the hood over the jacket and their own nozzle places")
+	PilotRig.fight_look_dir = keep_dir
+	PilotRig.fight_hero = keep_hero
+	# the only other hero drawn head-under is Berg, as before
+	var under: Array = []
+	for id in HeroFight.SETS:
+		if bool((HeroFight.SETS[id] as Dictionary).get("head_under", false)):
+			under.append(String(id))
+	under.sort()
+	_expect(under == ["berg", "rook"], "rv_rook10: only Rook and Berg have the body drawn over the head (%s)" % ", ".join(under))
+	_expect(FileAccess.file_exists("res://tools/dev/rv_fight_trace.gd") and FileAccess.file_exists("res://tools/dev/rig_trace.gd"),
+		"rv_rook10: the two proof tools are there (a seeded real fight, and the fire point of every hero)")
+	print("rv_rook10: checked (%d failures)" % (fails - f0))
+# ==== END RV_ROOK10 ====
