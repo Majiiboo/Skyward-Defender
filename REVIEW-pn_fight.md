@@ -101,3 +101,21 @@ the same health. Hit-stop was 0 at both marks. The three seeded fights of the wa
    Say the word and a mark gets a short one.
 5. Still open from your note 4: the joint between thin vines and the knot (4b) and the wall's motion (4c). Not
    touched here; the first is Luna's, the second needs a decision (animated waves or smoke).
+
+## Review (second reviewer, 10 Dec; branch `review-pn_fight`, full write-up in REVIEW-rv_pn_fight.md)
+
+**Good to merge.** Checked against main: the whole diff read, SMOKE OK, the long check MODES OK 78 of 78 (alone in
+its own save folder, twice), my own pictures in captures_review/rv_pn_fight/.
+
+- The claims hold. The posts are gone from the wall and the gap still reads. A mark is now a visible moment with no
+  text, no pause, no buzz. Seeded fights traced every 20 steps are identical to main: stage 5 (three seeds), stage 8,
+  stage 10, Reduce motion, Battery saver.
+- Two fixes of mine, looks only:
+  1. The burst of light was drawn with the boss's body, so its first frames covered a poison wall, the hero or a bug
+     near her. It is now drawn in the sky under everything live (`_c2b_draw_pops`), in two soft layers so its edge
+     does not read as a drawn circle.
+  2. The sky's dimming stopped at the field's edge: a bright strip down the side on a screen wider than the field.
+     It runs past both sides now (`C2B_SIDE`).
+- Not checked: a phone; the other ten bosses by eye; x2 speed by eye; Boss Rush pairs.
+- Found, not this task, already on main: a seeded stage 10 fight plays differently when drawn every step than when
+  drawn every eighth step (stage 5 does not). Test traces of stage 10 must use the same drawing rate.

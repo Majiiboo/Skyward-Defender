@@ -301,6 +301,7 @@ func _initialize() -> void:
 	# ---- end C2B ----
 	# ---- PN_FIGHT: no posts on the Thornwing wall, a readable health mark (REVIEW-pn_fight.md) ----
 	_check_pn_fight()
+	_check_rv_pn_fight()   # the second review of it (REVIEW-rv_pn_fight.md)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -19159,3 +19160,30 @@ func _check_pn_fight() -> void:
 	Perf.mode = mode0
 	print("pn_fight: checked (%d failures)" % (fails - f0))
 # ==== END PN_FIGHT ====
+
+# ==== RV_PN_FIGHT (the second review of pn_fight; REVIEW-rv_pn_fight.md) ====
+# The burst of light at a health mark lies in the sky UNDER everything live (it was drawn with the boss's body, over
+# the walls, the hero and the bugs drawn before her); the hush runs past both sides of the field.
+func _check_rv_pn_fight() -> void:
+	var f0 := fails
+	var B = load("res://battle.gd")
+	var src := FileAccess.get_file_as_string("res://battle.gd")
+	var un_at := src.find("func _c2b_boss_under(")
+	var un := src.substr(un_at, src.find("\nfunc ", un_at + 5) - un_at)
+	_expect(un_at > 0 and not un.contains("C2B_POP_A") and not un.contains("C2B_POP_REACH") and un.count("Backdrop.soft_glow(") == 2, "rv_pn_fight: nothing of the burst is drawn with the boss's body (only the two glows c2b always had)")
+	var dp_at := src.find("func _c2b_draw_pops() -> void:")
+	var dp := src.substr(dp_at, src.find("\nfunc ", dp_at + 5) - dp_at)
+	_expect(dp_at > 0 and dp.contains("if not _c2b_show() or _c2b_cheap():") and dp.count("Backdrop.soft_glow(") == 2 and not dp.contains("draw_string") and not dp.contains("rng.") and not dp.contains("e[\"") and not dp.contains(".hp") and not dp.contains("hitstop") and not dp.contains("draw_circle(") and not dp.contains("draw_arc("),
+		"rv_pn_fight: the burst is two soft glows and nothing else: no text, none of the fight's dice, nothing written to her; none under Reduce motion or Battery saver")
+	var hush_at := src.find("\t_c2b_draw_hush()")
+	var call_at := src.find("\t_c2b_draw_pops()")
+	var live_ok := hush_at > 0 and call_at > hush_at
+	for later: String in ["\tBackdrop.draw_base_shade(self,", "\t_draw_core_base()", "\t_draw_spots()", "\t_thorn_draw_walls()", "\t_draw_poison()", "\t\t_draw_enemy(e)"]:
+		var at := src.find(later, hush_at)
+		if at < 0 or at < call_at:
+			live_ok = false
+	_expect(live_ok and src.count("_c2b_draw_pops()") == 2, "rv_pn_fight: the burst is drawn once, right after the hush: before the base, the ground marks, the Thornwing's walls, the poison and every bug")
+	_expect(float(B.C2B_SIDE) >= 100.0 and src.contains("draw_rect(Rect2(-C2B_SIDE, -_safe_top - 20.0, FIELD_W + C2B_SIDE * 2.0, FIELD_H + _safe_top + 40.0), Color(0.0, 0.004, 0.03, C2B_HUSH_DIM * env))"), "rv_pn_fight: the hush dims past both sides of the field (no seam in a window wider than the field)")
+	_expect(float(B.C2B_POP_A) <= 1.0 and float(B.C2B_POP_REACH) <= 3.0, "rv_pn_fight: the burst's strength and reach stay modest")
+	print("rv_pn_fight: checked (%d failures)" % (fails - f0))
+# ==== END RV_PN_FIGHT ====

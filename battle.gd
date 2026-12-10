@@ -8238,6 +8238,7 @@ func _draw() -> void:
 	_c1_sky_band(String(sec.get("bg", "")))   # c1warn: the warm planets, the middle of the sky a little darker, so orange bugs do not melt into it
 	_sp_draw_dim()   # SET-PIECES: the hush dims the sky (the base, the bugs and the hero stay lit)
 	_c2b_draw_hush()   # c2b: a boss phase starts: the sky alone dims for a second, UNDER everything that can hurt
+	_c2b_draw_pops()   # pn_fight review: the burst of light at a health mark, in the sky behind everything live as well
 	Backdrop.draw_base_shade(self, Vector2(FIELD_W * 0.5, BASE_Y), DOME_RX, DOME_RY)
 	Backdrop.draw_force_field(self, Vector2(FIELD_W * 0.5, BASE_Y), DOME_RX, DOME_RY, clampf(shield / shield_max, 0.0, 1.0), clampf(hull / hull_max, 0.0, 1.0), time_alive, elite, hit_t, _p2.get("dome_shell"), _theme_col)   # a whole theme fielded: the shield in its colour (Base.THEMES)
 	_mx.draw_crack(self, Vector2(FIELD_W * 0.5, BASE_Y), DOME_RX, DOME_RY, clampf(shield / shield_max, 0.0, 1.0), hit_t)   # the shell cracks as the shield goes
@@ -20603,10 +20604,7 @@ func _c2b_boss_under(e: Dictionary, size: float) -> void:
 	EnemyRig.posture = lerpf(_c2b_step_of(C2B_POSE, k), 1.0 / EnemyRig.POSTURE_OPEN, flare)
 	var heat: float = _c2b_step_of(C2B_GLOW, k)
 	var hot: Color = _boss_col(String(e.type)).lerp(Color(1.0, 0.72, 0.42), 0.35 + 0.3 * heat)
-	if u >= 0.0 and not cheap:
-		var grow: float = 1.0 - (1.0 - u) * (1.0 - u)
-		var br: float = size * (0.72 if e.get("mini", false) else 0.7) * lerpf(1.0, C2B_POP_REACH, grow)   # (a grown boss is twice a young one: the same reach would wash half the sky)
-		Backdrop.soft_glow(self, Vector2(e.pos), br, Color(hot.lerp(Color.WHITE, 0.45), C2B_POP_A * (1.0 - u) * (1.0 - u)))
+	# (review: the burst of her glow is not drawn here, with her body: _c2b_draw_pops lays it in the sky, under everything live)
 	var breath: float = 1.0 if cheap else 1.0 + 0.06 * sin(time_alive * 2.2)
 	var rr: float = size * (0.72 if e.get("mini", false) else 0.98) * (0.9 + 0.25 * heat) * breath   # (wide enough that a rim of it shows round the largest bodies)
 	Backdrop.soft_glow(self, Vector2(e.pos), rr, Color(hot, 0.27 * heat))
@@ -20620,7 +20618,29 @@ func _c2b_draw_hush() -> void:
 		return
 	var k: float = 1.0 - _c2b_hush_t / C2B_HUSH
 	var env: float = smoothstep(0.0, 0.18, k) * (1.0 - smoothstep(0.55, 1.0, k))
-	draw_rect(Rect2(0.0, -_safe_top - 20.0, FIELD_W, FIELD_H + _safe_top + 40.0), Color(0.0, 0.004, 0.03, C2B_HUSH_DIM * env))   # (the base, the dome and everything live are drawn after it)
+	draw_rect(Rect2(-C2B_SIDE, -_safe_top - 20.0, FIELD_W + C2B_SIDE * 2.0, FIELD_H + _safe_top + 40.0), Color(0.0, 0.004, 0.03, C2B_HUSH_DIM * env))   # (the base, the dome and everything live are drawn after it; review: past both sides of the field, or a window wider than the field shows the dim's edge as a seam)
+
+# pn_fight review: the burst of light at a health mark. Drawn right after the sky and the hush, UNDER the base, the
+# walls, the hero, every bug and every shot. The builder's burst was drawn with her body: for its first frames an
+# almost solid disc lay over whatever had been drawn before her (a poison wall, the hero, a bug near her). Two soft
+# glows, a wide faint one and a smaller hot one, so its rim fades out and does not read as a drawn circle.
+const C2B_SIDE := 220.0           # the hush runs this far past either side of the field (as the Thornwing's wall: THORN_SIDE)
+func _c2b_draw_pops() -> void:
+	if not _c2b_show() or _c2b_cheap():
+		return
+	for e in enemies:
+		if not e.has("c2b_pop"):
+			continue
+		var u: float = _c2b_pop_u(e)
+		if u < 0.0:
+			continue
+		var size: float = float(StageData.ENEMIES[e.type].size) * 1.35 * float(e.get("dscale", 1.0))   # (her size as _draw_enemy has it)
+		var heat: float = _c2b_step_of(C2B_GLOW, _c2b_shown(e))
+		var hot: Color = _boss_col(String(e.type)).lerp(Color(1.0, 0.72, 0.42), 0.35 + 0.3 * heat).lerp(Color.WHITE, 0.45)
+		var env: float = (1.0 - u) * (1.0 - u)
+		var br: float = size * (0.72 if e.get("mini", false) else 0.7) * lerpf(1.0, C2B_POP_REACH, 1.0 - env)   # (a grown boss is twice a young one: the same reach would wash half the sky)
+		Backdrop.soft_glow(self, Vector2(e.pos), br, Color(hot, C2B_POP_A * 0.5 * env))
+		Backdrop.soft_glow(self, Vector2(e.pos), br * 0.6, Color(hot, C2B_POP_A * 0.6 * env))
 
 # on her bar: a bright notch where a phase starts, only while the layer in use holds that mark (her bar is layers:
 # half of 8 layers is the left end of the fifth). A mark already passed is not drawn.
