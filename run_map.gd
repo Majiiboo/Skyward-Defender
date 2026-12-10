@@ -327,7 +327,8 @@ const PLANET_W := 340.0          # the globe's width on the page (smaller on a s
 const PLANET_AHEAD := 2          # locked expeditions past the open one one can look at (at least the twelve painted)
 const PLANET_CLOUD_A := 0.5      # her cloud ring over the globe: half seen, so the planet reads through it
 const PLANET_GAP := 1.15         # planets in the row stand this many page widths apart (a neighbour stays off screen)
-const PLANET_FLICK := 400.0      # u/s: a swipe let go faster than this goes one planet on (TabPager.FLICK)
+const PK_WHAT := "Choose your path. Cards and health carry over."   # what an Expedition is, under its name (w1_modes finding 14)
+const PLANET_FLICK := 400.0     # u/s: a swipe let go faster than this goes one planet on (TabPager.FLICK)
 # how each extra moves (looked at one by one, 7 Dec): ring = an arc behind the globe and one in front, rocking a little;
 # drift = flies across and comes round again; orbit = swings slowly round the globe, behind it; float = bobs and
 # sways behind it; swirl = turns slowly and breathes; beam = sweeps a little from the lamp. k = its size against the
@@ -507,6 +508,13 @@ func _pk_fill(v: VBoxContainer, n: int) -> void:
 	nm.name = "PlanetName"
 	v.add_child(nm)
 	UIKit.fit(nm, 18)
+	# WHAT THE MODE IS, in one line (w1_modes finding 14: the picker said "3 stages, 3 lives, 24 h" and not the thing
+	# that makes an Expedition different: you choose the way, and what you build carries from fight to fight)
+	var what := UIKit.label(PK_WHAT, 13, UIKit.SOFT if st == "locked" else UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	what.name = "What"
+	what.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	what.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(what)
 	var chips := HBoxContainer.new()
 	chips.alignment = BoxContainer.ALIGNMENT_CENTER
 	chips.add_theme_constant_override("separation", 6)
@@ -640,11 +648,19 @@ func _pk_prize(n: int, collected: bool) -> Button:
 func _pk_prize_sheet(n: int, collected: bool) -> void:
 	var prize := Runs.prize(n)
 	var t := _pk_prize_tier(n)
-	var rows: Array = []
-	for k in prize:
-		rows.append([Rewards.icon_of({"k": String(k)}), Rewards.name_of({"k": String(k)}), "x" + UIKit.num(int(prize[k]))])
-	UIKit.sheet(self, {"pic": HomeProp.pic_crop(t, UIKit.ic("chest2_%s_closed" % t, "ic_chest_%s" % t)), "pic_px": 84.0,
-		"kicker": "Expedition %d" % n, "title": "Collected" if collected else "Prize", "sub": "" if collected else "Yours when you beat it", "rows": rows})
+	# THE PRIZE AS PICTURES (w1_modes finding 14: the sheet was eight plain rows of text): the house reward tiles, as the
+	# card after COLLECT shows them (Rewards.tile; the same grid as Rewards.token_sheet)
+	var r := UIKit.sheet(self, {"pic": HomeProp.pic_crop(t, UIKit.ic("chest2_%s_closed" % t, "ic_chest_%s" % t)), "pic_px": 84.0,
+		"kicker": "Expedition %d" % n, "title": "Collected" if collected else "Prize", "sub": "" if collected else "Yours when you beat it"})
+	(r.layer as Control).name = "PrizeSheet"
+	var flow := HFlowContainer.new()
+	flow.name = "PrizeTiles"
+	flow.alignment = FlowContainer.ALIGNMENT_CENTER
+	flow.add_theme_constant_override("h_separation", 8)
+	flow.add_theme_constant_override("v_separation", 8)
+	for it in Rewards.items(prize):
+		flow.add_child(Rewards.tile(it, Vector2(92, 108)))
+	(r.body as VBoxContainer).add_child(flow)
 
 # ---- the planet stage
 func _pk_draw() -> void:
