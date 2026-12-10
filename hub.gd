@@ -254,6 +254,10 @@ func _ready() -> void:
 				if is_inside_tree():
 					_on_nav_tap(want, String(NAV_PATHS[want])))
 	get_tree().create_timer(1.0).timeout.connect(_warm_pages)
+	# THE TWO BOXES ON OPENING (pn_home, Rudy's notes 19-20: today's daily gift, a full Patrol store), on a quiet visit
+	# only: after the moments above have had their turn, and never on a visit one of them took (_boxes_start)
+	if not tab_wait:
+		get_tree().create_timer(BOX_WAIT).timeout.connect(_boxes_start)
 
 const FROST := preload("res://frost.gdshader")   # the frosted glass behind menu screens (kept for the run: compiled once, night round 6)
 
@@ -3655,3 +3659,159 @@ func _dbg_resume() -> void:
 
 func _dbg_back_gift() -> void:   # capture hook: the come-back gift of two days away flying to the counters (no sheet)
 	_back_gift({"coins": 600, "crystals": 4})
+
+# ==== PN_HOME: THE TWO BOXES ON OPENING (10 Dec 2026; Rudy's play notes 19 and 20) ====
+# "On a new day, a box pops up with the 7 gifts and you tap the day you are on" and "Patrol full when you open the
+# game: a small box pops up and tells you to collect, and offers collecting more with Fuel."
+#   - THE DAILY GIFT BOX: the seven days of the gift track round today (DailyGifts.week_first), drawn by the Store's
+#     own cell (DailyGifts.day_cell); today's cell or the gold CLAIM takes it (DailyGifts.claim_today: the Store's
+#     claim and its reveal). Shown when today's gift can be claimed.
+#   - THE PATROL BOX: only when the store is FULL (Patrol.CAP_S, as "Storage full"). Gold COLLECT (Patrol.claim,
+#     free); second, while a fill is left today and the Fuel is there, collect AND the day's next fill in one go
+#     (Patrol.claim + Patrol.fill at Patrol.fill_cost: the Patrol page's "Claim again", its price, its daily limit).
+# MANNERS: never before stage 1 is won, and each from the stage its Home button shows (Unlocks "gifts" 2, "patrol"
+# 6); never on a visit a moment took (the crash-resume question, the new hero, a stage offer, an unlock moment:
+# _moment_visit), never over another pop-up, a pod opening, a guide or a tab (_boxes_quiet); at most these two, the gift
+# first, Patrol once the gift's reward has gone; a tap outside closes each; once shown, not again that day (save
+# "box_gift_day" / "box_patrol_day" = the day number: new keys, absent on an old save = not shown yet). (This takes back
+# "NO SHEET ON OPENING" of 5 Dec for these two only, at Rudy's word.) Reduce motion: the house sheet's own rule.
+const BOX_GIFT_KEY := "box_gift_day"
+const BOX_PATROL_KEY := "box_patrol_day"
+const BOX_WAIT := 1.5     # after Home opens: the unlock moment (0.7 s) and the guides have had their turn
+const BOX_CELL_H := 86.0
+
+static func boxes_open(s: Dictionary) -> bool:
+	return int(s.get("stage_unlocked", 1)) > 1
+
+static func box_gift_due(s: Dictionary) -> bool:
+	return boxes_open(s) and Unlocks.open(s, "gifts") and bool(Progress.attend(s).claimable) and int(s.get(BOX_GIFT_KEY, -1)) < Progress.today()
+
+# (`s` already counted: Patrol.tick)
+static func box_patrol_due(s: Dictionary) -> bool:
+	return boxes_open(s) and Unlocks.open(s, "patrol") and float(Patrol.read(s).stored_s) >= Patrol.CAP_S - 1.0 and int(s.get(BOX_PATROL_KEY, -1)) < Patrol.today()
+
+# Home itself, with nothing over it
+func _boxes_quiet() -> bool:
+	return is_inside_tree() and not _transitioning and _current_view == null and not _popup_open() and _modals_up().is_empty() and Hints.tour_on(self) == null
+
+func _boxes_start() -> void:
+	if _moment_visit or not is_inside_tree():
+		return
+	if not _boxes_quiet():   # (a guide is up, or a pop-up he opened himself: the boxes wait for Home to be clear)
+		_boxes_when_quiet(_boxes_start)
+		return
+	var s := Progress.read()
+	if box_gift_due(s):
+		_gift_box(s)
+	else:
+		_patrol_box_try()
+
+# `then`, once Home is clear again (looked at twice a second, for two minutes); a tab opened or a moment shown
+# meanwhile: not on this visit
+func _boxes_when_quiet(then: Callable) -> void:
+	for i in 240:
+		await get_tree().create_timer(0.5).timeout
+		if not is_inside_tree() or _current_view != null or _transitioning or _moment_visit:
+			return
+		if _boxes_quiet():
+			then.call()
+			return
+
+func _gift_box(s: Dictionary) -> void:
+	s[BOX_GIFT_KEY] = Progress.today()
+	Progress.write(s)
+	_hide_panels()
+	var view := Monthly.round_view(s)
+	var today: int = maxi(int(view.today), 1)
+	var r := UIKit.sheet(self, {"title": "Daily gift", "sub": "Day %d of %d" % [mini(today, Monthly.DAYS), Monthly.DAYS], "accent": UIKit.GOLD, "close": "Later",
+		"on_close": func():
+			_popup_layer = null
+			_patrol_box_soon(),
+		"main": ["CLAIM", _gift_box_claim]})
+	var layer: Control = r.layer
+	layer.name = "GiftBox"
+	_popup_layer = layer
+	var row := HBoxContainer.new()
+	row.name = "Week"
+	row.add_theme_constant_override("separation", 5)
+	var first := DailyGifts.week_first(today)
+	for k in range(first, first + DailyGifts.WEEK):
+		var cell := DailyGifts.day_cell(view, k, BOX_CELL_H)
+		if bool(cell.get_meta("ready", false)):
+			cell.pressed.connect(func():
+				if not is_instance_valid(layer) or layer.has_meta("closing"):
+					return
+				UIKit.close_sheet(layer)
+				_gift_box_claim())
+		row.add_child(cell)
+	(r.body as VBoxContainer).add_child(row)
+
+func _gift_box_claim() -> void:
+	_popup_layer = null
+	var s := Progress.read()
+	# (days 14 and 30: the choice waits in the Store, heading its gift row; after the pod Home goes there)
+	var to_store := func(_k: int, _opts: Array):
+		get_tree().root.set_meta("store_tab", 0)
+		_on_nav_tap("NavStore", String(NAV_PATHS["NavStore"]))
+	if DailyGifts.claim_today(self, s, to_store):
+		_on_energy_changed()   # the counters and the red dots
+	_patrol_box_soon()
+
+# Patrol's turn, once the gift's reward card or pod has gone (a tab opened meanwhile: not this visit)
+func _patrol_box_soon() -> void:
+	_boxes_when_quiet(_patrol_box_try)
+
+func _patrol_box_try() -> void:
+	if not _boxes_quiet():
+		return
+	var s := Progress.read()
+	Patrol.tick(s)
+	if box_patrol_due(s):
+		_patrol_box(s)
+
+func _patrol_box(s: Dictionary) -> void:
+	s[BOX_PATROL_KEY] = Patrol.today()
+	Progress.write(s)
+	_hide_panels()
+	var p := Patrol.read(s)
+	var coins := int(Patrol.ready(p).get("coins", 0))
+	var o := {"title": "Patrol is full", "sub": ("%s coins waiting" % UIKit.num(coins)) if coins > 0 else "Loot waiting",
+		"pic": load("res://icons/patrol.png"), "pic_px": 64, "close": "Later",
+		"on_close": func(): _popup_layer = null,
+		"main": ["COLLECT", _patrol_box_collect.bind(false)]}
+	var cost := Patrol.fill_cost(p)
+	if cost > 0 and Energy.update(s) >= cost:   # (a fill left today and the Fuel for it: else COLLECT alone)
+		o["second"] = ["Collect x2  ·  %d %s" % [cost, Energy.WORD], _patrol_box_collect.bind(true)]
+	var layer: Control = UIKit.sheet(self, o).layer
+	layer.name = "PatrolBox"
+	_popup_layer = layer
+
+# COLLECT (free); `twice` = and the day's next fill for its Fuel (the Patrol page's Claim again), shown as one haul
+func _patrol_box_collect(twice: bool) -> void:
+	_popup_layer = null
+	var s := Progress.read()
+	var g := Patrol.claim(s)
+	if twice:
+		var c := Patrol.fill_cost(Patrol.read(s))
+		if c > 0 and Energy.update(s) >= c:
+			var g2 := Patrol.fill(s)
+			if not g2.is_empty():
+				g = Rewards.sum([g, g2])
+	if g.is_empty():
+		return
+	Progress.write(s)
+	_on_energy_changed()
+	Rewards.card(self, "Patrol", g, {"save": s, "pic": load("res://icons/patrol.png")})
+
+# capture hooks (CAP_CALL="_dbg_gift_box" / "_dbg_patrol_box"): the box whatever the day's note says
+func _dbg_gift_box() -> void:
+	_gift_box(Progress.read())
+
+func _dbg_patrol_box() -> void:
+	var s := Progress.read()
+	Patrol.tick(s)
+	_patrol_box(s)
+
+func _dbg_patrol_x2() -> void:   # its second button: the collect and one fill, on one Rewards card
+	_patrol_box_collect(true)
+# ==== END PN_HOME ====
