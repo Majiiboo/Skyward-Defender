@@ -29,14 +29,14 @@ const SETS := {
 	"rook": {
 		"prefix": "rookfight_",               # the round seen from behind (2026-11-17); painted at the whole s size
 		"pieces": {
-			"body":    ["body", 1.07, false],
+			# (rook10, 2026-12-10: body.png and flame.png now come from her WHOLE picture, tools/cut_fight_whole.gd. Her
+			#  separate body piece was a squat collar-and-small-pack, her flame a sliver: ["body", 1.07], ["flame", 1.6])
 			"helmet":  ["helmet", 1.04, false],
 			"flipper": ["arm_l", 1.05, false],
 			"arm":     ["arm_r", 0.95, false],
 			"leg_l":   ["leg_l", 1.0, false],
 			"leg_r":   ["leg_l", 1.0, true],              # leg_l shows the sole, as on the whole; leg_r came from another angle
-			"flame":   ["flame", 1.6, false],
-			"top_main": ["top_rifle", 2.2, false],            # the top-view weapons came at 498 px = half size
+			"top_main": ["top_rifle", 2.2, false],           # the top-view weapons came at 498 px = half size
 			"top_sidearm": ["top_pistol", 2.0, false],
 			"top_heavy": ["top_launcher_mouth", 2.0, false],
 			"whole":   ["whole", 1.0, false],
@@ -51,7 +51,7 @@ const SETS := {
 			"arm": ["arm_r", 1.15, false],
 			"leg_l": ["leg_l", 1.05, false],
 			"leg_r": ["leg_l", 1.05, true],
-			"flame": ["flame", 1.5, false],
+			# (rook10: flame.png comes from her whole picture, tools/cut_fight_whole.gd; her flame piece was a sliver: ["flame", 1.5])
 			"top_main": ["top_rifle", 2.0, false],
 			"top_sidearm": ["top_pistol", 2.0, false],
 			"top_heavy": ["top_launcher_mouth", 2.0, false],
@@ -85,7 +85,7 @@ const SETS := {
 			"arm": ["arm_r", 0.9, false],
 			"leg_l": ["leg_l", 1.0, false],
 			"leg_r": ["leg_r", 1.0, false],
-			"flame": ["flame", 2.0, false],
+			# (rook10: flame.png comes from her whole picture, tools/cut_fight_whole.gd; her flame piece was a sliver: ["flame", 2.0])
 			"top_main": ["top_rifle", 2.0, false],
 			"top_sidearm": ["top_pistol", 2.0, false],
 			"top_heavy": ["top_launcher_mouth", 2.0, false],
