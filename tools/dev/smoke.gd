@@ -299,6 +299,8 @@ func _initialize() -> void:
 	# ---- C2B (COMBAT-PLAN Pass 2, part B: fight feel; REVIEW-c2b.md) ----
 	_check_c2b()
 	# ---- end C2B ----
+	# ---- PN_FIGHT: no posts on the Thornwing wall, a readable health mark (REVIEW-pn_fight.md) ----
+	_check_pn_fight()
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -3124,7 +3126,7 @@ func _check_thornwing() -> void:
 			grows = false
 		rlast = rch
 	_expect(grows and rlast >= 9000.0 and float(B.THORN_EXHALE) >= 0.3 and float(B.THORN_EXHALE) <= 0.6, "shots2: the mist spreads outward for about 0.45 s, then it is the whole sky")
-	# the gap posts are alive while a wall lives; the warning's dashes stay lit where the mist has not reached
+	# (pn_fight, 10 Dec: NO gap posts on a living wall any more, Rudy's play note) the warning's dashes stay lit where the mist has not reached
 	var gl: float = gap - B.THORN_GAP * 0.5
 	var gr: float = gap + B.THORN_GAP * 0.5
 	(bn._wq as Array).clear()
@@ -3139,16 +3141,16 @@ func _check_thornwing() -> void:
 			for pt: Vector2 in (it[1] as PackedVector2Array):
 				if pt.x > gl and pt.x < gr - 1.0:
 					dashes = -999
-	_expect(posts == 2 and dashes > 8, "shots2: mid-exhale the two gap posts are lit and dashes mark the wall the mist has not reached, never inside the gap (%d posts, %d dashes)" % [posts, dashes])
+	_expect(posts == 0 and dashes > 8, "shots2 / pn_fight: mid-exhale dashes mark the wall the mist has not reached, never inside the gap, and no post stands at the gap (%d posts, %d dashes)" % [posts, dashes])
 	(bn._wq as Array).clear()
 	bn._thorn_wall_marks(300.0, gl, gr, -9999.0, 9999.0, 1.0, 1.0)   # breathed out
-	_expect((bn._wq as Array).size() == 2 and int(bn._wq[0][0]) == 0 and int(bn._wq[1][0]) == 0, "shots2: once breathed out only the two gap posts are left on the warning sheet")
+	_expect((bn._wq as Array).is_empty(), "shots2 / pn_fight: once breathed out nothing is left on the warning sheet: the wall is Luna's pictures alone")
 	(bn._wq as Array).clear()
 	bn._thorn_wall_marks(300.0, gl, gr, -9999.0, 9999.0, 1.0, 0.3)   # Reduce motion: fading in whole
-	_expect((bn._wq as Array).size() == 3 and int(bn._wq[2][0]) == 3, "shots2: under Reduce motion the dashes stay lit while the whole wall fades in")
+	_expect((bn._wq as Array).size() == 1 and int(bn._wq[0][0]) == 3, "shots2: under Reduce motion the dashes stay lit while the whole wall fades in")
 	var dw_at := tsrc.find("func _thorn_draw_walls() -> void:")
 	var dwb := tsrc.substr(dw_at, tsrc.find("\nfunc ", dw_at + 10) - dw_at)
-	_expect(dwb.find("_thorn_wall_marks(y, gl, gr,") > 0 and dwb.find("_thorn_wall_marks(y, gl, gr,") < dwb.find("if art:") and dwb.find("for w in _thorn_walls:") < dwb.find("_thorn_wall_marks(y, gl, gr,"), "shots2: every living wall draws its gap posts, whatever its pictures")
+	_expect(dwb.find("_thorn_wall_marks(y, gl, gr,") > 0 and dwb.find("_thorn_wall_marks(y, gl, gr,") < dwb.find("if art:") and dwb.find("for w in _thorn_walls:") < dwb.find("_thorn_wall_marks(y, gl, gr,"), "shots2: every living wall draws its warning dashes, whatever its pictures")
 	var aw_at := tsrc.find("func _thorn_draw_art_wall(")
 	var awb := tsrc.substr(aw_at, tsrc.find("\nfunc ", aw_at + 10) - aw_at)
 	_expect(awb.contains("if not Perf.lite():") and awb.count("_thorn_band(seg,") == 4 and awb.contains("THORN_CAP_GREEN") and awb.contains("0.0 if still else time_alive"), "shots2: the band is laid twice (once on battery saver), stands still under Reduce motion, and the end pieces get the lighter tint")
@@ -18951,7 +18953,7 @@ func _check_thorn3() -> void:
 	_expect(float(B.THORN_CAP_LIT) >= 1.0 and float(B.THORN_BAND_DIM) <= 1.0 and Vector2(B.THORN_MIST_A).x <= 1.0 and Vector2(B.THORN_MIST_A).y < Vector2(B.THORN_MIST_A).x, "thorn3: the cap is drawn at full strength or brighter, the band and the mist under it")
 	var dw_at := src.find("func _thorn_draw_walls() -> void:")
 	var dw := src.substr(dw_at, src.find("\nfunc ", dw_at + 10) - dw_at)
-	_expect(dw.find("_thorn_wall_marks(y, gl, gr,") > 0 and dw.find("_thorn_wall_marks(y, gl, gr,") < dw.find("if art:") and aw.contains("for side in 2:") and not aw.contains("if u >= 1.0"), "thorn3: the two gap posts and both caps are drawn for every living wall, every frame of its life")
+	_expect(dw.find("_thorn_wall_marks(y, gl, gr,") > 0 and dw.find("_thorn_wall_marks(y, gl, gr,") < dw.find("if art:") and aw.contains("for side in 2:") and not aw.contains("if u >= 1.0"), "thorn3: the wall marks and both caps are drawn for every living wall, every frame of its life")
 	_expect(aw.contains("draw_texture_rect(glow, Rect2(-we * 0.62, -he * 0.9, we * 0.8, he * 1.8), false, Color(0.72, 1.0, 0.5, 0.5 * ca))"), "thorn3: the soft light behind each side of the gap stays")
 	# (review) the cap comes in with its own mist while the wall is breathed out (same ramp), and is whole once the breath has passed (reach 9999)
 	_expect(aw.contains("if cap != null and _thorn_mist != null:") and aw.contains("ca = a * clampf(minf(mid - xl, xr - mid) / THORN_FRONT, 0.0, 1.0)") and aw.contains("var ca: float = a * clampf(minf(mid - xl, xr - mid) / 30.0 + 0.5, 0.0, 1.0)"),
@@ -19075,3 +19077,85 @@ func _check_strand() -> void:
 	bn.free()
 	print("strand: checked (%d failures); brightest tenth as drawn: strand %.2f, knot %.2f; on average: strand %.2f, knot %.2f; solid %.0f%%, clear %.0f%%" % [fails - f0, ls.y, lc.y, ls.x, lc.x, solid / area * 100.0, clear / area * 100.0])
 # ==== END STRAND ====
+
+# ==== PN_FIGHT (Rudy's play notes of 10 Dec, numbers 4a and 7; REVIEW-pn_fight.md) ====
+# No code-drawn posts on the Thornwing's wall (the gap is marked by Luna's knot alone, a little brighter); a boss's
+# health mark has a moment of its own (her pieces thrown open, a burst of her glow, the bar flashing, a rim that stays)
+# with no text, no hit-stop, no buzz, and nothing the fight reads.
+func _check_pn_fight() -> void:
+	var f0 := fails
+	var B = load("res://battle.gd")
+	var src := FileAccess.get_file_as_string("res://battle.gd")
+	# ---- 1. the wall: no posts, Luna's pictures only
+	var wm_at := src.find("func _thorn_wall_marks(")
+	var wm := src.substr(wm_at, src.find("\nfunc ", wm_at + 10) - wm_at)
+	_expect(wm_at > 0 and not wm.contains("_w_line(") and not src.contains("THORN_POST") and wm.count("_w_dash(") == 2, "pn_fight: the wall's marks are the warning's dashes only: no post is drawn at the gap, the dial is gone")
+	var aw_at := src.find("func _thorn_draw_art_wall(")
+	var aw := src.substr(aw_at, src.find("\nfunc ", aw_at + 10) - aw_at)
+	_expect(not aw.contains("draw_line(") and not aw.contains("draw_rect(") and not aw.contains("draw_circle(") and not aw.contains("draw_arc(") and not aw.contains("draw_polyline(") and not aw.contains("_w_line("),
+		"pn_fight: the painted wall draws pictures only (no line, box, circle or arc of code)")
+	_expect(float(B.THORN_CAP_LIT) >= 1.25 and float(B.THORN_CAP_LIT) <= 1.5 and aw.contains("draw_texture_rect(cap, Rect2(-we, -he * 0.5, we, he), false, Color(THORN_CAP_LIT, THORN_CAP_LIT, THORN_CAP_LIT, ca))"),
+		"pn_fight: the gap is marked by Luna's knot, drawn brighter than before (x%.2f)" % float(B.THORN_CAP_LIT))
+	var rear_at := src.find("# the wall to come: a dotted line across the sky, two posts at its gap")
+	_expect(rear_at > 0 and src.substr(rear_at, 900).contains("for gx in [gl, gr]:"), "pn_fight: the WARNING before the wall still shows its gap (two posts on the warning sheet, before any picture is there)")
+	var tk_at := src.find("func _thorn_tick(delta: float) -> void:")
+	var tk := src.substr(tk_at, src.find("\nfunc ", tk_at + 10) - tk_at)
+	var th_at := src.find("func _thorn_threat(p: Vector2, t: float) -> float:")
+	var th := src.substr(th_at, src.find("\nfunc ", th_at + 10) - th_at)
+	_expect(tk.length() == 1524 and tk.sha256_text().begins_with("40962c94b0aef0fa") and th.length() == 601 and th.sha256_text().begins_with("f3acfa7768bf0281"), "pn_fight: _thorn_tick and _thorn_threat are byte for byte what they were")
+	# ---- 2. the health mark's moment
+	var on0: bool = B.C2B
+	var mode0: String = Perf.mode
+	B.C2B = true
+	Perf.mode = "balanced"
+	var bn = B.new()
+	bn._hero_id = "rook"
+	bn.stage = 5
+	bn._c2b_reset()
+	_expect(bool(B.C2B_STRICT) and float(B.C2B_POP) >= 0.4 and float(B.C2B_POP) <= 1.0 and float(B.C2B_POP) <= float(B.C2B_HUSH) and float(B.C2B_HUSH_DIM) > 0.34 and float(B.C2B_HUSH_DIM) <= 0.6 and is_equal_approx(float(B.C2B_HUSH), 1.0),
+		"pn_fight: the strict list holds; the mark's moment is under a second, inside the hush; the hush is deeper, not longer")
+	var st0 := src.find("func _c2b_boss_step(")
+	var st_src := src.substr(st0, src.find("\nfunc ", st0 + 5) - st0)
+	_expect(st_src.contains("e[\"c2b_pop\"] = _c2b_clock") and not st_src.contains("hitstop") and not st_src.contains("buzz") and not st_src.contains("vibrate") and not st_src.contains("e.hp =") and not st_src.contains("game_speed") and not st_src.contains("draw_string"),
+		"pn_fight: the step only notes WHEN the mark was passed: no hit-stop, no buzz, no text, nothing of her health or the clock")
+	for fn: String in ["func _c2b_bar_show(", "func _c2b_boss_under(", "func _c2b_pop_u("]:
+		var a0 := src.find(fn)
+		var body := src.substr(a0, src.find("\nfunc ", a0 + 5) - a0)
+		_expect(a0 > 0 and not body.contains("draw_string") and not body.contains("hitstop") and not body.contains("rng.") and not body.contains("e[\"") and not body.contains(".hp =") and not body.contains("Input."),
+			"pn_fight: %s draws only: no text, no hit-stop, none of the fight's dice, nothing written to her" % fn)
+	_expect(src.contains("\t_c2b_bar_show(e, r, frame, cur, layers, a)"), "pn_fight: her bar calls the mark's show")
+	_expect(bn._c2b_marks() == [0.5, 0.25], "pn_fight: stage 5 (the Thornwing): half and a quarter are both marked")
+	var boss := {"type": "thornwing", "mini": true, "pos": Vector2(240, 200), "r": 50.0, "hp": 100.0, "hp_max": 100.0, "arrived": true}
+	bn._c2b_boss_step(boss, 0.016)
+	_expect(bn._c2b_pop_u(boss) < 0.0 and not boss.has("c2b_pop"), "pn_fight: a fresh boss: no moment")
+	bn._c2b_tick(2.0)
+	boss.hp = 49.0
+	var rs0: int = bn.rng.state
+	bn._c2b_boss_step(boss, 0.016)
+	_expect(boss.has("c2b_pop") and is_equal_approx(float(boss.c2b_pop_m), 0.5) and is_equal_approx(bn._c2b_pop_u(boss), 0.0) and is_equal_approx(float(boss.hp), 49.0) and bn.rng.state == rs0 and bn.hitstop <= 0.0,
+		"pn_fight: under half: the moment starts, at the half mark; her health, the dice and the clock are untouched")
+	bn._c2b_tick(float(B.C2B_POP) * 0.5)
+	_expect(is_equal_approx(bn._c2b_pop_u(boss), 0.5), "pn_fight: half way through it")
+	bn.game_speed = 2.0
+	bn._c2b_tick(float(B.C2B_POP) * 0.5)
+	_expect(is_equal_approx(bn._c2b_pop_u(boss), 0.75), "pn_fight: on the x2 button it lasts as long for the player (his own seconds)")
+	bn.game_speed = 1.0
+	bn._c2b_tick(float(B.C2B_POP))
+	_expect(bn._c2b_pop_u(boss) < 0.0 and int(boss.c2b_ph) == 1, "pn_fight: then it is over, and the phase (the rim round her bar) stays")
+	boss.hp = 20.0
+	bn._c2b_boss_step(boss, 0.016)
+	_expect(is_equal_approx(float(boss.c2b_pop_m), 0.25) and is_equal_approx(bn._c2b_pop_u(boss), 0.0) and int(boss.c2b_ph) == 2, "pn_fight: under a quarter (escorts fly on stage 5): a second moment, at the quarter mark")
+	boss["dying"] = true
+	_expect(bn._c2b_pop_u(boss) < 0.0, "pn_fight: a falling boss shows none of it (her fall is its own scene)")
+	boss.erase("dying")
+	B.C2B_SHOW = false
+	_expect(bn._c2b_pop_u(boss) < 0.0, "pn_fight: with the c2b looks switched off there is no moment")
+	B.C2B_SHOW = true
+	var late := {"type": "thornwing", "mini": true, "pos": Vector2(240, 200), "r": 50.0, "hp": 40.0, "hp_max": 100.0, "arrived": true, "c2b_pop": 999.0}
+	_expect(bn._c2b_pop_u(late) < 0.0, "pn_fight: a mark noted later than this fight's clock (a fight that came back) shows nothing")
+	_expect(B.C2B_RIM.size() == 2 and Color(B.C2B_RIM[1]).r > Color(B.C2B_RIM[1]).g * 2.0 and Color(B.C2B_RIM[0]).g > Color(B.C2B_RIM[1]).g, "pn_fight: the rim that stays: amber past half, red past a quarter")
+	bn.free()
+	B.C2B = on0
+	Perf.mode = mode0
+	print("pn_fight: checked (%d failures)" % (fails - f0))
+# ==== END PN_FIGHT ====
