@@ -3834,10 +3834,19 @@ func walk_target(_id: String, step: String) -> Variant:
 			return _walk_play() if _current_view == null else null
 	return null
 
+# a building stands (asked of the save at most three times a second; once true it stays true)
+var _walk_built := false
+var _walk_built_ms := -100000
+func _walk_has_building() -> bool:
+	var now := Time.get_ticks_msec()
+	if not _walk_built and now - _walk_built_ms >= 300:
+		_walk_built_ms = now
+		_walk_built = FM.owns_any(Progress.read())
+	return _walk_built
+
 func walk_done(_id: String, step: String) -> bool:
-	var s := Progress.read()
 	var g := _walk_gear()
-	var built: bool = FM.owns_any(s)
+	var built: bool = _walk_has_building()
 	match step:
 		"base":
 			return built or (g != null and not _transitioning and int(g.call("walk_page")) == 1)

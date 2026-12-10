@@ -1,0 +1,5 @@
+{"_note": "fm captures (REVIEW-fm.md): a new save back on Home with its first building placed, the walk at its last step: FIGHT lit.",
+ "coins": 120, "crystals": 0, "pilot_xp": 40, "stage_unlocked": 2, "selected_stage": 2, "stage_std": 2,
+ "energy": 30, "energy_t": 0, "hints_on": true, "fm": 1, "fm_pick": "armory", "walks": {"base1": 3},
+ "base": {"slots": ["armory", "", "", ""], "levels": {"armory": 1}},
+ "seen_new": ["ability"], "unlocks_h1": 1, "unlocks_kept": ["ability", "turrets"], "unlocks_v": 2, "stars": {"1": 3}}

@@ -978,6 +978,7 @@ func _next() -> void:
 	b.set_process(false)
 	b.set_process_input(false)
 	_evo_seen = 0
+	_fm_at = -1.0
 	_evo_locked_said = false
 	_sim_bonus = false
 	_sim_owed = false
@@ -1012,6 +1013,7 @@ func _process(_d: float) -> bool:
 var _evo_one_in := maxi(int(OS.get_environment("SIM_EVO_ONE_IN")), 1)
 var _evo_max := int(OS.get_environment("SIM_EVO_MAX")) if OS.get_environment("SIM_EVO_MAX") != "" else 99
 var _evo_seen := 0
+var _fm_at := -1.0   # THE FIRST MINUTES: the fight time the core lesson came at (-1 = it did not come)
 var _evo_taken := 0
 var _pk_lvl := 1
 var _pk_log: Array = []
@@ -1034,8 +1036,11 @@ func _step() -> bool:
 	if b.paused:
 		push_error("balance_sim: battle is paused (briefing/menu), stopping")
 		return false
-	if b._fm_lesson and b._lesson == 3 and pilot != "afk" and steps % 9 == 0:
-		b._core_tap()   # THE FIRST MINUTES: the lesson's tap (the world waits for it), about a third of a second late
+	if b._fm_lesson and b._lesson == 3:
+		if _fm_at < 0.0:
+			_fm_at = float(b.time_alive)   # (when the lesson came, for the run's "first minutes" line)
+		if steps % 9 == 0:   # THE FIRST MINUTES: the lesson's tap (the world waits for it), about a third of a second late; every pilot takes it (afk too: the lesson is not his to refuse)
+			b._core_tap()
 	if pilot == "dodge" or pilot == "skilled":
 		_dodge()
 	elif pilot == "human":
@@ -1402,6 +1407,9 @@ func _finish() -> void:
 		str(r.first_heart_wave), str(r.first_base_wave), r.kills, r.lvl,
 		100.0 * r.pilot_dmg / maxf(r.pilot_dmg + r.turret_dmg, 0.001), ",".join(r.cards.slice(0, 6))])
 	print("    shield min %3.0f%%  hero health min %3.0f%%  runners caught %d, hits on the base %d, most on screen %d" % [float(r.get("min_shield", 100.0)), float(r.get("min_hp", 100.0)), b._runners_caught, r.base_hits, b.stat_peak])
+	if OS.get_environment("SIM_FM") == "new":   # THE FIRST MINUTES: did the core lesson come in this fight and when; what was left of the base
+		var fm_txt := ("at %.0fs" % _fm_at) if _fm_at >= 0.0 else ("none (no building)" if float(b._fm_sleep) > 0.5 else ("none" if bool(b._fm_off) else "not due"))
+		print("    FM lesson %s; core lit at the end: %s; hull left %3.0f%%, shield left %3.0f%%" % [fm_txt, "no" if bool(b._fm_off) else "yes", 100.0 * float(b.hull) / maxf(float(b.hull_max), 1.0), 100.0 * float(b.shield) / maxf(float(b.shield_max), 1.0)])
 	# ONE LINE A FIGHT FOR THE COMBAT BASELINE (c0base, tools/dev/combat_baseline.sh reads only these): stage, run,
 	# how it ended (WIN / hull = the base fell / hp = the hero fell / timeout = the sim's own limit), seconds, wave
 	# reached / waves, card stops, seconds to the first stop, the longest and the shortest gap between two stops,

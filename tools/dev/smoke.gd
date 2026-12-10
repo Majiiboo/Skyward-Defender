@@ -19707,7 +19707,7 @@ func _check_fm() -> void:
 				var sp_l := fl.find_child("SmallPrint", true, false) as Label
 				_expect(not go_b.disabled and sp_l.text == "Shield Generator after stage 5, Repair Bay after stage 8.", "fm B: a pick lights BUILD and the small print names what comes back when (%s)" % sp_l.text)
 				go_b.pressed.emit()
-				await create_timer(0.5).timeout
+				await create_timer(1.0).timeout
 				var after := Progress.read()
 				_expect(Base.read(after).slots[0] == "armory" and String(after.get(FM.PICK, "")) == "armory" and not FM.choosing(after) and not bt.first_open() and w1.step_id() == "home"
 					and is_equal_approx(bt._deck.sleep_to, 0.0) and bt._deck.socket == -1, "fm C: BUILD: the Armory stands on pad 1, the deck wakes, the walk points Home (%s)" % w1.step_id())

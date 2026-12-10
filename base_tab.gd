@@ -1268,6 +1268,8 @@ func first_build() -> void:
 			else:
 				UIKit.mo().timed(c, "modulate", Color(0.45, 0.5, 0.6, 0.0), UIKit.MotionT.MEDIUM, UIKit.MotionT.STANDARD)
 				UIKit.mo().timed(c, "scale", Vector2(1.0, 0.05), UIKit.MotionT.MEDIUM, UIKit.MotionT.EMPH_ACCEL)
+		for wc in [head, small, go]:   # the words step back at once: the flight has the screen
+			UIKit.mo().timed(wc, "modulate:a", 0.0, UIKit.MotionT.SHORT, UIKit.MotionT.STANDARD)
 		get_tree().create_timer(0.22).timeout.connect(close)
 		TabKit.fly(host, Base.pic(id, 1), from_pt, to_pt, 88.0, 44.0, land))
 	if moving:   # THE CARDS RISE OUT OF THE PAD: each grows from the pad's own point to its place, one after the other

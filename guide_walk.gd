@@ -145,6 +145,11 @@ func _ready() -> void:
 	_skip = UIKit.ghost_button("SKIP", 14)
 	_skip.name = "Skip"
 	_skip.custom_minimum_size = Vector2(84, 50)   # (a finger: 50 high)
+	var sk_n := UIKit.box(Color(UIKit.T_PANEL, 0.97), UIKit.T_BORDER.lerp(UIKit.T_TEXT2, 0.5), 14, 1)   # (a filled plate: whatever counter it stands over does not show through)
+	var sk_p := UIKit.box(Color(UIKit.T_PANEL.lightened(0.08), 0.97), UIKit.T_TEXT2, 14, 1)
+	for st in ["normal", "hover", "focus"]:
+		_skip.add_theme_stylebox_override(st, sk_n)
+	_skip.add_theme_stylebox_override("pressed", sk_p)
 	_skip.pressed.connect(skip)
 	add_child(_skip)
 	at = clampi(step_at(Progress.read(), walk), 0, steps_of(walk).size())
@@ -231,8 +236,7 @@ func _process(delta: float) -> void:
 	if _poll >= POLL:
 		_poll = 0.0
 		if bool(host.call("walk_done", walk, step_id())):
-			at += 1
-			Sfx.play("tap", 0.9)
+			at += 1   # (no sound of its own: the tap that did it already had one)
 			_advance()
 			if _ended:
 				return
@@ -290,7 +294,7 @@ func _lay(hole: Rect2, dim_on: bool) -> void:
 		var hand_room := HAND_H + 10.0
 		var hand_above := hole.position.y >= HAND_H + 50.0   # the hand stands over the control when there is room (as _draw)
 		var y := hole.end.y + 12.0 if hand_above else hole.end.y + hand_room + 6.0
-		if y + ls.y > h - 8.0:   # no room under it: over the hand (or over the control when the hand is under it)
+		if y + ls.y > h - 8.0 or (hand_above and hole.get_center().y > h * 0.5):   # low on the screen, or no room under it: over the hand (the bar under it stays clear)
 			y = hole.position.y - (hand_room if hand_above else 0.0) - ls.y - 12.0
 		_line.size = ls
 		_line.position = Vector2(clampf(hole.get_center().x - ls.x * 0.5, 10.0, maxf(w - ls.x - 10.0, 10.0)), maxf(y, 8.0)).round()
@@ -316,6 +320,9 @@ func _draw() -> void:
 	var above := _hole.position.y >= HAND_H + 50.0
 	var inset := minf(12.0, _hole.size.y * 0.3)
 	var off := 12.0 * lift
+	# a soft light behind the hand, so Luna's dark glove reads on the dimmed page (light only)
+	var hc := Vector2(_hole.get_center().x + sz.x * (0.5 - _tip.x), (_hole.position.y + inset - sz.y * 0.5 - off) if above else (_hole.end.y - inset + sz.y * 0.5 + off))
+	Backdrop.soft_glow(self, hc, sz.y * 0.95, Color(1.0, 0.9, 0.62, 0.3))
 	if above:   # the hand over the control, its tip just inside the top edge
 		var tp := Vector2(_hole.get_center().x, _hole.position.y + inset)
 		draw_texture_rect(_hand, Rect2(Vector2(tp.x - sz.x * _tip.x, tp.y - sz.y * _tip.y - off), sz), false)

@@ -28,6 +28,8 @@ static func next(save: Dictionary, keep_spot: bool = false) -> Dictionary:
 	var su := int(save.get("stage_unlocked", 1))
 	if su <= 1:
 		return {"text": "Win your first fight", "go": [], "stage": 1}
+	if FM.choosing(save):   # THE FIRST MINUTES (10 Dec): no building yet (the walk was skipped or closed): the line keeps asking, before anything else
+		return {"text": "Choose your first building", "go": ["NavGear", "gear_page", 1], "base_slot": 0}
 	if int(save.get("last_lost", 0)) > 0:   # he just lost a Campaign stage: what helps most, first
 		if free_slot_build(save):
 			return {"text": "A base slot is free: build on it", "go": ["NavGear", "gear_page", 1], "base_slot": free_slot(save), "fix": true}
@@ -112,7 +114,7 @@ static func free_slot_build(save: Dictionary) -> bool:
 	var bs := Base.read(save)
 	for bid in Base.ORDER:
 		if not Base.owned(bs, bid) and Base.can_build(save, bid):
-			return int(save.get("coins", 0)) >= Base.build_cost(bid)
+			return int(save.get("coins", 0)) >= Base.cost_of(save, bid)   # (this save's own price: the first minutes, Base.cost_of)
 	return false
 
 # the first open base slot with nothing on it (-1 = none, or the Base is not open yet)

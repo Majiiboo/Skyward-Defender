@@ -18362,7 +18362,7 @@ func _dbg_lesson() -> void:   # captures: CAP_CALL="_dbg_lesson": the lesson's s
 #     hits by the same rules as ever (a base without a building always had them): nothing is protected, nothing invented.
 #   THE FIRST FIGHT WITH A BUILDING (stage 2 in the normal order): the base stands (its pod lit, the arc up) but the
 #     core's own light is still out (Backdrop.fm_dark). The first time FM_NEED bugs are inside the Core Pulse's reach
-#     (PULSE_REACH), or one is and the last wave is out, THE LESSON: the world slows (LESSON_SLOW), the rings and Luna's
+#     (PULSE_REACH), or on the last wave as soon as FM_NEED are on the screen, THE LESSON: the world slows (LESSON_SLOW), the rings and Luna's
 #     hand point at the core (_draw_lesson, no words), his move is ready and ONE Core Pulse is given, pre-charged
 #     (_fm_gift). The tap fires both: the bugs in reach are thrown back up (FM_SHOVE), stunned and hurt by the pulse's
 #     own rules, his move does what it does; the core BLOOMS alight in FM_BLOOM s (light first, then his ring appears
@@ -18408,9 +18408,18 @@ func _fm_lesson_step(delta: float) -> float:
 		1:
 			if picking or paused:
 				return delta
+			# WHEN: FM_NEED bugs inside the pulse's reach. A player who lets nothing come that near (measured: the test
+			# player never did on stage 2) still gets his lesson in this fight: on the LAST wave it comes as soon as
+			# FM_NEED bugs are on the screen, wherever they are, or one once the whole wave is out (his move reaches them
+			# there; the gifted pulse then only raises its wall). No extra enemies are sent for it.
 			var n := _fm_in_reach()
-			var last_out: bool = wave_index >= waves.size() - 1 and wave_queue.is_empty()
-			if n >= FM_NEED or (n >= 1 and last_out):
+			var last_wave: bool = wave_index >= waves.size() - 1
+			var seen := 0
+			if last_wave:
+				for e in enemies:
+					if float(e.pos.y) > 90.0 and not _is_boss(e) and e.type != "crate" and _can_hurt(e):
+						seen += 1
+			if n >= FM_NEED or (last_wave and (seen >= FM_NEED or (seen >= 1 and wave_queue.is_empty()))):
 				_lesson = 3
 				_lesson_t = 0.0
 				_fm_off = false     # the core answers a tap now
