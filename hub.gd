@@ -278,18 +278,41 @@ func _warm_pages() -> void:
 	if Engine.get_write_movie_path() != "":
 		return
 	for path in WARM:
-		if _packed.has(path):
-			continue
+		await _load_page(path)
+		if not is_inside_tree():
+			return
+
+# ONE PAGE READ FROM DISK ON A THREAD, picked up when it is there (the warm-up above, and a bar tap on a page that
+# is not read yet: _on_nav_tap). 10 Dec, Rudy on dev485: "sometimes ... a short freeze". Measured (tools/dev/
+# tap_storm.gd FIRST): Heroes tapped a third of a second after Home showed froze the screen 2.4 s on this PC (the
+# tap read gear.tscn on the main thread, while the warm-up was still at it); now the tap waits for the thread, frame
+# by frame, the screen alive and the tapped icon lit. Two callers may wait for the same page: the first to see it
+# loaded picks it up, the other finds it in _packed.
+static var _loading := {}   # path -> true: asked for on a thread, not picked up yet
+
+func _load_page(path: String) -> void:
+	if _packed.has(path):
+		return
+	if not _loading.has(path):
 		if ResourceLoader.load_threaded_request(path) != OK:
-			continue
-		while ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			return
+		_loading[path] = true
+	while _loading.has(path) and not _packed.has(path):
+		var st := ResourceLoader.load_threaded_get_status(path)
+		if st == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 			await get_tree().process_frame
 			if not is_inside_tree():
-				return
-		if ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_LOADED:
+				return   # (Home was replaced: the next Home goes on waiting for the same load)
+			continue
+		_loading.erase(path)
+		if st == ResourceLoader.THREAD_LOAD_LOADED:
 			var p = ResourceLoader.load_threaded_get(path)
 			if p is PackedScene:
 				_packed[path] = p
+
+# may a bar tap wait for its page on a thread? (not without a window, not while a capture writes a movie: see above)
+static func _page_waits(path: String) -> bool:
+	return path != "" and not _packed.has(path) and DisplayServer.get_name() != "headless" and Engine.get_write_movie_path() == ""
 
 static func packed(path: String) -> PackedScene:
 	if _packed.has(path):
@@ -1867,6 +1890,45 @@ func _setup_nav() -> void:
 			if tab == _current_view_name and _current_view != null and not _transitioning:
 				return   # the tab already open: nothing to rebuild (it used to build the page again)
 			_on_nav_tap(tab, path))
+	# THE WHOLE COLUMN OF A TAB IS ITS BUTTON (10 Dec, Rudy on dev485: "I'd have to click twice. Not all the time").
+	# Measured (tools/dev/tap_storm.gd BAR): the button is the 56 x 56 square of the icon, but the bar draws a 68-wide
+	# seat and the tab's NAME under it: a thumb on the name, or beside the icon, hit nothing (15 of 35 taps lost).
+	# The slots let such a touch through to the bar, and the bar gives it to the tab of that column.
+	for tab in NAV_TABS:
+		(_nav_btn(tab).get_parent() as Control).mouse_filter = Control.MOUSE_FILTER_PASS
+	$NavBar.gui_input.connect(_nav_bar_input)
+
+var _nav_col_down := ""          # the tab whose column the finger came down in (beside its button)
+var _nav_col_at := Vector2.ZERO
+
+# the tab whose column holds this x (screen units); the bar's two ends belong to the first and the last tab
+func _nav_col(x: float) -> String:
+	var best := ""
+	var best_d := 24.0
+	for tab in NAV_TABS:
+		var r := (_nav_btn(tab).get_parent() as Control).get_global_rect()
+		var d := maxf(maxf(r.position.x - x, x - r.end.x), 0.0)
+		if d < best_d:
+			best_d = d
+			best = tab
+	return best
+
+func _nav_bar_input(ev: InputEvent) -> void:
+	var mb := ev as InputEventMouseButton
+	if mb == null or mb.button_index != MOUSE_BUTTON_LEFT:
+		return
+	if mb.pressed:
+		_nav_col_down = _nav_col(mb.global_position.x)
+		_nav_col_at = mb.global_position
+		return
+	var tab := _nav_col_down
+	_nav_col_down = ""
+	if tab == "" or tab != _nav_col(mb.global_position.x) or Gesture.past_slop(mb.global_position - _nav_col_at):
+		return
+	$NavBar.accept_event()
+	if _nav_btn(tab).disabled or not _nav_btn(tab).is_visible_in_tree():
+		return
+	_nav_btn(tab).pressed.emit()   # exactly what a tap on the icon does (the same guard, the same queue)
 
 func _setup_view_manager() -> void:
 	# ViewContainer holds the Gear/Modes/Quests/Store screens. It sits above the
@@ -2368,7 +2430,34 @@ func _on_nav_tap(tapped: String, path: String) -> void:
 			(_nav_icons[tab] as NavIcon).set_open(tab == tapped, false)
 			_paint_nav_label(tab, tab == tapped)
 	await get_tree().process_frame
+	if not is_inside_tree():
+		return   # (review of pn_menus: Home was replaced in that frame, a page button's own scene change; the second wait raised a script error)
 	await get_tree().process_frame
+	if not is_inside_tree():
+		return
+	if tapped != "NavBattle" and _page_waits(path):   # not read from disk yet (tapped in Home's first seconds): no freeze, see _load_page
+		var ups := _modal_ids()
+		await _load_page(path)
+		if not is_inside_tree():
+			return
+		# (review of pn_menus, 10 Dec) HOME PUT UP A POP-UP WHILE THE TAP WAITED (its arrival moments come at 0.5-0.7 s: a
+		# new hero, a stage offer, what is new; measured: "A NEW HERO JOINS YOU" stood over Home and the Store page slid in
+		# under it). The pop-up belongs to Home, so the tap gives way, as a bar tap kept through a pod opening does
+		# (_nav_after_pod): the bar lights what is open again, and the player taps when the pop-up is done.
+		var came := _popup_open()
+		for n in _modals_up():
+			if not ups.has(n.get_instance_id()):
+				came = true
+		if came:
+			var open_tab: String = _current_view_name if (_current_view != null and _current_view_name != "") else "NavBattle"
+			if _nav3:
+				for tab in NAV_TABS:
+					(_nav_icons[tab] as NavIcon).set_open(tab == open_tab, false)
+					_paint_nav_label(tab, tab == open_tab)
+			_nav_queued = []
+			_transitioning = false
+			_start_nav_pulse(open_tab)
+			return
 	# The page is built FIRST, at the tap, while nothing moves yet; the bar and the page then move together,
 	# a frame later, so the build can never eat the start of an animation (a long frame makes a tween jump).
 	# It used to wait 0.3 s for the icons and then build: the build hitched right in the middle of the motion.

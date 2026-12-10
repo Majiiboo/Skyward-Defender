@@ -15,6 +15,12 @@ extends RefCounted
 const SLOP := 10.0
 const SIDEWAYS := 1.73        # tan(60 degrees): |dx| / |dy| above this is a sideways gesture
 enum { AXIS_NONE, AXIS_X, AXIS_Y }
+# PAGES THAT SLIDE SIDEWAYS TAKE A TOUCH LATER THAN A LIST DOES (10 Dec, Rudy on dev485: "I'd have to click twice.
+# Not all the time"). Measured (tools/dev/tap_storm.gd INPAGE): a thumb that slid 11 units sideways while tapping a
+# button (1.7 mm on his phone) was taken by the sliding pages at SLOP, and the button never fired: 9 of 9 lost. Android
+# itself asks twice its tap distance before a pager takes a touch (paging slop 16 dp against 8 dp); 17 units ~ 16 dp.
+# Lists keep SLOP. Users: TabPager and the pill row's swipe (TabStrip), through page_axis().
+const PAGE_SLOP := 17.0
 
 static var _owner_id := 0
 static var catching := false     # read by Motion._input: emulated mouse events of the caught touch are eaten
@@ -29,6 +35,14 @@ static func axis(travel: Vector2) -> int:
 	if not past_slop(travel):
 		return AXIS_NONE
 	return AXIS_X if absf(travel.x) > SIDEWAYS * absf(travel.y) else AXIS_Y
+
+# the same for pages that slide sideways: up and down is decided at SLOP as ever (the list's), sideways only once
+# the finger has gone PAGE_SLOP sideways (AXIS_NONE until then: a tap with a small sideways slip stays a tap)
+static func page_axis(travel: Vector2) -> int:
+	var ax := axis(travel)
+	if ax == AXIS_X and absf(travel.x) < PAGE_SLOP:
+		return AXIS_NONE
+	return ax
 
 # one owner per touch: true when `who` now owns it (or already did)
 static func claim(who: Object) -> bool:

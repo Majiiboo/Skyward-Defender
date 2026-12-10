@@ -367,7 +367,7 @@ func _input(ev: InputEvent) -> void:
 		_vt.add(Time.get_ticks_usec(), mm.position)
 		var travel := mm.position - _start
 		if not _dragging:
-			var ax := Gesture.axis(travel)
+			var ax: int = Gesture.axis(travel) if mo().moving(self, "@pager") else Gesture.page_axis(travel)   # (pages at rest take a touch at Gesture.PAGE_SLOP: a tap that slips sideways stays a tap; pages still sliding are caught at SLOP as before)
 			if ax == Gesture.AXIS_NONE:
 				return
 			if ax != Gesture.AXIS_X or _covered(mm.position) or not Gesture.claim(self):

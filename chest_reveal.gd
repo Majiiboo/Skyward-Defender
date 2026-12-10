@@ -7,7 +7,7 @@ extends RefCounted
 #
 #   tier    "u" / "e" / "l" (Uncommon green, Epic purple, Legendary gold: Rewards.tier_col)
 #   reward  what was GRANTED already: Progress.grant's shape, or with "items" [{k, n, rarity, bonus}]
-#           (Store.chest_open_in). The summary reads "you now have" from the save.
+#           (Store.chest_open_in). The summary reads NEW and the shard bars from the save (no "Now n": Rewards.SHOW_HAVE).
 #   opts    "title": the line at the top (default "EPIC POD"), "count": how many were opened (Open 10),
 #           "badge": "star" (the campaign star chest), "save": the save after the grant,
 #           "again": {"label": "OPEN ANOTHER", "call": Callable} = the gold button on the summary offers
@@ -38,7 +38,7 @@ extends RefCounted
 #   4  a card of Epic grade or better, and any BONUS FIND, is SHOWN OFF: it lifts out of the stack,
 #      trembles face down, flips in a burst of rays in its rarity colour, grows, and waits (Legendary
 #      is bigger, longer, with a flash and a shake)
-#   5  the tray becomes the summary sheet: everything won as tiles with "Now n", ONE gold button
+#   5  the tray becomes the summary sheet: everything won as tiles, ONE gold button
 # Open 10 is one run: the same kind from all ten pods is one card whose number counts up, plain cards
 # go by fast, and only Epic and better stops the flow.
 # "Skip" jumps to the summary at any moment; nothing ever forces a wait. A single Uncommon pod with

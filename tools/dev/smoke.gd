@@ -292,6 +292,9 @@ func _initialize() -> void:
 	_check_thorn3()
 	# ---- STRAND: Luna's clean vine strand on the wall's mist (REVIEW-thorn3.md "Vine strand (9 Dec)") ----
 	_check_strand()
+	# ---- pn_menus: reward tiles without "Now n", the whole column of a bar tab, paging slop, no freeze on a first tap (REVIEW-pn_menus.md) ----
+	_check_pn_menus()
+	_check_rv_pn_menus()   # (the review of pn_menus, REVIEW-rv_pn_menus.md)
 	# ---- end C1BASE ----
 	# ---- C2A (COMBAT-PLAN Pass 2, part A: the pick flow; REVIEW-c2a.md) ----
 	_check_c2a()
@@ -19273,3 +19276,86 @@ func _check_rv_pn_fight() -> void:
 	_expect(float(B.C2B_POP_A) <= 1.0 and float(B.C2B_POP_REACH) <= 3.0, "rv_pn_fight: the burst's strength and reach stay modest")
 	print("rv_pn_fight: checked (%d failures)" % (fails - f0))
 # ==== END RV_PN_FIGHT ====
+# ==== pn_menus (REVIEW-pn_menus.md, Rudy's play notes of 10 Dec, 11 and 12): a reward says what you GOT and not what
+# you hold now; a bar tap on the tab's name or beside its icon counts; sliding pages take a touch at PAGE_SLOP; a bar
+# tap on a page not read from disk yet waits for it without freezing the screen ====
+func _pn_labels(n: Node, out: Array) -> void:
+	if n is Label:
+		out.append(String((n as Label).text))
+	for c in n.get_children():
+		_pn_labels(c, out)
+
+func _check_pn_menus() -> void:
+	var f0 := fails
+	# (1) the tiles of every reward pop-up (Rewards.card, the pod opening's summary, the fight's end): no "Now n"
+	var sv := {"coins": 3072, "crystals": 360}
+	Parts.read(sv)["alloy"] = 9
+	var said: Array = []
+	for it in [{"k": "coins", "n": 250, "rarity": "common"}, {"k": "crystals", "n": 20, "rarity": "rare"}, {"k": "alloy", "n": 3, "rarity": "common"}, {"k": "key_u", "n": 1, "rarity": "uncommon"}]:
+		for sz in [Vector2(92, 108), Vector2(112, 148)]:
+			var t: Control = Rewards.tile(it, sz, sv)
+			var ls: Array = []
+			_pn_labels(t, ls)
+			said.append_array(ls)
+			var amount := t.find_child("Amount", true, false) as Label
+			_expect(amount != null and amount.text == "x%s" % UIKit.num(int(it.n)), "pn_menus: a %s tile still says what you got (x%d)" % [String(it.k), int(it.n)])
+			t.free()
+	var now_n := said.filter(func(s): return String(s).begins_with("Now") or String(s).to_lower().contains("have") or String(s).to_lower().contains("total"))
+	_expect(not Rewards.SHOW_HAVE and now_n.is_empty(), "pn_menus: no reward tile prints what you hold now (%s)" % str(now_n))
+	_expect(int(Rewards.detail({"k": "coins", "n": 250}, sv).have) == 3072, "pn_menus: the count is still known to the code (the Recruit Beacon's shard bar reads it)")
+	# every claim goes through those tiles or through the flying icons (no words): nothing prints a total of its own
+	for fn in ["patrol_page.gd", "quests.gd", "store.gd", "season_page.gd", "mode_page.gd", "run_map.gd", "spin_sheet.gd", "hub.gd", "chest_reveal.gd", "stage_map.gd"]:
+		var s := FileAccess.get_file_as_string("res://" + fn)
+		_expect(not s.contains("\"Now %") and not s.contains("You now have") and not s.contains("you now have %"), "pn_menus: %s prints no \"now you have\" line" % fn)
+	# (2a) the bottom bar: the whole column of a tab is its button
+	var hs := FileAccess.get_file_as_string("res://hub.gd")
+	_expect(hs.contains("$NavBar.gui_input.connect(_nav_bar_input)") and hs.contains("(_nav_btn(tab).get_parent() as Control).mouse_filter = Control.MOUSE_FILTER_PASS") and hs.contains("_nav_btn(tab).pressed.emit()   # exactly what a tap on the icon does"),
+		"pn_menus: a touch on a tab's name or beside its icon goes to that tab (the same guard and queue as the icon)")
+	# (2b) sliding pages take a touch later than a list: a tap that slips sideways stays a tap
+	_expect(Gesture.PAGE_SLOP > Gesture.SLOP and Gesture.PAGE_SLOP <= 20.0, "pn_menus: the pages' takeover distance is longer than a list's, and not long (%.0f against %.0f)" % [Gesture.PAGE_SLOP, Gesture.SLOP])
+	_expect(Gesture.page_axis(Vector2(9, 1)) == Gesture.AXIS_NONE and Gesture.page_axis(Vector2(11, 1)) == Gesture.AXIS_NONE and Gesture.page_axis(Vector2(15, 2)) == Gesture.AXIS_NONE and Gesture.axis(Vector2(11, 1)) == Gesture.AXIS_X,
+		"pn_menus: a thumb that slips 11-15 units sideways is not a swipe of the pages yet (a list's own threshold is unchanged)")
+	_expect(Gesture.page_axis(Vector2(Gesture.PAGE_SLOP, 2)) == Gesture.AXIS_X and Gesture.page_axis(Vector2(-24, 3)) == Gesture.AXIS_X, "pn_menus: past it the pages take the touch, either way")
+	_expect(Gesture.page_axis(Vector2(1, 12)) == Gesture.AXIS_Y and Gesture.page_axis(Vector2(6, 11)) == Gesture.AXIS_Y, "pn_menus: up and down is decided at the list's distance as before")
+	var ps := FileAccess.get_file_as_string("res://tab_pager.gd")
+	var ts := FileAccess.get_file_as_string("res://tab_strip.gd")
+	_expect(ps.contains("Gesture.axis(travel) if mo().moving(self, \"@pager\") else Gesture.page_axis(travel)") and ts.contains("Gesture.axis(travel) if _sw_pair else Gesture.page_axis(travel)"),
+		"pn_menus: the sliding pages and the pill row use it at rest, and still catch a slide in flight at the short distance")
+	# (2c) a bar tap on a page not read yet waits for the thread (no blocking read on the tap)
+	var nt_at := hs.find("func _on_nav_tap(")
+	var nt := hs.substr(nt_at, hs.find("\nfunc ", nt_at + 10) - nt_at)
+	_expect(nt.contains("if tapped != \"NavBattle\" and _page_waits(path):") and nt.find("await _load_page(path)") < nt.find("_show_view(tapped, path)") and nt.find("set_open(tab == tapped, false)") < nt.find("await _load_page(path)"),
+		"pn_menus: the tapped icon lights first, the page is waited for on a thread, then built")
+	_expect(hs.contains("await _load_page(path)\n\t\tif not is_inside_tree():\n\t\t\treturn") and hs.contains("static var _loading := {}"), "pn_menus: the warm-up and a tap share one loader")
+	var H = load("res://hub.gd")
+	_expect(not bool(H._page_waits("")) and not bool(H._page_waits("res://gear.tscn")), "pn_menus: without a window nothing waits (tests build pages directly)")
+	print("pn_menus: checked (%d failures)" % (fails - f0))
+# ==== END pn_menus ====
+
+# ==== rv_pn_menus (the review of pn_menus, REVIEW-rv_pn_menus.md): a bar tap that waits for its page gives way to a
+# pop-up Home put up meanwhile; a tab tap never runs on a Home that left the tree; the taller picture still fits its tile ====
+func _check_rv_pn_menus() -> void:
+	var f0 := fails
+	var hs := FileAccess.get_file_as_string("res://hub.gd")
+	var nt_at := hs.find("func _on_nav_tap(")
+	var nt := hs.substr(nt_at, hs.find("\nfunc ", nt_at + 10) - nt_at)
+	var a := nt.find("var ups := _modal_ids()")
+	var b := nt.find("await _load_page(path)")
+	var c := nt.find("if not ups.has(n.get_instance_id()):")
+	var d := nt.find("_nav_queued = []\n\t\t\t_transitioning = false\n\t\t\t_start_nav_pulse(open_tab)\n\t\t\treturn")
+	var e := nt.find("_show_view(tapped, path)")
+	_expect(a >= 0 and a < b and b < c and c < d and d < e, "rv_pn_menus: a pop-up that came up while a bar tap waited for its page keeps Home under it (the tap gives way, the bar is free again)")
+	_expect(nt.contains("await get_tree().process_frame\n\tif not is_inside_tree():\n\t\treturn   # (review of pn_menus") and nt.contains("\tawait get_tree().process_frame\n\tif not is_inside_tree():\n\t\treturn\n\tif tapped != \"NavBattle\" and _page_waits(path):"),
+		"rv_pn_menus: a tab tap stops when Home left the tree during its two frames (it raised a script error)")
+	# the picture grew when "Now n" left: picture + amount + name still fit the tile, both sizes
+	var sv := {"coins": 10}
+	Parts.read(sv)["alloy"] = 1
+	for sz in [Vector2(92, 108), Vector2(112, 148)]:
+		var t: Control = Rewards.tile({"k": "alloy", "n": 20, "rarity": "common"}, sz, sv)
+		var need := t.get_combined_minimum_size()
+		_expect(need.y <= sz.y + 0.5 and need.x <= sz.x + 0.5, "rv_pn_menus: a %s tile holds its picture, amount and name (needs %s)" % [sz, need])
+		t.free()
+	# a thumb that starts sideways and turns down the page is the list's, not the pages'
+	_expect(Gesture.page_axis(Vector2(12, 5)) == Gesture.AXIS_NONE and Gesture.page_axis(Vector2(17, 12)) == Gesture.AXIS_Y, "rv_pn_menus: sideways first, then down: the pages wait and the list takes it")
+	print("rv_pn_menus: checked (%d failures)" % (fails - f0))
+# ==== END rv_pn_menus ====
