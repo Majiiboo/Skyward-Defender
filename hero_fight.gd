@@ -32,13 +32,14 @@ const SETS := {
 	# Rook (2026-11-17): Luna s pieces SEEN FROM BEHIND like the penguin; neck, length and places measured on rookfight_whole
 	"rook": {
 		"origin": Vector2(520, 530), "len": 637.0,
-		"body":    {"at": Vector2(530, 518), "pv": Vector2(0.5, 0.0)},
+		"body":    {"at": Vector2(530, 518), "pv": Vector2(0.488, 0.023)},   # rook10: the pack, thrusters and hips cut from her WHOLE picture (tools/cut_fight_whole.gd); her separate body piece was squat
 		"helmet":  {"at": Vector2(519, 400), "pv": Vector2(0.5, 0.5)},
 		"flipper": {"at": Vector2(428, 590), "pv": Vector2(0.9, 0.5)},        # his left arm, out to the side
 		"arm":     {"at": Vector2(640, 548), "pv": Vector2(0.5, 0.86), "rot": 0.57, "hand": 0.76, "top_rot": 0.57},
 		"leg_l":   {"at": Vector2(483, 712), "pv": Vector2(0.5, 0.1)},
 		"leg_r":   {"at": Vector2(600, 712), "pv": Vector2(0.5, 0.1)},
-		"jets":    [Vector2(425, 722), Vector2(650, 722)],
+		"jets":    [Vector2(426, 721), Vector2(643, 703)],   # the two nozzles as painted on the whole (the right pod sits higher)
+		"head_under": true,                # as on her whole picture: the pack lies over the helmet's lower rim
 		"rifle_len": 250.0,
 		"flap": 0.2,                       # an arm, not a wing: it only sways
 		"top_grip": {"main": 0.72},
@@ -341,6 +342,7 @@ const LOOK_SETS := {
 		"jets":    [Vector2(425, 650), Vector2(655, 640)],
 		"splay": 0.0,                      # her legs are painted apart already
 		"top_scale": 1.2,                  # his top-view weapon was cut against his normal picture (len 637): same size on him
+		"head_under": false,               # (rook10) this look's jacket was cut to lie UNDER the hood; only his normal pack lies over the helmet
 	},
 	# Frost's Neon Runner (tools/cut_skin_fight.gd frost_neon): puffer jacket, headphones, glowing soles
 	"frost/neon": {
@@ -956,6 +958,24 @@ static func draw_edge(c: CanvasItem, s: State, pos: Vector2, height: float, alph
 static func rim_of() -> Color:
 	return kit_for(PilotRig.fight_hero).get("rim", PilotRig.RIM)
 
+# the colour of a painted flame (its lit pixels, the bright ones counting most), worked out once a picture
+static var _flame_cols := {}
+static func _flame_col(tx: Texture2D) -> Color:
+	if not _flame_cols.has(tx):
+		var img := tx.get_image()
+		var sum := Vector3.ZERO
+		if img != null:
+			if img.is_compressed():
+				img.decompress()
+			for y in range(0, img.get_height(), 2):
+				for x in range(0, img.get_width(), 2):
+					var p := img.get_pixel(x, y)
+					var w := maxf(p.r, maxf(p.g, p.b)) * p.a
+					sum += Vector3(p.r, p.g, p.b) * w * w
+		var top := maxf(sum.x, maxf(sum.y, sum.z))
+		_flame_cols[tx] = Color(sum.x / top, sum.y / top, sum.z / top) if top > 0.0 else Color(0.6, 0.85, 1.0)
+	return _flame_cols[tx]
+
 # the two jets, drawn as light over him: longer when he climbs, short when he backs up, flickering,
 # and trailing a little behind a sideways move
 static func draw_flames(c: CanvasItem, s: State, pos: Vector2, height: float, alpha: float = 1.0) -> void:
@@ -976,6 +996,9 @@ static func draw_flames(c: CanvasItem, s: State, pos: Vector2, height: float, al
 		else:
 			c.draw_set_transform_matrix(root * _local(kit.jets[i], s.leg[i] * 0.5))
 		c.draw_texture_rect(tx, Rect2(-size.x * 0.5, -size.y * 0.04, size.x, size.y), false, Color(1, 1, 1, alpha * (0.75 + 0.25 * flick)))
+		# (rook10) a small pool of the flame's OWN colour at the nozzle, brighter the harder it burns: at 60 px a jet a
+		# few pixels wide was lost against his lit edge; with it the jet reads as fire (no new picture: her flame's light)
+		Backdrop.soft_glow(c, Vector2(0, size.y * 0.2), clampf(size.x * 0.85, 34.0, 58.0), Color(_flame_col(tx), alpha * minf(0.22 + 0.32 * ln, 0.7)))
 	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 # where his bolts start: the tip of the weapon, wherever the pose has put it (with two pistols,

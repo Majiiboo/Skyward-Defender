@@ -299,6 +299,8 @@ func _initialize() -> void:
 	# ---- C2B (COMBAT-PLAN Pass 2, part B: fight feel; REVIEW-c2b.md) ----
 	_check_c2b()
 	# ---- end C2B ----
+	# ---- rook10: Rook's torso, pack and jet fire in the fight; every jet hero's flame big enough to see (REVIEW-rook10.md) ----
+	_check_rook10()
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -19075,3 +19077,54 @@ func _check_strand() -> void:
 	bn.free()
 	print("strand: checked (%d failures); brightest tenth as drawn: strand %.2f, knot %.2f; on average: strand %.2f, knot %.2f; solid %.0f%%, clear %.0f%%" % [fails - f0, ls.y, lc.y, ls.x, lc.x, solid / area * 100.0, clear / area * 100.0])
 # ==== END STRAND ====
+
+# ==== ROOK10 (REVIEW-rook10.md, 10 Dec): Rudy on his phone: "his jetpack doesn't show, he has no torso, no fire" ====
+# LOOKS ONLY. Rook's body piece and three heroes' jet flames are cut from Luna's whole fight pictures
+# (tools/cut_fight_whole.gd); a small pool of the flame's own light sits at each nozzle. Nothing the fight plays with moved.
+func _check_rook10() -> void:
+	var f0 := fails
+	var kit: Dictionary = HeroFight.SETS["rook"]
+	var body: Texture2D = load("res://heroes/rook/fight/body.png")
+	# the pack with both thrusters, from under the helmet down to the nozzles: about a third of his length
+	_expect(body != null and body.get_height() * 2.0 >= 0.3 * float(kit.len) and body.get_width() * 2.0 >= 270.0,
+		"rook10: Rook's body piece is the tall pack with both thrusters from her whole picture (%dx%d at half size; her squat piece was 141x106 with a collar ring on top)" % [body.get_width(), body.get_height()])
+	_expect(bool(kit.get("head_under", false)) and not bool((HeroFight.LOOK_SETS["rook/neon"] as Dictionary).get("head_under", true)),
+		"rook10: Rook's pack lies over the helmet's lower rim as on her whole picture; his Neon look keeps its hood over the jacket")
+	var jets: Array = kit.jets
+	_expect(jets.size() == 2 and float((jets[0] as Vector2).x) < 440.0 and float((jets[1] as Vector2).x) > 630.0 and absf(float((jets[0] as Vector2).y) - 712.0) < 14.0 and absf(float((jets[1] as Vector2).y) - 712.0) < 14.0,
+		"rook10: Rook's two flames start at the two nozzles of the pack as painted")
+	# every hero with jets: a flame picture big enough to be seen at 60 px (the three slivers were 10-14 wide, 23-34 tall)
+	var small: Array = []
+	for id in HeroFight.SETS:
+		var k: Dictionary = HeroFight.SETS[id]
+		if (k.get("jets", []) as Array).is_empty():
+			continue
+		var fl: Texture2D = load("res://heroes/%s/fight/flame.png" % id)
+		if fl == null or fl.get_width() < 28 or fl.get_height() < 44:
+			small.append("%s %s" % [id, "missing" if fl == null else "%dx%d" % [fl.get_width(), fl.get_height()]])
+	_expect(small.is_empty(), "rook10: every hero with jets has a flame picture at least 28 x 44 (too small: %s)" % ", ".join(small))
+	# the flame's own colour is found for the pool of light at the nozzle: Rook cyan, Nyx red, Sparks green
+	var rc := HeroFight._flame_col(load("res://heroes/rook/fight/flame.png"))
+	var nc := HeroFight._flame_col(load("res://heroes/nyx/fight/flame.png"))
+	var sc := HeroFight._flame_col(load("res://heroes/sparks/fight/flame.png"))
+	_expect(rc.b > rc.r * 1.3 and rc.g > rc.r * 1.3 and nc.r > nc.g * 1.5 and nc.r > nc.b * 1.5 and sc.g > sc.r * 1.2,
+		"rook10: the nozzle light takes the painted flame's own colour (Rook %s cyan, Nyx %s red, Sparks %s green)" % [rc, nc, sc])
+	# nothing the fight plays with: his size, neck, arm, hand and grip are the numbers they were; the muzzle code reads no body or flame
+	var arm: Dictionary = kit.arm
+	_expect(kit.origin == Vector2(520, 530) and float(kit.len) == 637.0 and arm.at == Vector2(640, 548) and arm.pv == Vector2(0.5, 0.86) and float(arm.rot) == 0.57 and float(arm.hand) == 0.76 and float(arm.top_rot) == 0.57
+		and kit.leg_l.at == Vector2(483, 712) and kit.leg_r.at == Vector2(600, 712) and kit.helmet.at == Vector2(519, 400) and float(kit.rifle_len) == 250.0,
+		"rook10: Rook's size, neck, arm, hand, legs and helmet sit where they sat (outline, feet and fire point unchanged)")
+	var src := FileAccess.get_file_as_string("res://hero_fight.gd")
+	var parts := ""
+	for fn in ["static func muzzle(", "static func _rifle(", "static func _root(", "static func _arm_rot("]:
+		var at := src.find(fn)
+		var to := src.find("\nstatic func ", at + 10)
+		parts += src.substr(at, to - at if to > 0 else -1)
+	_expect(parts.length() > 2000 and not parts.contains("kit.body") and not parts.contains("flame") and not parts.contains("head_under") and not parts.contains("jets"),
+		"rook10: where his bolts start (muzzle, weapon, root, arm angle) reads nothing of the body piece, the flames or the layer order")
+	var cs := FileAccess.get_file_as_string("res://tools/cut_frost_fight.gd")
+	var rk := cs.substr(cs.find("\"rook\": {"), cs.find("\"sparks\": {") - cs.find("\"rook\": {"))
+	_expect(not rk.contains("\"body\":") and not rk.contains("\"flame\":") and FileAccess.file_exists("res://tools/cut_fight_whole.gd"),
+		"rook10: the old cutter no longer puts Rook's squat body and sliver flame back; tools/cut_fight_whole.gd cuts them")
+	print("rook10: checked (%d failures); Rook body %dx%d, flame colours rook %s nyx %s sparks %s" % [fails - f0, body.get_width(), body.get_height(), rc, nc, sc])
+# ==== END ROOK10 ====
