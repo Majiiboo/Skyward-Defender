@@ -196,6 +196,42 @@ static func chip_name(id: String, hid: String, item: String) -> String:
 		return String(_own_info(id, hid, item).get("name", ""))
 	return String(def(id).get("name", ""))
 
+# THE NAME UNDER A CHIP on the chip sheet (w1_prep, AUDIT-au_base.md finding 4): at most two words, so it fits under
+# the shape ("Quick charge", "Sure Shot"); a longer name keeps its first two words
+static func short_name(id: String, hid: String, item: String) -> String:
+	var words := chip_name(id, hid, item).split(" ", false)
+	if words.size() <= 2:
+		return " ".join(words)
+	return "%s %s" % [words[0], words[1]]
+
+# THE CHIP SHEET'S THREE GROUPS (display only; the rules are why_not_have / why_not_buy): "yours" = he has it, "buy" =
+# for sale at his stage (short of coins or not: the price says so), "later" = a stage or a weapon level comes first
+const SHEET_GROUPS := {"yours": "YOURS", "buy": "BUY", "later": "LATER"}
+static func sheet_group(save: Dictionary, hid: String, level: int, id: String) -> String:
+	if why_not_have(save, hid, level, id) == "":
+		return "yours"
+	if CHIPS.has(id) and not why_not_buy(save, id).begins_with("Clear"):
+		return "buy"
+	return "later"
+
+# the chip the sheet opens on when the slot is empty: the first he can fit now, else his first, else the first he can
+# pay for, else the first for sale, else the first of all ("" = no chip at all). `groups` = {yours, buy, later: [ids]}
+static func first_pick(save: Dictionary, hid: String, cls: String, level: int, slot: int, groups: Dictionary) -> String:
+	var yours: Array = groups.get("yours", [])
+	for id in yours:
+		if why_not_fit(save, hid, cls, level, slot, String(id)) == "":
+			return String(id)
+	if not yours.is_empty():
+		return String(yours[0])
+	var buy_ids: Array = groups.get("buy", [])
+	for id in buy_ids:
+		if why_not_buy(save, String(id)) == "":
+			return String(id)
+	if not buy_ids.is_empty():
+		return String(buy_ids[0])
+	var later: Array = groups.get("later", [])
+	return String(later[0]) if not later.is_empty() else ""
+
 static func text(id: String, hid: String, item: String) -> String:
 	if id == SPECIAL:
 		var sp: Dictionary = Arsenal.special(hid)

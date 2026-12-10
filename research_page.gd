@@ -347,7 +347,7 @@ func _make_bench() -> Control:
 	words.add_child(_b_line)
 	_b_slot = HBoxContainer.new()
 	_b_slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_b_slot.custom_minimum_size = Vector2(150, 50)
+	_b_slot.custom_minimum_size = Vector2(BENCH_BTN_W, 50)
 	_b_slot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	strip.add_child(_b_slot)
 	_b_req = HBoxContainer.new()   # (pgcard) the requirement row: on the strip, always the same height (_paint_bench)
@@ -477,6 +477,7 @@ func _bench_input(ev: InputEvent) -> void:
 		_bench.accept_event()
 
 # what the bench shows: the selected node (or the running one), the one gold button
+const BENCH_BTN_W := 168.0   # the bench's one button: room for "START (coin) 12.5k" (the one price pattern)
 func _paint_bench() -> void:
 	var id := _sel
 	var st := Research.state(_r, id)
@@ -517,8 +518,14 @@ func _paint_bench() -> void:
 	elif act != "" and id != act:   # busy elsewhere: a dark button that shows the running node
 		b = UIKit.teal_button("Collect first" if Research.left_s(_r) == 0 else "Lab busy", 13)   # (a READY level is not busy)
 		b.pressed.connect(func(): _select(act, true))
-	elif st == "open" and Research.why_not_start(d, _r, id) == "":
-		b = UIKit.gold_button("START", 17)
+	elif st == "open":
+		# THE ONE PRICE PATTERN (tab_kit.gd "price"; w1_prep, audit finding 1): the gain is the green line beside it, the
+		# gold button reads START + the coin + the number (the price sat in a pill at the bottom left), the parts are
+		# pills under it. Short of something: the button is dark and the short thing reads red (the number, or its pill).
+		var why_s := Research.why_not_start(d, _r, id)
+		var coins_short: bool = not DevTools.on and int(d.get("coins", 0)) < Research.level_cost(id, k)
+		b = TabKit.price_btn("START", Research.level_cost(id, k), why_s != "", coins_short)
+		b.name = "StartGo"
 		b.pressed.connect(_on_start.bind(id))
 	elif st == "dark":
 		b = UIKit.teal_button("Swap", 13)
@@ -531,7 +538,7 @@ func _paint_bench() -> void:
 		b = UIKit.teal_button(why if why != "" else "—", 12)
 		b.disabled = true
 		b.add_theme_color_override("font_disabled_color", RED if (why.ends_with("needed")) else UIKit.SOFT)
-	b.custom_minimum_size = Vector2(150, 48)
+	b.custom_minimum_size = Vector2(BENCH_BTN_W, 50)
 	b.clip_text = true
 	_b_slot.add_child(b)
 	# THE REQUIREMENT ROW (pgcard): always on the strip, always the same height, one thing by state:
@@ -545,9 +552,12 @@ func _paint_bench() -> void:
 		lc = Research.level_cost(id, k)
 		need = Research.level_parts(id, k)
 	if st == "open":
-		var chips := TabKit.need_chips(d, need, lc, DevTools.on)
+		var chips := TabKit.price_pills(d, need, DevTools.on)   # (the coins are on the gold button; here only the parts it asks for)
 		chips.alignment = BoxContainer.ALIGNMENT_BEGIN
-		_b_req.add_child(chips)
+		if chips.get_child_count() > 0:
+			_b_req.add_child(chips)
+		else:
+			chips.free()
 		var tl := UIKit.label("Takes %s" % Research.time_text(Research.level_time(id, k)), 12, UIKit.SOFT)
 		tl.name = "Takes"
 		tl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -1189,10 +1199,8 @@ func _draw_node(id: String, p: Vector2, z: float, breathe: float) -> void:
 		var ty := p.y + r + (8.0 if key else (9.0 if pips else 6.0)) * z + fs   # (under the pips)
 		var nw := (120.0 if key else 84.0) * z   # (a long name takes two lines, never runs into the next node's)
 		var nm := Research.node_name(id)
+		var name_w := (_tfont if key else _font).get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		var two := _font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > nw
-		_canvas.draw_multiline_string(_tfont if key else _font, Vector2(p.x - nw * 0.5, ty), nm, HORIZONTAL_ALIGNMENT_CENTER, nw, fs, 2, name_ink)
-		if two:
-			ty += fs + 1.0
 		var sub := ""
 		var sub_ink := UIKit.SOFT
 		match st:
@@ -1208,9 +1216,39 @@ func _draw_node(id: String, p: Vector2, z: float, breathe: float) -> void:
 				if not key:
 					sub = _gain_short(id)
 					sub_ink = DONE_GREEN if st == "done" else UIKit.SOFT
-		if sub != "" and fs >= 9:
+					# "+3%" OF WHAT (w1_prep, audit finding 13): the node he can research now, and the one he has
+					# picked, say their stat in a word ("Hull +3%"); the rest keep the bare number, so the map stays calm
+					if sub != "" and (st == "open" or id == _sel):
+						var word := ResearchTree.stat_word(id)
+						if word != "":
+							sub = "%s %s" % [word, sub]
+		var sub_on: bool = sub != "" and fs >= 9
+		var sub_fs := maxi(fs, SUB_MIN_FS)
+		# A SMALL DARK PLATE BEHIND THE WORDS (w1_prep, audit finding 13): the link lines ran through the labels ("Denser
+		# Cells +3%" had a bright line through it); as the map's chips have one, so the words always read
+		var plate_w: float = minf(name_w, nw)
+		if two:
+			plate_w = nw
+		if sub_on:
+			plate_w = maxf(plate_w, _tfont.get_string_size(sub, HORIZONTAL_ALIGNMENT_LEFT, -1, sub_fs).x)
+		var plate_h: float = float(fs) * (2.0 if two else 1.0) + (1.0 if two else 0.0) + ((float(sub_fs) + 2.0 * z) if sub_on else 0.0) + 5.0 * z
+		_canvas.draw_style_box(_label_plate(z), Rect2(p.x - plate_w * 0.5 - 5.0 * z, ty - float(fs) + 1.0 * z, plate_w + 10.0 * z, plate_h))
+		_canvas.draw_multiline_string(_tfont if key else _font, Vector2(p.x - nw * 0.5, ty), nm, HORIZONTAL_ALIGNMENT_CENTER, nw, fs, 2, name_ink)
+		if two:
+			ty += fs + 1.0
+		if sub_on:
 			# (as big as the name, never under 10: "+3%" was 9 px, overnight UI review 2026-12-05)
 			_canvas.draw_string(_tfont, Vector2(p.x - 90.0 * z, ty + fs + 2.0 * z), sub, HORIZONTAL_ALIGNMENT_CENTER, 180.0 * z, maxi(fs, SUB_MIN_FS), sub_ink)
+
+# the plate behind a node's words: the page's dark, most of the way opaque, softly rounded (one box, re-used)
+var _plate_sb: StyleBoxFlat
+func _label_plate(z: float) -> StyleBoxFlat:
+	if _plate_sb == null:
+		_plate_sb = StyleBoxFlat.new()
+		_plate_sb.bg_color = Color(UIKit.T_BG, 0.74)
+		_plate_sb.anti_aliasing = true
+	_plate_sb.set_corner_radius_all(maxi(roundi(6.0 * z), 2))
+	return _plate_sb
 
 # under a step node (only once it is open): its WHOLE gain ("+5%"), the same number open, part-way and done (review:
 # a next-level number in the same spot read as the node's total); how far along it is shows in the pips, and each

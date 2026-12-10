@@ -554,3 +554,149 @@ static func upgrade_value(l: Label, from_text: String, to_text: String) -> Strin
 			l.tree_entered.connect(go, CONNECT_ONE_SHOT)
 	upgrade_fx(l, delta)
 	return delta
+
+# =============================================================================================== price
+# THE ONE PRICE PATTERN (10 Dec, key "w1_prep"; AUDIT-au_base.md finding 1; REVIEW-w1_prep.md). Every page that sells an
+# upgrade says "what it gives, what it costs, do I have it" the same way, top to bottom:
+#   price_gain    the gain on ONE line above the button, in upgrade green: "ATK +6%  →  +12%"
+#   price_pills   the PARTS it asks for as pills right above the button, only what is NEEDED: its picture, the number and
+#                 a tick when met; red "have/need" only when short. A tap on a pill: "Where to find it" (sources.gd)
+#   price_btn     the gold button = the verb + the coin picture + the number ("UPGRADE (coin) 120"); no coins = the verb
+#   price_block   the three in that order in one column (any of them may be left out)
+# In use on: the Weapon page (UPGRADE, mastery, chip BUY), the Star Chart, the Research bench, the Drone card (LEVEL UP,
+# a chassis UNLOCK) and the Forge's needs card (its gold button already read verb + coin + number).
+# NOT YET on the Base card (base_tab.gd _pod_card / _fill_building: the file was locked while this was built): there,
+# swap TabKit.need_chips for TabKit.price_pills and host._level_up_btn for TabKit.price_btn. The Hero card's own
+# LEVEL UP (gear.gd _paint_hero) still carries its gain inside the button (UIStates.action_gets).
+const PRICE_BTN_H := 56.0
+const PRICE_BTN_PX := 18
+
+# ONE PART PILL: met = picture, the number needed, a green tick; short = picture and "have/need" in warning red
+static func price_pill(id: String, have: int, need: int, ok_always: bool = false) -> PanelContainer:
+	var ok: bool = have >= need or ok_always
+	var p := PanelContainer.new()
+	p.name = "Price_" + id
+	p.add_theme_stylebox_override("panel", UIKit.pill(UIKit.T_INSET, 13, Vector2(10, 4)))
+	var row := UIKit.iconed(Sources.icon_of(id), UIKit.num(need) if ok else "%s/%s" % [UIKit.num(have), UIKit.num(need)], 13, UIKit.TEXT if ok else PG_SHORT, 18.0)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if ok:
+		var tk := tick(GOOD, 12.0)
+		tk.name = "Met"
+		tk.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(tk)
+	for c in row.get_children():
+		(c as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_child(row)
+	p.set_meta("need_id", id)
+	p.set_meta("need_ok", ok)
+	p.mouse_filter = Control.MOUSE_FILTER_STOP
+	Sources.tap(p, id)
+	p.gui_input.connect(func(ev: InputEvent) -> void:   # (as need_chip: inside a raised sheet the "Where to find it" sheet opens OVER it)
+		if ev is InputEventMouseButton and not (ev as InputEventMouseButton).pressed:
+			var top := Sources._host_of(p).get_node_or_null("SourcesSheet") as Control
+			if top != null:
+				top.z_index = maxi(top.z_index, 60))
+	TouchPad.pad(p)
+	return p
+
+# the pills of a price: {part: n}, read against `save`; an empty row when it asks for no parts
+static func price_pills(save: Dictionary, mats: Dictionary, ok_always: bool = false) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.name = "PricePills"
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 8)
+	for k in mats:
+		var kk := String(k)
+		row.add_child(price_pill(kk, Sources.have(save, kk), int(mats[k]), ok_always))
+	return row
+
+# the gain line: "ATK +6%  →  +12%" (have "" = the gain alone: "Bolt damage +1.5%")
+static func price_gain(have: String, gets: String) -> Label:
+	var l := UIStates.next_line(("%s  %s  %s" % [have, ARROW, gets]) if have != "" else gets, GOOD)
+	l.name = "PriceGain"
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	return l
+
+# THE GOLD BUTTON: the verb, the coin picture, the number. coins <= 0: the verb alone. Dark when `off` (the kit pales
+# its ink and gives the coin its colours back); `short` = short of the coins: the number reads warning red on the dark
+# button. Meta "verb" / "cost" = its two labels (a page may re-word them).
+static func price_btn(verb: String, coins: int, off: bool = false, short: bool = false) -> Button:
+	var b := UIKit.gold_button("", PRICE_BTN_PX)
+	b.name = "PriceBtn"
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.custom_minimum_size = Vector2(0, PRICE_BTN_H)
+	var box := HBoxContainer.new()
+	box.name = "LevelCost"   # (the name UIStates.action_gets looks for, should a page still put a line in the button)
+	box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation", 8)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var vl := UIKit.title(verb, PRICE_BTN_PX, UIKit.GOLD_INK)
+	vl.name = "Verb"
+	box.add_child(vl)
+	b.set_meta("verb", vl)
+	if coins > 0:
+		var sp := Control.new()
+		sp.custom_minimum_size = Vector2(4, 0)
+		sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		box.add_child(sp)
+		var ic := pic(UIKit.ic("ic_coin", "ui_coin"), float(PRICE_BTN_PX) + 4.0)
+		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		ic.modulate = UIKit.COIN_ON_GOLD   # a gold coin on a gold button: tinted dark so it shows
+		ic.set_meta("on_gold", true)
+		box.add_child(ic)
+		var cl := UIKit.title(UIKit.num(coins), PRICE_BTN_PX, UIKit.GOLD_INK)
+		cl.name = "Cost"
+		if short:
+			cl.set_meta("short", true)
+		box.add_child(cl)
+		b.set_meta("cost", cl)
+	b.add_child(box)
+	UIStates.gold_corners(b)   # a page's ONE main action wears the shared kit's small gold corners
+	b.disabled = off
+	b.draw.connect(func() -> void:
+		if bool(b.get_meta("short_red", false)) == b.disabled:
+			return
+		b.set_meta("short_red", b.disabled)
+		var c := box.get_node_or_null("Cost") as Label
+		if c != null and b.disabled:   # (lit again, the kit gives every label its own ink back)
+			c.add_theme_color_override("font_color", PG_SHORT if c.has_meta("short") else UIKit.T_TEXT2))
+	return b
+
+# the wallet changed under a price_btn that stays on the page: is it short of its coins now? (its number re-reads)
+static func price_btn_short(b: Button, short: bool) -> void:
+	if b == null or not is_instance_valid(b) or not b.has_meta("cost"):
+		return
+	var c := b.get_meta("cost") as Label
+	if c == null or not is_instance_valid(c):
+		return
+	if short:
+		c.set_meta("short", true)
+	elif c.has_meta("short"):
+		c.remove_meta("short")
+	b.set_meta("short_red", not b.disabled)
+	b.queue_redraw()
+
+# THE THREE IN ORDER. o: have / gets (the gain line), mats {part: n} + save (+ ok_always), btn (the caller's own
+# button), or verb + coins (+ off, short) to have one made. Returns the column; meta "btn", "gain", "pills".
+static func price_block(o: Dictionary) -> VBoxContainer:
+	var v := VBoxContainer.new()
+	v.name = "PriceBlock"
+	v.add_theme_constant_override("separation", int(o.get("sep", 8)))
+	var gain: Label = null
+	if String(o.get("gets", "")) != "":
+		gain = price_gain(String(o.get("have", "")), String(o.gets))
+		v.add_child(gain)
+	var pills: HBoxContainer = null
+	var mats: Dictionary = o.get("mats", {})
+	if not mats.is_empty():
+		pills = price_pills(o.get("save", {}), mats, bool(o.get("ok_always", false)))
+		v.add_child(pills)
+	var b: Button = o.get("btn", null)
+	if b == null:
+		b = price_btn(String(o.get("verb", "")), int(o.get("coins", 0)), bool(o.get("off", false)), bool(o.get("short", false)))
+	v.add_child(b)
+	v.set_meta("btn", b)
+	v.set_meta("gain", gain)
+	v.set_meta("pills", pills)
+	return v
