@@ -731,70 +731,14 @@ func _gift_strip() -> void:
 	card.add_child(v)
 	_page.add_child(card)
 
-# one day of the daily gifts: "Today" / "Day n" over what it pays (icon and amount), a MYSTERY POD on days 7, 14, 21,
-# 28 and 30, a tick once taken. `k` counts from the round's day 1 (past 30 = the next round's days). Today's cell, when
-# its gift is ready, claims it (gold = the page's gold thing, else a gold edge, and it breathes); other cells pass the
-# tap through to what holds them (the card opens the drawer; in the drawer nothing happens).
+# one day of the daily gifts (DailyGifts.day_cell: the drawing is shared with Home's new-day box, pn_home). Today's
+# cell, when its gift is ready, claims it (gold = the page's gold thing, else a gold edge, and it breathes); other
+# cells pass the tap through to what holds them (the card opens the drawer; in the drawer nothing happens).
 func _gift_day(view: Dictionary, k: int, h: float, gold: bool = false, on_tap: Callable = Callable()) -> Button:
-	var rd: int = ((k - 1) % Monthly.DAYS) + 1
-	var is_today: bool = k == int(view.today)
-	var ready: bool = is_today and bool(view.claimable)
-	var done: bool = k <= int(view.base)
-	var myst: bool = Monthly.mystery(k, view)
-	var b := Button.new()
-	b.name = "GiftToday" if is_today else "GiftDay%d" % k
-	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b.custom_minimum_size = Vector2(0, h)
-	b.focus_mode = Control.FOCUS_NONE
-	b.tooltip_text = "" if myst else Progress.reward_text(Monthly.gift_on(view, k))
-	var fill: Color = UIKit.GOLD if gold else (Color(0.11, 0.086, 0.25) if myst else Color(0.075, 0.122, 0.208))
-	var edge := Color(0, 0, 0, 0)
-	var ew := 0
-	if ready and not gold:
-		edge = UIKit.GOLD
-		ew = 2
-	elif myst and not done:
-		edge = Color(1.0, 0.78, 0.32, 0.85) if rd == Monthly.DAYS else Color(0.63, 0.48, 1.0, 0.85)   # (the big day in gold)
-		ew = 1
-	var bs := UIKit.box(fill, edge, 12, ew)
-	bs.set_content_margin_all(2)
-	for st in ["normal", "hover", "pressed", "disabled"]:
-		b.add_theme_stylebox_override(st, bs)
-	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	var v := VBoxContainer.new()
-	v.set_anchors_preset(Control.PRESET_FULL_RECT)
-	v.offset_top = 5.0
-	v.offset_bottom = -5.0
-	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	v.add_theme_constant_override("separation", 1)
-	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var tag := UIKit.label("Today" if is_today else "Day %d" % rd, 10, UIKit.GOLD_INK if gold else (UIKit.GOLD if is_today else UIKit.SOFT), HORIZONTAL_ALIGNMENT_CENTER)
-	UIKit.fit(tag)
-	v.add_child(tag)
-	if done:
-		v.add_child(UIKit.title("✓", 18, UIKit.T_UPGRADE, HORIZONTAL_ALIGNMENT_CENTER))
-		b.modulate.a = 0.55
-	elif myst:
-		v.add_child(_mystery_pic(k, h * 0.62))
-	else:
-		var r: Dictionary = Monthly.gift_on(view, k)
-		var ci := TextureRect.new()
-		ci.texture = UIKit.ic("ic_crystal", "ui_crystal") if r.has("crystals") else UIKit.ic("ic_coin", "ui_coin")
-		ci.custom_minimum_size = Vector2(0, h * 0.32)
-		ci.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		ci.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		ci.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		v.add_child(ci)
-		var amount: int = int(r.get("crystals", r.get("coins", 0)))
-		v.add_child(UIKit.title(UIKit.num(amount), 12, UIKit.GOLD_INK if gold else (UIKit.GOLD if ready else UIKit.TEXT), HORIZONTAL_ALIGNMENT_CENTER))
-	b.add_child(v)
-	if ready:
+	var b := DailyGifts.day_cell(view, k, h, gold)
+	if bool(b.get_meta("ready", false)):
 		_gift_btn = b
 		b.pressed.connect(on_tap if on_tap.is_valid() else _claim_today)
-		UIKit.press_fx(b)
-		UIKit.breathe(b, 1.05)   # (Rudy: highlight what is not collected)
-	else:
-		b.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return b
 
 # a 30-day prize still waiting (its choice was put off): the mystery pod of its day with CLAIM
@@ -830,29 +774,9 @@ func _gift_prize(mark: int, owed: int, h: float, in_drawer: Control = null) -> B
 	UIKit.press_fx(b)
 	return b
 
-# the mystery pod of a day: the pod it opens as (Luna's closed Epic pod; the Legendary one for day 30), a little
-# dimmed like a pod still locked, with a "?" on it. (Day 21 shows the Epic pod and opens Legendary: a surprise too.)
+# the mystery pod of a day (DailyGifts.mystery_pic)
 func _mystery_pic(k: int, h: float) -> Control:
-	var rd: int = ((k - 1) % Monthly.DAYS) + 1
-	var t := "l" if rd == Monthly.DAYS else "e"
-	var holder := Control.new()
-	holder.custom_minimum_size = Vector2(0, h)
-	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var tr := TextureRect.new()
-	tr.texture = HomeProp.pic_crop(t, UIKit.ic("chest2_%s_closed" % t, "ic_chest_%s" % t))
-	tr.set_anchors_preset(Control.PRESET_FULL_RECT)
-	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	tr.modulate = Color(0.8, 0.78, 0.9)
-	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	holder.add_child(tr)
-	var q := UIKit.title("?", int(clampf(h * 0.42, 16.0, 34.0)), Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
-	q.set_anchors_preset(Control.PRESET_FULL_RECT)
-	q.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	q.add_theme_constant_override("outline_size", 6)
-	q.add_theme_color_override("font_outline_color", Color(0.1, 0.05, 0.22))
-	holder.add_child(q)
-	return holder
+	return DailyGifts.mystery_pic(k, h)
 
 # THE 30-DAY DRAWER: the whole month in weeks of seven, each week ending on its mystery pod, then day 29 and the
 # big day 30. Today's cell (and the one gold button, when today's gift is ready) claims it; a waiting prize's day
@@ -901,40 +825,12 @@ func _gifts_drawer() -> void:
 	UIKit.fade_rows(weeks)
 	# (the cells are sized above so the month fills the phone)
 
-# today's daily gift: a plain day shows what it gave (the Rewards card); a mystery day opens a pod with everything
-# the day pays: its daily gift plus, on 7 / 21, the 30-day prize (keycards and coins; the Legendary pod's items), and
-# on 14 / 30, after the pod, the choice of an Epic chip / a hero (the surprise). A day of the week's big daily gift
-# (Monthly.mystery) is that gift in a pod.
+# today's daily gift (DailyGifts.claim_today: the claim and its reveal are shared with Home's new-day box, pn_home):
+# a plain day shows the Rewards card, a mystery day opens a pod; on 14 / 30 the choice (_month_pick) follows the pod.
 func _claim_today() -> void:
 	d = Progress.read()
-	var view := Monthly.round_view(d)
-	if not bool(view.claimable):
-		return
-	var k: int = int(view.today)
-	var got := Progress.claim_attend(d)   # (also the day on the 30-day track: Monthly.note_claim)
-	if got.is_empty():
-		return
-	if not Monthly.mystery(k, view):
-		Progress.write(d)
-		Rewards.card(self, "Daily gift", got, {"save": d})   # MEDIUM (rewards.gd; it plays the claim sound)
+	if DailyGifts.claim_today(self, d, _month_pick):
 		_fill()
-		return
-	var reward: Dictionary = got.duplicate(true)
-	var after := Callable()
-	if Monthly.MARKS.has(k) and Monthly.owed_n(d, k) > 0:
-		var opts := Monthly.options(d, k)
-		if not opts.is_empty():   # 14 / 30: choose, once the pod has shown the day's gift
-			after = func(): _month_pick(k, opts)
-		else:
-			var prize := Monthly.claim(d, k)
-			if prize.has("chest"):   # 21: the Legendary pod's items and the day's gift, in one opening
-				reward = Dictionary(prize.chest).duplicate(true)
-				reward["items"] = Array(reward.get("items", [])) + Rewards.items(got)
-			elif prize.has("reward"):
-				reward = Rewards.sum([got, Dictionary(prize.reward)])
-	Progress.write(d)
-	ChestReveal.show(self, Monthly.pod_tier(k), reward, after, {"save": d, "title": "DAY %d GIFT" % k, "paid": "free"})
-	_fill()
 
 # is day `day` (1..7) of the daily gift week taken? `at` = Progress.attend(). Once today's gift is claimed, every
 # day up to it is (the day 7 is claimed `next` has wrapped to 1: that is the whole week done, not none of it; until
@@ -1819,12 +1715,16 @@ func _fill_pods() -> void:
 		var kc: Dictionary = KEY_CHESTS[String(tier)]
 		if bool(kc.get("free", false)) and free_left_s(d, "chest_" + String(tier), DAY_S) == 0:
 			_gold_pod = true
+	var big_beacon := BeaconPage.home_open(d)   # (pn_home: the Recruit banner heads the tab once the beacon stands on Home)
+	if big_beacon:
+		_page.add_child(_beacon_banner())
 	_gift_strip()
 	_page.add_child(UIKit.header("Supply pods"))
 	var mats := Materials.read(d)
 	for tier in CHEST_ORDER:
 		_page.add_child(_chest_card(String(tier), mats))
-	_page.add_child(_beacon_link())   # (beacons live on their own platform now: a small link, after the pods)
+	if not big_beacon:
+		_page.add_child(_beacon_link())   # (before its stage: the small link, after the pods, as it was)
 	_fill_stage_bundles()
 	_page.add_child(_code_line())
 
@@ -2566,3 +2466,110 @@ func _beacon_link() -> Button:
 	b.pressed.connect(func(): BeaconPage.go(self, "NavStore"))
 	return b
 
+
+# ------------------------------------------------------------------ THE RECRUIT BANNER (pn_home, 10 Dec 2026)
+# Rudy's play note 18: "it shouldn't be just a small square or small box in the Store. It's a very important aspect of
+# the game": the Recruit Beacon heads the Store's first tab as ONE wide picture card, Luna's beacon platform (the disc
+# and its ring, cut from backdrops/beacon_platform.webp) with her beacon standing on it (BeaconProp: its glow and its
+# count badge, as on Home). A tap opens the Recruit page (beacon_page.gd: the opening, the odds, the history, every
+# price: nothing of fair.gd is shown or changed here). It shows from the stage the beacon stands on Home
+# (BeaconPage.home_open: stage 11, the first-hour ladder); before that the old small link keeps its place below the pods.
+const BANNER_H := 210.0   # (448 wide on a phone: the cut below, whole)
+func _beacon_banner() -> Button:
+	var held := BeaconPage.held_all(d)
+	var b := Button.new()
+	b.name = "RecruitBanner"
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.custom_minimum_size = Vector2(0, BANNER_H)
+	b.focus_mode = Control.FOCUS_NONE
+	for st in ["normal", "hover", "pressed", "disabled", "focus"]:
+		b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+	var art := BeaconBanner.new()
+	art.name = "Art"
+	art.set_anchors_preset(Control.PRESET_FULL_RECT)
+	b.add_child(art)
+	var prop := BeaconProp.new()   # Luna's beacon on the disc (it glows and wears its count while beacons wait)
+	prop.name = "Prop"
+	b.add_child(prop)
+	var place := func() -> void:
+		if not is_instance_valid(prop) or not is_instance_valid(art):
+			return
+		var pr: Rect2 = art.pic_rect()
+		var box := Vector2(BANNER_H * 0.6, BANNER_H * 0.62)
+		prop.size = box
+		prop.position = Vector2(pr.position.x + pr.size.x * BeaconBanner.STAND.x - box.x * 0.5, pr.size.y * BeaconBanner.STAND.y - box.y).round()
+	b.resized.connect(place)
+	place.call()
+	prop.set_state(d)
+	var v := VBoxContainer.new()
+	v.set_anchors_preset(Control.PRESET_FULL_RECT)
+	v.offset_left = 18.0
+	v.offset_top = 16.0
+	v.offset_right = -18.0
+	v.offset_bottom = -14.0
+	v.add_theme_constant_override("separation", 2)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var t := UIKit.title("RECRUIT", 26, UIKit.TEXT)
+	t.name = "Title"
+	v.add_child(t)
+	var line := UIKit.label("%d beacon%s ready" % [held, "" if held == 1 else "s"] if held > 0 else "Call new heroes", 13, UIKit.GOLD if held > 0 else UIKit.SOFT)
+	line.name = "Line"
+	v.add_child(line)
+	var gap := Control.new()
+	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(gap)
+	var go := UIKit.title("OPEN  ›", 14, UIKit.CYAN)
+	go.name = "Go"
+	v.add_child(go)
+	b.add_child(v)
+	b.pressed.connect(func(): BeaconPage.go(self, "NavStore"))
+	UIKit.press_fx(b)
+	return b
+
+# the banner's picture: Luna's platform cut to its disc, placed at the card's right (the whole card on a phone), its
+# left side fading into the card so the words read. Code only places, crops and fades her picture.
+class BeaconBanner extends Control:
+	const SLICE := Rect2(0, 850, 960, 450)      # the disc and its cyan ring on her 960 x 1440 picture
+	const STAND := Vector2(0.502, 0.60)          # where the beacon's foot stands, as shares of the cut (the disc's middle)
+	const RADIUS := 24.0
+	const DARK := Color(0.035, 0.06, 0.105)
+	const FADE := 0.62                           # the share of the picture's width its left fade runs over
+	var _tex: Texture2D
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_tex = load(BeaconPage.PLATFORM)
+		resized.connect(queue_redraw)
+	# where the picture lies in the card: as tall as the card, at its right; never wider than the card
+	func pic_rect() -> Rect2:
+		var w := minf(size.x, size.y * SLICE.size.x / SLICE.size.y)
+		return Rect2(size.x - w, 0.0, w, size.y)
+	static func rounded(r: Rect2, rad: float) -> PackedVector2Array:
+		var pts := PackedVector2Array()
+		var cs: Array = [r.position + Vector2(rad, rad), Vector2(r.end.x - rad, r.position.y + rad), r.end - Vector2(rad, rad), Vector2(r.position.x + rad, r.end.y - rad)]
+		for ci in 4:
+			for s in 7:
+				pts.append((cs[ci] as Vector2) + Vector2.from_angle(PI + PI * 0.5 * ci + PI * 0.5 * s / 6.0) * rad)
+		return pts
+	func _draw() -> void:
+		if size.x <= 2.0 * RADIUS or size.y <= 2.0 * RADIUS:
+			return
+		var card := rounded(Rect2(Vector2.ZERO, size), RADIUS)
+		draw_colored_polygon(card, DARK)
+		var pr := pic_rect()
+		if _tex != null:
+			var ts := _tex.get_size()
+			for poly in Geometry2D.intersect_polygons(card, PackedVector2Array([pr.position, Vector2(pr.end.x, pr.position.y), pr.end, Vector2(pr.position.x, pr.end.y)])):
+				var uvs := PackedVector2Array()
+				for p in poly:
+					uvs.append(Vector2((SLICE.position.x + (p.x - pr.position.x) / pr.size.x * SLICE.size.x) / ts.x, (SLICE.position.y + (p.y - pr.position.y) / pr.size.y * SLICE.size.y) / ts.y))
+				draw_colored_polygon(poly, Color.WHITE, uvs, _tex)
+		# the fade: the card's dark over the picture's left, thinning to nothing (one straight ramp)
+		var fx := pr.position.x + pr.size.x * FADE
+		for poly in Geometry2D.intersect_polygons(card, PackedVector2Array([Vector2(pr.position.x - 1.0, 0), Vector2(fx, 0), Vector2(fx, size.y), Vector2(pr.position.x - 1.0, size.y)])):
+			var cols := PackedColorArray()
+			for p in poly:
+				cols.append(Color(DARK, clampf(1.0 - (p.x - pr.position.x) / (fx - pr.position.x), 0.0, 1.0) * 0.94))
+			draw_polygon(poly, cols)
+		card.append(card[0])
+		draw_polyline(card, Color(UIKit.CYAN, 0.4), 1.0, true)

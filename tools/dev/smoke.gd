@@ -299,6 +299,9 @@ func _initialize() -> void:
 	# ---- C2B (COMBAT-PLAN Pass 2, part B: fight feel; REVIEW-c2b.md) ----
 	_check_c2b()
 	# ---- end C2B ----
+	# ---- PN_HOME: the two boxes on opening Home, the Recruit banner in the Store (REVIEW-pn_home.md) ----
+	_check_pn_home()
+	# ---- end PN_HOME ----
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -9223,8 +9226,10 @@ func _check_beacon_platform() -> void:
 	await process_frame
 	await process_frame
 	var page: VBoxContainer = st.get("_page")
-	var link := page.find_child("BeaconLink", true, false) as Button
-	_expect(link != null and link.pressed.get_connections().size() > 0 and page.find_child("BeaconBay", true, false) == null and page.find_child("BeaconOpen1", true, false) == null, "Store: the beacon bay is gone, a small Recruit Beacons link stays")
+	var link := page.find_child("RecruitBanner", true, false) as Button   # (pn_home, 10 Dec: the big banner once the beacon stands on Home)
+	if link == null:
+		link = page.find_child("BeaconLink", true, false) as Button
+	_expect(link != null and link.pressed.get_connections().size() > 0 and page.find_child("BeaconBay", true, false) == null and page.find_child("BeaconOpen1", true, false) == null, "Store: the beacon bay is gone, the way to the Recruit page stays (the banner, or the small link before its stage)")
 	# (review 2026-12-05) "where do I get this" sends beacon lines to the platform, not to the Store's pods
 	var to_store := ""
 	for sid in ["beacon", "shards:frost"]:
@@ -19075,3 +19080,135 @@ func _check_strand() -> void:
 	bn.free()
 	print("strand: checked (%d failures); brightest tenth as drawn: strand %.2f, knot %.2f; on average: strand %.2f, knot %.2f; solid %.0f%%, clear %.0f%%" % [fails - f0, ls.y, lc.y, ls.x, lc.x, solid / area * 100.0, clear / area * 100.0])
 # ==== END STRAND ====
+
+# ==== PN_HOME (REVIEW-pn_home.md; Rudy's play notes 18-20 of 10 Dec): the two boxes on opening Home (today's daily
+# gift as seven days, a full Patrol store) and the Recruit banner heading the Store's first tab ====
+func _check_pn_home() -> void:
+	var f0 := fails
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	var HUB: GDScript = load("res://hub.gd")
+	var hsrc := FileAccess.get_file_as_string("res://hub.gd")
+	var ssrc := FileAccess.get_file_as_string("res://store.gd")
+	var sec_at := hsrc.find("# ==== PN_HOME")
+	var sec := hsrc.substr(sec_at, hsrc.find("# ==== END PN_HOME ====") - sec_at)
+	_expect(sec_at > 0 and sec.length() > 1000, "pn_home: hub.gd holds the boxes' section")
+	# ---- the seven days shown: the week of the round that holds today; 29 and 30 show the last seven
+	var wf: Array = []
+	for t in [1, 7, 8, 14, 15, 22, 28, 29, 30, 0, 31]:
+		wf.append(DailyGifts.week_first(int(t)))
+	_expect(wf == [1, 1, 8, 8, 15, 22, 22, 24, 24, 1, 24] and int(DailyGifts.WEEK) == 7, "pn_home: the gift box shows today's week of seven (got %s)" % str(wf))
+	# ---- ONE drawing, ONE claim: the Store and Home both go through DailyGifts; nothing of it is written twice
+	_expect(ssrc.contains("var b := DailyGifts.day_cell(view, k, h, gold)") and ssrc.contains("if DailyGifts.claim_today(self, d, _month_pick):") and ssrc.contains("return DailyGifts.mystery_pic(k, h)")
+		and ssrc.count("Progress.claim_attend(") == 0 and hsrc.count("Progress.claim_attend(") == 0 and FileAccess.get_file_as_string("res://daily_gifts.gd").count("Progress.claim_attend(") == 1,
+		"pn_home: the Store's gift cell, mystery pod and claim are DailyGifts'; the claim is written once in the game")
+	_expect(sec.contains("DailyGifts.day_cell(view, k, BOX_CELL_H)") and sec.contains("DailyGifts.claim_today(self, s, to_store)") and not sec.contains("ATTEND") and not sec.contains("Progress.grant("),
+		"pn_home: Home's gift box draws the Store's cell and claims with the Store's claim; it grants nothing itself")
+	# ---- the cells: seven, one of them today's (the one to tap), the others pass the tap on
+	var s := {"stage_unlocked": 15, "coins": 0}
+	var view := Monthly.round_view(s)
+	var ready_n := 0
+	var deaf_n := 0
+	var tall := true
+	var cells: Array = []
+	for k in range(DailyGifts.week_first(int(view.today)), DailyGifts.week_first(int(view.today)) + DailyGifts.WEEK):
+		var c := DailyGifts.day_cell(view, k, float(HUB.BOX_CELL_H))
+		cells.append(c)
+		if bool(c.get_meta("ready", false)):
+			ready_n += 1
+			tall = tall and c.name == "GiftToday" and c.mouse_filter == Control.MOUSE_FILTER_STOP
+		elif c.mouse_filter == Control.MOUSE_FILTER_IGNORE:
+			deaf_n += 1
+		tall = tall and c.custom_minimum_size.y >= 50.0
+	_expect(cells.size() == 7 and ready_n == 1 and deaf_n == 6 and tall, "pn_home: seven day cells, today's alone takes a tap, each 50 or more tall (ready %d, deaf %d)" % [ready_n, deaf_n])
+	for c in cells:
+		(c as Node).free()
+	# ---- when each box is due
+	var day := Progress.today()
+	_expect(not HUB.box_gift_due({}) and not HUB.box_gift_due({"stage_unlocked": 1}) and not HUB.box_patrol_due({"stage_unlocked": 1, "patrol": {"stored_s": Patrol.CAP_S, "since": Time.get_unix_time_from_system(), "day": day}}),
+		"pn_home: no box before stage 1 is won (a new save, an empty save)")
+	_expect(not HUB.box_gift_due({"stage_unlocked": 2}) and HUB.box_gift_due({"stage_unlocked": 3}) and HUB.box_gift_due({"stage_unlocked": 15, "box_gift_day": day - 1}) and not HUB.box_gift_due({"stage_unlocked": 15, "box_gift_day": day})
+		and not HUB.box_gift_due({"stage_unlocked": 15, "attend": {"day": 2, "last": day}}),
+		"pn_home: the gift box is due from the stage Gifts opens (stage 2 cleared) while today's gift waits; not again the day it was shown; not once the gift is taken; an old save without the key counts as not shown")
+	var full := {"stage_unlocked": 15, "patrol": {"store": {"coins": 500.4}, "stored_s": Patrol.CAP_S, "since": Time.get_unix_time_from_system(), "day": day}}
+	var part := {"stage_unlocked": 15, "patrol": {"stored_s": Patrol.CAP_S - 600.0, "since": Time.get_unix_time_from_system(), "day": day}}
+	var early := {"stage_unlocked": 4, "patrol": {"stored_s": Patrol.CAP_S, "since": Time.get_unix_time_from_system(), "day": day}}
+	var shown := full.duplicate(true)
+	shown["box_patrol_day"] = day
+	_expect(HUB.box_patrol_due(full) and not HUB.box_patrol_due(part) and not HUB.box_patrol_due(early) and not HUB.box_patrol_due(shown) and float(Patrol.CAP_S) == 12.0 * 3600.0,
+		"pn_home: the Patrol box is due only with the store FULL, from the stage Patrol opens, once a day")
+	_expect(String(HUB.BOX_GIFT_KEY) == "box_gift_day" and String(HUB.BOX_PATROL_KEY) == "box_patrol_day" and not hsrc.substr(0, sec_at).contains("box_gift_day") and not ssrc.contains("box_patrol_day"),
+		"pn_home: the two 'shown today' notes are new save keys nothing else reads")
+	# ---- manners: after the visit's moments, never on a visit one took, never over a pop-up, a pod, a guide or a tab
+	var st_at := sec.find("func _boxes_start() -> void:")
+	var q_at := sec.find("func _boxes_quiet() -> bool:")
+	var quiet := sec.substr(q_at, sec.find("\n\n", q_at) - q_at)
+	_expect(st_at > 0 and sec.substr(st_at, 120).contains("if _moment_visit or not is_inside_tree():\n\t\treturn") and quiet.contains("_current_view == null") and quiet.contains("not _popup_open()") and quiet.contains("_modals_up().is_empty()")
+		and quiet.contains("Hints.tour_on(self) == null") and quiet.contains("not _transitioning"),
+		"pn_home: no box on a visit a moment took (resume question, new hero, offer, unlock), nor over a pop-up, a pod opening, a guide or a tab")
+	_expect(hsrc.contains("\tif not tab_wait:\n\t\tget_tree().create_timer(BOX_WAIT).timeout.connect(_boxes_start)") and float(HUB.BOX_WAIT) > 0.7 and float(HUB.BOX_WAIT) > float(HUB.MAP_TOUR_WAIT),
+		"pn_home: the boxes come after the unlock moment (0.7 s) and the map guide have had their turn, and not when Home opens straight onto a tab")
+	var g_at := sec.find("func _gift_box(")
+	var p_at := sec.find("func _patrol_box(")
+	var gift_fn := sec.substr(g_at, sec.find("\nfunc ", g_at + 10) - g_at)
+	var pat_fn := sec.substr(p_at, sec.find("\nfunc ", p_at + 10) - p_at)
+	_expect(sec.find("if box_gift_due(s):\n\t\t_gift_box(s)\n\telse:\n\t\t_patrol_box_try()") > 0 and gift_fn.contains("_patrol_box_soon()") and gift_fn.contains("UIKit.sheet(self,") and pat_fn.contains("UIKit.sheet(self,")
+		and gift_fn.count("\"main\":") == 1 and pat_fn.count("\"main\":") == 1 and not gift_fn.contains("\"lock\"") and not pat_fn.contains("\"lock\"")
+		and gift_fn.contains("s[BOX_GIFT_KEY] = Progress.today()") and pat_fn.contains("s[BOX_PATROL_KEY] = Patrol.today()"),
+		"pn_home: the gift first, then Patrol; each the house sheet with ONE gold button, closed by a tap outside, noted as shown when it shows")
+	# ---- the Patrol box pays through patrol.gd alone: the free collect, and the page's fill at the page's price
+	var c_at := sec.find("func _patrol_box_collect(")
+	var col_fn := sec.substr(c_at, sec.find("\nfunc ", c_at + 10) - c_at)
+	_expect(col_fn.contains("var g := Patrol.claim(s)") and col_fn.contains("Patrol.fill_cost(Patrol.read(s))") and col_fn.contains("var g2 := Patrol.fill(s)") and pat_fn.contains("var cost := Patrol.fill_cost(p)")
+		and pat_fn.contains("if cost > 0 and Energy.update(s) >= cost:") and not sec.contains("PATROL_FILL") and not sec.contains("try_spend") and not sec.contains("Progress.grant("),
+		"pn_home: COLLECT is Patrol.claim; the second button adds Patrol.fill at Patrol.fill_cost, offered only with a fill left today and the Fuel for it; no price of its own")
+	# the same haul as the Patrol page's two buttons, one after the other
+	var a := full.duplicate(true)
+	a["energy"] = 60
+	a["energy_t"] = Time.get_unix_time_from_system()
+	var b := a.duplicate(true)
+	var cost: int = Patrol.fill_cost(Patrol.read(a))
+	var ga := Patrol.claim(a)
+	var gb := Rewards.sum([Patrol.claim(b), Patrol.fill(b)])
+	_expect(cost > 0 and cost == int(Energy.PATROL_FILL[0]) and Energy.update(b) == 60 - cost and Energy.update(a) == 60 and int(gb.get("coins", 0)) >= int(ga.get("coins", 0)) and int(Patrol.read(b).day_fills) == 1 and float(Patrol.read(b).stored_s) < 1.0,
+		"pn_home: 'Collect x2' = the free collect and one fill: it costs the day's first fill price (%d Fuel) and uses one of the day's fills" % cost)
+	# ---- THE RECRUIT BANNER heads the Store's first tab once the beacon stands on Home; the small link before that
+	var fp_at := ssrc.find("func _fill_pods() -> void:")
+	var fp := ssrc.substr(fp_at, ssrc.find("\nfunc ", fp_at + 10) - fp_at)
+	_expect(fp.find("_page.add_child(_beacon_banner())") > 0 and fp.find("_page.add_child(_beacon_banner())") < fp.find("_gift_strip()") and fp.contains("var big_beacon := BeaconPage.home_open(d)")
+		and fp.contains("if not big_beacon:\n\t\t_page.add_child(_beacon_link())"),
+		"pn_home: the Recruit banner is the first thing on the Pods tab from the stage the beacon stands on Home; before it the small link stays under the pods")
+	var STORE: GDScript = load("res://store.gd")
+	var st: Control = STORE.new()
+	st.set("d", {"stage_unlocked": 15, "materials": {"beacon": 3}})
+	var ban: Button = st.call("_beacon_banner")
+	var art: Control = ban.get_node_or_null("Art")
+	var line := ban.find_child("Line", true, false) as Label
+	_expect(ban.name == "RecruitBanner" and ban.custom_minimum_size.y >= 150.0 and art != null and ban.get_node_or_null("Prop") is BeaconProp and (ban.get_node("Prop") as BeaconProp).held == 3
+		and line != null and line.text == "3 beacons ready" and ban.pressed.get_connections().size() >= 1,
+		"pn_home: the banner is a big card (%.0f tall) with Luna's beacon and its count, and it is a button" % ban.custom_minimum_size.y)
+	# her platform picture, placed and cropped only
+	var bb = STORE.BeaconBanner.new()
+	bb.size = Vector2(448, float(STORE.BANNER_H))
+	var r_phone: Rect2 = bb.pic_rect()
+	bb.size = Vector2(832, float(STORE.BANNER_H))
+	var r_wide: Rect2 = bb.pic_rect()
+	var sl: Rect2 = STORE.BeaconBanner.SLICE
+	var ptex := load(BeaconPage.PLATFORM) as Texture2D
+	_expect(ptex != null and sl.end.x <= ptex.get_width() and sl.end.y <= ptex.get_height() and is_equal_approx(r_phone.size.x, 448.0) and is_equal_approx(r_phone.position.x, 0.0)
+		and r_wide.size.x < 832.0 and is_equal_approx(r_wide.end.x, 832.0) and absf(r_wide.size.x / r_wide.size.y - sl.size.x / sl.size.y) < 0.01 and absf(448.0 / float(STORE.BANNER_H) - sl.size.x / sl.size.y) < 0.01,
+		"pn_home: the banner's picture is Luna's beacon platform, cut to its disc: the whole card on a phone, never stretched on a wide screen (at the card's right)")
+	bb.free()
+	ban.free()
+	st.free()
+	var bn_at := ssrc.find("func _beacon_banner() -> Button:")
+	var bn := ssrc.substr(bn_at, ssrc.find("\n# the banner's picture", bn_at) - bn_at)
+	_expect(bn.contains("b.pressed.connect(func(): BeaconPage.go(self, \"NavStore\"))") and not bn.contains("Fair.") and not bn.contains("price") and not bn.contains("Beacons.open(") and not bn.contains("draw_"),
+		"pn_home: the banner only opens the Recruit page (Back returns to the Store); it sells nothing and shows no price or odds of its own")
+	# the Recruit page keeps its prices, limits and odds (nothing of beacons.gd / fair.gd was touched)
+	_expect(int(Beacons.PRICE_ONE) == 50 and int(Beacons.PRICE_TEN) == 450 and int(Beacons.PRICE_S_ONE) == 120 and int(Beacons.PRICE_S_TEN) == 1080 and int(Beacons.DAY_ONE) == 10 and int(Beacons.DAY_TEN) == 2 and int(Beacons.LUCK_EVERY) == 100
+		and int(Fair.HISTORY_MAX) == 100 and FileAccess.get_file_as_string("res://beacon_page.gd").contains("func _odds_sheet() -> void:"),
+		"pn_home: Recruit's prices, daily limits, luck counter, history and odds sheet are as they were")
+	DevTools.on = dev0
+	print("pn_home: checked (%d failures); Collect x2 costs %d Fuel; banner %.0f tall" % [fails - f0, cost, float(STORE.BANNER_H)])
+# ==== END PN_HOME ====
