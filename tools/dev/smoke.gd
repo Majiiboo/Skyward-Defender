@@ -312,6 +312,7 @@ func _initialize() -> void:
 	_check_pn_home()
 	# ---- end PN_HOME ----
 	_check_rv_pn_home()   # (the review of pn_home)
+	_check_c6_quests()   # the daily deal: no two tasks of one kind (decision 10.j, REVIEW-c6_quests.md)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -19519,3 +19520,83 @@ func _check_rv_pn_home() -> void:
 		"rv_pn_home: tools/dev/rv_tap_drive.gd stops without an override.cfg of its own save folder")
 	print("rv_pn_home: checked (%d failures)" % [fails - f0])
 # ==== END RV_PN_HOME ====
+
+# ==== C6_QUESTS (decision 10.j, REVIEW-c6_quests.md): the daily deal never holds two tasks of one kind ====
+func _check_c6_quests() -> void:
+	var f0 := fails
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	var day0 := Progress.today()
+	var rich := {"stage_unlocked": 40, "unlocks_kept": [], "unlocks_v": Unlocks.TABLE_V}
+	var mid := {"stage_unlocked": 7, "unlocks_kept": [], "unlocks_v": Unlocks.TABLE_V}
+	var early := {"stage_unlocked": 3, "unlocks_kept": [], "unlocks_v": Unlocks.TABLE_V}
+	_expect(Progress.daily_pool(rich).size() == 14 and Progress.daily_pool(mid).size() == 13 and Progress.daily_pool(early).size() == 6,
+		"c6_quests: the open tasks are 6 (new player), 13 (Base open) and 14 (Forge open) as before")
+	var coins := 0.0
+	var crystals := 0.0
+	var days := 600
+	for sv: Dictionary in [rich, mid]:
+		var pool_ids: Array = []
+		for m in Progress.daily_pool(sv):
+			pool_ids.append(m.id)
+		var bad := 0
+		for i in days:
+			var ids := Progress.deal_daily(sv, day0 + i)
+			var kinds := {}
+			var seen := {}
+			for id in ids:
+				seen[id] = true
+				if not pool_ids.has(id):
+					bad += 1
+				for m in Progress.DAILY_POOL:
+					if m.id == id:
+						kinds[Progress.daily_kind(m)] = true
+						if sv == rich:
+							coins += float(Dictionary(m.reward).get("coins", 0))
+							crystals += float(Dictionary(m.reward).get("crystals", 0))
+			if ids.size() != Progress.DAILY_COUNT or seen.size() != ids.size() or kinds.size() != ids.size() or ids != Progress.deal_daily(sv, day0 + i):
+				bad += 1
+		_expect(bad == 0, "c6_quests: %d days at stage %d: eight open tasks a day, none twice, no two of one kind, the same when asked again (%d bad)" % [days, int(sv.stage_unlocked), bad])
+	# a full day pays what it did on average (old draw: every task 8 days in 14)
+	var pool_coins := 0.0
+	var pool_cr := 0.0
+	for m in Progress.DAILY_POOL:
+		pool_coins += float(Dictionary(m.reward).get("coins", 0))
+		pool_cr += float(Dictionary(m.reward).get("crystals", 0))
+	var was_coins := pool_coins * 8.0 / 14.0
+	var was_cr := pool_cr * 8.0 / 14.0
+	_expect(absf(coins / days - was_coins) < was_coins * 0.03 and absf(crystals / days - was_cr) < was_cr * 0.10,
+		"c6_quests: a rich save's full day pays %.0f coins and %.2f crystals on average (before: %.0f and %.2f)" % [coins / days, crystals / days, was_coins, was_cr])
+	var ch := Progress.daily_chances(Progress.daily_pool(rich))
+	var sum := 0.0
+	for k in ch.kinds:
+		sum += float(ch.kinds[k])
+	_expect(absf(sum - 8.0) < 0.0001 and is_equal_approx(float(ch.kinds["kills"]), 1.0) and is_equal_approx(float(ch.kinds["bosses_any"]), 8.0 / 14.0) and float(ch.lean) > 0.3 and float(ch.lean) < 0.8,
+		"c6_quests: the chances add up to the day's eight; a crystal task keeps 8 in 14; the lean is a real chance")
+	# no reward amount moved
+	_expect(int(pool_coins) == 825 and int(pool_cr) == 8 and Progress.DAILY_COUNT == 8 and int(Progress.DAILY_ALL_BONUS.coins) == 200 and int(Progress.DAILY_ALL_BONUS.crystals) == 10 and Progress.DAILY_KEY_AT == 3,
+		"c6_quests: every daily reward, the count, the all-done bonus and the keycard step are as they were")
+	# a new player's six tasks: dealt exactly as the old draw dealt them
+	var same := true
+	for i in 50:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = (day0 + i) * 7919
+		var pool: Array = Progress.daily_pool(early)
+		var old: Array = []
+		while old.size() < Progress.DAILY_COUNT and not pool.is_empty():
+			old.append(pool.pop_at(rng.randi() % pool.size()).id)
+		same = same and old == Progress.deal_daily(early, day0 + i)
+	_expect(same, "c6_quests: a new player's day (six tasks, four kinds) is dealt exactly as before")
+	# a day already dealt stays as dealt (twins and all); the rule starts with the next deal
+	var held := {"stage_unlocked": 40, "unlocks_kept": [], "unlocks_v": Unlocks.TABLE_V,
+		"daily": {"day": day0, "ids": ["d_kill40", "d_kill120", "d_stage2", "d_stage5"], "base": {}, "claimed": ["d_kill40"]}}
+	var got := Progress.daily(held)
+	_expect(got.size() == 4 and Array(held.daily.ids) == ["d_kill40", "d_kill120", "d_stage2", "d_stage5"] and Array(held.daily.claimed) == ["d_kill40"],
+		"c6_quests: a day already dealt in a save keeps its tasks and its claims")
+	held.daily.day = day0 - 1
+	Progress.daily(held)
+	_expect(Array(held.daily.ids) == Progress.deal_daily(held, day0) and Array(held.daily.claimed).is_empty(),
+		"c6_quests: the next day is dealt by the new rule")
+	DevTools.on = dev0
+	print("c6_quests: checked (%d failures); rich day %.0f coins, %.2f crystals; lean %.2f" % [fails - f0, coins / days, crystals / days, float(ch.lean)])
+# ==== END C6_QUESTS ====

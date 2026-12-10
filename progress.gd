@@ -250,7 +250,7 @@ static func stat(d: Dictionary, key: String) -> float:
 static func today() -> int:
 	return int(Time.get_unix_time_from_system() / 86400.0)
 
-# New day: pick 5 missions by the day number, and remember today's starting values.
+# New day: deal the day's quests (deal_daily) by the day number, and remember today's starting values.
 static func _roll_daily(d: Dictionary) -> void:
 	var day := today()
 	var dl: Dictionary = d.get("daily", {})
@@ -259,23 +259,164 @@ static func _roll_daily(d: Dictionary) -> void:
 		dl = {}
 	if dl.has("ids") and int(dl.get("day", -1)) >= day:   # ">=": a clock set back does not roll (and pay) the same day's quests again
 		return
-	var rng := RandomNumberGenerator.new()
-	rng.seed = day * 7919
-	var pool: Array = []   # only tasks whose page is open to this player ("needs" = an Unlocks id)
+	var ids := deal_daily(d, day)
+	var base := {}
+	for m in DAILY_POOL:
+		base[m.stat] = stat(d, m.stat)
+	d["daily"] = {"day": day, "ids": ids, "base": base, "claimed": []}
+
+# the tasks this save can be dealt: only tasks whose page is open to this player ("needs" = an Unlocks id)
+static func daily_pool(d: Dictionary) -> Array:
+	var pool: Array = []
 	var fresh := int(d.get("stage_unlocked", 1)) < DAILY_NEW_UNTIL   # a new player: only tasks he understands (first-hour audit)
 	for m0 in DAILY_POOL:
 		if fresh and not DAILY_NEW.has(String(m0.id)):
 			continue
 		if not m0.has("needs") or Unlocks.open(d, String(m0.needs)):
 			pool.append(m0)
+	return pool
+
+# a task's KIND is the thing it counts (its "stat"): "Destroy 40 enemies" and "Destroy 120 enemies" are one kind
+static func daily_kind(m: Dictionary) -> String:
+	return String(m.stat)
+
+# THE DAY'S DEAL (decision 10.j, Rudy 10 Dec: never two tasks of the same kind on one day; REVIEW-c6_quests.md).
+# The ids of day `day` for this save (the same for every save with the same open tasks). Nothing is written.
+#  - a pool no bigger than the day (a new player's six tasks): all of it, exactly as before (the day cannot be
+#    filled without a twin, and dealing everything is the least repeating that still fills it).
+#  - otherwise one task a kind. So that a full day PAYS what it did on average, the chances come from the pool
+#    (daily_chances): a kind with two tasks is dealt as often as its two tasks were together (always, today) and
+#    leans to its smaller task just enough that the day's coins come out the same; a task that pays crystals keeps
+#    the chance it had (slots / pool); the other single tasks share the slots that are left.
+#  - fewer kinds than slots in a bigger pool (no such pool today): one of every kind, then the kinds dealt least.
+static func deal_daily(d: Dictionary, day: int) -> Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = day * 7919
+	var pool := daily_pool(d)
 	var ids: Array = []
-	while ids.size() < DAILY_COUNT and not pool.is_empty():
-		var m: Dictionary = pool.pop_at(rng.randi() % pool.size())
-		ids.append(m.id)
-	var base := {}
-	for m in DAILY_POOL:
-		base[m.stat] = stat(d, m.stat)
-	d["daily"] = {"day": day, "ids": ids, "base": base, "claimed": []}
+	if pool.size() <= DAILY_COUNT:   # (the old draw, call for call: such a day is dealt as it always was)
+		while ids.size() < DAILY_COUNT and not pool.is_empty():
+			var m: Dictionary = pool.pop_at(rng.randi() % pool.size())
+			ids.append(m.id)
+		return ids
+	var kinds: Array = []      # kind names, in pool order
+	var members := {}          # kind -> [task, ...], the biggest (by coins) first
+	for m1 in pool:
+		var k := daily_kind(m1)
+		if not members.has(k):
+			members[k] = []
+			kinds.append(k)
+		members[k].append(m1)
+	for k1 in kinds:
+		members[k1].sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return _d_coins(a) > _d_coins(b))
+	var picked: Array = []     # the kinds dealt
+	var lean := 0.5            # the chance that a kind of several tasks deals its biggest one
+	if kinds.size() >= DAILY_COUNT:
+		var ch := daily_chances(pool)
+		lean = float(ch.lean)
+		# exact chances and exactly DAILY_COUNT kinds: the kinds in a random order laid end to end, each as long as
+		# its chance; one random start, then every whole step along the line lands in one kind (none is longer than 1)
+		_d_shuffle(kinds, rng)
+		var u := rng.randf()
+		var at := 0.0
+		for k2 in kinds:
+			var to := at + float(ch.kinds[k2])
+			if floorf(to - u) > floorf(at - u) and picked.size() < DAILY_COUNT:
+				picked.append(k2)
+			at = to
+		for k3 in kinds:   # (a rounding hair at the end of the line)
+			if picked.size() < DAILY_COUNT and not picked.has(k3):
+				picked.append(k3)
+	else:
+		picked = kinds.duplicate()
+	for k4 in picked:
+		var ms: Array = members[k4]
+		var at_i := 0
+		if ms.size() > 1 and rng.randf() >= lean:
+			at_i = 1 + rng.randi() % (ms.size() - 1)
+		ids.append(ms.pop_at(at_i).id)
+	while ids.size() < DAILY_COUNT:   # fewer kinds than slots: repeat as little as possible
+		var most := 0
+		for k5 in kinds:
+			most = maxi(most, Array(members[k5]).size())
+		if most == 0:
+			break
+		var cand: Array = []
+		for k6 in kinds:
+			if Array(members[k6]).size() == most:   # (the kind with the most tasks left)
+				cand.append(k6)
+		var ms2: Array = members[cand[rng.randi() % cand.size()]]
+		ids.append(ms2.pop_at(rng.randi() % ms2.size()).id)
+	_d_shuffle(ids, rng)
+	return ids
+
+# the chances behind deal_daily, for a pool with at least DAILY_COUNT kinds:
+# {"kinds": {kind: the chance that the kind is dealt}, "lean": the chance that a kind of several tasks deals its biggest}
+static func daily_chances(pool: Array) -> Dictionary:
+	var was := float(DAILY_COUNT) / float(maxi(1, pool.size()))   # every task's chance under the old draw
+	var members := {}
+	for m in pool:
+		var k := daily_kind(m)
+		if not members.has(k):
+			members[k] = []
+		members[k].append(m)
+	var ch := {}
+	var used := 0.0
+	var free: Array = []       # single tasks that pay no crystals: they share what is left
+	var coins_was := 0.0       # a day's coins under the old draw, on average
+	for k1 in members:
+		var ms: Array = members[k1]
+		for m1 in ms:
+			coins_was += was * _d_coins(m1)
+		if ms.size() > 1:
+			ch[k1] = minf(1.0, was * float(ms.size()))
+			used += float(ch[k1])
+		elif int(Dictionary(ms[0].reward).get("crystals", 0)) > 0:
+			ch[k1] = was
+			used += was
+		else:
+			free.append(k1)
+	var each := -1.0 if free.is_empty() else (float(DAILY_COUNT) - used) / float(free.size())
+	if each < 0.0 or each > 1.0:   # (no such pool today) the shares do not fit: every single task the same chance
+		var singles: Array = []
+		used = 0.0
+		for k2 in members:
+			if Array(members[k2]).size() > 1:
+				used += float(ch[k2])
+			else:
+				singles.append(k2)
+		for k3 in singles:
+			ch[k3] = clampf((float(DAILY_COUNT) - used) / float(singles.size()), 0.0, 1.0)
+	else:
+		for k4 in free:
+			ch[k4] = each
+	var coins_fix := 0.0       # the new draw's coins with no lean at all
+	var coins_lean := 0.0      # what a full lean adds
+	for k5 in members:
+		var ms5: Array = members[k5]
+		if ms5.size() == 1:
+			coins_fix += float(ch[k5]) * _d_coins(ms5[0])
+			continue
+		var top := 0.0
+		var rest := 0.0
+		for m5 in ms5:
+			top = maxf(top, _d_coins(m5))
+			rest += _d_coins(m5)
+		rest = (rest - top) / float(ms5.size() - 1)
+		coins_fix += float(ch[k5]) * rest
+		coins_lean += float(ch[k5]) * (top - rest)
+	var lean := 0.5 if coins_lean <= 0.0 else clampf((coins_was - coins_fix) / coins_lean, 0.0, 1.0)
+	return {"kinds": ch, "lean": lean}
+
+static func _d_coins(m: Dictionary) -> float:
+	return float(Dictionary(m.reward).get("coins", 0))
+
+static func _d_shuffle(a: Array, rng: RandomNumberGenerator) -> void:
+	for i in range(a.size() - 1, 0, -1):
+		var j := rng.randi_range(0, i)
+		var t: Variant = a[i]
+		a[i] = a[j]
+		a[j] = t
 
 # today's missions: [{def, progress, done, claimed}]
 static func daily(d: Dictionary) -> Array:
