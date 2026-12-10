@@ -22,7 +22,8 @@ extends RefCounted
 #
 # THE FIRST-HOUR LADDER (SETTLED-2026-12-07.md "FIRST-HOUR FIXES" (c), approved by Rudy 7 Dec): ONE new Home thing a
 # stage, each with ONE moment that says in one sentence what it is for (b). The stage is the one to CLEAR:
-#   2 daily gift, 3 AUTO, 4 Fuel (stages cost from 5), 5 Base, 6 Patrol, 7 Today's Mission (the Core Pulse stays a
+#   1 the Base (10 Dec, the new first minutes: its moment is the guided walk; an older save keeps 5), 2 daily gift,
+#   3 AUTO, 4 Fuel (stages cost from 5), 5 the second base pad (an older save: the Base), 6 Patrol, 7 Today's Mission (the Core Pulse stays a
 #   fight lesson: quiet), 8 Elements, 9 Drone, 10 the second hero + planet 2 (Heroes.boss_gift: its own moment),
 #   11 Recruit Beacon, 12 Element Trials, 13 Daily twists, 14 Forge, 15 Expedition, 16 Research Lab, 17 Season Pass +
 #   the free weekly/monthly packs, 18 Spin and Deals. The Modes keep 7/12/15/20/25/30/35/40.
@@ -55,8 +56,14 @@ const UNLOCKS := {
 	# 4: FUEL (Energy): stage 5 is the first that costs (Energy.FREE_STAGES); its counter shows on Home from now
 	"fuel":      {"stage": 4,  "name": "Fuel", "go": [], "pic": "res://icons/ic_bolt.svg", "where": "home",
 		"text": "Stages cost 5 Fuel; it refills by itself and with every level."},
+	# THE BASE. An OLDER save: the page opens after stage 5 with this moment, as before. A save of the NEW FIRST MINUTES
+	# (first_minutes.gd, 10 Dec): the page opens after stage 1 (stage_for) and its moment is the guided walk itself
+	# (guide_walk.gd "base1"), so this hello is never shown to it (fresh); what stage 5 brings it is "base2" below.
 	"turrets":   {"stage": 5,  "name": "The Base",   "go": ["NavGear", "gear_page", 1], "pic": "ic_base", "where": "heroes",
 		"text": "Your base has a free slot. Build something to help it hold."},
+	# 5, the new first minutes only (open): the second pad, and the first of the two buildings he did not choose
+	"base2":     {"stage": 5,  "name": "Second base pad", "go": ["NavGear", "gear_page", 1], "pic": "ic_base", "where": "heroes",
+		"text": "A second pad is open. Build on it."},
 	"patrol":    {"stage": 6,  "name": "Patrol",    "go": [], "pic": "patrol", "where": "home",
 		"text": "Loot piles up while you are away: come back and collect it."},
 	"daily":     {"stage": 7,  "name": "Today's Mission", "go": ["NavModes", "", 0], "pic": "ic_gift", "where": "modes",
@@ -145,6 +152,13 @@ static func stage_of(id: String) -> int:
 		"twists":   return Promotion.TWIST_FROM - 1   # (the twists ride on stages from TWIST_FROM: the one before is the one to clear)
 	return int(UNLOCKS.get(id, {}).get("stage", 0))
 
+# the same for THIS save: the Base page opens after stage 1 for a save of the new first minutes (FM), after the
+# table's stage for an older one
+static func stage_for(save: Dictionary, id: String) -> int:
+	if id == "turrets" and FM.is_new(save):
+		return FM.OPEN_AFTER
+	return stage_of(id)
+
 # a save played on a build before the first-hour ladder that has not been settled by this one: it keeps the old stages
 # (MOVED_2). Every save that has met Home since 2026-12-02 carries "unlocks_kept"; a new save gets "unlocks_v" with it.
 static func old_rules(save: Dictionary) -> bool:
@@ -158,10 +172,12 @@ static func open(save: Dictionary, id: String) -> bool:
 		id = "trials"   # (the old shared gate's name, still asked by older callers: the Element Trials)
 	if not UNLOCKS.has(id):
 		return true
+	if id == "base2" and not FM.is_new(save):
+		return false   # (an older save met its base at stage 5 with "turrets": this one is not for it)
 	var u: Dictionary = UNLOCKS[id]
 	var su := int(save.get("stage_unlocked", 1))
 	if u.has("stage"):
-		var s := stage_of(id)
+		var s := stage_for(save, id)
 		if not save.has("unlocks_kept") and MOVED_LATER.has(id):
 			s = mini(s, int(MOVED_LATER[id]))   # an old save, not settled yet: the stage it was used to
 		var old2 := old_rules(save)
@@ -214,6 +230,8 @@ static func fresh(save: Dictionary) -> Array:
 	var seen: Array = save.get("seen_new", [])
 	var out: Array = []
 	for id in UNLOCKS:
+		if id == "turrets" and FM.is_new(save):
+			continue   # (the new first minutes: the guided walk IS the Base's moment; never told twice)
 		if open(save, id) and not seen.has(id) and not (SPLIT.has(id) and seen.has(String(SPLIT[id]))) and not bool(UNLOCKS[id].get("quiet", false)):
 			out.append(id)   # (a save that was told about "promotion" is not told about the two halves again)
 	var order: Array = UNLOCKS.keys()
@@ -292,7 +310,7 @@ static func _tex(p: String) -> Texture2D:
 # a base slot, a new planet, the second hero, the next Expedition and the chip rarities, so late in the
 # game the card still has something a few stages away.
 const DRONE_STAGE_GUESS := 9   # (a "level" entry only: the drone opens by stage since the first-hour ladder)
-const NOT_NEXT := ["elements", "fuel", "twists", "gifts", "pods"]   # explainers: their moment tells them, the Next line does not
+const NOT_NEXT := ["elements", "fuel", "twists", "gifts", "pods", "base2"]   # (base2: "New base slot: Slot 2" below names it already)   # explainers: their moment tells them, the Next line does not
 
 static func milestones(save: Dictionary) -> Array:
 	var out: Array = []
@@ -312,13 +330,16 @@ static func milestones(save: Dictionary) -> Array:
 		if u.has("level"):   # the drone: by pilot level; ordered at a guessed stage, never behind you
 			out.append({"id": id, "name": String(u.name), "stage": maxi(DRONE_STAGE_GUESS, cleared + 1) + (1 if plv < int(u.level) - 2 else 0), "when": "pilot Lv.%d" % int(u.level), "pic": pic(id), "where": String(u.get("where", "home"))})
 			continue
-		var s := stage_of(id)
+		var s := stage_for(save, id)
 		out.append({"id": id, "name": String(u.name), "stage": s, "when": "after stage %d" % s, "pic": pic(id), "where": String(u.get("where", "home"))})
-	var have_bld: Dictionary = Base.read(save).levels   # (every base starts with the Shield Generator: never "next" when it stands)
+	var have_bld: Dictionary = Base.read(save).levels   # (an older save's base started with the Shield Generator: never "next" when it stands)
+	var choosing: bool = FM.is_new(save) and FM.picked(save) == ""   # (the first building not chosen yet: "The Base" above names it; the three are ONE choice, not three things to come)
 	# (Rudy's 7 Dec note 6: "Next Radar after stage 20" did not say what Radar is: a building and a slot now say so
 	# themselves, "lead" in place of "Next", with the building's own picture shown as it is, "art")
 	for bid in Base.ORDER:   # a new building (the Base tab)
-		var bf := int(Base.BUILDINGS[bid].from)
+		var bf := Base.from_of(save, String(bid))   # (this save's own stage: the two he did not choose come back after 5 and 8)
+		if choosing and FM.TRIO.has(String(bid)):
+			continue
 		if su <= bf and not have_bld.has(String(bid)):
 			out.append({"id": "bld_" + String(bid), "lead": "New building:", "name": String(Base.BUILDINGS[bid].name), "stage": bf, "when": "after stage %d" % bf, "pic": Base.pic(String(bid)), "art": true, "where": "base"})
 	for i in Base.SLOT_OPENS_AFTER.size():   # a base slot

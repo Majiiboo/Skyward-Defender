@@ -825,6 +825,11 @@ static func theme_of_col(col: Color) -> String:
 			return String(th)
 	return ""
 static var _base_tex := {}
+# THE FIRST MINUTES (first_minutes.gd): set by the caller round draw_core_base, like `wound`, and put back to 0.
+static var fm_sleep := 0.0   # 1 = the whole base asleep (a new save before its first building): the art at SLEEP_V
+static var fm_dark := 0.0    # 1 = the core's own light out (until the fight's lesson): its body at DARK_V
+const SLEEP_V := 0.37        # "dimmed to about 35-40%"
+const DARK_V := 0.8
 
 static func base_art(name: String) -> Texture2D:
 	if not _base_tex.has(name):
@@ -858,6 +863,13 @@ static func _draw_core_art(c: CanvasItem, width: float, base_y: float, t: float,
 	var w_still: bool = bool(ws.get("still", false))
 	var wt: float = float(ws.get("t", t))
 	var crit: bool = hurt and (w_hull < HULL_CRIT or w_fall > 0.0)
+	# THE FIRST MINUTES (fm_sleep / fm_dark, set by the fight and the Base tab's deck round this call): a base asleep is
+	# Luna's own art dimmed to SLEEP_V (no light, no beads, bare pads); a core whose light is still out keeps its body
+	# a little dim. Tint and light only: nothing of hers is redrawn.
+	var az: float = clampf(fm_sleep, 0.0, 1.0)
+	var dk: float = clampf(fm_dark, 0.0, 1.0)
+	var body_v: float = lerpf(1.0, SLEEP_V / DARK_V, az) * lerpf(1.0, DARK_V, dk)
+	var slp := Color(body_v, body_v, minf(body_v * 1.06, 1.0), 1.0)
 	if hurt:   # the base BREATHES: slow at rest (one breath in about five seconds), a still light under "Reduce motion"
 		beat = 0.6 if w_still else 0.5 + 0.5 * sin(wt * BREATH_REST)
 	# arms: Luna's strut stretched from the core to each pod, its light line in the building's colour
@@ -876,9 +888,9 @@ static func _draw_core_art(c: CanvasItem, width: float, base_y: float, t: float,
 		elif not bool(pd.get("open", false)):
 			tint = Color(0.35, 0.4, 0.5, 0.55)
 		var a_dark: float = pod_dark(i, w_hull, w_fall, float(pd.get("flash", 0.0))) if hurt else 0.0
-		c.draw_texture_rect(arm, Rect2(0, -th * 0.5, len, th), false, tint * _dim_tint(float(pd.get("dim", 0.0))) * _dark_tint(a_dark))
+		c.draw_texture_rect(arm, Rect2(0, -th * 0.5, len, th), false, tint * _dim_tint(float(pd.get("dim", 0.0))) * _dark_tint(a_dark) * slp)
 		c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-		if on and live and a_dark < 0.5:   # (a pod gone dark: no light runs out to it any more)
+		if on and live and a_dark < 0.5 and dk < 0.5:   # (a pod gone dark: no light runs out to it any more; a core whose light is out sends none)
 			var u := fposmod(t * 0.55 + i * 0.27, 1.0)
 			dot(c, eye.lerp(p, u), 2.4 * ks, Color(Color(pd.col).lerp(Color.WHITE, 0.4), 0.95 * sin(u * PI)))
 			if lift > 0.0:   # the pod picked: a second light runs the other way, so its strut reads "connected"
@@ -897,10 +909,11 @@ static func _draw_core_art(c: CanvasItem, width: float, base_y: float, t: float,
 	var dressed: Texture2D = base_art("core_" + th_id) if th_id != "" and CORE_THEME_RECT.has(th_id) else null
 	if dressed != null:   # a whole theme fielded: Luna's core dressed for it, on the plain core's canvas
 		var tr: Rect2 = CORE_THEME_RECT[th_id]
-		c.draw_texture_rect(dressed, Rect2(cr.position + cr.size * tr.position, cr.size * tr.size), false, _dark_tint(w_fall * 0.7) if hurt else Color.WHITE)
+		c.draw_texture_rect(dressed, Rect2(cr.position + cr.size * tr.position, cr.size * tr.size), false, (_dark_tint(w_fall * 0.7) if hurt else Color.WHITE) * slp)
 	else:
-		c.draw_texture_rect(base_art("core"), cr, false, _dark_tint(w_fall * 0.7) if hurt else Color.WHITE)
+		c.draw_texture_rect(base_art("core"), cr, false, (_dark_tint(w_fall * 0.7) if hurt else Color.WHITE) * slp)
 	var lcol := Color(1, 1, 1, 0.7 + 0.3 * beat) if live else Color(2.2, 0.75, 0.35, 0.75 + 0.25 * beat)
+	lcol.a *= 1.0 - dk   # (THE FIRST MINUTES: the core's own light is out until the lesson's tap; it rises with fm_dark falling)
 	if not hurt:
 		c.draw_texture_rect(base_art("core_light"), cr, false, lcol)
 	else:
@@ -908,7 +921,7 @@ static func _draw_core_art(c: CanvasItem, width: float, base_y: float, t: float,
 		# swells slowly (a gentle light, about 2.4 s a swell, never a flicker; steady under "Reduce motion"); in the
 		# fall it goes out
 		if crit:
-			lcol = Color(1.0, 0.55, 0.6, 0.3)   # (her cool light nearly out: the red one below takes its place)
+			lcol = Color(1.0, 0.55, 0.6, 0.3 * (1.0 - dk))   # (her cool light nearly out: the red one below takes its place)
 		else:
 			lcol.a *= lerpf(0.5, 1.0, smoothstep(HULL_CRIT, 1.0, w_hull))
 		lcol.a *= 1.0 - smoothstep(0.0, 0.55, w_fall)
@@ -942,17 +955,19 @@ static func _draw_core_art(c: CanvasItem, width: float, base_y: float, t: float,
 		var lift: float = clampf(float(pd.get("lift", 0.0)), 0.0, 1.0)
 		var pk := ks * (1.0 + 0.12 * lift)   # the pod picked on the Base tab stands 12% bigger
 		var p_dark: float = pod_dark(i, w_hull, w_fall, float(pd.get("flash", 0.0))) if hurt else 0.0   # c1base: this pod s light has gone out
-		var dm := _dim_tint(float(pd.get("dim", 0.0))) * _dark_tint(p_dark)
+		var dm := _dim_tint(float(pd.get("dim", 0.0))) * _dark_tint(p_dark) * Color(1, 1, 1, 1).lerp(Color(SLEEP_V, SLEEP_V, SLEEP_V * 1.06, 1.0), az)
 		var p_lit: float = 1.0 - 0.88 * p_dark   # (review: a dark pod's RIMS go out too. A whole theme's rim, an evolved building's rings and a base card's gold ring kept burning at full light on a pod that was meant to be out: on a themed base no pod ever looked dark, and all four stayed lit through the fall)
 		var d := POD_D * pk / POD_FILL
 		var rect := Rect2(p - Vector2(d, d) * 0.5, Vector2(d, d))
 		if not bool(pd.get("open", false)):   # a slot not opened yet: a dark, faded pod
-			c.draw_texture_rect(base_art("pod_1"), rect, false, Color(0.32, 0.36, 0.45, 0.6))
+			c.draw_texture_rect(base_art("pod_1"), rect, false, Color(0.32, 0.36, 0.45, 0.6) * Color(1, 1, 1, 1).lerp(Color(0.7, 0.7, 0.7, 1.0), az))
 			continue
 		if pd.get("tex") == null:   # open, nothing built: a plain pod and a plus
-			if lift > 0.0:
+			if lift > 0.0 and az < 0.5:
 				soft_glow(c, p, POD_D * pk * 0.62, Color(0.6, 0.75, 1.0, 0.5 * lift))
 			c.draw_texture_rect(base_art("pod_1"), rect, false, Color(0.7, 0.75, 0.85) * dm)
+			if bool(pd.get("bare", false)):
+				continue   # (THE FIRST MINUTES: a bare pad, no plus: the fight on stage 1; the Base tab draws its socket ring itself)
 			c.draw_line(p - Vector2(6 * pk, 0), p + Vector2(6 * pk, 0), Color(0.6, 0.68, 0.82), 2.0, true)
 			c.draw_line(p - Vector2(0, 6 * pk), p + Vector2(0, 6 * pk), Color(0.6, 0.68, 0.82), 2.0, true)
 			continue

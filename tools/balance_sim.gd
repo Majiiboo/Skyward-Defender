@@ -25,6 +25,9 @@ extends SceneTree
 #               "expect" / "econ" = the older tuning kits (see _old_prices)
 #   SIM_WEALTH  (walk only) what he has earned, as a multiple of first-clear income (1.5; 1.0 = first clears only)
 #   SIM_BASE    the buildings he fields, in building order ("shield_gen,repair_bay,armory,medbay"; "none")
+#   SIM_FM / SIM_FIRST  the first minutes (10 Dec): SIM_FM=old = an older save (Shield Generator by default on stages
+#               1-5, the old stage-1 lesson); SIM_FM=new SIM_FIRST=armory = a new save whose first building is the
+#               Armory, alone (see "THE FIRST MINUTES" in _write_save). Unset: stage 1 has no building, the core asleep.
 #   SIM_THEMES=0  the base themes (Base.THEMES) give nothing
 #   SIM_HERO / SIM_WEAPON / SIM_WLV / SIM_STAR / SIM_CHIPS  another hero, weapon class, weapon level, step, chips
 #   SIM_PROMO   "0-9" or "2,5": promotion trials by rank index instead of stages (dev144); the
@@ -883,6 +886,26 @@ func _auto_kit(d: Dictionary, stage: int) -> void:
 		for i in mini(blv.size(), Base.SLOTS):
 			if String(base.slots[i]) != "":
 				base.levels[String(base.slots[i])] = clampi(int(blv[i]), 1, Base.MAX_LEVEL)
+	# THE FIRST MINUTES (10 Dec, first_minutes.gd; REVIEW-fm.md). Unset: stage 1 is a save of the new first minutes (no
+	# building, the core asleep, no core tap); every later stage as before (the kit's own base, the core lit).
+	#   SIM_FM=old   an OLDER save: on stages 1-5 the Shield Generator every base started with stands on pad 1 (the
+	#                kit left it out before: its "from" is 5), the core is lit, stage 1 has the old lesson and its rush
+	#   SIM_FM=new   a save of the new first minutes; SIM_FIRST=<shield_gen|repair_bay|armory> = the building it chose,
+	#                ALONE on pad 1 at Lv.1 from stage 2 on; stage 2 is its lesson fight, later stages have the core lit
+	var sim_fm := OS.get_environment("SIM_FM")
+	if sim_fm == "old":
+		d["fm"] = 0
+		if stage <= int(Base.BUILDINGS.shield_gen.from) and not base.levels.has("shield_gen") and String(base.slots[0]) == "":
+			base.slots[0] = "shield_gen"
+			base.levels["shield_gen"] = 1
+	elif sim_fm == "new":
+		d["fm"] = 1
+		var sim_first := OS.get_environment("SIM_FIRST")
+		if stage > 1 and Base.BUILDINGS.has(sim_first):
+			base = {"slots": [sim_first, "", "", ""], "levels": {sim_first: 1}}
+			d["fm_pick"] = sim_first
+			if stage > 2:
+				d["core_taught"] = true
 	var btxt := _base_write(d, base)
 	# the same opening as the old kit line ("hero Lv.n n-star DEF n, weapon Lv.n, ..."), the base in the turrets place
 	r_kit = "hero Lv.%d %d-star DEF 1, weapon Lv.%d, %s, pilot Lv.%d, %d coins spare%s" % [hl, star, wl, btxt, plevel, int(w.coins),
@@ -955,6 +978,7 @@ func _next() -> void:
 	b.set_process(false)
 	b.set_process_input(false)
 	_evo_seen = 0
+	_fm_at = -1.0
 	_evo_locked_said = false
 	_sim_bonus = false
 	_sim_owed = false
@@ -989,6 +1013,7 @@ func _process(_d: float) -> bool:
 var _evo_one_in := maxi(int(OS.get_environment("SIM_EVO_ONE_IN")), 1)
 var _evo_max := int(OS.get_environment("SIM_EVO_MAX")) if OS.get_environment("SIM_EVO_MAX") != "" else 99
 var _evo_seen := 0
+var _fm_at := -1.0   # THE FIRST MINUTES: the fight time the core lesson came at (-1 = it did not come)
 var _evo_taken := 0
 var _pk_lvl := 1
 var _pk_log: Array = []
@@ -1011,6 +1036,11 @@ func _step() -> bool:
 	if b.paused:
 		push_error("balance_sim: battle is paused (briefing/menu), stopping")
 		return false
+	if b._fm_lesson and b._lesson == 3:
+		if _fm_at < 0.0:
+			_fm_at = float(b.time_alive)   # (when the lesson came, for the run's "first minutes" line)
+		if steps % 9 == 0:   # THE FIRST MINUTES: the lesson's tap (the world waits for it), about a third of a second late; every pilot takes it (afk too: the lesson is not his to refuse)
+			b._core_tap()
 	if pilot == "dodge" or pilot == "skilled":
 		_dodge()
 	elif pilot == "human":
@@ -1377,6 +1407,9 @@ func _finish() -> void:
 		str(r.first_heart_wave), str(r.first_base_wave), r.kills, r.lvl,
 		100.0 * r.pilot_dmg / maxf(r.pilot_dmg + r.turret_dmg, 0.001), ",".join(r.cards.slice(0, 6))])
 	print("    shield min %3.0f%%  hero health min %3.0f%%  runners caught %d, hits on the base %d, most on screen %d" % [float(r.get("min_shield", 100.0)), float(r.get("min_hp", 100.0)), b._runners_caught, r.base_hits, b.stat_peak])
+	if OS.get_environment("SIM_FM") == "new":   # THE FIRST MINUTES: did the core lesson come in this fight and when; what was left of the base
+		var fm_txt := ("at %.0fs" % _fm_at) if _fm_at >= 0.0 else ("none (no building)" if float(b._fm_sleep) > 0.5 else ("none" if bool(b._fm_off) else "not due"))
+		print("    FM lesson %s; core lit at the end: %s; hull left %3.0f%%, shield left %3.0f%%" % [fm_txt, "no" if bool(b._fm_off) else "yes", 100.0 * float(b.hull) / maxf(float(b.hull_max), 1.0), 100.0 * float(b.shield) / maxf(float(b.shield_max), 1.0)])
 	# ONE LINE A FIGHT FOR THE COMBAT BASELINE (c0base, tools/dev/combat_baseline.sh reads only these): stage, run,
 	# how it ended (WIN / hull = the base fell / hp = the hero fell / timeout = the sim's own limit), seconds, wave
 	# reached / waves, card stops, seconds to the first stop, the longest and the shortest gap between two stops,

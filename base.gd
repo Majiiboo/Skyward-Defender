@@ -15,6 +15,7 @@ const MAX_LEVEL := 10
 # "from" = the stage that must be cleared before it can be built; "cost" = coins to build it;
 # "per" = what one level gives; "text" = the line shown, with %s for the number at that level
 const BUILDINGS := {
+	# (the first three: "from" / "cost" here are an OLDER save's. A save of the new first minutes: from_of / cost_of)
 	"shield_gen": {"name": "Shield Generator", "icon": "st_def", "col": Color(0.31, 0.88, 1.0), "from": 5, "cost": 0,
 		"stat": "shield", "per": 0.08, "text": "Base shield +%d%%", "kind": "Defence"},
 	"repair_bay": {"name": "Repair Bay", "icon": "ic_cell", "col": Color(0.44, 0.94, 0.72), "from": 5, "cost": 800,
@@ -39,7 +40,11 @@ const ORDER := ["shield_gen", "repair_bay", "armory", "medbay", "plating", "hang
 static func read(save: Dictionary) -> Dictionary:
 	var b = save.get("base", null)
 	if typeof(b) != TYPE_DICTIONARY:
-		return {"slots": ["shield_gen", "", "", ""], "levels": {"shield_gen": 1}}   # everyone starts with the generator
+		# THE FIRST MINUTES (10 Dec, first_minutes.gd): a NEW save starts with no building (it chooses its first one after
+		# stage 1); an older save that never wrote its base keeps the Shield Generator every base started with
+		if FM.is_new(save):
+			return {"slots": ["", "", "", ""], "levels": {}}
+		return {"slots": ["shield_gen", "", "", ""], "levels": {"shield_gen": 1}}
 	var out := {"slots": ["", "", "", ""], "levels": {}}
 	var lv = b.get("levels", {})
 	if typeof(lv) == TYPE_DICTIONARY:
@@ -70,9 +75,31 @@ const SLOT_OPENS_AFTER := [0, 5, 10, 18]
 static func slot_open(i: int, stage_unlocked: int) -> bool:
 	return stage_unlocked > int(SLOT_OPENS_AFTER[i]) or DevTools.on
 
-static func can_build(save: Dictionary, id: String) -> bool:
-	return DevTools.on or int(save.get("stage_unlocked", 1)) > int(BUILDINGS[id].from)
+# WHEN A BUILDING OPENS AND WHAT IT COSTS, FOR THIS SAVE (10 Dec, DESIGN-DECISIONS.md 10.b). The table above holds the
+# numbers of an OLDER save (every base started with the Shield Generator). A save of the new first minutes (FM.is_new)
+# CHOOSES its first building among FM.TRIO after stage 1, free; the two it did not choose open after stages 5 and 8
+# (FM.BACK_STAGE), in ORDER order, for 800 and 1,500 coins (FM.BACK_COST: the prices the second and third building
+# always had, so the whole base costs what it did). Med Bay and everything after it: the table, for everyone.
+static func from_of(save: Dictionary, id: String) -> int:
+	if FM.TRIO.has(id) and FM.is_new(save):
+		var p := FM.picked(save)
+		if p == "" or p == id:
+			return FM.OPEN_AFTER
+		return int(FM.BACK_STAGE[FM.others(save).find(id)])
+	return int(BUILDINGS[id].from)
 
+static func cost_of(save: Dictionary, id: String) -> int:
+	if FM.TRIO.has(id) and FM.is_new(save):
+		var p := FM.picked(save)
+		if p == "" or p == id:
+			return 0
+		return int(FM.BACK_COST[FM.others(save).find(id)])
+	return int(BUILDINGS[id].cost)
+
+static func can_build(save: Dictionary, id: String) -> bool:
+	return DevTools.on or int(save.get("stage_unlocked", 1)) > from_of(save, id)
+
+# (the table's own price, an older save's. Menus and the build itself ask cost_of)
 static func build_cost(id: String) -> int:
 	return int(BUILDINGS[id].cost)
 
@@ -133,11 +160,14 @@ static func build(save: Dictionary, b: Dictionary, id: String) -> String:
 	if owned(b, id) and not DevTools.on:
 		return "Already built"
 	if not can_build(save, id):
-		return "Clear stage %d first" % int(BUILDINGS[id].from)
+		return "Clear stage %d first" % from_of(save, id)
 	if not DevTools.on:
-		if int(save.get("coins", 0)) < build_cost(id):
-			return "%s coins needed" % UIKit.num(build_cost(id))
-		save["coins"] = int(save.get("coins", 0)) - build_cost(id)
+		var price := cost_of(save, id)
+		if int(save.get("coins", 0)) < price:
+			return "%s coins needed" % UIKit.num(price)
+		save["coins"] = int(save.get("coins", 0)) - price
+		if FM.TRIO.has(id) and FM.is_new(save) and FM.picked(save) == "":
+			save[FM.PICK] = id   # THE FIRST BUILDING IS CHOSEN: the other two of the trio lock again until stages 5 and 8
 	b.levels[id] = maxi(int(b.levels.get(id, 0)), 1)
 	return ""
 
