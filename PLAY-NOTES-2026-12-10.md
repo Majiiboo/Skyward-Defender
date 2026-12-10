@@ -78,3 +78,8 @@ menus, work on the rest of the pages, start putting things together."
     comes out of his mouth and stretches across the width of the screen as it moves down. If he is closer to one side
     when he does it, the gas closes that side off and you have only one area to escape through. Luna animates it so
     it does not look stale and static.
+26. First minutes, refined by Rudy: do NOT teach the base power in stage 1 (the base is empty). After winning stage 1
+    you cannot go straight on: it takes you Home, a guided tutorial shows the unlocks, shows there is a base at the
+    bottom you can build in, lets you add ONE building, and then leads you to start stage 2. In stage 2 the slow-down
+    lesson for the base power happens; not necessarily at the end: it can be as soon as the stage loads, so you tap
+    it and understand what it does. "What do you guys think? Talk to each other."
