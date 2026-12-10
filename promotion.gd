@@ -627,7 +627,7 @@ static func untouched(hp_share: float) -> bool:
 # the words of that step, built from UNTOUCHED_SHARE so every page says the same number (fixed after review: the
 # Mission page, its fight objectives and "Still open today" read a hard-coded "10%"; the stage map said "Take no damage")
 static func untouched_text() -> String:
-	return "Lose under %d%% health" % roundi(UNTOUCHED_SHARE * 100.0)
+	return "Keep %d%% health" % roundi((1.0 - UNTOUCHED_SHARE) * 100.0)   # (was "Lose under 25% health": it read like an order to lose; audit of 10 Dec, w1_modes)
 
 # Today's Mission step i (0..2) in words: read this, not DAILY_STEPS[i] (step 3 follows UNTOUCHED_SHARE)
 static func daily_step(i: int) -> String:

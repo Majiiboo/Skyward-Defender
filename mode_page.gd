@@ -13,7 +13,7 @@ class_name ModePage
 const IDS := ["mission", "trials", "horde", "ranks", "event", "bossrush"]
 const NAMES := {"mission": "Today's Mission", "trials": "Element Trials", "horde": "Horde", "ranks": "Ranks",
 	"event": "Weekly Event", "bossrush": "Boss Rush"}
-const LINES := {"mission": "One new fight a day for crystals; win days in a row for more.", "trials": "Win shards to ascend your heroes.",
+const LINES := {"mission": "A new fight every day.", "trials": "Win shards to ascend your heroes.",
 	"horde": "Wave after wave. How high can you climb?", "ranks": "Win a hard fight once. Stronger for good.",
 	"bossrush": "Boss after boss. How far can you go?"}
 const HINT := {"event": "event", "bossrush": "bossrush"}   # its one-line hello (hints.gd), once (Today's Mission: its unlock moment says it, Unlocks "daily")
@@ -25,7 +25,7 @@ var _foot: VBoxContainer
 var _scroll: KineticScroll
 var _el := ""        # Element Trials: the element shown
 var _pick := {}      # Element Trials: element -> the hero he picked to fly it
-var _next_row: Control = null   # Ranks: the next rank's row (the climb opens on it)
+var _ranks_all := false         # Ranks: the whole climb unfolded ("All ranks")
 var _built := false
 
 # ---- opening a mode's page from anywhere (Modes, the end of its fight) ----
@@ -108,7 +108,6 @@ func _build() -> void:
 		if c.name != "MenuBackdrop":
 			remove_child(c)
 			c.queue_free()
-	_next_row = null
 	var root := MarginContainer.new()
 	root.name = "Page"
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -159,8 +158,7 @@ func _build() -> void:
 	if not _built:   # (the first time only: a pick on the page rebuilds it in place, without the rise)
 		UIKit.reveal(_body, 0.05)
 	_built = true
-	if _next_row != null:
-		_scroll.call_deferred("ensure_visible", _next_row, 60.0, false)
+	# (every page opens at its top, on its painting and name: Ranks used to jump down to the next rank, w1_modes finding 4)
 
 # THE PAINTED HEADER (key lunaart, 9 Dec): Luna's scene as a wide BANNER BAND at the top of the page. The whole painting
 # shows (icons/mode_<id>_scene.png is 960 x 420: the band takes that shape at the page's width, so nothing of it is cut
@@ -168,12 +166,16 @@ func _build() -> void:
 # not touched), and the mode's name stands over that faded foot (Oxanium, the kit's title; a soft shadow so it reads on
 # any painting). Until a scene is painted: the tile picture large on a lit surface in the mode's colour, the name under
 # it as before.
+# THE TOP FADES TOO (Rudy's play note 22, 10 Dec; SETTLED-2026-12-10 row 7): the band's top edge was a square cut
+# through the painting; BANNER_TOP of its height now fades into the page as the foot does (alpha only).
 const BANNER_ASPECT := 420.0 / 960.0   # tools/cut_modes.gd cuts every scene to this shape
 const BANNER_FADE := 0.46              # the share of the band's height, from its foot, that fades into the page
+const BANNER_TOP := 0.14               # and the share, from its top, that does
 const BANNER_SHADER := "shader_type canvas_item;
 uniform vec2 px = vec2(448.0, 196.0);
 uniform float radius = 22.0;
 uniform float fade = 0.46;
+uniform float top = 0.0;
 void fragment() {
 	vec4 c = texture(TEXTURE, UV);
 	vec2 p = UV * px;
@@ -185,6 +187,9 @@ void fragment() {
 		}
 	}
 	float f = 1.0 - smoothstep(1.0 - fade, 1.0, UV.y);
+	if (top > 0.0) {
+		f *= smoothstep(0.0, top, UV.y);
+	}
 	COLOR = vec4(c.rgb, c.a * a * f * COLOR.a);
 }"
 static var _banner_shader: Shader = null
@@ -235,6 +240,7 @@ func _scene() -> Control:
 		var mat := ShaderMaterial.new()
 		mat.shader = _banner_shader
 		mat.set_shader_parameter("fade", BANNER_FADE)
+		mat.set_shader_parameter("top", BANNER_TOP)
 		pic_r.material = mat
 		pic_r.resized.connect(func() -> void: mat.set_shader_parameter("px", pic_r.size))
 		band.add_child(pic_r)
@@ -309,44 +315,185 @@ func _card() -> VBoxContainer:
 	_body.add_child(p)
 	return v
 
-# the twists of a fight as icons; a tap says what one does (one line)
-func _twists(mods: Array) -> HBoxContainer:
-	var h := HBoxContainer.new()
-	h.name = "Twists"
-	h.alignment = BoxContainer.ALIGNMENT_CENTER
-	h.add_theme_constant_override("separation", 10)
+# WHAT IS DIFFERENT, IN WORDS (w1_modes finding 3; the audit of 10 Dec): the twists of a fight as short rows, each its
+# icon, its name and the one line of what it does, green for one that helps and red for one that hurts (and "+" / "−"
+# before the name, so the colour never says it alone). It was a row of unlabelled icons with a tap-for-toast. Used by
+# Today's Mission, Element Trials, Ranks and the Weekly Event.
+func _twists(mods: Array) -> VBoxContainer:
+	var v := VBoxContainer.new()
+	v.name = "Twists"
+	v.add_theme_constant_override("separation", 6)
 	for m in mods:
 		var mid := String(m)
 		if not Promotion.MODS.has(mid):
 			continue
 		var md: Dictionary = Promotion.MODS[mid]
 		var good := bool(md.good)
-		var b := Button.new()
-		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(44, 44)
-		TouchPad.pad(b)   # (touch area 50 x 50: REVIEW-fuelcap.md)
-		b.tooltip_text = "%s: %s" % [String(md.name), String(md.text)]
 		var col: Color = Promotion.GOOD_COL if good else Promotion.BAD_COL
-		var sb := UIKit.box(Color(col.r * 0.18, col.g * 0.18, col.b * 0.22, 0.9), Color(col, 0.55), 14, 1)
-		sb.set_content_margin_all(5)
-		for st in ["normal", "hover", "pressed", "focus"]:
-			b.add_theme_stylebox_override(st, sb)
+		var row := HBoxContainer.new()
+		row.name = "Twist_" + mid
+		row.add_theme_constant_override("separation", 10)
+		var tile := Panel.new()
+		tile.custom_minimum_size = Vector2(36, 36)
+		tile.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tile.add_theme_stylebox_override("panel", UIKit.box(Color(col.r * 0.18, col.g * 0.18, col.b * 0.22, 0.9), Color(col, 0.55), 12, 1))
 		var ti := TextureRect.new()
 		ti.texture = Promotion.mod_icon(mid)
 		ti.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		ti.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		ti.set_anchors_preset(Control.PRESET_FULL_RECT)
-		ti.offset_left = 7.0
-		ti.offset_top = 7.0
-		ti.offset_right = -7.0
-		ti.offset_bottom = -7.0
+		ti.offset_left = 6.0
+		ti.offset_top = 6.0
+		ti.offset_right = -6.0
+		ti.offset_bottom = -6.0
 		ti.modulate = col.lerp(Color.WHITE, 0.4)
 		ti.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		b.add_child(ti)
-		var say := "%s: %s" % [String(md.name), String(md.text)]
-		b.pressed.connect(func() -> void: UIKit.toast(self, say, null, col.lerp(Color.WHITE, 0.5), 2.2))
-		h.add_child(b)
+		tile.add_child(ti)
+		row.add_child(tile)
+		var tv := VBoxContainer.new()
+		tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		tv.add_theme_constant_override("separation", -1)
+		var nm := UIKit.title(("+ " if good else "− ") + String(md.name), 13, col.lerp(Color.WHITE, 0.25))
+		nm.name = "TwistName"
+		tv.add_child(nm)
+		var tx := UIKit.label(String(md.text), 12, UIKit.TEXT)
+		tx.name = "TwistText"
+		tx.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		tv.add_child(tx)
+		row.add_child(tv)
+		v.add_child(row)
+	return v
+
+# an enemy's (or a boss's) face in a dark socket: round for the bugs of a stage, a rounded square for a boss tile
+func _face(id: String, px: float, radius: float = -1.0, edge: Color = UIKit.T_BORDER, width: int = 1) -> Panel:
+	var p := Panel.new()
+	p.custom_minimum_size = Vector2(px, px)
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_theme_stylebox_override("panel", UIKit.box(Color(UIKit.T_BG, 0.92), edge, px * 0.5 if radius < 0.0 else radius, width))
+	var tr := TextureRect.new()
+	tr.name = "FacePic"
+	tr.texture = boss_face(id)
+	tr.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var inset := px * 0.12
+	tr.offset_left = inset
+	tr.offset_top = inset
+	tr.offset_right = -inset
+	tr.offset_bottom = -inset
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_child(tr)
+	return p
+
+# THE FACE OF A BOSS (or any enemy). Luna painted a bust of each of the twelve bosses (art_src/bosses/boss_<id>_bust.png,
+# not cut yet): once they are cut to icons/boss_bust_<id>.png this reads them, with no other change; until then the
+# enemy's own picture from the fight (her art too).
+const BUST := "res://icons/boss_bust_%s.png"
+static func boss_face(id: String) -> Texture2D:
+	var p := BUST % id
+	if ResourceLoader.exists(p):
+		return load(p)
+	return Codex.enemy_tex(id) if StageData.ENEMIES.has(id) else UIKit.ic("ic_elite")
+
+# WHAT YOU FIGHT (SETTLED-2026-12-10 row 7): the faces of that stage's enemies, its name, and one small line that
+# says it is a stage he knows, changed (the old button read "FIGHT · Stage 7" on a save standing at stage 8).
+func _where(stage: int, small: String) -> HBoxContainer:
+	var h := HBoxContainer.new()
+	h.name = "Where"
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_theme_constant_override("separation", 10)
+	var faces := HBoxContainer.new()
+	faces.name = "Faces"
+	faces.add_theme_constant_override("separation", -8)   # (they overlap a little: one group, not a list)
+	faces.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	for e in StageIntel.short(stage, 4):
+		faces.add_child(_face(String(Dictionary(e).id), 36.0))
+	h.add_child(faces)
+	var tv := VBoxContainer.new()
+	tv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	tv.add_theme_constant_override("separation", -1)
+	var nm := UIKit.title(StageData.stage_name(stage), 15, UIKit.TEXT)
+	nm.name = "WhereName"
+	tv.add_child(nm)
+	tv.add_child(UIKit.label(small, 12, UIKit.SOFT))
+	h.add_child(tv)
 	return h
+
+# a thin line between the parts of a card (the one structural border)
+func _rule() -> Control:
+	var r := Control.new()
+	r.custom_minimum_size = Vector2(0, 1)
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	r.draw.connect(func() -> void: r.draw_rect(Rect2(Vector2.ZERO, r.size), Color(UIKit.T_BORDER, 0.7)))
+	return r
+
+# WHAT YOU GET, AS PICTURES AND AMOUNTS (row 7; note 22 "a better explanation of what you get"): every item of a prize
+# side by side, its picture, how many, its name. (Rewards.token folds several things into one chest picture with a
+# count: right for a track of many steps, too quiet for the page's one prize.)
+func _prize_items(reward: Dictionary, caption: String) -> void:
+	var list := Rewards.items(reward)
+	if list.is_empty():
+		return
+	var box := VBoxContainer.new()
+	box.name = "Prize"
+	box.add_theme_constant_override("separation", 4)
+	box.add_child(UIKit.title(caption, 11, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+	var h := HBoxContainer.new()
+	h.name = "PrizeItems"
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_theme_constant_override("separation", 4)
+	var w := clampf(424.0 / float(list.size()) - 4.0, 56.0, 84.0)
+	for it in list:
+		var item: Dictionary = it
+		var cv := VBoxContainer.new()
+		cv.custom_minimum_size = Vector2(w, 0)
+		cv.add_theme_constant_override("separation", -1)
+		var tr := TextureRect.new()
+		tr.texture = Rewards.icon_of(item)
+		tr.custom_minimum_size = Vector2(0, 40)
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		cv.add_child(tr)
+		cv.add_child(UIKit.title(UIKit.num(int(item.get("n", 1))), 15, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
+		var nl := UIKit.label(Rewards.name_of(item), 10, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+		nl.clip_text = true
+		nl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		cv.add_child(nl)
+		h.add_child(cv)
+	box.add_child(h)
+	_body.add_child(box)
+
+# what ONE step pays, small, at the end of its row: each item's picture and amount (taken: faded)
+func _gets(reward: Dictionary, done: bool) -> HBoxContainer:
+	var h := HBoxContainer.new()
+	h.name = "Gets"
+	h.add_theme_constant_override("separation", 8)
+	h.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	for it in Rewards.items(reward):
+		var item: Dictionary = it
+		h.add_child(UIKit.iconed(Rewards.icon_of(item), UIKit.num(int(item.get("n", 1))), 13, UIKit.GOLD, 20.0))
+	if done:
+		h.modulate = Color(1, 1, 1, 0.4)
+	return h
+
+# one small fact of a mode: a picture and a few words on a quiet pill ("A boss every 10 waves")
+func _fact(icon: Texture2D, text: String) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_theme_stylebox_override("panel", UIKit.pill(Color(UIKit.T_PANEL, 0.9), 15, Vector2(10, 5)))
+	p.add_child(UIKit.iconed(icon, text, 12, UIKit.TEXT, 18.0))
+	return p
+
+func _facts(items: Array) -> void:
+	var h := HBoxContainer.new()
+	h.name = "Facts"
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_theme_constant_override("separation", 8)
+	for it in items:
+		h.add_child(_fact(it[0], String(it[1])))
+	_body.add_child(h)
 
 # a row of small number tiles: [[label, value], ...]
 func _numbers(items: Array) -> HBoxContainer:
@@ -376,6 +523,12 @@ func _fight(ask: String, cost_stage: int = 99) -> void:
 	UIKit.go(self, "res://battle.tscn")
 
 # ------------------------------------------------------------------ TODAY'S MISSION
+# THE PAGE ANSWERS FOUR THINGS AT ONCE (SETTLED-2026-12-10 row 7, Rudy's play note 22; w1_modes finding 2):
+#   WHAT YOU FIGHT       the faces of that stage's enemies, its name ("a stage you cleared, changed for today")
+#   WHAT IS DIFFERENT    today's twists as rows with words (_twists)
+#   WHAT YOU GET         every item of today's prize, its picture, amount and name (_prize_items)
+#   WHAT TO DO           the three goals, each with what it pays (_gets); the streak under them
+# and one gold FIGHT. Display only: the mission system (your stage + a scenario) is as it was.
 func _mission() -> void:
 	Promotion.daily_open(_save)   # (picks up a scenario forced for a test)
 	var sc := Promotion.daily_scenario()
@@ -383,25 +536,30 @@ func _mission() -> void:
 	var streak := Promotion.daily_streak(_save)
 	var won_today := Promotion.daily_done(_save)
 	var pay_streak := streak if won_today else mini(streak + 1, Promotion.STREAK_MAX)
-	var all := {}
-	for i in 3:
-		if i >= taken:
-			all = Rewards.sum([all, Promotion.daily_step_reward(_save, i, pay_streak)])
-	if not all.is_empty():
-		_prize(all, "Today's prize")
 	var v := _card()
+	v.get_parent().name = "Today"
 	var sn := UIKit.title(String(sc.name), 20, Color(sc.col).lerp(Color.WHITE, 0.3), HORIZONTAL_ALIGNMENT_CENTER)
 	sn.name = "Scenario"
 	v.add_child(sn)
 	var st := UIKit.label(String(sc.text), 13, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
 	st.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(st)
+	v.add_child(_where(Promotion.daily_stage(_save), "A stage you cleared, changed for today"))
+	v.add_child(_rule())
 	v.add_child(_twists(Array(sc.mods)))
+	var all := {}
+	for i in 3:
+		if i >= taken:
+			all = Rewards.sum([all, Promotion.daily_step_reward(_save, i, pay_streak)])
+	if not all.is_empty():
+		_prize_items(all, "TODAY'S PRIZE" if taken == 0 else "STILL TO WIN TODAY")
 	var steps := _card()
-	steps.name = "Steps"
+	steps.get_parent().name = "Steps"
 	for i in 3:
 		var done := i < taken
 		var row := HBoxContainer.new()
+		row.name = "Step_%d" % (i + 1)
+		row.custom_minimum_size = Vector2(0, 30)
 		row.add_theme_constant_override("separation", 10)
 		var pip := Control.new()
 		pip.custom_minimum_size = Vector2(22, 22)
@@ -420,8 +578,9 @@ func _mission() -> void:
 		nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		nl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(nl)
-		row.add_child(Rewards.token(Promotion.daily_step_reward(_save, i, pay_streak), 44.0, {"done": done}))
+		row.add_child(_gets(Promotion.daily_step_reward(_save, i, pay_streak), done))
 		steps.add_child(row)
+	steps.add_child(_rule())
 	# the streak: seven pips, gold for the days held, a ring on the one today's win adds
 	var pips := Control.new()
 	pips.custom_minimum_size = Vector2(0, 24)
@@ -448,43 +607,143 @@ func _mission() -> void:
 		_body.add_child(UIKit.label("Next mission in %s" % Promotion.daily_left_text(), 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 		_main("PLAY AGAIN", func() -> void: _fight("daily"), false)
 	else:
-		_main("FIGHT  ·  Stage %d" % Promotion.daily_stage(_save), func() -> void: _fight("daily"))
+		_main("FIGHT", func() -> void: _fight("daily"))   # (the place stands in the card above: "FIGHT · Stage 7" matched nothing he knew)
 
 # ------------------------------------------------------------------ HORDE / BOSS RUSH
+# EACH SAYS WHAT IS SPECIAL (w1_modes finding 8; the two pages were twins under a grey "NO RUN YET"):
+#   Horde      two facts as pictures (a prize every MILE waves, a boss every BOSS_EVERY), the prize track with the
+#              boss that closes a wave standing on its step, and the start wave explained in one line.
+#   Boss Rush  THE LINE: the twelve bosses in the order he meets them, beaten ones lit, the next one ringed.
+# The big "best" block shows only when there is a best; until then the track / the line is the page's subject.
 func _horde() -> void:
 	var best := Horde.best(_save)
 	var old := int(_save.get("best_horde", 0))
-	_prize(Horde.mile_reward(Horde.next_mile(_save)), "Wave %d" % Horde.next_mile(_save))
-	_best_block(("WAVE %d" % best) if best > 0 else ("FRESH START" if old > 0 else "NO RUN YET"), best > 0, ("your best" if best > 0 else ("old best: wave %d" % old if old > 0 else "")))
-	_track(Horde.paid(_save), Horde.MILE, Horde.mile_reward, "Wave")
+	var stage := Horde.stage_of(_save)
+	_prize(Horde.mile_reward(Horde.next_mile(_save)), "Next prize: wave %d" % Horde.next_mile(_save))
+	if best > 0:
+		_best_block("WAVE %d" % best, true, "your best")
+	_facts([[UIKit.ic("ic_gift", "ic_pack"), "A prize every %d waves" % Horde.MILE], [UIKit.ic("ic_elite"), "A boss every %d" % Horde.BOSS_EVERY]])
+	_track(Horde.paid(_save), Horde.MILE, Horde.mile_reward, "Wave", func(m: int) -> String:
+		var b := Horde.boss_at(stage, m - 1)
+		return String(b[0]) if not b.is_empty() else "")
+	var from := Horde.start_wave(_save, stage)
+	if from > 0:
+		var sl := UIKit.label("You start at wave %d. The waves before it are too easy for you now." % (from + 1), 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+		sl.name = "StartLine"
+		sl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_body.add_child(sl)
 	var st := Horde.stats(_save)
 	var hs := Horde.best_score(_save)
-	_body.add_child(_numbers([["Start wave", str(Horde.start_wave(_save, Horde.stage_of(_save)) + 1)], ["High score", UIKit.num(hs) if hs > 0 else "-"], ["Most kills", UIKit.num(int(st.kills)) if int(st.kills) > 0 else "-"]]))
+	if hs > 0 or int(st.kills) > 0:   # (a run's numbers only once there is a run: three "-" tiles said nothing)
+		_body.add_child(_numbers([["High score", UIKit.num(hs) if hs > 0 else "-"], ["Most kills", UIKit.num(int(st.kills)) if int(st.kills) > 0 else "-"]]))
+	elif old > 0:
+		_body.add_child(UIKit.label("Old best: wave %d" % old, 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 	_main("START", func() -> void: _fight("horde"))
 
 func _rush() -> void:
 	var rb := BossRush.best(_save)
 	var best := int(rb.n)
 	var old := int(rb.n_old)
-	_prize(BossRush.mile_reward(BossRush.next_mile(_save)), "Round %d" % BossRush.next_mile(_save))
-	_best_block(("%d %s" % [best, "ROUND" if best == 1 else "ROUNDS"]) if best > 0 else ("FRESH START" if old > 0 else "NO RUN YET"), best > 0, ("your best" if best > 0 else ("old best: %d rounds" % old if old > 0 else "")))
+	var stage := BossRush.stage(_save)
+	var from := BossRush.start_round(_save, stage)
+	_prize(BossRush.mile_reward(BossRush.next_mile(_save)), "Next prize: round %d" % BossRush.next_mile(_save))
+	if best > 0:
+		_best_block("%d %s" % [best, "ROUND" if best == 1 else "ROUNDS"], true, "your best  ·  %s" % BossRush.time_text(float(rb.t)))
+	_line(best, from)
+	_facts([[UIKit.ic("ic_coin", "ui_coin"), "%s a round" % UIKit.num(BossRush.round_coins(stage))], [UIKit.ic("ic_gift", "ic_pack"), "A prize every %d rounds" % BossRush.MILE]])
 	_track(int(rb.paid), BossRush.MILE, BossRush.mile_reward, "Round")
-	_body.add_child(_numbers([["Start round", str(BossRush.start_round(_save, BossRush.stage(_save)) + 1)], ["Best time", BossRush.time_text(float(rb.t)) if best > 0 else "-"], ["Coins a round", UIKit.num(BossRush.round_coins(BossRush.stage(_save)))]]))
+	if from > 0:
+		var sl := UIKit.label("You start at round %d. The bosses before it are too easy for you now." % (from + 1), 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+		sl.name = "StartLine"
+		sl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_body.add_child(sl)
+	elif best <= 0 and old > 0:
+		_body.add_child(UIKit.label("Old best: %d rounds" % old, 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 	_main("START", func() -> void: _fight("bossrush"))
+
+# BOSS RUSH'S LINE (finding 8; Luna, BRAINSTORM-2026-12-10: "Boss Rush = her boss busts in a row"): the twelve bosses
+# in the order of the rush (BossRush.line), six a row. A boss his best run got past is lit, the one a new run would
+# have to beat next wears the gold ring, the rest wait dimmed. The faces are boss_face(): her busts as soon as they
+# are cut (icons/boss_bust_<id>.png), her fight pictures until then. LINE_PX is the tile's side; a bust is square.
+const LINE_COLS := 6
+const LINE_PX := 64.0
+func _line(best: int, from: int) -> void:
+	var ids: Array = BossRush.bosses()
+	var total := ids.size()
+	var nxt := maxi(best, from)   # (a strong kit starts further up the line: the ring stands where his next new boss is)
+	var v := _card()
+	v.get_parent().name = "Line"
+	var cap := UIKit.title("THE LINE", 11, UIKit.SOFT)
+	var cr := HBoxContainer.new()
+	cap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cr.add_child(cap)
+	cr.add_child(UIKit.label("After the %d: two at a time" % total, 11, UIKit.SOFT))
+	v.add_child(cr)
+	var grid := GridContainer.new()
+	grid.name = "Bosses"
+	grid.columns = LINE_COLS
+	grid.add_theme_constant_override("h_separation", 4)
+	grid.add_theme_constant_override("v_separation", 8)
+	for i in total:
+		var id := String(ids[i])
+		var beaten := i < best
+		var is_next := i == nxt and nxt < total
+		var cv := VBoxContainer.new()
+		cv.name = "Boss_%d" % (i + 1)
+		cv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cv.add_theme_constant_override("separation", 1)
+		cv.set_meta("state", "beaten" if beaten else ("next" if is_next else "ahead"))
+		var f := _face(id, LINE_PX, 14.0, UIKit.GOLD if is_next else (Color(UIKit.GOLD, 0.45) if beaten else UIKit.T_BORDER), 2 if is_next else 1)
+		f.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		var pic_r := f.get_node("FacePic") as TextureRect
+		if not (beaten or is_next):
+			pic_r.modulate = Color(0.42, 0.47, 0.56, 0.9)
+		if is_next:   # the one to beat next: a soft gold light behind it
+			var glow := Control.new()
+			glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			glow.set_anchors_preset(Control.PRESET_FULL_RECT)
+			glow.show_behind_parent = true
+			glow.draw.connect(func() -> void:
+				for g in 4:
+					glow.draw_style_box(UIKit.box(Color(UIKit.GOLD, 0.05), Color(0, 0, 0, 0), 14.0 + g * 2.0, 0), Rect2(Vector2.ONE * (-2.0 - g * 2.0), glow.size + Vector2.ONE * (4.0 + g * 4.0))))
+			f.add_child(glow)
+		var n := UIKit.title(str(i + 1), 11, UIKit.GOLD if (beaten or is_next) else UIKit.SOFT)
+		n.position = Vector2(6, 3)
+		n.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		f.add_child(n)
+		if beaten:
+			var tk := Control.new()
+			tk.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			tk.set_anchors_preset(Control.PRESET_FULL_RECT)
+			tk.draw.connect(func() -> void:
+				var c := Vector2(tk.size.x - 11.0, tk.size.y - 11.0)
+				tk.draw_circle(c, 7.0, UIKit.T_UPGRADE)
+				tk.draw_polyline(PackedVector2Array([c + Vector2(-3.2, 0), c + Vector2(-0.8, 2.6), c + Vector2(3.4, -2.6)]), Color(0.04, 0.1, 0.08), 1.8, true))
+			f.add_child(tk)
+		cv.add_child(f)
+		var nl := UIKit.label(StageIntel.name_of(id) if StageData.ENEMIES.has(id) else id.capitalize(), 10, UIKit.TEXT if (beaten or is_next) else UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+		nl.custom_minimum_size = Vector2(LINE_PX, 26)   # (two short lines: "Salvage Queen", "Monolith Queen" in full)
+		nl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		nl.add_theme_constant_override("line_spacing", -2)
+		cv.add_child(nl)
+		grid.add_child(cv)
+	v.add_child(grid)
 
 func _best_block(big: String, lit: bool, small: String) -> void:
 	var bv := VBoxContainer.new()
+	bv.name = "Best"
 	bv.add_theme_constant_override("separation", -4)
 	bv.add_child(UIKit.title(big, 34, UIKit.GOLD if lit else UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 	if small != "":
 		bv.add_child(UIKit.label(small, 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 	_body.add_child(bv)
 
-# THE PRIZE TRACK: six milestones, each ONE picture (Rewards.token), the next one to win second from the left
-func _track(paid: int, mile: int, reward_of: Callable, word: String) -> void:
+# THE PRIZE TRACK: six milestones, each ONE picture (Rewards.token), the next one to win second from the left.
+# `boss_of` (Horde): the id of the boss that closes that milestone's wave ("" = none): his face stands on the step.
+func _track(paid: int, mile: int, reward_of: Callable, word: String, boss_of: Callable = Callable()) -> void:
 	var v := _card()
 	v.get_parent().name = "Track"
-	v.add_child(UIKit.label("FIRST-TIME PRIZES", 11, UIKit.SOFT))
+	v.add_child(UIKit.title("FIRST-TIME PRIZES", 11, UIKit.SOFT))
 	var first := maxi(paid - mile, mile)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 0)
@@ -498,25 +757,48 @@ func _track(paid: int, mile: int, reward_of: Callable, word: String) -> void:
 		var rw: Dictionary = reward_of.call(m)
 		var tk := Rewards.token(rw, 42.0, {"done": done})
 		cv.add_child(tk)
-		cv.add_child(UIKit.label(("%s %d" % [word, m]) if i == 0 else str(m), 12, UIKit.GOLD if nxt else (UIKit.SOFT if done else UIKit.TEXT), HORIZONTAL_ALIGNMENT_CENTER))
+		var num := UIKit.label(("%s %d" % [word, m]) if i == 0 else str(m), 12, UIKit.GOLD if nxt else (UIKit.SOFT if done else UIKit.TEXT), HORIZONTAL_ALIGNMENT_CENTER)
+		var boss := String(boss_of.call(m)) if boss_of.is_valid() else ""
+		if boss != "":   # a boss closes this wave: his face beside the number
+			var nr := HBoxContainer.new()
+			nr.alignment = BoxContainer.ALIGNMENT_CENTER
+			nr.add_theme_constant_override("separation", 3)
+			var bf := _face(boss, 22.0, -1.0, Color(UIKit.T_WARN, 0.8))
+			bf.name = "StepBoss"
+			bf.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			nr.add_child(bf)
+			nr.add_child(num)
+			cv.add_child(nr)
+		else:
+			num.custom_minimum_size = Vector2(0, 22)
+			num.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			cv.add_child(num)
 		row.add_child(cv)
 	v.add_child(row)
 
 # ------------------------------------------------------------------ WEEKLY EVENT
+# (w1_modes finding 15: the page says HOW POINTS ARE EARNED, from Events' own numbers, and the bar says where the
+# next prize is; the week's twists in words, the place as on Today's Mission, the button a plain FIGHT)
 func _event() -> void:
 	var th := Events.theme()
 	var st := Events.state(_save)
 	var nx := Events.next_step(_save)
 	if not nx.is_empty():
-		_prize(Dictionary(nx.reward), ("Ready to claim" if Events.claimable(_save) else "At %d points" % int(nx.points)))
-	_body.add_child(_twists(Array(th.mods)))
+		_prize(Dictionary(nx.reward), ("Ready to claim" if Events.claimable(_save) else "Next prize: %d points" % int(nx.points)))
+	var wk := _card()
+	wk.get_parent().name = "Week"
+	wk.add_child(_where(Events.stage(_save), "A stage you cleared, changed for this week"))
+	wk.add_child(_rule())
+	wk.add_child(_twists(Array(th.mods)))
 	# where he stands this week: the points and the way to the next reward
 	var v := _card()
+	v.get_parent().name = "Points"
 	var prow := HBoxContainer.new()
 	prow.alignment = BoxContainer.ALIGNMENT_CENTER
 	prow.add_theme_constant_override("separation", 6)
 	prow.add_child(UIKit.title(str(int(st.points)), 28, UIKit.TEXT))
-	var of := UIKit.title("points", 14, UIKit.SOFT)
+	var of := UIKit.title(("/ %d points" % int(nx.points)) if not nx.is_empty() else "points", 14, UIKit.SOFT)
+	of.name = "PointsOf"
 	of.size_flags_vertical = Control.SIZE_SHRINK_END
 	prow.add_child(of)
 	v.add_child(prow)
@@ -530,6 +812,12 @@ func _event() -> void:
 			if share > 0.0:
 				bar.draw_style_box(UIKit.pill(UIKit.GOLD if share >= 1.0 else UIKit.CYAN, 4, Vector2.ZERO), Rect2(Vector2.ZERO, Vector2(maxf(bar.size.x * share, 8.0), bar.size.y))))
 		v.add_child(bar)
+	# how points are earned, from the rule itself (Events.points_for: a win, +5 hull above half, +5 nearly untouched; a loss)
+	var clean := Events.points_for(true, 1.0, 0.0)
+	var how := UIKit.label("A win: %d points. A clean win: up to %d. A loss: %d." % [Events.points_for(true, 0.0, 1.0), clean, Events.points_for(false, 0.0, 1.0)], 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+	how.name = "HowPoints"
+	how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(how)
 	# a LOADOUT week (Events.loadout): the kit everyone flies, in one row
 	var kit := Events.loadout(Events.stage(_save), th)
 	if not kit.is_empty():
@@ -582,7 +870,7 @@ func _event() -> void:
 	# every point is also a token for the Event store (Store > Event): one small link
 	var shop := UIKit.ghost_button("Event store  ·  %d tokens" % Events.tokens(_save), 13)
 	shop.name = "EventShop"
-	shop.custom_minimum_size = Vector2(0, 40)
+	shop.custom_minimum_size = Vector2(0, 50)
 	shop.pressed.connect(func() -> void:
 		get_tree().root.set_meta("store_tab", 5)   # Store > Event (an old number: store.gd OLD_TAB)
 		UIKit.to_tab(self, "NavStore"))
@@ -590,11 +878,11 @@ func _event() -> void:
 	if Events.claimable(_save):   # a reward to claim: the second button at the foot (FIGHT stays the gold one)
 		var cb := UIKit.teal_button("Claim reward", 15)
 		cb.name = "Claim"
-		cb.custom_minimum_size = Vector2(0, 46)
+		cb.custom_minimum_size = Vector2(0, 50)
 		UIKit.dot(cb, true)
 		cb.pressed.connect(_claim_event)
 		_foot.add_child(cb)
-	_main("FIGHT  ·  Stage %d" % Events.stage(_save), func() -> void: _fight("event"))
+	_main("FIGHT", func() -> void: _fight("event"))
 
 func _claim_event() -> void:
 	var sv := Progress.read()
@@ -747,23 +1035,53 @@ func _hero_pick(hid: String, on: bool, col: Color) -> Button:
 	return b
 
 # ------------------------------------------------------------------ RANKS
-# The ten ranks as a climb (the top rank at the top): each its insignia (Luna's icons/rank_<id>.png; the chevron
-# the gold chevron until then), won ones lit, the next one big; "+6% attack · +6% base" under EVERY rank (no hidden stats);
-# the next one's twists as icons (tap for one line). One CHALLENGE at the foot. Ranks open by campaign stage.
+# THE PAGE OPENS ON ITS PAINTING AND NAME (w1_modes finding 4; it used to open scrolled down a list of ten rows that
+# each repeated "+6% attack · +6% base"). Under the banner: the rank he holds with his total bonus, what EVERY rank
+# gives said ONCE, then the climb's next three steps: the NEXT rank big with its twists in words, the two above it
+# dimmed. "All ranks" unfolds the whole climb (the top rank at the top), "Fewer" folds it again. Insignia: Luna's
+# icons/rank_<id>.png. One CHALLENGE at the foot. Ranks open by campaign stage.
+const RANKS_AHEAD := 2   # ranks shown above the next one while the climb is folded
 func _ranks() -> void:
 	var r := Promotion.rank(_save)
 	var nxt := Promotion.next(_save)
 	var total := Promotion.RANKS.size()
+	var now := HBoxContainer.new()
+	now.name = "RankNowRow"
+	now.alignment = BoxContainer.ALIGNMENT_CENTER
+	now.add_theme_constant_override("separation", 8)
+	if r > 0:
+		var ins := TextureRect.new()
+		ins.texture = Promotion.insignia(r - 1)
+		ins.custom_minimum_size = Vector2(40, 40)
+		ins.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ins.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		now.add_child(ins)
 	var won := UIKit.title(("You are %s  ·  %s" % [Promotion.rank_name(_save), Promotion.bonus_text(r)]) if r > 0 else "No rank yet", 14, UIKit.GOLD if r > 0 else UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
 	won.name = "RankNow"
-	_body.add_child(won)
+	won.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	now.add_child(won)
+	_body.add_child(now)
+	var gives := UIKit.label("Every rank: %s, for good" % ", ".join(Promotion.rank_gives()), 13, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	gives.name = "RankGives"
+	_body.add_child(gives)
+	var top := total - 1 if (_ranks_all or nxt < 0) else mini(nxt + RANKS_AHEAD, total - 1)
+	var low := 0 if (_ranks_all or nxt < 0) else nxt
+	var v := _card()
+	v.get_parent().name = "ClimbCard"
 	var climb := VBoxContainer.new()
 	climb.name = "Climb"
 	climb.add_theme_constant_override("separation", 0)
-	for k in total:
-		var i := total - 1 - k
+	for i in range(top, low - 1, -1):
 		climb.add_child(_rank_row(i, i < r, i == nxt))
-	_body.add_child(climb)
+	v.add_child(climb)
+	if total > RANKS_AHEAD + 1 and nxt >= 0:
+		var all := UIKit.ghost_button("Fewer" if _ranks_all else "All %d ranks" % total, 13)
+		all.name = "AllRanks"
+		all.custom_minimum_size = Vector2(0, 50)
+		all.pressed.connect(func() -> void:
+			_ranks_all = not _ranks_all
+			_build())
+		_body.add_child(all)
 	if nxt < 0:
 		_main("Every rank won", Callable(), false)
 		return
@@ -793,13 +1111,13 @@ func _rank_fight(i: int) -> void:
 
 func _rank_row(i: int, won: bool, is_next: bool) -> Control:
 	var rk: Dictionary = Promotion.RANKS[i]
-	var px := 96.0 if is_next else 56.0
+	var px := 96.0 if is_next else 52.0
 	var row := HBoxContainer.new()
 	row.name = "Rank_%d" % (i + 1)
 	row.add_theme_constant_override("separation", 14)
 	# the insignia, on the climb's line
 	var holder := Control.new()
-	holder.custom_minimum_size = Vector2(104, px + (24.0 if is_next else 14.0))
+	holder.custom_minimum_size = Vector2(104, px + (24.0 if is_next else 12.0))
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var lit := won or is_next
 	var col := Promotion.insignia_tint(i)
@@ -827,16 +1145,14 @@ func _rank_row(i: int, won: bool, is_next: bool) -> Control:
 	var tv := VBoxContainer.new()
 	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tv.alignment = BoxContainer.ALIGNMENT_CENTER
-	tv.add_theme_constant_override("separation", 3)
-	tv.add_child(UIKit.title("%d  ·  %s" % [i + 1, String(rk.name)], 22 if is_next else 16, UIKit.TEXT if lit else UIKit.SOFT))
-	tv.add_child(UIKit.label(Promotion.rank_gives_line(), 12, UIKit.GOLD if won else (UIKit.TEXT if is_next else UIKit.SOFT)))
+	tv.add_theme_constant_override("separation", 4)
 	if is_next:
-		var tw := _twists(Array(Promotion.RANK_MODS[i]))
-		tw.alignment = BoxContainer.ALIGNMENT_BEGIN
-		tv.add_child(tw)
+		tv.add_child(UIKit.title("NEXT RANK", 11, UIKit.GOLD))
+	tv.add_child(UIKit.title("%d  ·  %s" % [i + 1, String(rk.name)], 22 if is_next else 16, UIKit.TEXT if lit else UIKit.SOFT))
+	if is_next:
+		tv.add_child(_twists(Array(Promotion.RANK_MODS[i])))
 		if not Promotion.unlocked(_save):
 			tv.add_child(UIKit.locked_chip("Stage %d" % Promotion.open_stage(i)))
-		_next_row = row
 	elif won:
 		tv.add_child(UIKit.label("Won", 11, UIKit.T_UPGRADE))
 	row.add_child(tv)
@@ -845,4 +1161,8 @@ func _rank_row(i: int, won: bool, is_next: bool) -> Control:
 # capture hooks (tools/dev/capture.gd CAP_CALL="_dbg_mode|horde")
 func _dbg_mode(id: String) -> void:
 	mode = id if IDS.has(id) else "mission"
+	_build()
+
+func _dbg_ranks_all() -> void:   # Ranks with the whole climb unfolded
+	_ranks_all = true
 	_build()
