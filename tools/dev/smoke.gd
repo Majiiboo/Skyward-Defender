@@ -312,6 +312,7 @@ func _initialize() -> void:
 	_check_pn_home()
 	# ---- end PN_HOME ----
 	_check_rv_pn_home()   # (the review of pn_home)
+	await _check_fm()   # THE FIRST MINUTES (REVIEW-fm.md): stage 1 the hero only, the walk to the first building, the choice of three, the lesson (it builds Home three times)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -2493,7 +2494,7 @@ func _check_unlocks() -> void:
 	Unlocks.settle(n1)
 	_expect(Unlocks.open_modes(n1) == ["standard"], "a new save: Modes shows just the Campaign (%s)" % str(Unlocks.open_modes(n1)))
 	var nu := Unlocks.next_up(n1)
-	_expect(not nu.is_empty() and int(nu.stage) == 5, "a new save: the Next line names The Base (stage 5): AUTO is a fight control, the first-hour review keeps explainers off it (%s)" % str(nu))
+	_expect(not nu.is_empty() and int(nu.stage) == 1 and String(nu.id) == "turrets", "a new save: the Next line names The Base (stage 1 since the first minutes, 10 Dec; an older save: 5): AUTO is a fight control, the first-hour review keeps explainers off it (%s)" % str(nu))
 	_expect(String(Unlocks.next_up(n1, "modes").get("name", "")) == "Today's Mission", "the Modes page's Next card: Today's Mission (%s)" % str(Unlocks.next_up(n1, "modes")))
 	var late := {"pilot_xp": Turrets.xp_for_level(40), "stage_unlocked": 41, "exped": {"done": 7}}   # (kept up with Expeditions)
 	_expect(not Unlocks.next_up(late).is_empty() and int(Unlocks.next_up(late).stage) <= 45, "stage 40: something new within five stages (%s)" % str(Unlocks.next_up(late)))
@@ -4035,7 +4036,7 @@ func _check_pulse_kinds() -> void:
 	_expect(Base.pulse_of(s) == "radar", "the building on slot 1 shapes the pulse (%s)" % Base.pulse_of(s))
 	s.base.slots = ["", "armory", "", ""]
 	_expect(Base.pulse_of(s) == "", "an empty slot 1: a plain pulse")
-	_expect(Base.pulse_of({}) == "shield_gen", "a new save: the Shield Generator on slot 1")
+	_expect(Base.pulse_of({}) == "" and Base.pulse_of({"fm": 0}) == "shield_gen" and Base.pulse_of({"stage_unlocked": 3}) == "shield_gen", "a new save: no building (the first minutes, 10 Dec); an older save with no base written: the Shield Generator on slot 1")
 	_expect(Base.pulse_open(s) and not Base.pulse_open({"stage_unlocked": Base.PULSE_FROM}), "the pulse opens after stage %d" % Base.PULSE_FROM)
 	# NOVA BURST (2026-12-02, Rudy): the power of the whole Starfall theme, with a much longer wait
 	var n := {"stage_unlocked": 30, "base": {"slots": ["reactor", "radar", "refinery", "hangar"], "levels": {"reactor": 1, "radar": 1, "refinery": 1, "hangar": 1}}}
@@ -10956,7 +10957,7 @@ func _check_core_tap_review() -> void:
 	bn._hero_id = "ember"
 	_expect(bn._core_hero_col() == B.CORE_HERO_GOLD_SWAP, "core tap review: a Solar hero's ring is flame orange")
 	# the lesson: a new save key, and an old save that learned the button is shown it again on the core
-	var due := src.substr(src.find("func _lesson_due("), 500)
+	var due := src.substr(src.find("func _lesson_due("), 1000)
 	_expect(due.contains("\"core_taught\"") and due.contains("stage == 1 or bool(sv.get(\"ability_taught\", false))") and src.contains("_write_save({\"core_taught\": true})"), "core tap review: the lesson is kept as core_taught; an old ability_taught save is taught the core once")
 	bn.free()
 	print("core tap review: checked (%d failures in all so far)" % fails)
@@ -14490,15 +14491,22 @@ func _check_firsthour() -> void:
 	# (c) THE LADDER: one new Home thing a stage, 2 to 18 (10 is the second hero's own moment)
 	var want := {2: "gifts", 3: "auto", 4: "fuel", 5: "turrets", 6: "patrol", 7: "daily", 8: "elements", 9: "drone", 11: "beacon",
 		12: "trials", 13: "twists", 14: "workshop", 15: "run", 16: "research", 17: "season", 18: "spin"}
-	for st in range(2, 19):
-		var loud: Array = []
-		for id in Unlocks.UNLOCKS:
-			if Unlocks.stage_of(String(id)) == st and not bool(Unlocks.UNLOCKS[id].get("quiet", false)):
-				loud.append(String(id))
-		if st == 10:
-			_expect(loud.is_empty() and Heroes.GIFT_STAGE == 10, "firsthour: stage 10 brings the second hero and planet 2 only (%s)" % str(loud))
-		else:
-			_expect(loud == [String(want[st])], "firsthour: stage %d brings ONE Home thing, %s (%s)" % [st, String(want[st]), str(loud)])
+	# (10 Dec, the first minutes: stage 5 is "The Base" for an OLDER save and "Second base pad" for a save of the new first
+	# minutes, whose Base opened after stage 1 with the guided walk as its moment: each save still meets ONE thing a stage)
+	for fm in [0, 1]:
+		for st in range(2, 19):
+			var sv_l := {"fm": fm, "stage_unlocked": st + 1}
+			var loud: Array = []
+			for id in Unlocks.UNLOCKS:
+				if String(id) == "base2" and fm == 0:
+					continue
+				if Unlocks.stage_for(sv_l, String(id)) == st and not bool(Unlocks.UNLOCKS[id].get("quiet", false)):
+					loud.append(String(id))
+			var w_id: String = "base2" if (st == 5 and fm == 1) else String(want.get(st, ""))
+			if st == 10:
+				_expect(loud.is_empty() and Heroes.GIFT_STAGE == 10, "firsthour: stage 10 brings the second hero and planet 2 only (%s)" % str(loud))
+			else:
+				_expect(loud == [w_id], "firsthour: stage %d brings ONE Home thing, %s (%s; %s save)" % [st, w_id, str(loud), "a new" if fm == 1 else "an older"])
 	for m in [["daily", 7], ["trials", 12], ["run", 15], ["horde", 20], ["ranks", 25], ["event", 30], ["bossrush", 35], ["elite", 40]]:
 		_expect(Unlocks.stage_of(String(m[0])) == int(m[1]), "firsthour: the Modes keep their stages (%s %d)" % [String(m[0]), int(m[1])])
 	_expect(bool(Unlocks.UNLOCKS.pulse.get("quiet", false)), "firsthour: the Core Pulse stays a fight lesson (no Home moment)")
@@ -15055,13 +15063,24 @@ func _check_home_a8() -> void:
 		_expect((lab != null and lab.is_visible_in_tree()) == bool(row[3]), "home a8 (row 5): the Lab %s at stage_unlocked %d" % ["shows" if row[3] else "not yet", st])
 		for nm in ["SeasonButton", "StarterButton", "DailyButton", "EventButton", "PromoButton", "RanksButton"]:
 			_expect(h.find_child(nm, true, false) == null, "home a8 (row 5): no %s on Home at stage %d (Season: Store > Supplies > This month)" % [nm, st])
-		# fixed places: a slot's place never depends on what is open in the slots above it
+		# NO HOLE FOR A LOCKED ONE (10 Dec, Rudy's note 23, DESIGN-DECISIONS 10.f; it replaces the fixed places of A8 row 5):
+		# the open shortcuts sit together, packed toward the right edge, in the order Recruit, Lab, Gifts; a slot that is
+		# not open takes no room
+		var shown: Array = []
 		for sn in ["RecruitSlot", "ResearchSlot", "GiftsSlot"]:
 			var sl := col.get_node(sn) as Control
-			var y := sl.get_global_rect().position
-			if slot_y.has(sn):
-				_expect((slot_y[sn] as Vector2).distance_to(y) < 0.5, "home a8 (row 5): the %s keeps its place at stage %d (%s, was %s)" % [sn, st, str(y), str(slot_y[sn])])
-			slot_y[sn] = y
+			if sl.is_visible_in_tree():
+				shown.append(sl)
+		var want_n: int = (1 if row[1] else 0) + (1 if row[2] else 0) + (1 if row[3] else 0)
+		var packed: bool = shown.size() == want_n
+		for i in shown.size():
+			var sr: Rect2 = (shown[i] as Control).get_global_rect()
+			if i + 1 < shown.size():
+				packed = packed and absf((shown[i + 1] as Control).get_global_rect().position.x - sr.end.x - 6.0) < 0.6
+			else:
+				packed = packed and absf(sr.end.x - col.get_global_rect().end.x) < 0.6
+		_expect(packed, "fm (note 23): the %d open shortcuts sit together at the right edge with no hole, at stage %d" % [want_n, st])
+		slot_y[st] = shown.size()
 		# FIGHT, not PLAY
 		var mw := h.find_child("MainWord", true, false) as Label
 		_expect(mw != null and mw.text == "FIGHT" and mw.is_visible_in_tree(), "home a8 (row 6): the gold button reads FIGHT at stage %d" % st)
@@ -15474,6 +15493,7 @@ func _check_homefix() -> void:
 	var won := s1.duplicate(true)
 	won["stage_unlocked"] = 2
 	won["selected_stage"] = 2
+	won["walks"] = {"base1": GuideWalk.DONE}   # (10 Dec, the first minutes: the walk to the first building has had its visit; the card and its hello wait for it, see the fm checks)
 	_expect(Unlocks.open(won, "pods") and Unlocks.fresh(won) == ["pods"], "homefix H1: after the first win the Supply Pod is the one new thing (%s)" % str(Unlocks.fresh(won)))
 	var d2: Dictionary = await _v4_hub(won, 960)
 	var hub2: Control = d2.hub
@@ -19519,3 +19539,203 @@ func _check_rv_pn_home() -> void:
 		"rv_pn_home: tools/dev/rv_tap_drive.gd stops without an override.cfg of its own save folder")
 	print("rv_pn_home: checked (%d failures)" % [fails - f0])
 # ==== END RV_PN_HOME ====
+
+# ==== FM (THE FIRST MINUTES, 10 Dec: DESIGN-DECISIONS.md 0.10 rows 10.a / 10.b / 10.c / 10.f; REVIEW-fm.md) ====
+func _check_fm() -> void:
+	var f0 := fails
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	var keep := Progress.read()
+	var B = load("res://battle.gd")
+	var HUB: GDScript = load("res://hub.gd")
+	# ---- who is "new": a save with nothing played; anything played before this build is an older save, for good
+	_expect(FM.fresh({}) and FM.is_new({}) and not FM.is_new({"stage_unlocked": 2}) and not FM.is_new({"base": {"slots": ["shield_gen", "", "", ""], "levels": {"shield_gen": 1}}})
+		and not FM.is_new({"core_taught": true}) and not FM.is_new({"ability_taught": true}), "fm: a save is new only with no stage won, no building owned and no lesson taken")
+	var t_new := {"stage_unlocked": 1}
+	var t_old := {"stage_unlocked": 2}
+	_expect(FM.touch(t_new) and int(t_new.fm) == 1 and FM.touch(t_old) and int(t_old.fm) == 0 and not FM.touch(t_new), "fm: the first meeting marks a save new (1) or older (0), once")
+	t_new["stage_unlocked"] = 2
+	_expect(FM.is_new(t_new) and not FM.is_new(t_old), "fm: the mark stays after the first win (a new save stays new, an older one older)")
+	# ---- A. no building at the start; an older save keeps the Shield Generator it had by default
+	_expect(Dictionary(Base.read({}).levels).is_empty() and Array(Base.stats({}).on).is_empty(), "fm A: a new save starts with NO building")
+	_expect(Base.read({"stage_unlocked": 2}).slots[0] == "shield_gen" and Base.read({"fm": 0}).slots[0] == "shield_gen" and Array(Base.stats({"stage_unlocked": 2}).on) == ["shield_gen"],
+		"fm H: an older save in the middle (stage 1 won, no base written) keeps the Shield Generator")
+	var own4 := {"stage_unlocked": 12, "base": {"slots": ["armory", "medbay", "", ""], "levels": {"armory": 3, "medbay": 2, "shield_gen": 1}}}
+	_expect(not FM.is_new(own4) and Base.level(Base.read(own4), "armory") == 3 and Base.read(own4).levels.has("shield_gen") and not FM.walk_due(own4) and not FM.core_dark(own4),
+		"fm H: an older save keeps every building it owns, is never walked and its core is lit")
+	_expect(is_equal_approx(FM.sleep_of({}), 1.0) and FM.core_dark({}) and not FM.lesson_due({}) and is_equal_approx(FM.sleep_of({"stage_unlocked": 3}), 0.0) and not FM.core_dark({"stage_unlocked": 3}),
+		"fm A: a new save's base is asleep and its core dark on stage 1 (no lesson there); an older save: neither")
+	# ---- B / D. the choice and the lock-back rule
+	for pick in FM.TRIO:
+		var s := {"fm": 1, "stage_unlocked": 2, "coins": 0}
+		var all_free := FM.choosing(s)
+		for id in FM.TRIO:
+			all_free = all_free and Base.can_build(s, String(id)) and Base.cost_of(s, String(id)) == 0
+		_expect(all_free and not Base.can_build({"fm": 1, "stage_unlocked": 1}, String(pick)), "fm B: after stage 1 (not before) each of the three can be the first building, free")
+		var b := Base.read(s)
+		_expect(Base.build(s, b, String(pick)) == "" and String(s.get(FM.PICK, "")) == String(pick) and b.levels.has(pick) and int(s.coins) == 0, "fm B: %s chosen: built free, the choice is written" % pick)
+		s["base"] = Base.write(b)
+		var rest: Array = FM.others(s)
+		var order_ok: bool = rest.size() == 2 and Base.ORDER.find(rest[0]) < Base.ORDER.find(rest[1]) and not FM.choosing(s)
+		_expect(order_ok and Base.from_of(s, String(rest[0])) == 5 and Base.cost_of(s, String(rest[0])) == 800 and Base.from_of(s, String(rest[1])) == 8 and Base.cost_of(s, String(rest[1])) == 1500
+			and not Base.can_build(s, String(rest[0])) and not Base.can_build(s, String(rest[1])), "fm D: %s chosen: the other two (%s) open after stage 5 for 800 and after stage 8 for 1,500, in building order" % [pick, str(rest)])
+		s["stage_unlocked"] = 6
+		var b6 := Base.read(s)
+		_expect(Base.can_build(s, String(rest[0])) and not Base.can_build(s, String(rest[1])) and Base.build(s, b6, String(rest[0])) == "800 coins needed", "fm D: after stage 5 the first of them can be built, for coins")
+		s["coins"] = 800
+		_expect(Base.build(s, b6, String(rest[0])) == "" and int(s.coins) == 0 and String(s[FM.PICK]) == String(pick), "fm D: it costs its 800; the first choice stays the first choice")
+		var m5 := Unlocks.next_up({"fm": 1, "stage_unlocked": 2, FM.PICK: String(pick), "base": {"slots": [String(pick), "", "", ""], "levels": {String(pick): 1}}}, "base")
+		_expect(String(m5.get("id", "")) == "bld_" + String(rest[0]) and int(m5.get("stage", 0)) == 5, "fm D: the Base page's Next card names %s after stage 5 (%s)" % [rest[0], str(m5.get("id", ""))])
+	var s_old := {"fm": 0, "stage_unlocked": 9, "coins": 5000}
+	_expect(Base.from_of(s_old, "shield_gen") == 5 and Base.cost_of(s_old, "shield_gen") == 0 and Base.from_of(s_old, "repair_bay") == 5 and Base.cost_of(s_old, "repair_bay") == 800
+		and Base.from_of(s_old, "armory") == 8 and Base.cost_of(s_old, "armory") == 1500, "fm D: an older save's three: the stages and prices they always had")
+	for sv in [s_old, {"fm": 1, "stage_unlocked": 2, FM.PICK: "armory"}]:
+		_expect(Base.from_of(sv, "medbay") == 10 and Base.cost_of(sv, "medbay") == 2000 and Base.from_of(sv, "refinery") == 25 and Base.cost_of(sv, "refinery") == 6000, "fm D: Med Bay (stage 10) and everything after it are unchanged")
+	_expect(Base.SLOT_OPENS_AFTER == [0, 5, 10, 18] and Base.PULSE_FROM == 7, "fm D: the second base slot still opens after stage 5; the Core Pulse still after stage 7")
+	_expect(String(FM.LINE.shield_gen) == "Protects your base" and String(FM.LINE.armory) == "Your hero hits harder" and String(FM.LINE.repair_bay) == "Mends your base after every wave", "fm B: the three cards' lines")
+	# ---- D. the Base page opens after stage 1 for a new save (5 for an older one); told once, never as a lie
+	_expect(not Unlocks.open({"fm": 1, "stage_unlocked": 1}, "turrets") and Unlocks.open({"fm": 1, "stage_unlocked": 2}, "turrets") and not Unlocks.open({"fm": 0, "stage_unlocked": 5}, "turrets")
+		and Unlocks.open({"fm": 0, "stage_unlocked": 6}, "turrets"), "fm D: the Base page opens after stage 1 for a new save, after stage 5 for an older one")
+	var seen_all := true
+	for su in range(1, 20):
+		seen_all = seen_all and not Unlocks.fresh({"fm": 1, "stage_unlocked": su, "seen_new": []}).has("turrets") and not Unlocks.fresh({"fm": 0, "stage_unlocked": su, "seen_new": []}).has("base2")
+	_expect(seen_all and Unlocks.fresh({"fm": 1, "stage_unlocked": 6, "seen_new": []}).has("base2") and Unlocks.fresh({"fm": 0, "stage_unlocked": 6, "seen_new": []}).has("turrets"),
+		"fm D: 'The Base' moment is never shown to a new save (the walk is its moment), 'Second base pad' never to an older one; each meets its own after stage 5")
+	_expect(String(Unlocks.UNLOCKS.base2.text) == "A second pad is open. Build on it." and Base.slot_open(1, 6) and not Base.slot_open(1, 5), "fm D: stage 5's line for a new save is true (the second pad opens then)")
+	# ---- C. the walk: once a save, resumes, can be skipped
+	var w_s := {"fm": 1, "stage_unlocked": 2}
+	_expect(FM.walk_due(w_s) and not FM.walk_due({"fm": 1, "stage_unlocked": 1}) and not FM.walk_due({"fm": 0, "stage_unlocked": 2}), "fm C: the walk is due from a new save's first win; never for an older save")
+	GuideWalk.set_step(w_s, FM.WALK, 2)
+	_expect(GuideWalk.step_at(w_s, FM.WALK) == 2 and not GuideWalk.finished(w_s, FM.WALK) and FM.walk_due(w_s), "fm C: a walk closed half-way keeps its step")
+	GuideWalk.set_step(w_s, FM.WALK, GuideWalk.DONE)
+	_expect(GuideWalk.finished(w_s, FM.WALK) and not FM.walk_due(w_s) and FM.choosing(w_s), "fm C: finished or skipped it never comes back; the first building can still be chosen")
+	var long_line := ""
+	for st in GuideWalk.steps_of(FM.WALK):
+		if String(Dictionary(st).get("line", "")).split(" ", false).size() > 6:
+			long_line = String(Dictionary(st).line)
+	_expect(long_line == "" and GuideWalk.steps_of(FM.WALK).size() == 5, "fm C: every line of the walk is six words at most (%s)" % long_line)
+	# ---- E. a quiet first Home: no boxes while the walk is due
+	var q_s := {"fm": 1, "stage_unlocked": 2}
+	_expect(not HUB.boxes_open(q_s) and not HUB.box_gift_due(q_s) and not HUB.box_patrol_due(q_s) and HUB.boxes_open({"fm": 0, "stage_unlocked": 2}), "fm E: no gift or Patrol box while the walk is due")
+	# ---- A / F. the fight: asleep on stage 1, the lesson in the first fight with a building
+	var bn = B.new()
+	bn.stage = 1
+	bn.stage_unlocked = 1
+	bn._fm_setup({"stage_unlocked": 1})
+	_expect(is_equal_approx(bn._fm_sleep, 1.0) and is_equal_approx(bn._fm_dark, 1.0) and bn._fm_off and not bn._ability_open() and not bn._pulse_open(), "fm A: stage 1 of a new save: the base asleep, no core tap (no move, no pulse)")
+	bn._fm_setup({"stage_unlocked": 1, "fm": 0, "base": {"slots": ["shield_gen", "", "", ""], "levels": {"shield_gen": 1}}})
+	_expect(is_equal_approx(bn._fm_sleep, 0.0) and is_equal_approx(bn._fm_dark, 0.0) and not bn._fm_off and bn._ability_open(), "fm H: an older save's fight is as it was (core lit, the tap live)")
+	var l_s := {"fm": 1, "stage_unlocked": 2, FM.PICK: "armory", "base": {"slots": ["armory", "", "", ""], "levels": {"armory": 1}}}
+	_expect(FM.lesson_due(l_s) and not FM.lesson_due({"fm": 1, "stage_unlocked": 2}) and is_equal_approx(FM.sleep_of(l_s), 0.0), "fm F: the lesson is due in the first fight WITH a building (never without one)")
+	bn.stage = 2
+	bn.stage_unlocked = 2
+	bn._fm_setup(l_s)
+	bn._fm_lesson = true
+	bn._lesson = 1
+	bn.waves = [[], []]
+	bn.wave_index = 0
+	bn.wave_queue = ["scout"]
+	bn.enemies = [{"type": "scout", "pos": Vector2(100, bn.BASE_Y - 400.0)}, {"type": "scout", "pos": Vector2(200, bn.BASE_Y - 350.0)}, {"type": "scout", "pos": Vector2(300, bn.BASE_Y - 100.0)}]
+	bn._fm_lesson_step(0.016)
+	_expect(bn._lesson == 1 and bn._fm_off, "fm F: the lesson does not start at load: one bug in reach is not a wave")
+	bn.enemies[0].pos = Vector2(100, bn.BASE_Y - 250.0)
+	bn.enemies[1].pos = Vector2(200, bn.BASE_Y - 200.0)
+	bn._ult_t = 9.0
+	bn._pulse_t = 9.0
+	bn._fm_lesson_step(0.016)
+	_expect(bn._lesson == 3 and not bn._fm_off and bn._fm_gift and is_equal_approx(bn._ult_t, 0.0) and is_equal_approx(bn._pulse_t, 0.0) and bn._ability_open() and bn._pulse_open() and is_equal_approx(bn._fm_dark, 1.0),
+		"fm F: three bugs inside the pulse's reach: the lesson starts, his move and ONE pulse pre-charged, the core still dark")
+	_expect(is_equal_approx(bn._fm_lesson_step(1.0), float(B.LESSON_SLOW)), "fm F: the world slows while it waits for the tap")
+	var y0: float = float(bn.enemies[0].pos.y)
+	Progress.write({"fm": 1, "stage_unlocked": 2})
+	bn._fm_done()
+	_expect(bn._lesson == 4 and is_equal_approx(float(bn.enemies[0].pos.y), y0 - float(B.FM_SHOVE)) and bool(Progress.read().get("core_taught", false)), "fm F: the tap: the bugs in reach are thrown back up, the save remembers the lesson")
+	bn._fm_step(float(B.FM_BLOOM) * 0.5)
+	var half: float = bn._fm_dark
+	bn._fm_step(float(B.FM_BLOOM))
+	_expect(half > 0.2 and half < 0.8 and is_equal_approx(bn._fm_dark, 0.0), "fm F: the core blooms alight in %.1f s (half-way: %.2f dark)" % [float(B.FM_BLOOM), half])
+	bn._pulse_live = 0.0
+	bn._fm_step(0.1)
+	_expect(not bn._fm_gift and not bn._pulse_open() and bn._ability_open(), "fm F: after the gifted pulse his move charges by its normal rules; the Core Pulse still opens after stage %d" % Base.PULSE_FROM)
+	_expect(not FM.core_dark(Progress.read()) and not FM.lesson_due({"fm": 1, "stage_unlocked": 3, "core_taught": true, "base": l_s.base}), "fm F: from then on the core is lit in every fight")
+	bn.free()
+	var bsrc := FileAccess.get_file_as_string("res://battle.gd")
+	var blk := bsrc.substr(bsrc.find("# ==== THE FIRST MINUTES IN THE FIGHT"), bsrc.find("# ==== END THE FIRST MINUTES ====") - bsrc.find("# ==== THE FIRST MINUTES IN THE FIGHT"))
+	_expect(blk.length() > 2000 and not blk.contains("draw_string(") and not blk.contains("_float_text(") and not blk.contains("_shout("), "fm: the lesson adds no text to the fight screen")
+	_expect(bsrc.contains("if _fm_lesson and _lesson == 3:\n\t\t\t_fm_done()") and bsrc.contains("if _fm_sleep < 0.5:") and bsrc.contains("if _fm_dark > 0.0:\n\t\treturn"),
+		"fm: the core tap ends the lesson; no shield arc while the base sleeps; no ring while the core is dark")
+	# B. the first win's card: one button
+	var win_at := bsrc.find("FM.win_detour(_read_save(), stage)")
+	var win_blk := bsrc.substr(win_at, 900)
+	_expect(win_at > 0 and win_at < bsrc.find("var nxt := UIKit.gold_button(\"Next stage\", 17)") and win_blk.contains("\"Your base awaits\"") and win_blk.contains("UIKit.gold_button(\"BUILD\", 18)")
+		and win_blk.contains("UIKit.go(self, \"res://hub.tscn\")") and win_blk.find("return") < win_blk.find("var has_next"), "fm B: the first win's card says 'Your base awaits' and has ONE gold button, BUILD, to Home (no Next stage, no Play again)")
+	_expect(FM.win_detour({"fm": 1, "stage_unlocked": 2}, 1) and not FM.win_detour({"fm": 1, "stage_unlocked": 3}, 2) and not FM.win_detour({"fm": 0, "stage_unlocked": 2}, 1)
+		and not FM.win_detour({"fm": 1, "stage_unlocked": 2, "walks": {"base1": GuideWalk.DONE}}, 1), "fm B: only the first win of a new save, only once")
+	# ---- C / E, the real Home: the walk from Home to the pad, the choice of three, the building, back to FIGHT
+	var d1: Dictionary = await _v4_hub(_v4_save(2, 2, {"fm": 1, "coins": 0, "crystals": 0, "pilot_xp": 0, "seen_new": ["ability"], "unlocks_h1": 1}), 960)   # (as a real new save: its first Home, at stage 1, took what was open then as seen)
+	var hub1: Control = d1.hub
+	await create_timer(1.3).timeout
+	var w1 := GuideWalk.on(hub1)
+	_expect(w1 != null and w1.step_id() == "base" and hub1.walk_target(FM.WALK, "base") == hub1._nav_btn("NavGear") and bool(hub1.get("_moment_visit")), "fm C: on a new save's first Home after the win the walk starts and lights the bar's Heroes button")
+	_expect(hub1.find_child("ChestButton", true, false) == null and Unlocks.fresh(Progress.read()).has("pods"), "fm E: the Supply Pod card and its hello wait (not shown, not marked seen, nothing lost)")
+	if w1 != null:
+		var skip_b := w1.get_node_or_null("Skip") as Button
+		_expect(skip_b != null and skip_b.visible and skip_b.custom_minimum_size.y >= 50.0, "fm C: SKIP is on screen, a finger high")
+		hub1._on_nav_tap("NavGear", "res://gear.tscn")
+		await create_timer(1.4).timeout
+		var gv: Control = hub1.get("_current_view")
+		_expect(gv != null and gv.has_method("walk_page") and int(gv.walk_page()) == 1 and w1.step_id() == "pad", "fm C: the Heroes button opens the Base page; the walk moves on to the pad (%s)" % w1.step_id())
+		if gv != null and gv.has_method("walk_page"):
+			var bt: BaseTab = gv.get("_base_tab")
+			var tg = hub1.walk_target(FM.WALK, "pad")
+			_expect(bt != null and tg is Rect2 and (tg as Rect2).size.x >= 50.0 and bt._deck.socket == 0 and is_equal_approx(bt._deck.sleep_to, 1.0), "fm C: the empty pad wears its socket ring and is what the walk lights; the deck is asleep")
+			bt._on_pod(0)
+			await create_timer(0.4).timeout
+			var fl: Control = bt.get("_first")
+			_expect(bt.first_open() and w1.step_id() == "pick", "fm C: a tap on the pad opens the choice of three (%s)" % w1.step_id())
+			if bt.first_open():
+				var sizes: Array = []
+				for id in FM.TRIO:
+					var fc := fl.find_child("First_" + String(id), true, false) as Button
+					sizes.append(fc.size if fc != null else Vector2.ZERO)
+					_expect(fc != null and _texts_of(fc).contains(String(Base.BUILDINGS[id].name)) and _texts_of(fc).contains(String(FM.LINE[id])) and not bool(fc.get_meta("sel", false)), "fm B: the %s card: its name and its one line, not pre-selected" % id)
+				var go_b := fl.find_child("FirstBuildGo", true, false) as Button
+				var txt_all := _texts_of(fl).to_lower()
+				_expect(sizes[0] == sizes[1] and sizes[1] == sizes[2] and (sizes[0] as Vector2).x > 100.0 and go_b != null and go_b.disabled and go_b.custom_minimum_size.y >= 50.0 and not txt_all.contains("recommended")
+					and txt_all.contains("after stage 5") and txt_all.contains("after stage 8"), "fm B: three cards of one size, none recommended, the small print says after stage 5 and after stage 8; BUILD waits for a pick (%s; %s)" % [str(sizes), txt_all])
+				(fl.find_child("First_armory", true, false) as Button).pressed.emit()
+				var sp_l := fl.find_child("SmallPrint", true, false) as Label
+				_expect(not go_b.disabled and sp_l.text == "Shield Generator after stage 5, Repair Bay after stage 8.", "fm B: a pick lights BUILD and the small print names what comes back when (%s)" % sp_l.text)
+				go_b.pressed.emit()
+				await create_timer(0.5).timeout
+				var after := Progress.read()
+				_expect(Base.read(after).slots[0] == "armory" and String(after.get(FM.PICK, "")) == "armory" and not FM.choosing(after) and not bt.first_open() and w1.step_id() == "home"
+					and is_equal_approx(bt._deck.sleep_to, 0.0) and bt._deck.socket == -1, "fm C: BUILD: the Armory stands on pad 1, the deck wakes, the walk points Home (%s)" % w1.step_id())
+				hub1._on_nav_tap("NavBattle", "")
+				await create_timer(1.6).timeout
+				_expect(is_instance_valid(w1) and w1.step_id() == "fight" and hub1.walk_target(FM.WALK, "fight") != null and GuideWalk.finished(Progress.read(), FM.WALK), "fm C: back on Home FIGHT is lit; the walk is over for good")
+	await _v4_free(d1)
+	# skipped: nothing is lost, the pad still asks
+	var d2: Dictionary = await _v4_hub(_v4_save(2, 2, {"fm": 1, "coins": 0, "crystals": 0, "pilot_xp": 0}), 960)
+	await create_timer(1.3).timeout
+	var w2 := GuideWalk.on(d2.hub)
+	_expect(w2 != null, "fm C: a new save again: the walk starts")
+	if w2 != null:
+		w2.skip()
+		await process_frame
+		await process_frame
+		var sk := Progress.read()
+		_expect(GuideWalk.on(d2.hub) == null and GuideWalk.finished(sk, FM.WALK) and FM.choosing(sk) and Unlocks.open(sk, "turrets") and Base.can_build(sk, "repair_bay") and Base.cost_of(sk, "repair_bay") == 0,
+			"fm C: SKIP ends the walk for good; the Base page is open and the first building is still his to choose, free")
+	await _v4_free(d2)
+	# an older save in the middle: no walk, its pod card as before
+	var d3: Dictionary = await _v4_hub(_v4_save(2, 2, {"fm": 0}), 960)
+	await create_timer(1.3).timeout
+	_expect(GuideWalk.on(d3.hub) == null and (d3.hub as Node).find_child("ChestButton", true, false) != null, "fm H: an older save past stage 1 is not walked and Home is as it was")
+	await _v4_free(d3)
+	# the tools' own saves never meet the walk (it lives on Home only; a fight never starts one)
+	_expect(not bsrc.contains("GuideWalk.begin(") and FileAccess.get_file_as_string("res://tools/dev/modes_check.gd").find("hub.tscn") < 0, "fm: a fight never starts a walk; tools/dev/modes_check.gd never opens Home")
+	Progress.write(keep)
+	DevTools.on = dev0
+	print("fm: checked (%d failures)" % [fails - f0])
+# ==== END FM ====

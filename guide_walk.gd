@@ -1,0 +1,330 @@
+class_name GuideWalk
+extends Control
+# GUIDED WALKS (DESIGN-DECISIONS.md 0.10 row 10.c, Rudy's note 10: "when something significant unlocks, the game walks
+# you there and makes you DO it once: push here, push this, put this"). A walk is a short list of STEPS. A step lights
+# ONE real control (Luna's pointing hand, a gold ring, the rest of the screen dimmed and asleep to the finger), says
+# one line of about six words, and is finished by the player DOING the thing, never by reading.
+# THE RULES every walk keeps:
+#   - once a save: save "walks" = {walk id: steps finished, or DONE}; a finished or skipped walk never comes back;
+#   - it resumes at the last finished step when the game was closed half-way;
+#   - SKIP is always on screen (top right); skipping ends the walk for good and takes nothing away;
+#   - it knows when the thing was already done: a step whose `done` is already true is passed over without a word;
+#   - never during a fight (only a menu page starts one), never over a pop-up or a drawer (it steps aside, SKIP stays);
+#   - no paid currency, ever: a walk only points.
+# HOW A PAGE USES IT: GuideWalk.begin(host, id). The host (Home: hub.gd) answers two questions about each step:
+#   walk_target(id, step) -> the Control to light, or a Rect2 in screen coordinates (a pad drawn inside a picture), or
+#                            null (nothing to light now: a page is still sliding in, or the step is its own screen)
+#   walk_done(id, step)   -> bool: the thing this step asks for has been done
+# and may have: walk_shown(id, step) (the step has just come up) and walk_ended(id, skipped).
+# The target is always "what to tap NEXT to get this step done", so a walk closed half-way picks up from Home again.
+# BUILT SO FAR: "base1" (the first building, 10.a / 10.b). To come, one at a time (10.c): the first hero level-up, the
+# first weapon upgrade, the first evolution, the Drone, the Forge, Recruit. A new walk = a row in WALKS + the two
+# answers on its host.
+# A step: "id"; "line" = the words (short); "free": true = the step is a screen of its own (a choice in a drawer):
+# nothing dims and no hand shows, the walk only waits; "soft": true = the hand and the ring without the dim (the last
+# step: the player may do anything else); "wait": seconds of quiet before the step speaks (what the last step set off
+# is seen first: the base waking).
+
+const DONE := 99
+const WALKS := {
+	"base1": {"steps": [
+		{"id": "base", "line": "Your base awaits"},
+		{"id": "pad", "line": "Tap the empty pad"},
+		{"id": "pick", "line": "", "free": true},
+		{"id": "home", "line": "Back to Home", "wait": 1.7},
+		{"id": "fight", "line": "Your base fights with you", "soft": true},
+	]},
+}
+const DIM := Color(0.01, 0.02, 0.05, 0.66)
+const HOLE_PAD := 6.0
+const HAND_H := 64.0
+const POLL := 0.12
+const LOST_S := 2.5   # a step whose control cannot be found this long lets the screen go (never a dead screen)
+
+# ------------------------------------------------------------------ the save
+static func steps_of(id: String) -> Array:
+	return Array(Dictionary(WALKS.get(id, {})).get("steps", []))
+
+static func step_at(save: Dictionary, id: String) -> int:
+	var w = save.get("walks", {})
+	return int((w as Dictionary).get(id, 0)) if typeof(w) == TYPE_DICTIONARY else 0
+
+static func finished(save: Dictionary, id: String) -> bool:
+	return step_at(save, id) >= steps_of(id).size()
+
+static func set_step(save: Dictionary, id: String, n: int) -> void:
+	var w = save.get("walks", {})
+	if typeof(w) != TYPE_DICTIONARY:
+		w = {}
+	(w as Dictionary)[id] = n
+	save["walks"] = w
+
+# straight to the save file (the walk's own progress; a page's copy of the save is not touched)
+static func store(id: String, n: int) -> void:
+	var d := Progress.read()
+	if step_at(d, id) == n:
+		return
+	set_step(d, id, n)
+	Progress.write(d)
+
+# the walk running on `host` (null = none)
+static func on(host: Node) -> GuideWalk:
+	if host != null and host.has_meta("guide_walk") and is_instance_valid(host.get_meta("guide_walk")):
+		return host.get_meta("guide_walk")
+	return null
+
+# start (or pick up) walk `id` on `host`; null when it is finished, unknown, or one is already running
+static func begin(host: Control, id: String) -> GuideWalk:
+	if host == null or not is_instance_valid(host) or not host.is_inside_tree() or not WALKS.has(id):
+		return null
+	if on(host) != null or finished(Progress.read(), id):
+		return null
+	var w := GuideWalk.new()
+	w.name = "GuideWalk_" + id
+	w.walk = id
+	w.host = host
+	w.set_anchors_preset(Control.PRESET_FULL_RECT)
+	w.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	w.z_index = 60   # over a page's drawers (20-40): its SKIP stays in reach
+	host.set_meta("guide_walk", w)
+	host.add_child(w)
+	return w if is_instance_valid(w) and not w.is_queued_for_deletion() else null
+
+# ------------------------------------------------------------------ the node
+var walk := ""
+var host: Control = null
+var at := 0                     # the step on show
+var _dims: Array = []           # four dark panes round the lit control
+var _skip: Button = null
+var _line: PanelContainer = null
+var _line_l: Label = null
+var _hole := Rect2()            # the lit control, in this node's coordinates (size 0 = none)
+var _t := 0.0
+var _poll := 0.0
+var _lost := 0.0
+var _hand: Texture2D = null
+var _tip := Vector2(0.27, 1.0)
+var _ring: StyleBoxFlat = null
+var _shown := -1                # the step the host was told about
+var _ended := false
+var _hold := 0.0                # seconds before the step on show speaks (a step's "wait")
+
+func _ready() -> void:
+	for i in 4:
+		var d := ColorRect.new()
+		d.name = "Dim%d" % i
+		d.color = DIM
+		d.mouse_filter = Control.MOUSE_FILTER_STOP   # asleep to the finger: only the lit control and SKIP answer
+		d.visible = false
+		add_child(d)
+		_dims.append(d)
+	_ring = StyleBoxFlat.new()
+	_ring.draw_center = false
+	_ring.set_corner_radius_all(16)
+	_ring.set_border_width_all(3)
+	_ring.anti_aliasing = true
+	for p in ["res://icons/tutorial_pointer.png", "res://icons/tutorial_hand.png"]:   # Luna's pointer, else her hand
+		if _hand == null and ResourceLoader.exists(p):
+			_hand = load(p)
+	if _hand != null:
+		_tip = Hints.tip_of(_hand, Vector2(0.27, 1.0))
+	_line = PanelContainer.new()
+	_line.name = "Line"
+	_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := UIKit.box(Color(UIKit.T_PANEL, 0.96), Color(UIKit.GOLD, 0.8), 14, 1)
+	sb.content_margin_left = 14
+	sb.content_margin_right = 14
+	sb.content_margin_top = 8
+	sb.content_margin_bottom = 8
+	_line.add_theme_stylebox_override("panel", sb)
+	_line_l = UIKit.title("", 17, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	_line_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_line.add_child(_line_l)
+	_line.visible = false
+	add_child(_line)
+	_skip = UIKit.ghost_button("SKIP", 14)
+	_skip.name = "Skip"
+	_skip.custom_minimum_size = Vector2(84, 50)   # (a finger: 50 high)
+	_skip.pressed.connect(skip)
+	add_child(_skip)
+	at = clampi(step_at(Progress.read(), walk), 0, steps_of(walk).size())
+	_place_skip()
+	_advance()
+	set_process(true)
+
+func _exit_tree() -> void:
+	if host != null and is_instance_valid(host) and host.has_meta("guide_walk") and host.get_meta("guide_walk") == self:
+		host.remove_meta("guide_walk")
+
+func step_id() -> String:
+	var st := steps_of(walk)
+	return String(Dictionary(st[at]).id) if at >= 0 and at < st.size() else ""
+
+func _step() -> Dictionary:
+	var st := steps_of(walk)
+	return Dictionary(st[at]) if at >= 0 and at < st.size() else {}
+
+# SKIP: the walk is over for good; nothing is taken away (what it pointed at stays where it is)
+func skip() -> void:
+	if _ended:
+		return
+	Sfx.play("tap")
+	_end(true)
+
+func _end(skipped: bool) -> void:
+	if _ended:
+		return
+	_ended = true
+	store(walk, DONE)
+	if host != null and is_instance_valid(host) and host.has_method("walk_ended"):
+		host.call("walk_ended", walk, skipped)
+	queue_free()
+
+# pass over every step that is already done; the last step counts as taken once it has been SHOWN (it only points)
+func _advance() -> void:
+	var st := steps_of(walk)
+	while at < st.size() and bool(host.call("walk_done", walk, String(Dictionary(st[at]).id))):
+		at += 1
+	if at >= st.size():
+		_end(false)
+		return
+	_show_step()
+	if at == st.size() - 1:
+		store(walk, DONE)   # (the walk never comes back, whatever he does on this last screen)
+
+func _show_step() -> void:
+	store(walk, at)
+	var s := _step()
+	_line_l.text = String(s.get("line", ""))
+	_line.reset_size()
+	_lost = 0.0
+	_hold = float(s.get("wait", 0.0)) if _shown >= 0 else 0.0   # (a pause before the step speaks: what just happened is seen first; not on a pick-up)
+	_skip.visible = not bool(s.get("soft", false))   # (the last, soft step blocks nothing: nothing to skip)
+
+# a step taken back (the choice was closed without a pick: the pad asks again)
+func back_to(n: int) -> void:
+	if _ended or n < 0 or n >= steps_of(walk).size() or n == at:
+		return
+	at = n
+	_show_step()
+
+func _modal_up() -> bool:
+	for g in ["sheet_cover", "kit_modal"]:
+		for n in get_tree().get_nodes_in_group(g):
+			if n.is_inside_tree() and not n.is_queued_for_deletion() and not (n as Node).has_meta("closing"):
+				return true
+	return false
+
+func _place_skip() -> void:
+	var vp := get_viewport()
+	var top := 10.0 + (SafeAreaMargin.top_inset(vp) if vp != null else 0.0)
+	var w := size.x if size.x > 0.0 else 480.0
+	_skip.size = _skip.custom_minimum_size
+	_skip.position = Vector2(w - _skip.size.x - 12.0, top)
+
+func _process(delta: float) -> void:
+	if _ended or host == null or not is_instance_valid(host):
+		return
+	if BaseDeck.moving_ok():
+		_t += delta
+	_poll += delta
+	if _poll >= POLL:
+		_poll = 0.0
+		if bool(host.call("walk_done", walk, step_id())):
+			at += 1
+			Sfx.play("tap", 0.9)
+			_advance()
+			if _ended:
+				return
+	if _shown != at:
+		_shown = at
+		if host.has_method("walk_shown"):
+			host.call("walk_shown", walk, step_id())
+	_place_skip()
+	var s := _step()
+	_hold = maxf(_hold - delta, 0.0)
+	var free: bool = bool(s.get("free", false)) or _hold > 0.0
+	var modal := _modal_up()
+	var hole := Rect2()
+	if not free and not modal:
+		var tg = host.call("walk_target", walk, step_id())
+		if tg is Control and is_instance_valid(tg) and (tg as Control).is_visible_in_tree():
+			hole = (tg as Control).get_global_rect()
+		elif tg is Rect2:
+			hole = tg
+		if hole.size != Vector2.ZERO:
+			var inv := get_global_transform().affine_inverse()
+			hole = Rect2(inv * hole.position, hole.size).grow(HOLE_PAD)
+	var dim_on: bool = not free and not modal and not bool(s.get("soft", false))
+	if dim_on and hole.size == Vector2.ZERO:
+		_lost += delta
+		if _lost > LOST_S:
+			dim_on = false   # its control cannot be found: the screen is his again (SKIP still ends the walk)
+	else:
+		_lost = 0.0
+	_lay(hole, dim_on)
+
+# the four panes round the hole (the whole screen when there is no hole), the line beside it
+func _lay(hole: Rect2, dim_on: bool) -> void:
+	var w := size.x
+	var h := size.y
+	if hole != _hole or (_dims[0] as Control).visible != dim_on:
+		_hole = hole
+		var rects: Array = [Rect2(0, 0, w, h), Rect2(), Rect2(), Rect2()]
+		if hole.size != Vector2.ZERO:
+			var top := clampf(hole.position.y, 0.0, h)
+			var bot := clampf(hole.end.y, 0.0, h)
+			var lx := clampf(hole.position.x, 0.0, w)
+			var rx := clampf(hole.end.x, 0.0, w)
+			rects = [Rect2(0, 0, w, top), Rect2(0, bot, w, h - bot), Rect2(0, top, lx, bot - top), Rect2(rx, top, w - rx, bot - top)]
+		for i in 4:
+			var d: ColorRect = _dims[i]
+			var r: Rect2 = rects[i]
+			d.visible = dim_on and r.size.x > 0.5 and r.size.y > 0.5
+			d.position = r.position
+			d.size = r.size
+	var show_line: bool = hole.size != Vector2.ZERO and _line_l.text != ""
+	_line.visible = show_line
+	if show_line:
+		var ls := _line.get_combined_minimum_size()
+		var hand_room := HAND_H + 10.0
+		var hand_above := hole.position.y >= HAND_H + 50.0   # the hand stands over the control when there is room (as _draw)
+		var y := hole.end.y + 12.0 if hand_above else hole.end.y + hand_room + 6.0
+		if y + ls.y > h - 8.0:   # no room under it: over the hand (or over the control when the hand is under it)
+			y = hole.position.y - (hand_room if hand_above else 0.0) - ls.y - 12.0
+		_line.size = ls
+		_line.position = Vector2(clampf(hole.get_center().x - ls.x * 0.5, 10.0, maxf(w - ls.x - 10.0, 10.0)), maxf(y, 8.0)).round()
+	queue_redraw()
+
+func _draw() -> void:
+	if _hole.size == Vector2.ZERO:
+		return
+	var u := fposmod(_t, 1.7) / 1.7
+	var glow: float = 0.5 + 0.5 * cos(u * TAU)
+	_ring.border_color = Color(1.0, 0.86, 0.35, 0.55 + 0.45 * (1.0 - glow))
+	draw_style_box(_ring, _hole.grow(2.0 + 2.0 * (1.0 - glow)))
+	if _hand == null:
+		return
+	var lift := 1.0   # down 0.30, held 0.12, up 0.33, at rest the rest (the tour pointer's press, hints.gd)
+	if u < 0.30:
+		lift = 1.0 - _smooth(u / 0.30)
+	elif u < 0.42:
+		lift = 0.0
+	elif u < 0.75:
+		lift = _smooth((u - 0.42) / 0.33)
+	var sz := Vector2(HAND_H * float(_hand.get_width()) / float(_hand.get_height()), HAND_H)
+	var above := _hole.position.y >= HAND_H + 50.0
+	var inset := minf(12.0, _hole.size.y * 0.3)
+	var off := 12.0 * lift
+	if above:   # the hand over the control, its tip just inside the top edge
+		var tp := Vector2(_hole.get_center().x, _hole.position.y + inset)
+		draw_texture_rect(_hand, Rect2(Vector2(tp.x - sz.x * _tip.x, tp.y - sz.y * _tip.y - off), sz), false)
+	else:       # no room over it: from under, the picture flipped
+		var tp2 := Vector2(_hole.get_center().x, _hole.end.y - inset)
+		draw_set_transform(Vector2(tp2.x - sz.x * _tip.x, tp2.y + sz.y * _tip.y + off), 0.0, Vector2(1, -1))
+		draw_texture_rect(_hand, Rect2(Vector2.ZERO, sz), false)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+static func _smooth(x: float) -> float:
+	var c := clampf(x, 0.0, 1.0)
+	return c * c * (3.0 - 2.0 * c)

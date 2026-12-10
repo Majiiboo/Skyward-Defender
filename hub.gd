@@ -142,6 +142,7 @@ func _ready() -> void:
 	Arsenal.settle(ps)   # once per save: every hero gets his own weapons (arsenal.gd)
 	Patrol.tick(ps)
 	var ev_paid := Events.settle_week(ps)   # last week's event steps reached but not claimed are paid, not lost (night round 4)
+	FM.touch(ps)   # THE FIRST MINUTES: a save's first meeting with this build marks it new or older, for good (first_minutes.gd)
 	Unlocks.settle(ps)     # what is open is kept open for good, and an old save takes it as seen (Unlocks)
 	Unlocks.baseline(ps)   # the NEW chips: what is open now counts as seen the first time (Unlocks.news)
 	Progress.write(ps)
@@ -211,6 +212,12 @@ func _ready() -> void:
 		get_tree().create_timer(0.5).timeout.connect(func():
 			if is_inside_tree():
 				_resume_ask(rz))
+	elif FM.walk_due(ws):
+		# THE FIRST MINUTES, A QUIET FIRST HOME (10.a): until the walk to the first building is done nothing else
+		# competes. The walk takes this visit: no unlock moment, no stage offer, no gift or Patrol box, no guide
+		# (they are not marked seen and nothing earned is lost: each comes on a later visit by its own rule).
+		_moment_visit = true
+		get_tree().create_timer(0.6).timeout.connect(_walk_start)
 	elif tab_wait:
 		pass
 	elif hero_gift:
@@ -1003,7 +1010,10 @@ func _cur_slot(slot_name: String, b: Button) -> Control:
 	return s
 
 # ---------------------------------------------------------------- 01 the three shortcuts
-# Recruit Beacon (after stage 11), Research Lab (16), Gifts (2), each in a FIXED slot at the world's top-right (A8 row 5).
+# Recruit Beacon (after stage 11), Research Lab (16), Gifts (2), at the world's top-right, always in this order.
+# NO HOLE FOR A LOCKED ONE (Rudy's note 23, DESIGN-DECISIONS.md 10.f, 10 Dec; it replaces the FIXED slots of A8 row 5):
+# the open shortcuts sit together, packed toward the right edge; a slot whose button is not open yet (or is hidden)
+# takes no room (_home_slot), and when it opens it takes its place in the order.
 func _shortcuts_v4(hs: Dictionary) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.name = "Shortcuts"
@@ -1033,17 +1043,19 @@ func _shortcuts_v4(hs: Dictionary) -> HBoxContainer:
 	for d in RIGHT_RAIL:
 		if String(d.id) == "GiftsButton":
 			gifts = _round_rail(d)
+	gifts.visible = rail_claim("GiftsButton", hs)   # (before its slot is made: a slot follows its button, _home_slot)
 	row.add_child(_home_slot("GiftsSlot", gifts))
-	gifts.visible = rail_claim("GiftsButton", hs)
 	return row
 
-# A FIXED PLACE (A8 row 5): a slot the size of a shortcut; its button (null = not open yet) sits at its top. A slot with
-# no button, or a hidden one, keeps its room, so nothing beside it moves.
+# A SHORTCUT'S SLOT: the size of a shortcut; its button sits at its top. A slot with no button (not open yet), or with
+# a hidden one, takes NO room (10 Dec, note 23: it kept its room before, and Recruit and Gifts stood apart round the
+# locked Lab's place). The slot follows its button: shown when the button is, in its place in the row's order.
 func _home_slot(slot_name: String, b: Button) -> Control:
 	var s := Control.new()
 	s.name = slot_name
 	s.custom_minimum_size = V4_SLOT
 	s.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	s.visible = b != null and b.visible
 	if b != null:
 		b.set_anchors_preset(Control.PRESET_CENTER_TOP)
 		b.offset_left = -SLOT_PX * 0.5
@@ -1051,6 +1063,9 @@ func _home_slot(slot_name: String, b: Button) -> Control:
 		b.offset_top = 0.0
 		b.offset_bottom = SLOT_PX
 		s.add_child(b)
+		b.visibility_changed.connect(func() -> void:
+			if is_instance_valid(s) and s.visible != b.visible:
+				s.visible = b.visible)
 	return s
 
 # ---------------------------------------------------------------- 03 the mission card
@@ -1241,7 +1256,7 @@ func _ops_row_v4(hs: Dictionary) -> HBoxContainer:
 	# free pod itself is untouched. Its place is kept (fixed halves); while neither card is open the row takes no room
 	# and the world has it (_build_home_clean hides the row's gap with it).
 	var pods: Button = null
-	if Unlocks.open(hs, "pods"):
+	if Unlocks.open(hs, "pods") and not FM.walk_due(hs):   # (THE FIRST MINUTES: the card waits one visit while the walk to the first building runs)
 		pods = _ops_card("ChestButton", "chest", "SUPPLY POD", _chest_popup)
 	row.add_child(_ops_slot("PodSlot", pods))
 	row.visible = pat != null or pods != null
@@ -3268,6 +3283,9 @@ func _refresh_dots(s: Dictionary) -> void:
 			var tgt: Control = rb if UIKit.CLEAN else rb.get_parent() as Control
 			if tgt != null and tgt.visible != shown_on:
 				tgt.visible = shown_on
+			var slot_c := rb.get_parent() as Control   # (10 Dec, note 23: its shortcut slot takes room only while it shows)
+			if UIKit.CLEAN and slot_c != null and String(slot_c.name) == "GiftsSlot" and slot_c.visible != shown_on:
+				slot_c.visible = shown_on
 
 # ------------------------------------------------------------- Patrol (offline farming)
 # Patrol farms a cleared stage wave by wave while you're away (Patrol class). Its own PAGE since 2026-12-07
@@ -3770,7 +3788,83 @@ const BOX_WAIT := 1.5     # after Home opens: the unlock moment (0.7 s) and the 
 const BOX_CELL_H := 86.0
 
 static func boxes_open(s: Dictionary) -> bool:
-	return int(s.get("stage_unlocked", 1)) > 1
+	return int(s.get("stage_unlocked", 1)) > 1 and not FM.walk_due(s)   # (THE FIRST MINUTES: never while the first-building walk is due)
+
+# ==== THE WALK TO THE FIRST BUILDING (guide_walk.gd "base1"; DESIGN-DECISIONS.md 0.10 rows 10.a-10.c) ====
+# Home is the walk's host: it answers "what to tap next" and "is it done" for each step, on Home and on the Heroes
+# page it opens (gear.gd walk_*). Steps: base (the bar's Heroes button, then the Base tab) -> pad (the empty pad with
+# its socket ring) -> pick (the choice of three: its own screen) -> home (the bar's Home button) -> fight (FIGHT lit).
+# Skipped or finished, it never comes back; the pad keeps its ring and the Base page stays open either way.
+func _walk_start() -> void:
+	if not is_inside_tree() or GuideWalk.on(self) != null:
+		return
+	if _transitioning or _popup_open() or not _modals_up().is_empty():   # (Home is still arriving: a moment later)
+		get_tree().create_timer(0.4).timeout.connect(_walk_start)
+		return
+	if not FM.walk_due(Progress.read()):
+		return
+	get_tree().root.set_meta("gear_page", 1)   # the Heroes button opens on its Base tab
+	GuideWalk.begin(self, FM.WALK)
+
+func _walk_gear() -> Node:   # the Heroes page, when it is the page on show
+	return _current_view if _current_view != null and is_instance_valid(_current_view) and _current_view_name == "NavGear" and _current_view.has_method("walk_page") else null
+
+func _walk_play() -> Control:
+	return (_action_row.get_child(0) as Control) if _action_row != null and is_instance_valid(_action_row) and _action_row.get_child_count() > 0 else null
+
+# the Control (or a Rect2 on the screen) to light for this step now; null = nothing yet
+func walk_target(_id: String, step: String) -> Variant:
+	if _transitioning:
+		return null
+	var g := _walk_gear()
+	match step:
+		"base", "pad":
+			if g == null:
+				get_tree().root.set_meta("gear_page", 1)   # (the Heroes button opens on its Base tab, also after a detour)
+				return _nav_btn("NavGear")
+			if int(g.call("walk_page")) != 1:
+				return g.call("walk_tab", 1)
+			if step == "base":
+				return null
+			var r: Rect2 = g.call("walk_socket")
+			return r if r.size != Vector2.ZERO else null
+		"home":
+			return _nav_btn("NavBattle") if _current_view != null else null
+		"fight":
+			return _walk_play() if _current_view == null else null
+	return null
+
+func walk_done(_id: String, step: String) -> bool:
+	var s := Progress.read()
+	var g := _walk_gear()
+	var built: bool = FM.owns_any(s)
+	match step:
+		"base":
+			return built or (g != null and not _transitioning and int(g.call("walk_page")) == 1)
+		"pad":
+			return built or (g != null and bool(g.call("walk_choice_open")))
+		"pick":
+			if built:
+				return true
+			if g == null or not bool(g.call("walk_choice_open")):
+				var w := GuideWalk.on(self)   # the choice was closed without a pick: back to the pad
+				if w != null and not _transitioning:
+					w.back_to(1)
+			return false
+		"home":
+			return _current_view == null and not _transitioning
+		"fight":
+			return _current_view != null   # (he went somewhere else: the walk is over, FIGHT stays where it is)
+	return false
+
+func walk_shown(_id: String, step: String) -> void:
+	if step == "base" or step == "pad":
+		get_tree().root.set_meta("gear_page", 1)
+
+func walk_ended(_id: String, _skipped: bool) -> void:
+	if get_tree().root.has_meta("gear_page") and _current_view == null:
+		get_tree().root.remove_meta("gear_page")   # (the Heroes button opens where it always does again)
+# ==== END THE WALK ====
 
 static func box_gift_due(s: Dictionary) -> bool:
 	return boxes_open(s) and Unlocks.open(s, "gifts") and bool(Progress.attend(s).claimable) and int(s.get(BOX_GIFT_KEY, -1)) < Progress.today()
