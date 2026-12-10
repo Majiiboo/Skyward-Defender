@@ -1,0 +1,6 @@
+{"_note": "pn_home captures: stage 14 cleared, Patrol store full (since = long ago), today's daily gift not taken, three Recruit Beacons held; the new-hero moment and the guides already seen, so Home opens quiet.",
+ "coins": 8400, "crystals": 260, "pilot_xp": 5200, "stage_unlocked": 15, "selected_stage": 15,
+ "energy": 46, "energy_t": 0,
+ "boss_gift": 2, "hints_on": false,
+ "patrol": {"since": 1.0},
+ "materials": {"beacon": 3}}
