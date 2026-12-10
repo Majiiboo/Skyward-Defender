@@ -148,3 +148,26 @@ that the win screen's reward tiles lost their "Now" line.
    test can be pointed at it.
 4. If Home's first seconds still feel stuck on the phone, the next step is to make the title screen wait until the
    four tab pages are read (a slightly longer logo, no wait later). Want that?
+
+## Review (10 Dec, independent reviewer; branch review-pn_menus; full text in REVIEW-rv_pn_menus.md)
+
+Verdict: **good to merge.** I read the whole change, ran the builder's tests again on the old and the new code, and
+tried to break it. The builder's numbers hold. Two small things fixed, one test corrected.
+
+- Checked again on this PC, old code against new: bar 15 of 35 lost -> 0; in-page slips 27 of 27 lost -> 0; first
+  Heroes tap, longest frame 2,179 ms -> 151 ms. Whole storm 0 of 219 lost. Also no real loss with Reduce motion on, on a
+  fresh save, on an old small save, and on an 864-wide screen.
+- Reward boxes looked at in my own pictures (Patrol, Daily bonus, a ten-pod summary, the win screen; 480 and 864
+  wide): no "Now" line, nothing cut off, the name still fits.
+- Nothing outside the menus changed: no fight file, no amount, no unlock. Quick check SMOKE OK; long check
+  MODES OK 78 of 78.
+
+Fixed in the review:
+1. A pop-up of Home's own (a new hero joins, a stage offer, what is new) could come up while a tab tap was waiting
+   for its page, and the page then slid in UNDER the pop-up. Now the pop-up keeps Home under it and the tab tap
+   gives way; the bar works again as soon as the pop-up is closed.
+2. A script error when Home was replaced in the same instant as a tab tap (it was there before this work; the new
+   test found it).
+3. The tap test counted a LATE first page as a lost tap when run without its first part. Corrected.
+
+Still open (unchanged): nothing was tried on a phone.

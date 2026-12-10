@@ -2430,10 +2430,33 @@ func _on_nav_tap(tapped: String, path: String) -> void:
 			(_nav_icons[tab] as NavIcon).set_open(tab == tapped, false)
 			_paint_nav_label(tab, tab == tapped)
 	await get_tree().process_frame
+	if not is_inside_tree():
+		return   # (review of pn_menus: Home was replaced in that frame, a page button's own scene change; the second wait raised a script error)
 	await get_tree().process_frame
+	if not is_inside_tree():
+		return
 	if tapped != "NavBattle" and _page_waits(path):   # not read from disk yet (tapped in Home's first seconds): no freeze, see _load_page
+		var ups := _modal_ids()
 		await _load_page(path)
 		if not is_inside_tree():
+			return
+		# (review of pn_menus, 10 Dec) HOME PUT UP A POP-UP WHILE THE TAP WAITED (its arrival moments come at 0.5-0.7 s: a
+		# new hero, a stage offer, what is new; measured: "A NEW HERO JOINS YOU" stood over Home and the Store page slid in
+		# under it). The pop-up belongs to Home, so the tap gives way, as a bar tap kept through a pod opening does
+		# (_nav_after_pod): the bar lights what is open again, and the player taps when the pop-up is done.
+		var came := _popup_open()
+		for n in _modals_up():
+			if not ups.has(n.get_instance_id()):
+				came = true
+		if came:
+			var open_tab: String = _current_view_name if (_current_view != null and _current_view_name != "") else "NavBattle"
+			if _nav3:
+				for tab in NAV_TABS:
+					(_nav_icons[tab] as NavIcon).set_open(tab == open_tab, false)
+					_paint_nav_label(tab, tab == open_tab)
+			_nav_queued = []
+			_transitioning = false
+			_start_nav_pulse(open_tab)
 			return
 	# The page is built FIRST, at the tap, while nothing moves yet; the bar and the page then move together,
 	# a frame later, so the build can never eat the start of an animation (a long frame makes a tween jump).

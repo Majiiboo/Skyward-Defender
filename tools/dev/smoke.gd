@@ -294,6 +294,7 @@ func _initialize() -> void:
 	_check_strand()
 	# ---- pn_menus: reward tiles without "Now n", the whole column of a bar tab, paging slop, no freeze on a first tap (REVIEW-pn_menus.md) ----
 	_check_pn_menus()
+	_check_rv_pn_menus()   # (the review of pn_menus, REVIEW-rv_pn_menus.md)
 	# ---- end C1BASE ----
 	# ---- C2A (COMBAT-PLAN Pass 2, part A: the pick flow; REVIEW-c2a.md) ----
 	_check_c2a()
@@ -19133,3 +19134,31 @@ func _check_pn_menus() -> void:
 	_expect(not bool(H._page_waits("")) and not bool(H._page_waits("res://gear.tscn")), "pn_menus: without a window nothing waits (tests build pages directly)")
 	print("pn_menus: checked (%d failures)" % (fails - f0))
 # ==== END pn_menus ====
+
+# ==== rv_pn_menus (the review of pn_menus, REVIEW-rv_pn_menus.md): a bar tap that waits for its page gives way to a
+# pop-up Home put up meanwhile; a tab tap never runs on a Home that left the tree; the taller picture still fits its tile ====
+func _check_rv_pn_menus() -> void:
+	var f0 := fails
+	var hs := FileAccess.get_file_as_string("res://hub.gd")
+	var nt_at := hs.find("func _on_nav_tap(")
+	var nt := hs.substr(nt_at, hs.find("\nfunc ", nt_at + 10) - nt_at)
+	var a := nt.find("var ups := _modal_ids()")
+	var b := nt.find("await _load_page(path)")
+	var c := nt.find("if not ups.has(n.get_instance_id()):")
+	var d := nt.find("_nav_queued = []\n\t\t\t_transitioning = false\n\t\t\t_start_nav_pulse(open_tab)\n\t\t\treturn")
+	var e := nt.find("_show_view(tapped, path)")
+	_expect(a >= 0 and a < b and b < c and c < d and d < e, "rv_pn_menus: a pop-up that came up while a bar tap waited for its page keeps Home under it (the tap gives way, the bar is free again)")
+	_expect(nt.contains("await get_tree().process_frame\n\tif not is_inside_tree():\n\t\treturn   # (review of pn_menus") and nt.contains("\tawait get_tree().process_frame\n\tif not is_inside_tree():\n\t\treturn\n\tif tapped != \"NavBattle\" and _page_waits(path):"),
+		"rv_pn_menus: a tab tap stops when Home left the tree during its two frames (it raised a script error)")
+	# the picture grew when "Now n" left: picture + amount + name still fit the tile, both sizes
+	var sv := {"coins": 10}
+	Parts.read(sv)["alloy"] = 1
+	for sz in [Vector2(92, 108), Vector2(112, 148)]:
+		var t: Control = Rewards.tile({"k": "alloy", "n": 20, "rarity": "common"}, sz, sv)
+		var need := t.get_combined_minimum_size()
+		_expect(need.y <= sz.y + 0.5 and need.x <= sz.x + 0.5, "rv_pn_menus: a %s tile holds its picture, amount and name (needs %s)" % [sz, need])
+		t.free()
+	# a thumb that starts sideways and turns down the page is the list's, not the pages'
+	_expect(Gesture.page_axis(Vector2(12, 5)) == Gesture.AXIS_NONE and Gesture.page_axis(Vector2(17, 12)) == Gesture.AXIS_Y, "rv_pn_menus: sideways first, then down: the pages wait and the list takes it")
+	print("rv_pn_menus: checked (%d failures)" % (fails - f0))
+# ==== END rv_pn_menus ====

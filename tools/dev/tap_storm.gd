@@ -212,6 +212,10 @@ func _bar() -> void:
 			var f: Vector2 = spots[sp]
 			await _tap(slot.position + slot.size * f)
 			await _frames(45)
+			for i in 900:   # (review: the first tap of a run without FIRST finds its page not read yet: it comes late, it is not lost)
+				if String(_hub.get("_current_view_name")) == tab or not bool(_hub.get("_transitioning")):
+					break
+				await process_frame
 			n += 1
 			if String(_hub.get("_current_view_name")) != tab:
 				l += 1
