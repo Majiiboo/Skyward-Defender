@@ -163,6 +163,7 @@ func _demo_on() -> bool:
 
 # ------------------------------------------------------------------ the tab
 func refresh(arrive: bool = false) -> void:
+	_wlv_c = -1   # (the hero on duty or his weapon may have changed while the tab was away)
 	host._power_label.text = ""
 	host._paint_wallet()
 	_ensure_page()
@@ -979,12 +980,12 @@ func _socket(i: int, data: Dictionary) -> Button:
 	kick.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(kick)
 	match state:
-		"nohangar":   # no Hangar on the base: a dim card that says where a wingman comes from
-			b.modulate = Color(1, 1, 1, 0.62)
+		"nohangar":   # no Hangar on the base: a quieter card that says what to do for a wingman (a tap: the three, and the way to the Hangar)
+			b.modulate = Color(1, 1, 1, 0.8)
 			var lk := TabKit.pic(UIKit.ic("ui_padlock"), 26.0, true)
 			lk.size_flags_vertical = Control.SIZE_EXPAND_FILL
 			v.add_child(lk)
-			var l := UIKit.label("Hangar on your base", 11, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+			var l := UIKit.label(HANGAR_FIRST + "  ›", 11, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)   # (w1_prep, audit finding 6: it read "Hangar on your base": not a sentence, and nothing led there)
 			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			v.add_child(l)
@@ -1032,13 +1033,35 @@ func _socket(i: int, data: Dictionary) -> Button:
 		UIKit.dot(b, _any_new(data, KINDS[i]))
 	return b
 
-# a weapon's one number: a gun shows the ATK the drone has with it (the card's number), a job pod its job
+# DAMAGE A SECOND (10 Dec, w1_prep; AUDIT-au_base.md finding 5). DISPLAY ONLY: no number of the drone changes.
+# The page showed DroneData.numbers().dmg, a bare factor ("0.4 ATTACK": 0.4 of what? A first drone looked worthless).
+# What the drone really does in a fight (battle.gd, the drone's shot) is, each time it fires,
+#   shot_base(the weapon level of the hero on duty) x that factor,   twice for the Twin Blaster (two bolts a volley),
+# once every `every` seconds. So damage a second = shot_base x dmg x bolts / every: the same maths, in a unit a
+# player can read. The Lv.5 milestone (fire rate +20%) now shows in the number too. Crits, the Spark Bot's arc, the
+# missile's splash and the fight's own boosts are not in it (they are not in the hero's ATTACK either).
+const BOLTS := {"blaster": 2}   # bolts a volley (battle.gd: the default pod fires one each side)
+var _wlv_c := -1
+func _wlv() -> int:
+	if _wlv_c < 0:
+		var d := _data()
+		var a := Arsenal.read(d)
+		var hid := String(Heroes.selected(Heroes.read(d)))
+		_wlv_c = Arsenal.level(a, hid, Arsenal.equipped(a, hid)) if a.has(hid) else 1
+	return _wlv_c
+
+func _dps(nums: Dictionary, pid: String) -> float:
+	if not bool(nums.gun) or float(nums.every) <= 0.0:
+		return 0.0
+	return DroneData.shot_base(_wlv()) * float(nums.dmg) * float(int(BOLTS.get(pid, 1))) / float(nums.every)
+
+# a weapon's one number: a gun shows the damage a second the drone has with it (the card's number), a job pod its job
 func _pod_job_chip(pid: String) -> Array:
 	var dr := _dr()
 	var jc := DroneData.pod_chip(pid)
 	var pn := DroneData.numbers(dr, String(dr.body), pid, int(dr.level))
 	if bool(pn.gun):
-		return [UIKit.ic("st_atk"), "%.1f" % float(pn.dmg)]
+		return [UIKit.ic("st_atk"), "%.1f/s" % _dps(pn, pid)]
 	return [UIKit.ic(String(jc[0])), String(jc[1])]
 
 # ------------------------------------------------------------------ the CARD: progression strip, stats, gold button
@@ -1087,7 +1110,10 @@ func _paint_card(was: Dictionary, new_lvl: bool) -> void:
 	if Base.pulse_open(_data()):   # COOLDOWNS FROM LEVELLING: every drone level takes a little off the Core Pulse wait
 		var pct: float = DroneData.pulse_cut(lvl) * 100.0
 		var ptxt: String = ("-%d%%" % roundi(pct)) if is_equal_approx(pct, roundf(pct)) else ("-%.1f%%" % pct)
-		var pc := UIKit.iconed(UIKit.ic("ic_energy"), ptxt, 12, UIKit.SOFT, 15.0)
+		# (w1_prep, audit finding 5: a round gold icon and "-0.5%" read as a coin discount: now the word says what it is)
+		# The round gold Fuel picture is gone from it too (it is what made it a "discount"): Luna's small Core Pulse
+		# picture drops in as icons/ic_pulse.png when she has painted it; until then the words stand alone.
+		var pc := UIKit.iconed(UIKit.ic("ic_pulse"), "Pulse wait " + ptxt, 12, UIKit.SOFT, 15.0)
 		pc.name = "PulseWait"
 		pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		top.add_child(pc)
@@ -1105,7 +1131,7 @@ func _paint_card(was: Dictionary, new_lvl: bool) -> void:
 	var nums := DroneData.numbers(dr, body_id, pod_id, lvl)
 	var specs: Array = []
 	if bool(nums.gun):
-		specs = [[UIKit.ic("st_atk"), "%.1f" % float(nums.dmg), "ATTACK"], [UIKit.ic("st_rate", "st_atk"), "%.2f s" % float(nums.every), "FIRE RATE"], [UIKit.ic("st_aim"), "%d" % roundi(float(nums.range)), "RANGE"]]
+		specs = [[UIKit.ic("st_atk"), "%.1f" % _dps(nums, pod_id), "DAMAGE / S"], [UIKit.ic("st_rate", "st_atk"), "%.2f s" % float(nums.every), "RELOAD"], [UIKit.ic("st_aim"), "%d" % roundi(float(nums.range)), "RANGE"]]
 	else:
 		var jc := DroneData.pod_chip(pod_id)
 		specs = [[UIKit.ic(String(jc[0])), String(jc[1]), ""], [UIKit.ic(String(DroneData.BODY_JOB[body_id][0])), String(DroneData.BODY_JOB[body_id][1]), ""]]
@@ -1120,27 +1146,29 @@ func _paint_card(was: Dictionary, new_lvl: bool) -> void:
 		var why := DroneData.why_not_star(_data(), dr)
 		var asc: Button = host._ascend_btn(why, "Lv.%d first" % dcap)
 		asc.name = "Ascend"
+		UIKit.dot(asc, false)   # (w1_prep, audit finding 9: no red dot for "you can pay for it"; the lit gold button says so)
 		asc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		asc.custom_minimum_size = Vector2(0, 56)
 		asc.pressed.connect(func(): host._on_drone_star())
 		var nd: Dictionary = DroneData.star_need(dr)
-		chips = TabKit.need_chips(_data(), Dictionary(nd.get("mats", {})), int(nd.get("coins", 0)), DevTools.on)
+		chips = TabKit.price_pills(_data(), Dictionary(nd.get("mats", {})), DevTools.on)   # (the one price pattern: a tick when met, red have/need when short)
+		if int(nd.get("coins", 0)) > 0:   # (ASCEND's coins: its button is the shared ascend button, a word only, so the coins stay a chip)
+			chips.add_child(TabKit.need_chip("coins", _coins(), int(nd.get("coins", 0)), DevTools.on))
 		Sources.tap_needs(asc, Dictionary(nd.get("mats", {})), int(nd.get("coins", 0)))
 		action = asc
 	else:
 		var cost := DroneData.upgrade_cost(lvl)
 		var needs: Dictionary = Materials.drone_need(lvl)   # (its line only since 2026-12-04)
-		var up: Button = host._level_up_btn("LEVEL UP", cost, {})   # the hero page's own LEVEL UP (phone note 7); its parts are the chips
+		# THE ONE PRICE PATTERN (tab_kit.gd "price"; w1_prep, audit findings 1 and 5): the gain ONCE, on the green line
+		# above ("Lv.7 gives Damage 3.6 → 3.9"; it stood a second time inside the button), the parts as pills beside
+		# it, the gold button = LEVEL UP + the coin + the number
+		var short_c: bool = _coins() < cost and not DevTools.on
+		var up: Button = TabKit.price_btn("LEVEL UP", cost, short_c, short_c)
 		up.name = "LevelUp"
-		up.disabled = _coins() < cost and not DevTools.on
-		if bool(nums.gun):   # HAVE -> GET on the button (the grammar addendum; the shared kit's action, as the Hero card's)
-			var n1 := DroneData.numbers(dr, body_id, pod_id, lvl + 1)
-			if absf(float(n1.dmg) - float(nums.dmg)) > 0.04:
-				UIStates.action_gets(up, "ATK %.1f" % float(nums.dmg), "%.1f" % float(n1.dmg))
 		up.pressed.connect(_level_up)
 		Sources.tap_needs(up, needs, cost)
 		if not needs.is_empty():
-			chips = TabKit.need_chips(_data(), needs, 0, DevTools.on)
+			chips = TabKit.price_pills(_data(), needs, DevTools.on)
 		action = up
 	var p := TabKit.prog_card({"name": "Card", "sep": 8, "head": strip, "tiles": specs, "tile_tap": _ladder_sheet,
 		"gives": _gives_line(dr), "needs": chips, "milestone": _milestone_line(dr), "action": action})
@@ -1148,7 +1176,7 @@ func _paint_card(was: Dictionary, new_lvl: bool) -> void:
 	if new_lvl and bool(nums.gun):   # (pgcard) the ATK counts up from the old level's, a small green delta rises off it
 		var old_n := DroneData.numbers(dr, body_id, pod_id, int(was.level))
 		var lab: Label = tiles.get_child(0).get_meta("val")
-		TabKit.upgrade_value(lab, "%.1f" % float(old_n.dmg), "%.1f" % float(nums.dmg))
+		TabKit.upgrade_value(lab, "%.1f" % _dps(old_n, pod_id), "%.1f" % _dps(nums, pod_id))
 	elif new_lvl:
 		UIKit.pulse(tiles, 1.06)
 	_card = p
@@ -1166,8 +1194,10 @@ func _gives_line(dr: Dictionary) -> String:
 	var n0 := DroneData.numbers(dr, String(dr.body), String(dr.pod), lvl)
 	if bool(n0.gun):
 		var n1 := DroneData.numbers(dr, String(dr.body), String(dr.pod), lvl + 1)
-		if absf(float(n1.dmg) - float(n0.dmg)) > 0.04:
-			return "Lv.%d gives ATK %.1f → %.1f" % [lvl + 1, float(n0.dmg), float(n1.dmg)]
+		var d0 := _dps(n0, String(dr.pod))
+		var d1 := _dps(n1, String(dr.pod))
+		if absf(d1 - d0) > 0.04:
+			return "Lv.%d gives Damage %.1f → %.1f" % [lvl + 1, d0, d1]
 	if Base.pulse_open(_data()):
 		return "Lv.%d gives Pulse wait -%.1f%%" % [lvl + 1, DroneData.PULSE_PER * 100.0]
 	return "Lv.%d" % (lvl + 1)
@@ -1300,15 +1330,45 @@ func _ladder_sheet() -> void:
 		rows.add_child(TabKit.mile_row(UIKit.ic(String(MILE_ICON.get(ml, "st_atk"))), "Lv.%d" % ml, String(m[1]), lvl >= ml, "Lv.%d" % ml))
 	if Base.pulse_open(_data()):
 		rows.add_child(TabKit.mile_row(UIKit.ic("ic_energy"), "Every level", "Pulse wait -%.1f%%" % (DroneData.PULSE_PER * 100.0), true))
+	# THE STARS (w1_prep, audit findings 5 and 15): the star he has and the NEXT one stand open; the ones after are
+	# folded behind one quiet row (it was a dozen identical rows). A star that adds no power says only its cap
+	# (the first row read "Power +0%").
+	var later: Array = []
 	for s in range(1, Gates.MAX_STAR + 1):
-		var head: String = Gates.long_text(s).capitalize()
-		var line := "Level cap %d · Power +%d%%" % [Gates.level_cap("drone", s), roundi((DroneData.star_power(s) - 1.0) * 100.0)]
-		rows.add_child(TabKit.mile_row(UIKit.ic("q_star"), head, line, st >= s, "Next" if s == st + 1 else ""))
+		if s < st:   # behind him: said by the star he stands on
+			continue
+		var row := TabKit.mile_row(UIKit.ic("q_star"), Gates.long_text(s).capitalize(), _star_line(s), st >= s, "Next" if s == st + 1 else "")
+		row.name = "Star%d" % s
+		if s <= st + 1:
+			rows.add_child(row)
+		else:
+			later.append(row)
+	if not later.is_empty():
+		var more := UIKit.ghost_button("%d more stars" % later.size(), 13)
+		more.name = "MoreStars"
+		more.custom_minimum_size = Vector2(0, 50)
+		rows.add_child(more)
+		more.pressed.connect(func() -> void:
+			Sfx.play("tap")
+			more.queue_free()
+			for lr in later:
+				rows.add_child(lr)
+			later.clear())
+		more.tree_exiting.connect(func() -> void:   # (closed unfolded: the rows it never showed go with it)
+			for lr in later:
+				if is_instance_valid(lr) and not (lr as Node).is_inside_tree():
+					(lr as Node).free())
 	UIKit.fade_rows(rows)
 	var cb := UIKit.ghost_button("Close", 13)
 	cb.custom_minimum_size = Vector2(0, 44)   # (44: the device pass's smallest touch target)
 	cb.pressed.connect(r.close)
 	r.foot.add_child(cb)
+
+# a star's row on the ladder: its level cap, and its power only when it adds some
+func _star_line(s: int) -> String:
+	var pw := roundi((DroneData.star_power(s) - 1.0) * 100.0)
+	var cap := "Level cap %d" % Gates.level_cap("drone", s)
+	return cap if pw <= 0 else "%s · Power +%d%%" % [cap, pw]
 
 func _open_sheet() -> Dictionary:
 	if is_instance_valid(_sheet):
@@ -1572,8 +1632,10 @@ func _part_grid(kind: String, ids: Array, shown: String, data: Dictionary) -> Gr
 				o["col"] = DroneData.SUPPORT[sid].col
 				o["on"] = sup_open and String(dr.get("support", "")) == sid
 				o["job"] = [UIKit.ic(String(jc[0])), String(jc[1])]
-				if not sup_open:
-					o["lock"] = "Hangar"
+				if not sup_open:   # (no Hangar yet: not three dim cards all reading "Hangar"; each wingman by its name and its job, to look at)
+					o["dim"] = true
+					o.erase("job")
+					o["price"] = UIKit.label(String(SUPPORT_WORD.get(sid, "")), 11, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
 		var card := TabKit.pick_card(o)
 		card.name = "Part_" + sid
 		var pick := sid
@@ -1611,12 +1673,16 @@ func _compare_row(kind: String, shown: String, data: Dictionary) -> HBoxContaine
 			row.add_child(TabKit.stat_chip(UIKit.ic(String(jc[0])), String(jc[1]), "", 14))
 			var ln := UIKit.label(String(DroneData.SUPPORT_LINE[shown]), 12, UIKit.SOFT)
 			row.add_child(ln)
+		elif not DroneData.support_open(data):   # no Hangar yet: what he is working towards, in one line
+			var wl := UIKit.label("Tap one to see what it does.", 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+			wl.name = "WingmanWhy"
+			row.add_child(wl)
 		return row
 	var lvl := int(dr.level)
 	var now := DroneData.numbers(dr, String(dr.body), String(dr.pod), lvl)
 	var then := DroneData.numbers(dr, shown if kind == "body" else String(dr.body), shown if kind == "pod" else String(dr.pod), lvl)
-	if bool(now.gun) or bool(then.gun):
-		row.add_child(_delta(UIKit.ic("st_atk"), float(now.dmg) if bool(now.gun) else 0.0, float(then.dmg) if bool(then.gun) else 0.0, "%.1f", true))
+	if bool(now.gun) or bool(then.gun):   # (damage a second, as the card says it: _dps)
+		row.add_child(_delta(UIKit.ic("st_atk"), _dps(now, String(dr.pod)), _dps(then, shown if kind == "pod" else String(dr.pod)), "%.1f/s", true))
 	if bool(now.gun) and bool(then.gun):
 		row.add_child(_delta(UIKit.ic("st_rate", "st_atk"), float(now.every), float(then.every), "%.2f s", false))
 	if kind == "body":
@@ -1655,8 +1721,15 @@ func _drawer_foot(kind: String, shown: String, data: Dictionary) -> Control:
 	if kind == "support":
 		var open: bool = DroneData.support_open(data)
 		var cur := String(dr.get("support", ""))
-		if not open:
-			foot.add_child(UIKit.locked_chip_row("Hangar on your base"))
+		if not open:   # the way there: the Hangar's own sheet on the Base tab (it has the BUILD button)
+			var hg := UIKit.teal_button(HANGAR_FIRST, 15)
+			hg.name = "GoHangar"
+			hg.icon = Base.pic("hangar", 1)
+			hg.expand_icon = true
+			hg.add_theme_constant_override("icon_max_width", 28)
+			hg.custom_minimum_size = Vector2(0, 54)
+			hg.pressed.connect(_go_hangar)
+			foot.add_child(hg)
 		elif shown == "":
 			var hint := UIKit.label("Pick one to fly beside your drone.", 13, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
 			hint.custom_minimum_size = Vector2(0, 54)
@@ -1694,7 +1767,13 @@ func _drawer_foot(kind: String, shown: String, data: Dictionary) -> Control:
 		if DroneData.premium(shown):
 			ub = UIKit.gold_button("UNLOCK", 17)
 		else:
-			ub = host._cost_btn("UNLOCK", int(c.get("coins", 0)), DroneData.parts_needed(shown), "", true, 17)
+			# (the one price pattern, tab_kit.gd: its parts as pills over the button, the button = UNLOCK + coin + number.
+			# It stays lit when he is short, as before: a press then says what is missing, or offers its crystal price.)
+			var bparts: Dictionary = DroneData.parts_needed(shown)
+			if not bparts.is_empty():
+				foot.add_child(TabKit.price_pills(data, bparts, DevTools.on))
+			ub = TabKit.price_btn("UNLOCK", int(c.get("coins", 0)))
+			ub.name = "UnlockGo"
 		ub.custom_minimum_size = Vector2(0, 58)
 		var bid := shown
 		ub.pressed.connect(func(): _unlock(bid))
@@ -1715,6 +1794,32 @@ func _drawer_foot(kind: String, shown: String, data: Dictionary) -> Control:
 		lr.custom_minimum_size = Vector2(0, 54)
 		foot.add_child(lr)
 	return foot
+
+# "BUILD THE HANGAR" (w1_prep, audit finding 6): the locked Wingman socket was a dead end. Its words are a sentence now,
+# and the button in its drawer opens the Hangar's own sheet on the Base tab (BaseTab.building_sheet, which holds the
+# BUILD button). Nothing is bought here; base_tab.gd is not changed. A Hangar that no stage has opened yet: the
+# sheet says so itself (its own padlock line).
+const HANGAR_FIRST := "Build the Hangar"
+const SUPPORT_WORD := {"shield": "Blocks hits", "collector": "Brings pickups", "medic": "Heals your hero"}
+func _go_hangar() -> void:
+	Sfx.play("tap")
+	_close_drawer(false)
+	if host == null or not is_instance_valid(host):
+		return
+	var ts: Object = host.get("_tabs_row")
+	if ts != null and ts.has_method("tap"):
+		ts.call("tap", 1)   # the Base tab (the Heroes page's own tab row slides there)
+	var open_it := func() -> void:
+		if not is_instance_valid(host):
+			return
+		host.call("_refresh_base")
+		var bt: Object = host.get("_base_tab")
+		if bt != null and is_instance_valid(bt) and bt.has_method("building_sheet"):
+			bt.call("building_sheet", "hangar")
+	if is_inside_tree() and DisplayServer.get_name() != "headless":
+		get_tree().create_timer(0.32).timeout.connect(open_it)   # (once the tab has slid over)
+	else:
+		open_it.call()
 
 # EQUIP (the gold button; "USE" until 9 Dec, now the Heroes page's word): the pick becomes the drone's; the drawer goes down, the card under it follows
 func _use(kind: String, id: String) -> void:
