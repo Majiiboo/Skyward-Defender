@@ -5,7 +5,10 @@ detail, word for word) are in HISTORY.md: do not read it whole, Grep it for a na
 need how something was built. The long-term plan is in ROADMAP.md. Findings of measured
 reviews are in the REVIEW-*.md files.
 
-## LATEST OF ALL (2026-12-09, evening): dev485 PUSHED and on Rudy's phone (dev484 + Luna's vine strand in the Thornwing wall)
+## LATEST OF ALL (2026-12-10): dev486 = dev485 + the first batch of Rudy's 10 Dec play notes. READ PLAY-NOTES-2026-12-10.md, SETTLED-2026-12-10.md, DESIGN-DECISIONS 0.10
+- In dev486: Rook's fight figure (REVIEW-rook10.md; tools/cut_fight_whole.gd, HeroFight head_under, tools/dev/rv_fight_trace.gd = seeded real-fight trace), pn_fight (gap posts out, boss health-mark moment _c2b_draw_pops; REVIEW-pn_fight.md), pn_menus (Rewards.SHOW_HAVE false, bar column taps, Gesture.PAGE_SLOP 17, threaded page load; tools/dev/tap_storm.gd; REVIEW-pn_menus.md), pn_home (daily_gifts.gd, Home boxes box_gift_day / box_patrol_day, Store Recruit banner; REVIEW-pn_home.md).
+- BUILDING (workflow first-minutes, result branch review-fm): hero-only stage 1, guided walk (guide_walk engine), choice of three first buildings, base power lesson in stage 2, Home shortcuts packed. NEXT: Thornwing gas (Luna paints thorn_gas_*; art_src/thornwing2), Campaign route mock-ups (two versions), Today's Mission page, menu polish order in SETTLED.
+- Earlier (9 Dec evening): dev485 = dev484 + Luna's vine strand in the Thornwing wall
 - dev485 = dev484 + the vine strand (fx/boss/thorn_vine_strand.png, `_thorn_draw_strand` in battle.gd, old band kept as
   fallback; REVIEW-thorn3.md "Vine strand (9 Dec)"). Open: the joint where thin strand vines meet the thicker knot (Luna's
   to fix if Rudy minds it). Rudy is playing dev484/485 on his phone; wait for his notes before Pass 3.
@@ -244,7 +247,7 @@ of each REVIEW file. Decided 2026-12-01: healing from a building, drone or card 
 
 ## Rules that matter
 - Build number: export_presets.cfg version/code and version/name ("1.0-devNN") must go UP
-  every package. Current: dev485 (code 485). Commit every finished item locally; push ONLY when Rudy
+  every package. Current: dev486 (code 486). Commit every finished item locally; push ONLY when Rudy
   asks, then `bash tools/dev/bump_build.sh N` (N = updates since the last push), one
   README-RUDY.md block in plain English, WhatsNew.NOTES (at most 8 lines).
 - Never commit `a.tmp` (`git add -A . ':!a.tmp'`). Never leave `override.cfg` behind.

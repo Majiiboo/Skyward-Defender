@@ -12,14 +12,14 @@ extends RefCounted
 const TITLE := "What's New"
 
 const NOTES := [
+	["Rook", "His jetpack and jet fire now show."],
+	["Bosses", "Half and quarter health: a moment you can see."],
+	["Thornwing", "No more lines at the gap."],
+	["Menus", "Taps no longer get lost."],
+	["Rewards", "Boxes show only what you got."],
+	["Welcome back", "A box for the day's gift and a full Patrol."],
+	["Recruit", "A big banner in the Store."],
 	["Card picks", "Fewer stops: two or three cards together."],
-	["AUTO", "On AUTO, a card is picked for you after 3 seconds."],
-	["Fuel", "Lose a new stage and 2 Fuel come back."],
-	["Bosses", "Clear marks at half and a quarter health."],
-	["The base", "The dome cracks and smokes as it is hurt."],
-	["Thornwing", "Painted spines; the wall is now clean thorned vines."],
-	["Enemy shots", "Painted shots, no more rings."],
-	["Quests", "Trophies tab is now Milestones."],
 ]
 
 # a NEW player has never seen any build: he is not shown a list of changes (the first-hour review found

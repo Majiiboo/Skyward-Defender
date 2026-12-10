@@ -1,7 +1,7 @@
 # Skybound Defender — source package for Rudy
 
 This is the full Godot project for the game you have been playtesting.
-Build 1.0-dev485 (version/code=485 and version/name="1.0-dev485" in export_presets.cfg). The phone installs over an existing app only if the version code is HIGHER than the installed one and the APK is signed with the same key. Each push raises the build by the number of updates it carries (dev167 + 4 updates = dev171).
+Build 1.0-dev486 (version/code=486 and version/name="1.0-dev486" in export_presets.cfg). The phone installs over an existing app only if the version code is HIGHER than the installed one and the APK is signed with the same key. Each push raises the build by the number of updates it carries (dev167 + 4 updates = dev171).
 Package name: com.skybound.defender. Main scene: hub.tscn (the Home screen).
 
 ## What you need to open it
@@ -2188,6 +2188,26 @@ Other useful files:
 - menu_style.gd / menu_anim.gd — shared button look and press animation.
 - export_presets.cfg — the Android export settings. Do not change the
   version code to a lower number; the next build must be 54 or higher.
+
+## dev486: your 10 Dec play notes, first batch (1 update since dev485)
+
+Built on 10 Dec from your notes after playing a new save to stage 8. Each part was built, then checked by a second
+reviewer; quick check and long check passed on the PC. Not yet seen on a phone.
+
+- Rook in the fight: his backpack, both thrusters and cyan jet fire now show (his body is cut from Luna's own full
+  picture). Sparks and Nyx had the same tiny flames: fixed too. Every hero with jets has a soft light at the nozzles.
+- Thornwing: the two code lines at the gap are gone; Luna's knot marks the gap, a little brighter. (His poison
+  becoming gas, your idea, is next: Luna is painting the pieces.)
+- Bosses: reaching half and a quarter health is now a moment you can see: the boss throws itself open, a burst of
+  its own light, the health bar flashes and keeps a rim (amber, then red). No text, no pause.
+- Menus: taps no longer get lost. The whole column of a bottom-bar tab (its name too) now opens it; a thumb slipping
+  a little sideways still presses the button; the freeze on the first tap of a tab is gone.
+- Reward boxes no longer say "Now N": only what you got.
+- Opening the game: a box for the day's gift (the seven days, tap today's), then a box when Patrol is full
+  (Collect, or Collect x2 for Fuel). Never for a brand-new player, never on top of another box, once a day.
+- Recruit Beacon: a big picture banner at the top of the Store's Pods tab opens the Recruit page.
+- NOT in this build yet: the new first minutes (hero-only stage 1, building your base yourself, the choice of
+  three), the Home shortcut gap, the gas, the Campaign route.
 
 ## dev485: Luna's clean vines in the Thornwing wall (1 update since dev484)
 
