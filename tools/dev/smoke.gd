@@ -302,6 +302,7 @@ func _initialize() -> void:
 	# ---- PN_HOME: the two boxes on opening Home, the Recruit banner in the Store (REVIEW-pn_home.md) ----
 	_check_pn_home()
 	# ---- end PN_HOME ----
+	_check_rv_pn_home()   # (the review of pn_home)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -19212,3 +19213,26 @@ func _check_pn_home() -> void:
 	DevTools.on = dev0
 	print("pn_home: checked (%d failures); Collect x2 costs %d Fuel; banner %.0f tall" % [fails - f0, cost, float(STORE.BANNER_H)])
 # ==== END PN_HOME ====
+
+# ==== RV_PN_HOME (the review of pn_home, REVIEW-rv_pn_home.md): the one fix of the review ====
+func _check_rv_pn_home() -> void:
+	var f0 := fails
+	# Reduce motion: the "ready, tap it" swell stops with it (today's gift cell in the Store and in Home's new-day box)
+	var usrc := FileAccess.get_file_as_string("res://ui_kit.gd")
+	var b_at := usrc.find("static func breathe(ctl: Control")
+	var b_fn := usrc.substr(b_at, usrc.find("\nstatic func ", b_at + 10) - b_at)
+	_expect(b_at > 0 and b_fn.contains("Perf.lite() or (mo() != null and mo().reduced) or") and b_fn.find("mo().reduced") < b_fn.find("create_tween"),
+		"rv_pn_home: the ready-swell (UIKit.breathe) is not started under Reduce motion, as under Battery saver")
+	_expect(FileAccess.get_file_as_string("res://daily_gifts.gd").contains("UIKit.breathe(b, 1.05)") and FileAccess.get_file_as_string("res://daily_gifts.gd").contains("edge = UIKit.GOLD"),
+		"rv_pn_home: today's gift cell swells through UIKit.breathe alone and keeps its gold edge when nothing moves")
+	# a sheet's on_close runs on a dismissal only (a tap outside, Back, Later), never after one of its buttons: the gift
+	# box asks for Patrol's turn once either way (hub.gd _gift_box: on_close, or _gift_box_claim)
+	var ksrc := usrc.substr(usrc.find("static func sheet_frame("), 1600)
+	_expect(ksrc.contains("layer.set_meta(\"dismiss_cb\", on_close)") and usrc.count("set_meta(\"dismiss_cb\"") == 1,
+		"rv_pn_home: a house sheet's on_close is kept for a dismissal only, so Patrol's turn after the gift box is asked for once")
+	# the tap driver of the review never runs on the real save
+	var dsrc := FileAccess.get_file_as_string("res://tools/dev/rv_tap_drive.gd")
+	_expect(dsrc.contains("application/config/use_custom_user_dir") and dsrc.find("quit(1)") < dsrc.find("skybound_save.json"),
+		"rv_pn_home: tools/dev/rv_tap_drive.gd stops without an override.cfg of its own save folder")
+	print("rv_pn_home: checked (%d failures)" % [fails - f0])
+# ==== END RV_PN_HOME ====

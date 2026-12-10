@@ -131,3 +131,13 @@ and fades into the card on the left, never stretched.
 6. **Seven days = the week of the 30-day track.** On day 9 the box shows days 8-14. Or would you rather see "today and
    the next six"?
 7. **Recruit page.** It already was a full page, so I left it alone. Anything on it you want changed?
+
+## Review (10 Dec 2026, second look; full write-up in REVIEW-rv_pn_home.md)
+**Good to merge.** An independent reviewer read the whole change, ran the quick check (SMOKE OK) and the long check
+(MODES OK: 78 of 78), and played the boxes and the banner with real taps on the PC at 480 and 864 wide: fast double
+taps pay once, a tap outside and the phone's Back close without paying, no box for a new player, an old save works,
+nothing comes back the same day, day 14 from the box ends in the Store with its choice waiting.
+- Fixed: under Reduce motion today's gift cell still swelled; it now stands still (gold edge kept).
+- Not a problem after all: the "Later" and second buttons look 40 / 44 tall but answer to a finger over 50 (touch_pad.gd).
+- Nothing outside the task changed (no fight, economy, reward, price or unlock-order file touched).
+- Still open for Rudy: the questions above, plus "659 coins waiting" pays 775 (salvage is added on collecting).

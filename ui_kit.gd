@@ -2403,8 +2403,10 @@ static func empty_state(text: String, pic: Texture2D = null) -> VBoxContainer:
 
 # "this is ready, tap it": a slow, small swell (one tween that loops; none under battery saver).
 # Call it only on the ONE thing that is ready; breathe_stop() when it no longer is.
+# (review of pn_home, 10 Dec: none under "Reduce motion" either. motion.gd's rule is that every ambient loop stops with
+# it; this one did not, so today's gift cell kept swelling in the Store and in Home's new-day box. Its gold edge stays.)
 static func breathe(ctl: Control, amount: float = 1.035) -> void:
-	if Perf.lite() or ctl == null or not is_instance_valid(ctl) or ctl.has_meta("breathe") or DisplayServer.get_name() == "headless":
+	if Perf.lite() or (mo() != null and mo().reduced) or ctl == null or not is_instance_valid(ctl) or ctl.has_meta("breathe") or DisplayServer.get_name() == "headless":
 		return
 	ctl.resized.connect(func(): ctl.pivot_offset = ctl.size * 0.5)
 	ctl.pivot_offset = ctl.size * 0.5
