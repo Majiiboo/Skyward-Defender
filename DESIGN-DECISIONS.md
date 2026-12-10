@@ -120,6 +120,11 @@ Still Rudy's, on his phone: Fortress cracks over the armour plates (ChatGPT want
 | 10.d | THORNWING'S POISON IS GAS: born at his mouth, widening as it falls, closing his side, one open lane at the far side. What you see is what hurts. | His idea (note 25) |
 | 10.e | Scrolling is allowed where it works best (the Campaign route may scroll). Supersedes "no long scrolls" as a ban. | "I'm kind of open to scrolling... nothing is set in stone" |
 | 10.f | Asked for by name and built without further asking: Thornwing gap lines out; "now you have" lines out of reward boxes; a box on opening for the day's gift and a full Patrol; Recruit Beacon gets a big Store banner and its own page; Rook's fight figure fixed; Home shortcuts close the gap of a locked one. | Notes 4a, 12, 18-20, 23, 24 |
+| 10.g | THE WEAPON CHANGES HOW IT FIRES AT LV.6 AND LV.14 (was 10 and 20); the capstone stays at 30; the small perks take the freed levels. Baseline re-measured after. (PREMIUM-PLAN C1) | "Yes, all five" |
+| 10.h | CHIPS EARLIER: the first weapon chip socket at weapon Lv.5, the second hero chip slot at 2 stars (both about stage 12), with a useful chip obtainable then. Stages 12-20 re-checked. (C2) | "Yes, all five" |
+| 10.i | "AIM FOR THIS": one evolution a hero can be marked in the Card Book; its cards come up MORE OFTEN in picks, never guaranteed, no level or requirement skipped. Stages 10, 20, 50 measured before and after; and why a fight without any evolution cannot be won at 10 and 50 is looked into. (C3, ChatGPT's preference version) | "Yes, all five" |
+| 10.j | Daily quests never deal two of the same kind on one day. (C6) | "Yes, all five" |
+| 10.k | Big bosses hover lower, out from under their health bar; the Salvage Queen's sweep warns 0.6 s like the others. (C7) | "Yes, all five" |
 
 Not decided yet (SETTLED-2026-12-10.md): the Campaign route (two mock-ups first), card pick pacing, the Today's Mission system, comics, sound, the ad double-upgrade.
 
