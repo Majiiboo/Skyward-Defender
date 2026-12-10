@@ -185,6 +185,10 @@ func _taps() -> void:
 			await _touch_at(root.get_final_transform() * btn.get_global_rect().get_center())   # (screen pixels: the window may be scaled)
 			for i in 40:
 				await process_frame
+			for i in 600:   # (10 Dec: the first open of a page may wait for it to be read from disk: late is not lost)
+				if String(_hub.get("_current_view_name")) == tab:
+					break
+				await process_frame
 			var now := String(_hub.get("_current_view_name"))
 			n += 1
 			if now != tab:
@@ -223,6 +227,10 @@ func _subtabs() -> void:
 	await _home()
 	for tab in ["NavGear", "NavStore", "NavQuests", "NavModes"]:
 		_hub.call("_on_nav_tap", tab, String(_hub.get("NAV_PATHS")[tab]))
+		for i in 900:   # (10 Dec: a page not read from disk yet is waited for on a thread, hub.gd _load_page)
+			if _hub.get("_current_view") != null and String(_hub.get("_current_view_name")) == tab:
+				break
+			await process_frame
 		for i in 40:
 			await process_frame
 			_touch()
