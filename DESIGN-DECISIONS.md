@@ -110,6 +110,19 @@ small labelled button inside the mission card) until the Home spec is approved.
 
 Still Rudy's, on his phone: Fortress cracks over the armour plates (ChatGPT wants a Fortress pair, Luna and Claude say wait); the 8-unit letters on the NEW chip and Spotlight pill; whether the Spitter goo (stage 8) and the stage-58 lasers are loud enough without the ring.
 
+## 0.10 Approved 10 Dec (Rudy, after playing dev485 on a new save; details in SETTLED-2026-12-10.md, his words in PLAY-NOTES-2026-12-10.md)
+
+| # | Decision | Rudy's word |
+|---|---|---|
+| 10.a | THE FIRST MINUTES. Stage 1 = the hero only (core asleep, pads empty, no base power). The stage 1 win leads Home ("Your base awaits"), a one-time walk to Base, the player places the first building, then on to stage 2. The base power is taught in stage 2 the first time enemies are in its reach (pre-charged once). The first Home visit is kept quiet until the walk is done. | His idea (notes 9, 26); "Yes, build it" |
+| 10.b | THE FIRST BUILDING IS A CHOICE OF THREE: Shield Generator, Armory, Repair Bay. The two not chosen lock again and open after stages 5 and 8 for 800 and 1,500 coins. Base page opens after stage 1. | "Sure, I don't mind the choice"; "Yes, build it" |
+| 10.c | GUIDED "DO IT ONCE" TUTORIALS for the main unlocks (at most five in the first ten stages; can be skipped; never repeat). The first one built is 10.a's walk; the others follow one at a time. | His idea (note 10) |
+| 10.d | THORNWING'S POISON IS GAS: born at his mouth, widening as it falls, closing his side, one open lane at the far side. What you see is what hurts. | His idea (note 25) |
+| 10.e | Scrolling is allowed where it works best (the Campaign route may scroll). Supersedes "no long scrolls" as a ban. | "I'm kind of open to scrolling... nothing is set in stone" |
+| 10.f | Asked for by name and built without further asking: Thornwing gap lines out; "now you have" lines out of reward boxes; a box on opening for the day's gift and a full Patrol; Recruit Beacon gets a big Store banner and its own page; Rook's fight figure fixed; Home shortcuts close the gap of a locked one. | Notes 4a, 12, 18-20, 23, 24 |
+
+Not decided yet (SETTLED-2026-12-10.md): the Campaign route (two mock-ups first), card pick pacing, the Today's Mission system, comics, sound, the ad double-upgrade.
+
 ## 1. Team and process
 | Decision | Why | Status | Date | Source |
 |---|---|---|---|---|
