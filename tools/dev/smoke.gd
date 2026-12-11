@@ -342,6 +342,7 @@ func _initialize() -> void:
 	_check_q_boss()   # (q_boss: bosses out from under their health bar, the Salvage Queen's sweep warning; REVIEW-q_boss.md)
 	_check_rv_q_boss()   # (the review of q_boss; REVIEW-rv_q_boss.md)
 	await _check_w2_end()   # (w2_end: the result moment, the base receipt, the loss advice; REVIEW-w2_end.md)
+	await _check_rv_w2_end()   # (the review of w2_end; REVIEW-rv_w2_end.md)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -22503,3 +22504,101 @@ func _check_w2_end() -> void:
 	DevTools.on = dev0
 	print("w2_end: checked (%d failures)" % [fails - f0])
 # ==== END W2_END ====
+
+# ==== RV_W2_END: the review of w2_end (REVIEW-rv_w2_end.md) ====
+# A real LOSS card with the base falling, driven by phone-order taps on its gold button: the first tap only skips the
+# fall, the second only finishes the show, nothing is pressed or paid; then Retry spends its Fuel once, however fast
+# the taps come. The priced advice wears the house price button (the coin beside the number). Reduce motion on a real
+# card; the pause sheet carries the receipt; no endless mode ends on OVER.
+func _rv_w2_end_save(coins: int) -> Dictionary:
+	return {"version": 8, "selected_stage": 12, "stage_unlocked": 13, "coins": coins, "energy": 60, "energy_t": 4102444800, "auto_play": true, "auto_hinted": true,
+		"hints_on": false, "sound_on": false, "music_on": false, "areas_briefed": [0, 1, 2, 3, 4, 5], "pilot_xp": 40000, "fm_base": "shield_gen", "fm_walked": true,
+		"hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 18}, "def": {"rook": 1}, "tiers": {"rook": 2}, "shards": {}},
+		"base": {"slots": ["shield_gen", "repair_bay", "armory", ""], "levels": {"shield_gen": 4, "repair_bay": 3, "armory": 3}}}
+
+func _check_rv_w2_end() -> void:
+	var f0 := fails
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	var keep := Progress.read()
+	Progress.write(_rv_w2_end_save(6000))
+	var bt := Node2D.new()
+	bt.set_script(load("res://battle.gd"))
+	root.add_child(bt)
+	for i in 6:
+		await process_frame
+	bt._dbg_ec("loss")
+	var paid := Progress.read()
+	var ec = bt._ec_show
+	var fix: Button = bt._end_panel.find_child("LossFixButton", true, false) as Button
+	_expect(ec != null and fix != null and float(bt._c1b_fall) >= 0.0 and not bool(bt._c1b_fall_over), "rv_w2_end: a lost stage: the base falls, the card waits, its gold button is the advice (%s)" % str(bt._ec_advice.get("text", "")))
+	if fix != null:
+		_expect(int(bt._ec_advice.get("price", 0)) <= 0 or (fix.has_meta("cost") and (fix.get_meta("cost") as Label).text == UIKit.num(int(bt._ec_advice.price))), "rv_w2_end: a priced advice wears the house price button: the coin beside its number")
+	if ec == null:
+		bt.queue_free()
+		Progress.write(keep)
+		DevTools.on = dev0
+		return
+	ec.set_process(false)   # (stepped by hand below: a slow frame must not end it)
+	await process_frame
+	var at: Vector2 = fix.get_global_rect().get_center() if fix != null else Vector2(240, 680)
+	_phone_tap(root, at)   # 1. during the fall: it skips the fall, nothing else
+	await process_frame
+	_expect(bool(bt._c1b_fall_over) and not ec.done and bt.is_inside_tree() and not root.has_meta("gear_page"), "rv_w2_end: the first tap only skips the base fall (the gold button under it is not pressed)")
+	ec._process(0.05)   # (the show begins once the fall is over)
+	ec._process(0.2)
+	_phone_tap(root, at)   # 2. mid-show: it finishes the show, nothing else
+	await process_frame
+	_expect(ec.done and int(ec._finished_by_tap) >= 1 and not root.has_meta("gear_page") and bt.is_inside_tree(), "rv_w2_end: the second tap finishes the show and presses nothing (done %s, tap events %d, gear_page %s)" % [ec.done, int(ec._finished_by_tap), root.has_meta("gear_page")])
+	var now := Progress.read()
+	_expect(int(now.coins) == int(paid.coins) and int(now.energy) == int(paid.energy) and int(now.stage_unlocked) == int(paid.stage_unlocked), "rv_w2_end: the taps paid and spent nothing (coins %d, Fuel %d)" % [int(now.coins), int(now.energy)])
+	var retry: Button = null
+	for n in bt._end_panel.find_children("*", "Button", true, false):
+		if (n as Button).text == "Retry":
+			retry = n
+	if retry != null:
+		var s0 := Progress.read()
+		var e0 := int(s0.energy)
+		var want: int = Energy.cost(false, 12) if Energy.in_use(s0) else 0
+		var rat: Vector2 = retry.get_global_rect().get_center()
+		_phone_tap(root, rat)   # 3. Retry, then two more fast taps on the same spot
+		_phone_tap(root, rat)
+		await process_frame
+		_phone_tap(root, rat)
+		await process_frame
+		var e1 := int(Progress.read().energy)
+		_expect(not bool(bt.game_over) and not bt._end_panel.visible and e0 - e1 == want, "rv_w2_end: Retry starts the stage again and a fast triple tap spends its Fuel once (%d -> %d, cost %d)" % [e0, e1, want])
+	else:
+		_expect(false, "rv_w2_end: the loss card has a Retry button")
+	# the pause sheet carries the receipt so far
+	bt._toggle_pause()
+	await process_frame
+	_expect(bt.find_child("BaseReceipt", true, false) != null, "rv_w2_end: the pause sheet shows the base receipt")
+	bt.queue_free()
+	await process_frame
+	# Reduce motion on a real card: one short fade, then everything at its end
+	var mo := UIKit.mo()
+	if mo != null:
+		var red0: bool = mo.reduced
+		mo.reduced = true
+		Progress.write(_rv_w2_end_save(0))
+		var b2 := Node2D.new()
+		b2.set_script(load("res://battle.gd"))
+		root.add_child(b2)
+		for i in 6:
+			await process_frame
+		b2._dbg_ec("hero")
+		var ec2 = b2._ec_show
+		var t0 := Time.get_ticks_msec()
+		while ec2 != null and not ec2.done and Time.get_ticks_msec() - t0 < 3000:
+			await process_frame
+		_expect(ec2 != null and ec2.done and is_equal_approx(float(ec2.total), EndCard.REDUCED_S) and String(b2._ec_advice.get("text", "")) == "Try again.", "rv_w2_end: Reduce motion: the real loss card is one short fade (done in %d ms); no coins: %s" % [Time.get_ticks_msec() - t0, String(b2._ec_advice.get("text", ""))])
+		mo.reduced = red0
+		b2.queue_free()
+		await process_frame
+	var bsrc := FileAccess.get_file_as_string("res://battle.gd")
+	_expect(not bsrc.contains("\"HORDE OVER\"") and not bsrc.contains("\"RUSH OVER\""), "rv_w2_end: no endless mode ends on a red OVER")
+	Progress.write(keep)
+	DevTools.on = dev0
+	print("rv_w2_end: checked (%d failures)" % [fails - f0])
+# ==== END RV_W2_END ====

@@ -8096,13 +8096,10 @@ func _show_end(won: bool) -> void:
 		else:
 			tick_row.free()
 	if not loss_fix.is_empty():   # THE LOSS POINTS AT THE FIX: the gold button opens that very page (the hero, his weapon, the pod), Retry turns dark
-		var up := UIKit.gold_button(String(loss_fix.button) + ("  ·  %s" % UIKit.num(int(loss_fix.price)) if int(loss_fix.get("price", 0)) > 0 else ""), 17)
+		# (w2_end: its price on the button, the coin beside the number: the house price button, TabKit.price_btn; rv_w2_end:
+		# the coin had sat alone at the button's far right edge)
+		var up: Button = TabKit.price_btn(String(loss_fix.button), int(loss_fix.get("price", 0))) if int(loss_fix.get("price", 0)) > 0 else UIKit.gold_button(String(loss_fix.button), 17)
 		up.name = "LossFixButton"
-		if int(loss_fix.get("price", 0)) > 0:   # (w2_end: its price on the button, with the coin)
-			up.icon = UIKit.ic("ic_coin")
-			up.expand_icon = false
-			up.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-			up.add_theme_constant_override("icon_max_width", 20)
 		up.custom_minimum_size = Vector2(0, 46)
 		var fix_hero := String(loss_fix.hero)
 		var fix_page := int(loss_fix.get("page", 0))   # (1 = the Base tab: an empty slot to build on, or the building to level)

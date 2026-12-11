@@ -46,6 +46,14 @@ func _initialize() -> void:
 		"one_weapon": true, "fm_base": "shield_gen", "fm_walked": true,
 		"base": {"slots": ["shield_gen", "repair_bay", "armory", "medbay"], "levels": {"shield_gen": 4, "repair_bay": 3, "armory": 3, "medbay": 2}},
 		"drone": {"body": "striker", "pod": "beam", "level": 3}}
+	if case == "fresh1" or case == "early4":   # (rv_w2_end: a fresh save's first win; an early loss, one pad built, one free)
+		d.selected_stage = 1 if case == "fresh1" else 4
+		d.stage_unlocked = 1 if case == "fresh1" else 4
+		d.coins = 0 if case == "fresh1" else 400
+		d.pilot_xp = 0 if case == "fresh1" else 300
+		d.hero = {"selected": "rook", "owned": ["rook"], "levels": {"rook": 1 if case == "fresh1" else 3}, "def": {"rook": 1}, "tiers": {"rook": 1}, "shards": {}, "wing": "", "ability": {}}
+		d.base = {"slots": ["shield_gen", "", "", ""], "levels": {"shield_gen": 1}}
+		d.erase("drone")
 	var f := FileAccess.open("user://skybound_save.json", FileAccess.WRITE)
 	f.store_string(JSON.stringify(d))
 	f.close()
