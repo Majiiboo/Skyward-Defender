@@ -3,7 +3,12 @@ extends Control
 # Rudy, 7 Dec: "the crafting machine takes a lot of space without saying enough. Make the process visual ... Merge and
 # Craft more visually distinct; clearly show what the player can craft NOW (no exploring each resource to find out)."
 #
-# ONE PAGE, top to bottom (no Merge / Craft tabs any more):
+# SINCE 10 DEC (w1_prep, AUDIT-au_base.md finding 3; REVIEW-w1_prep.md) THE LIST HAS TWO SUB-TABS, Refine | Craft, the
+# machine's two modes: the one long list (READY NOW with nine rows, the ladder a screen down, the recipes under that)
+# was three sections in one scroll. Refine shows the ladder (and the base's plan card when it is short); Craft shows
+# READY NOW (recipes only, two lines each, with what the part is for) and NOT YET (the recipes that lack something).
+# A refine step has no READY NOW card any more: its rung of the ladder is its card. The needs card got a heading.
+# The page, top to bottom (as built 7 Dec, with the changes above):
 #   (1 and 2 trade places on screen since the review of 7 Dec: the machine, the page's star, stands at the top and the
 #   needs right under it)
 #   1. WHAT YOU NEED, the headline: have / need of the next upgrades of the hero on duty (weapon, hero level, star)
@@ -32,7 +37,7 @@ extends Control
 # The rules live in parts.gd and materials.gd; this page only asks them.
 # Root metas read on open: "forge_tab" (0 = open on Refine, 1 = on Craft), "forge_back" (the scene Back returns to).
 # Capture hooks: _dbg_tab(i), _dbg_fill(), _dbg_recipe(id, n), _dbg_go(hold_at_second, recipe, n), _dbg_chip().
-# `_tab` is the machine's mode now (0 = a refine loaded, 1 = a recipe loaded), not a tab on screen.
+# `_tab` is the machine's mode (0 = a refine loaded, 1 = a recipe loaded) AND the sub-tab on show (_show_tab).
 
 const COIN := "coins"                        # a recipe's price sits in a forge socket like any ingredient
 const ALL := "*all"                          # (the old "All spare" tile's key: the refine plan)
@@ -42,10 +47,14 @@ const GOALS := ["3 of the same part make 1 better part", "Turn spare parts into 
 const TEAL := Color(0.27, 0.86, 0.78)        # REFINE
 const AMBER := Color(1.0, 0.68, 0.28)        # CRAFT
 const NEED_ROWS_MAX := 2                     # the headline: at most this many rows
-const CARD_H := 78.0                         # a READY NOW card
+const CARD_H := 78.0                         # the plan's card (three lines)
+const CARD_H_CRAFT := 62.0                   # a READY NOW recipe card (two lines)
 const RCARD_H := 64.0                        # a CRAFT card (two across)
-const GROUPS := [["Weapon parts", ["barrel", "lens", "coil"]], ["Drone parts", ["rotor", "gyro", "flightcore"]],
-	["Hero parts", ["suitpatch", "servojoint", "herocore"]], ["Pods & Essence", ["key_e", "essence"]]]
+# (w1_prep, audit finding 3c: each group is named by what its parts are FOR, in two words; a READY NOW card wears the
+# same two words beside its name)
+const GROUPS := [["Weapon levels", ["barrel", "lens", "coil"]], ["Drone levels", ["rotor", "gyro", "flightcore"]],
+	["Hero levels", ["suitpatch", "servojoint", "herocore"]], ["Pods & stars", ["key_e", "essence"]]]
+const TAB_NAMES := ["Refine", "Craft"]   # the page's two sub-tabs = the machine's two modes (_tab)
 
 var d := {}                 # the save as last read
 var _have := {}             # what he owns (Parts.read: parts and materials)
@@ -90,6 +99,11 @@ var _help: Button           # "?": the first-time guide again
 var _el_btn: Button         # the Elements explainer, while the essence recipe is picked
 var _need_box: PanelContainer   # WHAT YOU NEED: have / need for the hero on duty and the base
 var _need_ids: Array = []   # what the needs are short of (Craft opens on the recipe that makes one)
+var _tabs_slot: HBoxContainer   # the sub-tab strip's place (Refine | Craft), under the needs
+var _craft_box: Control     # the recipes not ready yet (the Craft tab's second group)
+var _ready_head: Control    # "READY NOW (n)" (the Craft tab's first group)
+var _ready_none: Control    # "Nothing to make yet" (the Craft tab, nothing ready)
+var _group_rows: Array = [] # CRAFT: [[label, grid]] (a group whose recipes are all ready goes out of sight)
 var _chip: Control = null   # "Ready: ... · Go"
 
 # THE FORGE AS A TAB OF THE HEROES PAGE (Rudy's phone, 2026-12-04; gear.gd _refresh_forge). Set before it enters the
@@ -154,8 +168,8 @@ func _ready() -> void:
 	var nsb := UIKit.box(Color(UIKit.CARD, 0.9), UIKit.T_BORDER, 14, 1)
 	nsb.content_margin_left = 10
 	nsb.content_margin_right = 10
-	nsb.content_margin_top = 2
-	nsb.content_margin_bottom = 2
+	nsb.content_margin_top = 8
+	nsb.content_margin_bottom = 8
 	_need_box.add_theme_stylebox_override("panel", nsb)
 	UIKit.surface(_need_box)
 	# 2. the machine: the stage everything happens on. It is the page's star and stands at the top; the needs sit
@@ -194,6 +208,12 @@ func _ready() -> void:
 	_el_btn.pressed.connect(func(): ElementsChart.show(_ui(), int(d.get("selected_stage", d.get("stage_unlocked", 1))), 1))
 	_goal_row.add_child(_el_btn)
 	outer.add_child(_goal_row)
+	# 2c. THE TWO SUB-TABS (w1_prep, audit finding 3): the page was three sections in one long scroll (READY NOW with
+	# nine rows, the Refine chain a full screen down, the recipes under that). The machine always had two modes;
+	# they are now the same sub-tab strip the Base page has, and the list under it shows only that mode's things.
+	_tabs_slot = HBoxContainer.new()
+	_tabs_slot.name = "ForgeTabs"
+	outer.add_child(_tabs_slot)
 	# 3. the list: READY NOW, REFINE, CRAFT
 	_scroll = KineticScroll.new()   # the house list: a drag scrolls from anywhere, a card still takes a tap
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -509,9 +529,15 @@ func _paint_need() -> void:
 		_need_box.remove_child(c)
 		c.queue_free()
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 0)
+	v.add_theme_constant_override("separation", 4)
 	_need_box.add_child(v)
 	var rows := _need_rows()
+	# THE CLEAR TOP CARD (w1_prep, audit finding 3b): it had no heading, grey text, a wide gap between its two rows and
+	# "14/2" for a need that is met; the most useful thing on the page looked switched off. Now: a heading, white
+	# words, tight rows, and each part as the shared price pill (a tick when met, red have/need only when short).
+	var hd := UIKit.title("FOR YOUR NEXT UPGRADES", 11, UIKit.SOFT)
+	hd.name = "NeedHead"
+	v.add_child(hd)
 	if rows.is_empty():
 		var l := UIKit.label(_no_need_text(), 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
 		l.name = "NoNeed"
@@ -530,20 +556,16 @@ func _paint_need() -> void:
 	for row in shown.slice(0, NEED_ROWS_MAX):
 		var h := HBoxContainer.new()
 		h.add_theme_constant_override("separation", 8)
-		var nl := UIKit.label(String(row[0]), 12, UIKit.SOFT)
+		var nl := UIKit.label(String(row[0]), 13, UIKit.TEXT)
 		nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		nl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		UIKit.fit(nl, 10)
+		UIKit.fit(nl, 11)
 		h.add_child(nl)
 		var nd: Dictionary = row[1]
 		for k in nd:
-			var need := int(nd[k])
-			var have := int(_disp.get(k, 0))
-			var chip := UIKit.iconed(_tex(String(k)), "%s/%s" % [UIKit.num(have), UIKit.num(need)], 12, UIKit.RED if have < need else UIKit.TEXT, 22.0)
+			var chip := TabKit.price_pill(String(k), int(_disp.get(k, 0)), int(nd[k]))   # (a tap says where it drops; 50 to the touch: TouchPad, inside the pill)
 			chip.name = "Need_" + String(k)
-			chip.custom_minimum_size = Vector2(0, 50)   # (a finger's height, 48 dp: a tap says where it drops; rows sit with no gap, so 50 each: REVIEW-fuelcap.md)
-			TouchPad.pad(chip)   # (and 50 x 50 to the touch: REVIEW-fuelcap.md)
-			Sources.tap(chip, String(k))
+			chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			h.add_child(chip)
 		v.add_child(h)
 
@@ -754,6 +776,7 @@ func _mode(i: int) -> void:
 		return
 	_tab = i
 	_hold_btn = null
+	_show_tab()   # (the sub-tab strip and the list follow the machine's mode)
 	if Hints.tour_on(_ui()) != null:   # a guide of the other mode gives way to this one's
 		Hints.tour_on(_ui()).queue_free()
 		_ui().remove_meta("tour")
@@ -905,12 +928,19 @@ func _build_shelf() -> void:
 	var rv := VBoxContainer.new()
 	rv.name = "ReadyNow"
 	rv.add_theme_constant_override("separation", 8)
-	rv.add_child(_section_head("READY NOW", UIKit.TEXT, rl.size()))
-	if rl.is_empty():
-		var l := UIKit.label("Nothing to make yet. Fights drop parts.", 12, UIKit.SOFT)
-		l.custom_minimum_size = Vector2(0, 28)
-		rv.add_child(l)
+	var n_craft := 0
 	for e in rl:
+		if String(e.t) == "craft":
+			n_craft += 1
+	_ready_head = _section_head("READY NOW", UIKit.TEXT, n_craft)   # (Craft tab: what a recipe can make this minute)
+	rv.add_child(_ready_head)
+	_ready_none = UIKit.label("Nothing to make yet. Fights drop parts.", 12, UIKit.SOFT)
+	_ready_none.custom_minimum_size = Vector2(0, 28)
+	_ready_none.set_meta("none", n_craft == 0)
+	rv.add_child(_ready_none)
+	for e in rl:
+		if String(e.t) == "refine":
+			continue   # (a refine step's card said what its own rung of the ladder says, with the same button: the ladder is the Refine tab now)
 		rv.add_child(_ready_card(e))
 	_list.add_child(rv)
 	_ready_box = rv
@@ -926,8 +956,9 @@ func _build_shelf() -> void:
 	var cv := VBoxContainer.new()
 	cv.name = "Craft"
 	cv.add_theme_constant_override("separation", 8)
-	cv.add_child(_section_head("CRAFT", AMBER, -1))
+	cv.add_child(_section_head("NOT YET", AMBER, -1))   # (Craft tab: the recipes that still lack something, what in red)
 	var placed := {}
+	_group_rows = []
 	for g in GROUPS:
 		var ids: Array = []
 		for id in g[1]:
@@ -945,6 +976,7 @@ func _build_shelf() -> void:
 			continue
 		var gl := UIKit.label(String(g[0]), 12, UIKit.SOFT)
 		cv.add_child(gl)
+		_group_rows.append([gl, null])
 		var grid := GridContainer.new()
 		grid.columns = 2
 		grid.add_theme_constant_override("h_separation", 8)
@@ -955,10 +987,75 @@ func _build_shelf() -> void:
 			placed[id] = true
 			grid.add_child(_recipe_card(String(id)))
 		cv.add_child(grid)
+		_group_rows[-1][1] = grid
 	_list.add_child(cv)
+	_craft_box = cv
 	var pad := Control.new()
 	pad.custom_minimum_size = Vector2(0, 8)
 	_list.add_child(pad)
+	_show_tab()
+
+# THE SUB-TAB STRIP (the same one the Base page has: UIKit.sub_tabs). No red dots on it: a dot is for something NEW or
+# FREE, and "you can make something" is told by READY NOW's count and the lit gold button (audit finding 9).
+func _paint_tabs() -> void:
+	if not is_instance_valid(_tabs_slot):
+		return
+	if int(_tabs_slot.get_meta("tab", -1)) == _tab and _tabs_slot.get_child_count() > 0:
+		return
+	_tabs_slot.set_meta("tab", _tab)
+	for c in _tabs_slot.get_children():
+		_tabs_slot.remove_child(c)
+		c.queue_free()
+	var strip := UIKit.sub_tabs(TAB_NAMES, _tab, func(i: int) -> void:
+		if i == _tab or _busy:
+			_tabs_slot.set_meta("tab", -1)   # (a tap that changes nothing: the strip goes back to the mode it is in)
+			_paint_tabs.call_deferred()
+			return
+		Sfx.play("tap")
+		_set_tab(i))
+	strip.name = "ForgeSubTabs"
+	strip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_tabs_slot.add_child(strip)
+
+# WHAT THE LIST SHOWS for the machine's mode, so each sub-tab fits about a screen:
+#   Refine  the plan's card when the base is short of something refining can make, then the ladder Alloy -> Cells -> Cores
+#   Craft   READY NOW (the recipes that can be made this minute), then NOT YET (the others, what they lack in red;
+#           a recipe that is ready is not shown a second time there)
+func _show_tab() -> void:
+	_paint_tabs()
+	if not is_instance_valid(_ready_box) or not is_instance_valid(_refine_box) or not is_instance_valid(_craft_box):
+		return
+	var craft := _tab == 1
+	var any_ready := false
+	for key in _rcards:
+		var cb: Control = _rcards[key].btn
+		cb.visible = String(key).begins_with("c:") == craft
+		any_ready = any_ready or cb.visible
+	_ready_head.visible = craft
+	_ready_none.visible = craft and bool(_ready_none.get_meta("none", false))
+	_ready_box.visible = any_ready or craft
+	_refine_box.visible = not craft
+	var any_left := false
+	for gr in _group_rows:
+		var grid := gr[1] as GridContainer
+		if grid == null:
+			continue
+		var seen := false
+		for card in grid.get_children():
+			var rid := String((card as Control).name).trim_prefix("Recipe_")
+			(card as Control).visible = not _rcards.has("c:" + rid)
+			seen = seen or (card as Control).visible
+		grid.visible = seen
+		(gr[0] as Control).visible = seen
+		any_left = any_left or seen
+	_craft_box.visible = craft and any_left
+
+# what a recipe's part is for, in two words (its group's name: "Weapon levels")
+func _for_what(id: String) -> String:
+	for g in GROUPS:
+		if Array(g[1]).has(id):
+			return String(g[0])
+	return String(GROUPS[-1][0])
 
 # "READY NOW (3)": a section's name in its colour, a count badge when `n` >= 0
 func _section_head(text: String, col: Color, n: int) -> Control:
@@ -1083,10 +1180,10 @@ func _ready_card(e: Dictionary) -> Control:
 			if int(r.get("coins", 0)) > 0:
 				ins.append([COIN, int(r.coins)])
 			outs.append([pk, int(mk[pk])])
-			sub = "Make up to %d" % int(e.max)
+			sub = "Up to %d" % int(e.max)
 			var left := Materials.daily_left(d, r)
 			if left > 0:
-				sub += " · %d left today" % left
+				sub += " · %d today" % left
 		"plan":
 			var why: Array = []
 			var p := _plan_need(why)
@@ -1108,7 +1205,7 @@ func _ready_card(e: Dictionary) -> Control:
 			ins.append([k, Parts.MERGE_COST])
 			outs.append([pk, 1])
 			sub = "Make up to %d" % int(e.max)
-	var b := _card_btn(CARD_H)
+	var b := _card_btn(CARD_H if String(e.t) != "craft" else CARD_H_CRAFT)
 	b.name = "Ready_" + key.replace(":", "_")
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 10)
@@ -1129,15 +1226,35 @@ func _ready_card(e: Dictionary) -> Control:
 	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	nh.add_child(nm)
+	if String(e.t) == "craft":   # what the part is FOR, in two words (audit finding 3c: the rows were pictures without a word on their use)
+		nm.size_flags_horizontal = Control.SIZE_FILL
+		nm.clip_text = false   # (the name keeps its width; the two words beside it give way)
+		var fw := UIKit.label(_for_what(String(e.id)), 11, UIKit.SOFT)
+		fw.name = "ForWhat"
+		fw.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		fw.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		fw.clip_text = true
+		fw.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		nh.add_child(fw)
 	if need:
 		nh.add_child(_need_tag())
 	v.add_child(nh)
-	v.add_child(_recipe_row(ins, outs, 18.0))
 	var sl := UIKit.label(sub, 11, UIKit.SOFT)
 	sl.clip_text = true
 	sl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	sl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.add_child(sl)
+	if String(e.t) == "craft":   # a recipe: two lines (its "up to 4" rides beside the picture recipe), so more of them fit a screen
+		var rr := HBoxContainer.new()
+		rr.add_theme_constant_override("separation", 10)
+		rr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		rr.add_child(_recipe_row(ins, outs, 18.0))
+		sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		rr.add_child(sl)
+		v.add_child(rr)
+	else:
+		v.add_child(_recipe_row(ins, outs, 18.0))
+		v.add_child(sl)
 	h.add_child(v)
 	var load_b := UIKit.teal_button("Load", 13)
 	load_b.name = "Load"
@@ -1415,7 +1532,7 @@ func _paint_tiles() -> void:
 		rb.modulate = Color(1.25, 1.25, 1.25) if sel == "rf:" + String(k) else Color.WHITE
 	if _keep_lbl != null and is_instance_valid(_keep_lbl):
 		_keep_lbl.text = _keep_text()
-		_all_btn.visible = _plan_need().is_empty() and _plan_sets(_plan()) > 0   # (a shortage: the plan's own card is in READY NOW)
+		_all_btn.visible = _plan_need().is_empty() and _plan_sets(_plan()) > 0   # (a shortage: the plan's own card stands over the ladder)
 		_all_btn.disabled = _busy
 		_all_btn.modulate = Color(1.25, 1.25, 1.25) if sel == "plan" else Color.WHITE
 		(_keep_lbl.get_parent() as Control).visible = _keep_lbl.text != "" or _all_btn.visible

@@ -321,6 +321,9 @@ func _initialize() -> void:
 	await _check_rv_fm2()   # (review 2 of it: a new player's eyes, REVIEW-rv_fm2.md)
 	_check_w1_motion()   # (w1_motion: the one motion token set and the reward moments, REVIEW-w1_motion.md)
 	_check_rv_w1_motion()   # (the review of w1_motion: REVIEW-rv_w1_motion.md)
+	# ---- W1_PREP: the preparation pages (REVIEW-w1_prep.md) ----
+	await _check_w1_prep()
+	_check_rv_w1_prep()   # (the review of w1_prep)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -7302,7 +7305,8 @@ func _check_heroes_page() -> void:
 		var wl: Control = gp.get_child(gp.get_child_count() - 1)
 		var ub := wl.find_child("UpgradeGo", true, false) as Button
 		_expect(ub != null and not ub.disabled, "Weapons page: UPGRADE lit with the coins for it")
-		_expect(ub != null and ub.text.contains("ATK %s" % gp._stat_text("Weapon", gp._lvl(wid) + 1)), "Weapons page: UPGRADE says what the next level gives (value before spending)")
+		var wgets := wl.find_child("Gets", true, false) as Label   # (w1_prep: the one price pattern: the gain on the line above the button)
+		_expect(wgets != null and wgets.text == gp._stat_text("Weapon", gp._lvl(wid) + 1), "Weapons page: the line above UPGRADE says what the next level gives (value before spending)")
 		gp.coins = 0
 		gp._repaint_upgrade(wl)
 		_expect(ub != null and ub.disabled, "Weapons page: UPGRADE goes dark once a purchase on the page leaves him short")
@@ -8250,7 +8254,7 @@ func _check_drone_tab() -> void:
 	var tx := _drone_texts(dt)
 	_expect(not tx.has("Bodies") and not tx.has("Weapons") and not tx.has("Support"), "drone tab: the Bodies / Weapons / Support sub-tabs are gone")
 	_expect(tx.has("CHASSIS") and tx.has("WEAPON") and tx.has("WINGMAN"), "drone tab: three sockets, CHASSIS / WEAPON / WINGMAN")
-	_expect(tx.has("Hangar on your base") and not tx.has("Pick a wingman"), "drone tab: no Hangar, the wingman socket says where one comes from")
+	_expect(tx.has("Build the Hangar  ›") and not tx.has("Hangar on your base") and not tx.has("Pick a wingman"), "drone tab: no Hangar, the wingman socket says what to do for one (w1_prep: a sentence and a way there)")
 	_expect(DroneData.role("striker", "missile") == "Artillery" and DroneData.role("warden", "repair") == "Guardian" and DroneData.role("scout", "magnet") == "Salvager", "drone tab: role names from body + weapon")
 	_expect(tx.has("ARTILLERY"), "drone tab: the stage names its role")
 	# 2. the strip's Next line and the hero page's LEVEL UP (price inside the gold button)
@@ -14296,7 +14300,7 @@ func _check_forge_7dec() -> void:
 	var dev0: bool = DevTools.on
 	DevTools.on = false
 	var src := FileAccess.get_file_as_string("res://forge.gd")
-	_expect(not src.contains("sub_tabs([\"Merge\", \"Craft\"]"), "forge 7dec: no Merge / Craft tabs (one page)")
+	_expect(src.contains("UIKit.sub_tabs(TAB_NAMES") and not src.contains("sub_tabs([\"Merge\", \"Craft\"]"), "forge w1_prep: Refine | Craft are the page's two sub-tabs (10 Dec, audit finding 3; it was one long page since 7 Dec)")
 	var cls := Arsenal.first("rook")
 	var s := {"hints": ["forge_merge", "forge_craft", "elements", "hero_element"], "stage_unlocked": 30, "selected_stage": 25, "coins": 5000,
 		"parts": {"alloy": 40, "cell": 9, "core": 0}, "materials": {"barrel": 1},
@@ -14331,13 +14335,20 @@ func _check_forge_7dec() -> void:
 	for e in rl:
 		ids.append(String(e.get("id", e.get("k", e.t))))
 	_expect(ids.has("barrel") and ids.has("suitpatch") and not ids.has("rotor") and not ids.has("lens") and ids.has("alloy"), "forge 7dec: makeable recipes and the spare Alloy step are ready, a used daily limit and a short recipe are not (%s)" % str(ids))
-	_expect(fg._rcards.size() == rl.size(), "forge 7dec: one READY NOW card each (%d / %d)" % [fg._rcards.size(), rl.size()])
+	var rl_cards := 0   # (w1_prep: a refine step has no card of its own any more: its rung of the ladder on the Refine tab is its card)
+	var rl_craft := 0
+	for e in rl:
+		if String(e.t) != "refine":
+			rl_cards += 1
+		if String(e.t) == "craft":
+			rl_craft += 1
+	_expect(fg._rcards.size() == rl_cards, "forge 7dec: one READY NOW card for each recipe (and the plan) (%d / %d)" % [fg._rcards.size(), rl_cards])
 	var badge: Node = (fg._ready_box as Node).find_child("ReadyCount", true, false)
-	_expect(badge != null and (badge.get_child(0) as Label).text == str(rl.size()), "forge 7dec: the READY NOW header counts them")
+	_expect(badge != null and (badge.get_child(0) as Label).text == str(rl_craft), "forge 7dec: the READY NOW header counts the recipes ready")
 	var load_n := 0
 	for c in fg._ready_box.find_children("Load", "Button", true, false):
 		load_n += 1
-	_expect(load_n == rl.size() and _gold_buttons(fg).size() == 1, "forge 7dec: each ready card has its own Load, and the page one gold button (%d loads, %d gold)" % [load_n, _gold_buttons(fg).size()])
+	_expect(load_n == rl_cards and _gold_buttons(fg).size() == 1, "forge 7dec: each ready card has its own Load, and the page one gold button (%d loads, %d gold)" % [load_n, _gold_buttons(fg).size()])
 	# the needed recipe is ready, so the machine opens on it: what goes in on the left, the coins bottom right, what comes out top right
 	_expect(int(fg._tab) == 1 and String(fg._recipe) == "barrel", "forge 7dec: it opens on the first ready card, the needed Scrap Barrel (%s)" % fg._recipe)
 	var socks := {}
@@ -14389,7 +14400,11 @@ func _check_forge_7dec() -> void:
 	await process_frame
 	var chip := fg.get_node_or_null("ReadyChip") as Button
 	_expect(chip != null and chip.text.begins_with("Ready: ") and chip.text.ends_with("· Go") and int(Materials.read(Progress.read()).barrel) == 2, "forge 7dec: the chip links to what is ready (%s)" % (chip.text if chip != null else "none"))
-	_expect(not fg._busy and fg._rcards.size() == fg._ready_list().size(), "forge 7dec: after the moment the list is built from the save again")
+	var rl_after := 0
+	for e in fg._ready_list():
+		if String(e.t) != "refine":
+			rl_after += 1
+	_expect(not fg._busy and fg._rcards.size() == rl_after, "forge 7dec: after the moment the list is built from the save again")
 	fg.queue_free()
 	# an old save without parts, materials or a base still opens
 	Progress.write({"stage_unlocked": 12, "coins": 100})
@@ -16368,7 +16383,7 @@ func _check_heroes1_review() -> void:
 		for i in 4:
 			await process_frame
 		for bb in wl.find_children("*", "Button", true, false):
-			if String((bb as Button).text).begins_with(String(step)) and not (bb as Button).disabled:
+			if (String((bb as Button).text).begins_with(String(step)) or String((bb as Button).get_meta("word", "")).begins_with(String(step))) and not (bb as Button).disabled:
 				(bb as Button).pressed.emit()
 				break
 		for i in 6:
@@ -17351,9 +17366,9 @@ func _check_pgcard() -> void:
 		_expect(rows_n == ["Strip", "Tiles", "Gives", "MilestoneLine", "LevelUp"], "pgcard drone: the card's rows in the one order (%s)" % str(rows_n))
 		var dg := dcard.find_child("GivesLine", true, false) as Label
 		var dm := dcard.find_child("MilestoneLine", true, false) as Label
-		_expect(dg != null and dg.text.begins_with("Lv.6 gives ATK ") and dm != null and dm.text.begins_with("Milestone Lv.10") and dcard.find_child("Strip", true, false).find_child("Next", true, false) == null,
-			"pgcard drone: 'Lv.6 gives ATK ...' and the Lv.10 milestone are two lines; the strip's old Next line is gone (%s | %s)" % [dg.text if dg != null else "none", dm.text if dm != null else "none"])
-		var rc: Node = dcard.find_child("Need_rotor", true, false)
+		_expect(dg != null and dg.text.begins_with("Lv.6 gives Damage ") and dm != null and dm.text.begins_with("Milestone Lv.10") and dcard.find_child("Strip", true, false).find_child("Next", true, false) == null,
+			"pgcard drone: 'Lv.6 gives Damage ... (damage a second, w1_prep)' and the Lv.10 milestone are two lines; the strip's old Next line is gone (%s | %s)" % [dg.text if dg != null else "none", dm.text if dm != null else "none"])
+		var rc: Node = dcard.find_child("Price_rotor", true, false)   # (w1_prep: the one price pattern's pill: red have/need when short, a tick when met)
 		_expect(rc != null and _pgcard_labels(rc).has("0/%d" % int(Materials.drone_need(5).get("rotor", 0))), "pgcard drone: a Lv.5 level's Rotor is a chip with owned/needed")
 		dt._open_drawer(1)
 		var sf := dt.find_child("SocketFor", true, false) as Label
@@ -17382,10 +17397,10 @@ func _check_pgcard() -> void:
 		var bench: PanelContainer = rp.get("_bench")
 		strip_h.append(roundi(bench.get_combined_minimum_size().y - float(rp.call("_more_h"))))
 		var req: Node = rp.get("_b_req")
-		seen[nid] = {"t": _pgcard_labels(req), "coins": req.find_child("Need_coins", true, false) != null, "takes": req.find_child("Takes", true, false) != null, "lock": req.find_child("NeedsFirst", true, false) != null,
+		seen[nid] = {"t": _pgcard_labels(req), "coins": (rp.get("_b_slot") as Node).find_child("Cost", true, false) != null, "takes": req.find_child("Takes", true, false) != null, "lock": req.find_child("NeedsFirst", true, false) != null,
 			"line": String((rp.get("_b_line") as Label).text)}
 	_expect(strip_h[0] == strip_h[1] and strip_h[1] == strip_h[2], "pgcard research: the bench's strip is the same height for an open, a locked and a done node (%s)" % str(strip_h))
-	_expect(bool(seen["X1"].coins) and bool(seen["X1"].takes) and String(seen["X1"].line).begins_with("Lv.2 of %d gives " % Research.node_levels("X1")), "pgcard research: an open node shows what its next level gives, its price as chips and its wait (%s)" % str(seen["X1"]))
+	_expect(bool(seen["X1"].coins) and bool(seen["X1"].takes) and String(seen["X1"].line).begins_with("Lv.2 of %d gives " % Research.node_levels("X1")), "pgcard research: an open node shows what its next level gives, its price on the gold START (w1_prep: the one price pattern) and its wait (%s)" % str(seen["X1"]))
 	_expect(bool(seen["D3"].lock) and not bool(seen["D3"].coins) and str(seen["D3"].t).contains("Needs "), "pgcard research: a locked node shows the padlock and what it needs first (%s)" % str(seen["D3"].t))
 	_expect(str(seen["D1"].t).to_lower().contains("researched"), "pgcard research: a done node says so, quietly (%s)" % str(seen["D1"].t))
 	rp.queue_free()
@@ -20461,3 +20476,203 @@ func _check_rv_w1_motion() -> void:
 	_expect(gone.is_empty(), "rv_w1_motion: no shared helper of ui_kit.gd was renamed or removed (%s)" % str(gone))
 	print("rv_w1_motion: checked (%d failures)" % [fails - f0])
 # ==== END RV_W1_MOTION ====
+# ==== W1_PREP (10 Dec, the preparation pages; AUDIT-au_base.md findings 1, 3, 4, 5, 6, 8, 9, 10, 13, 15; REVIEW-w1_prep.md) ====
+# Display and layout only: the first block holds the prices and rules these pages show to what they were.
+func _check_w1_prep() -> void:
+	var f0 := fails
+	var keep := Progress.read()
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	# 0. nothing a player pays or gets has moved
+	_expect(DroneData.upgrade_cost(3) == 420 and int(Talents.cost(1).coins) == 330 and int(Talents.cost(12).coins) == 7920 and Chips.cost("frag") == 800 and Chips.cost("reaper") == 45000
+		and is_equal_approx(DroneData.SHOT_BASE, 0.8) and is_equal_approx(DroneData.PULSE_PER, 0.005) and Parts.MERGE_COST == 3,
+		"w1_prep: the prices and numbers behind these pages are as they were (drone level, star 1 and 12, chips, the drone's shot, refine 3 to 1)")
+	# 1. THE ONE PRICE PATTERN (tab_kit.gd): the pill (a tick when met, red have/need when short), the gold button (verb + coin + number)
+	var met := TabKit.price_pill("alloy", 9, 2)
+	var short := TabKit.price_pill("alloy", 1, 4)
+	_expect(met.find_child("Met", true, false) != null and _pgcard_labels(met) == ["2"] and bool(met.get_meta("need_ok")), "w1_prep: a part that is met shows only what is NEEDED and a tick (%s)" % str(_pgcard_labels(met)))
+	_expect(short.find_child("Met", true, false) == null and _pgcard_labels(short) == ["1/4"] and not bool(short.get_meta("need_ok")), "w1_prep: a part that is short shows have/need (%s)" % str(_pgcard_labels(short)))
+	met.free()
+	short.free()
+	var pb := TabKit.price_btn("UPGRADE", 120)
+	var pb0 := TabKit.price_btn("MAX", 0, true)
+	_expect(_pgcard_labels(pb) == ["UPGRADE", "120"] and pb.get_node_or_null("LevelCost") != null and not pb.disabled and float(pb.custom_minimum_size.y) >= 50.0, "w1_prep: the gold button reads verb + coin + number, a finger tall (%s)" % str(_pgcard_labels(pb)))
+	_expect(_pgcard_labels(pb0) == ["MAX"] and pb0.disabled, "w1_prep: no coins = the verb alone")
+	var blk := TabKit.price_block({"have": "ATK +6%", "gets": "+12%", "mats": {"alloy": 2}, "save": {"parts": {"alloy": 9}}, "verb": "UPGRADE", "coins": 120})
+	var order: Array = []
+	for c in blk.get_children():
+		order.append(String(c.name))
+	_expect(order == ["PriceGain", "PricePills", "PriceBtn"] and (blk.get_meta("gain") as Label).text.contains("ATK +6%") and (blk.get_meta("gain") as Label).text.contains("+12%"), "w1_prep: the block reads gain, parts, button (%s)" % str(order))
+	pb.free()
+	pb0.free()
+	blk.free()
+	for src_f in ["res://gear.gd", "res://star_chart.gd", "res://research_page.gd", "res://drone_tab.gd"]:
+		_expect(FileAccess.get_file_as_string(src_f).contains("TabKit.price_btn("), "w1_prep: %s sells through the one price button" % src_f)
+	_expect(not FileAccess.get_file_as_string("res://star_chart.gd").contains("\"CHART  ·  %s\"") and not FileAccess.get_file_as_string("res://gear.gd").contains("\"UPGRADE  ·  ATK %s\""), "w1_prep: no price in words left on the Star Chart or the Weapon page")
+	# 9. RED DOTS ONLY FOR NEW OR FREE: the Star Chart's dot marks the first star of a chart never used, nothing after
+	var rich := {"stage_unlocked": 30, "coins": 999999, "pilot_xp": Turrets.xp_for_level(30)}
+	var rich1 := rich.duplicate(true)
+	_expect(Talents.buy(rich1, "rifle") == "" and Talents.affordable(rich1), "w1_prep test: a star charted, the next one affordable")
+	_expect(Talents.ready_dot(rich) and not Talents.ready_dot(rich1), "w1_prep: the Star Chart's red dot is for the first star only; 'you can afford one' lights no dot")
+	_expect(FileAccess.get_file_as_string("res://star_chart.gd").contains("dots.append(Talents.ready_dot(d) and String(id) == Talents.open_track(d))"), "w1_prep: at most ONE tab of the Star Chart wears a dot")
+	# 8. the rail button wears the page's name
+	var gsrc := FileAccess.get_file_as_string("res://gear.gd")
+	_expect(gsrc.contains("_side_square(\"Star Chart\", \"talents\")") and not gsrc.contains("_side_square(\"Talents\""), "w1_prep: the rail button reads Star Chart")
+	# 4. THE CHIP SHEET: three groups, names, a first pick
+	var cs := {"stage_unlocked": 12, "coins": 3000, "chips": {"owned": ["frag"], "fit": {}}}
+	_expect(Chips.sheet_group(cs, "rook", 10, "frag") == "yours" and Chips.sheet_group(cs, "rook", 10, "drill") == "buy" and Chips.sheet_group(cs, "rook", 10, "sure") == "buy"
+		and Chips.sheet_group(cs, "rook", 10, "split") == "later" and Chips.sheet_group(cs, "rook", 10, "shape3") == "later" and Chips.sheet_group(cs, "rook", 10, "shape2") == "yours",
+		"w1_prep: chips fall into Yours / Buy / Later by the game's own rules")
+	_expect(Chips.first_pick(cs, "rook", Arsenal.first("rook"), 10, Chips.CHIP_SLOT, {"yours": ["frag"], "buy": ["drill"], "later": ["split"]}) == "frag"
+		and Chips.first_pick(cs, "rook", Arsenal.first("rook"), 10, Chips.CHIP_SLOT, {"yours": [], "buy": ["over", "drill"], "later": []}) == "drill"
+		and Chips.first_pick(cs, "rook", Arsenal.first("rook"), 10, Chips.CHIP_SLOT, {"yours": [], "buy": [], "later": []}) == "",
+		"w1_prep: the sheet opens on the first chip he can use, else the first he can pay for")
+	var long_ok := true
+	for cid in Chips.ORDER:
+		long_ok = long_ok and Chips.short_name(String(cid), "rook", "") != "" and Chips.short_name(String(cid), "rook", "").split(" ").size() <= 2
+	_expect(long_ok, "w1_prep: every general chip has a name of at most two words")
+	# 13. the research map: every step node has its one word
+	var words_ok := true
+	for nid in ResearchTree.NODES:
+		var nd: Dictionary = ResearchTree.NODES[nid]
+		if String(nd.get("kind", "")) == "old" or String(nd.get("kind", "")) == "new":
+			words_ok = words_ok and ResearchTree.stat_word(String(nid)) != ""
+	_expect(words_ok and ResearchTree.stat_word("R") == "Coins" and ResearchTree.stat_word("nope") == "", "w1_prep: every step node of the Lab says what its percent is of")
+	_expect(FileAccess.get_file_as_string("res://research_page.gd").contains("_canvas.draw_style_box(_label_plate(z)"), "w1_prep: a dark plate sits behind a node's words")
+	# 3. THE FORGE: two sub-tabs, a clear top card
+	var cls := Arsenal.first("rook")
+	Progress.write({"hints": ["forge_merge", "forge_craft", "elements", "hero_element"], "hints_on": false, "stage_unlocked": 30, "selected_stage": 25, "coins": 5000,
+		"parts": {"alloy": 40, "cell": 9, "core": 0}, "materials": {"barrel": 1},
+		"hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 16}, "tiers": {"rook": 1}},
+		"arsenal": {"rook": {"owned": [cls], "equipped": cls, "levels": {cls: 10}}},
+		"base": {"slots": ["shield_gen", "", "", ""], "levels": {"shield_gen": 1}}})
+	var host := Control.new()
+	host.size = Vector2(480, 960)
+	root.add_child(host)
+	var fg: Control = load("res://forge.gd").new()
+	fg.set("embedded", true)
+	fg.set("host", host)
+	fg.size = Vector2(448, 780)
+	host.add_child(fg)
+	await process_frame
+	await process_frame
+	var strip: Node = fg.find_child("ForgeSubTabs", true, false)
+	_expect(strip != null and fg.find_child("NeedHead", true, false) != null, "w1_prep forge: the Refine | Craft strip and the needs card's heading are there")
+	_expect(int(fg._tab) == 1 and not (fg._refine_box as Control).visible and (fg._ready_box as Control).visible, "w1_prep forge: on Craft the ladder is out of sight (tab %d)" % int(fg._tab))
+	var dup := false   # a recipe that is ready has its READY NOW card and is not shown a second time under NOT YET
+	for key in fg._rcards:
+		if String(key).begins_with("c:"):
+			var tl: Dictionary = fg._tiles.get(String(key).trim_prefix("c:"), {})
+			dup = dup or (not tl.is_empty() and (tl.btn as Control).visible)
+	_expect(not dup and (fg._tiles["lens"].btn as Control).visible, "w1_prep forge: Craft shows a ready recipe once; one that lacks something stays under NOT YET")
+	var fw: Node = (fg._ready_box as Node).find_child("ForWhat", true, false)
+	_expect(fw != null and (fw as Label).text == "Weapon levels", "w1_prep forge: a ready recipe says what its part is for (%s)" % ((fw as Label).text if fw != null else "none"))
+	fg._set_tab(0)
+	await process_frame
+	var craft_seen := false
+	for key in fg._rcards:
+		craft_seen = craft_seen or (String(key).begins_with("c:") and (fg._rcards[key].btn as Control).visible)
+	_expect(int(fg._tab) == 0 and (fg._refine_box as Control).visible and not (fg._craft_box as Control).visible and not craft_seen and not (fg._ready_head as Control).visible,
+		"w1_prep forge: on Refine only the ladder (and the base's plan) shows")
+	_expect(_gold_buttons(fg).size() == 1, "w1_prep forge: one gold button on either tab")
+	var need_pill: Node = (fg._need_box as Node).find_child("Need_*", true, false)
+	_expect(need_pill != null and need_pill.has_meta("need_ok"), "w1_prep forge: the needs are the shared price pills (a tick when met)")
+	host.queue_free()
+	await process_frame
+	# 5 + 6. THE DRONE: damage a second, the gain once, "Build the Hangar", the folded ladder
+	Progress.write({"hints_on": false, "stage_unlocked": 30, "selected_stage": 25, "coins": 50000, "crystals": 0, "pilot_xp": Turrets.xp_for_level(20),
+		"hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 3}, "tiers": {"rook": 1}},
+		"arsenal": {"rook": {"owned": [cls], "equipped": cls, "levels": {cls: 10}}},
+		"base": {"slots": ["shield_gen", "", "", ""], "levels": {"shield_gen": 1}},
+		"drone": {"body": "scout", "pod": "blaster", "level": 3, "stars": {"scout": 3}}})
+	var gp: Control = load("res://gear.tscn").instantiate()
+	root.add_child(gp)
+	await process_frame
+	await process_frame
+	gp.call("_refresh_drone")
+	await process_frame
+	var dt = gp.get("_drone_tab")   # (untyped: smoke.gd is compiled before the autoloads the tab uses)
+	if dt != null:
+		var nums: Dictionary = DroneData.numbers(dt._dr(), "scout", "blaster", 3)
+		var want: float = DroneData.shot_base(10) * float(nums.dmg) * 2.0 / float(nums.every)   # (battle.gd: shot_base x the factor, two bolts a volley, once every `every` s)
+		_expect(is_equal_approx(float(dt._dps(nums, "blaster")), want) and is_equal_approx(float(dt._dps(nums, "beam")), want * 0.5) and is_zero_approx(float(dt._dps(DroneData.numbers(dt._dr(), "scout", "repair", 3), "repair"))),
+			"w1_prep drone: damage a second is the fight's own maths (%.2f, want %.2f)" % [float(dt._dps(nums, "blaster")), want])
+		var tx := _drone_texts(dt)
+		_expect(tx.has("DAMAGE / S") and not tx.has("ATTACK") and tx.has("%.1f" % want), "w1_prep drone: the first tile is damage a second (%s)" % str(tx))
+		var up := dt.find_child("LevelUp", true, false) as Button
+		var gl := dt.find_child("GivesLine", true, false) as Label
+		_expect(up != null and up.get_node_or_null("Gets") == null and gl != null and gl.text.begins_with("Lv.4 gives Damage "), "w1_prep drone: the gain stands once, on the line above LEVEL UP (%s)" % (gl.text if gl != null else "none"))
+		var pw: Node = dt.find_child("PulseWait", true, false)
+		_expect(pw == null or str(_pgcard_labels(pw)).contains("Pulse wait"), "w1_prep drone: the pulse chip says what it is")
+		dt._ladder_sheet()
+		await process_frame
+		var lad: Node = gp.find_child("Ladder", true, false)
+		var lad_tx: String = str(_pgcard_labels(lad))
+		_expect(lad != null and not lad_tx.contains("Power +0%") and lad.find_child("MoreStars", true, false) != null and lad.find_child("Star4", true, false) != null and lad.find_child("Star6", true, false) == null,
+			"w1_prep drone: the ladder shows his star and the next, folds the rest, and has no 'Power +0%%' (%s)" % lad_tx)
+		if is_instance_valid(dt._sheet):
+			dt._sheet.free()
+		dt._open_drawer(2)
+		var go_h := dt.find_child("GoHangar", true, false) as Button
+		var names: Array = []
+		for c in dt.find_children("Part_*", "", true, false):
+			names.append_array(_pgcard_labels(c))
+		_expect(go_h != null and go_h.text == "Build the Hangar" and float(go_h.custom_minimum_size.y) >= 50.0 and names.has("Guard") and names.has("Collector") and names.has("Medic") and not names.has("Hangar"),
+			"w1_prep drone: no Hangar: the drawer names the three wingmen and leads to the Hangar (%s)" % str(names))
+		dt._close_drawer(false)
+	else:
+		_fail("w1_prep: no drone tab")
+	# 10. THE WEAPON AT ITS CAP: a real button that opens the hero's ASCEND sheet
+	var wid: String = gp.gear.equipped["Weapon"]
+	gp.gear.levels[wid] = GearData.cap_of(gp.gear, wid)
+	gp._weapons_screen()
+	await process_frame
+	var wl: Control = gp.get_child(gp.get_child_count() - 1)
+	var cap_b := wl.find_child("UpgradeGo", true, false) as Button
+	_expect(cap_b != null and not cap_b.disabled and cap_b.text == "ASCEND ROOK" and cap_b.has_meta("cap_go") and wl.find_child("CapLine", true, false) != null and _gold_buttons(wl).is_empty(),
+		"w1_prep weapon: at the cap the bar is a live second-rank ASCEND button (%s)" % (cap_b.text if cap_b != null else "none"))
+	gp._repaint_upgrade(wl)
+	_expect(cap_b != null and not cap_b.disabled, "w1_prep weapon: a purchase on the page does not switch the ASCEND button off")
+	_expect(gsrc.contains("TabKit.upgrade_value(atk_l,") and gsrc.contains("ws.glow = 1.0"), "w1_prep weapon: an upgrade counts ATK up and pulses the picture once")
+	gp.queue_free()
+	await process_frame
+	Progress.write(keep)
+	DevTools.on = dev0
+	print("w1_prep: checked (%d failures)" % [fails - f0])
+# ==== END W1_PREP ====
+
+# ==== RV_W1_PREP (10 Dec, the review of w1_prep; REVIEW-rv_w1_prep.md) ====
+func _check_rv_w1_prep() -> void:
+	var f0 := fails
+	# the mastery sheet: the line about what a reset gives back stands UNDER its button (above it, it read as a line about the steps)
+	var gsrc := FileAccess.get_file_as_string("res://gear.gd")
+	_expect(gsrc.contains("v.add_child(rb)\n\t\tv.add_child(rnote)") and gsrc.count("v.add_child(rnote)") == 1, "rv_w1_prep: the reset note is added once, right under the Reset button")
+	# the Forge's two tabs lose no recipe: every recipe sits in exactly one group (its name is what a READY NOW card says the part is for)
+	var groups: Array = load("res://forge.gd").GROUPS
+	var seen := {}
+	var twice := false
+	for g in groups:
+		for id in g[1]:
+			twice = twice or seen.has(String(id))
+			seen[String(id)] = true
+	var all_in := true
+	for r in Materials.RECIPES:
+		all_in = all_in and seen.has(String(r.id))
+	_expect(all_in and not twice and groups.size() == 4, "rv_w1_prep: every Forge recipe is in exactly one group of the Craft tab (%d ids)" % seen.size())
+	# the drone's damage a second counts the bolts the fight fires: two for every gun but the beam and the missile (battle.gd, read only)
+	var bolts: Dictionary = load("res://drone_tab.gd").BOLTS
+	var bsrc := FileAccess.get_file_as_string("res://battle.gd")
+	var bolts_ok: bool = bsrc.contains("match String(_drone.pod):") and bsrc.contains("for s in [-1.0, 1.0]:")
+	for pid in DroneData.PODS:
+		if float(DroneData.PODS[pid].every) > 0.0:
+			bolts_ok = bolts_ok and int(bolts.get(pid, 1)) == (1 if String(pid) in ["beam", "missile"] else 2)
+	_expect(bolts_ok, "rv_w1_prep: the drone page's bolts a volley match the fight's (two for the Twin Blaster, one for the beam and the missile)")
+	# a price button that is off and short marks its number; an affordable one is lit
+	var off_b := TabKit.price_btn("BUY", 800, true, true)
+	var on_b := TabKit.price_btn("BUY", 800)
+	_expect(off_b.disabled and (off_b.get_meta("cost") as Label).has_meta("short") and not on_b.disabled and not (on_b.get_meta("cost") as Label).has_meta("short"),
+		"rv_w1_prep: a price button short of coins is dark and marks its number; an affordable one is lit")
+	off_b.free()
+	on_b.free()
+	print("rv_w1_prep: checked (%d failures)" % [fails - f0])
+# ==== END RV_W1_PREP ====

@@ -227,8 +227,12 @@ static func affordable(save: Dictionary) -> bool:
 
 # THE STAR CHART'S DOT (first-hour fixes (h)): only once the chart is open (Unlocks "talents", stage 12) AND a star can be
 # charted right now (level door, coins and materials all there); it lit from the first coins on before
+# RED DOTS ONLY FOR NEW OR FREE (10 Dec, w1_prep; AUDIT-au_base.md finding 9): "you can afford a star" lit this dot from
+# then on for good, on the rail button, on Home's Heroes tab and on all four tabs of the chart; a dot that is always on
+# says nothing. It now marks only what is NEW: the chart is open, a star can be charted, and NONE was charted yet (the
+# feature has never been used). After the first star the lit gold CHART button is what says "you can afford it".
 static func ready_dot(save: Dictionary) -> bool:
-	return Unlocks.open(save, "talents") and affordable(save)
+	return Unlocks.open(save, "talents") and count(save) == 0 and affordable(save)
 
 # chart the next star of `track`; "" on success. Changes `save` in place.
 static func buy(save: Dictionary, track: String = "") -> String:

@@ -39,6 +39,7 @@ var _d_big: Label
 var _d_state: HBoxContainer
 var _d_sofar: Label
 var _buy: Button
+var _buy_at: VBoxContainer   # the slot the gold button sits in (rebuilt with its price: _paint_buy)
 var _pending := {}        # a star was charted and its light is still on the way: {track, i, total}
 var _moments: Array = []  # full-screen moments waiting their turn (a constellation complete, a new card)
 
@@ -212,10 +213,13 @@ func _build_detail() -> void:
 	_col.add_child(card)
 
 func _build_foot() -> void:
-	_buy = UIKit.gold_button("", 17)
-	_buy.custom_minimum_size = Vector2(0, 52)
-	_buy.pressed.connect(_on_chart)
-	_col.add_child(_buy)
+	# THE ONE PRICE PATTERN (tab_kit.gd "price"; w1_prep, audit finding 1): the gain is the card's big line, the parts sit
+	# as pills on the card, and the gold button reads CHART + the coin + the number (it read "CHART · 4320 coins" in
+	# words, with the price a second time in a "Price" row). _paint_buy puts the button in this slot.
+	_buy_at = VBoxContainer.new()
+	_buy_at.name = "BuyAt"
+	_buy_at.custom_minimum_size = Vector2(0, TabKit.PRICE_BTN_H)
+	_col.add_child(_buy_at)
 	var all := Button.new()
 	all.text = "All bonuses  ›"
 	all.custom_minimum_size = Vector2(0, 44)   # a finger-sized line (size check 2026-12-03: was 28)
@@ -272,7 +276,10 @@ func _paint_tabs(tick: bool = false) -> void:
 	var dots: Array = []
 	for id in Talents.ORDER:
 		names.append("")
-		dots.append(Talents.blocked_by(d, String(id)) == "")
+		# (w1_prep, audit finding 9: all four tabs wore a red dot whenever he had the coins: a dot that is always on says
+		# nothing. "You can afford it" is told by the gold button being lit. A dot marks only something NEW: the very
+		# first star of a chart never used, and then ONE tab, the one the page opens on.)
+		dots.append(Talents.ready_dot(d) and String(id) == Talents.open_track(d))
 	var row := UIKit.sub_tabs(names, _tab, _on_tab, dots)
 	var ticked: Label = null
 	for i in row.get_child_count():
@@ -334,24 +341,33 @@ func _paint_detail() -> void:
 			_d_state.add_child(UIKit.iconed(UIKit.ic("ui_padlock"), "Opens at pilot Lv.%d" % Talents.door(k), 13, UIKit.GOLD, 16.0))
 		else:
 			var c := Talents.cost(k)
-			var own := Parts.read(d)
-			_d_state.add_child(UIKit.label("Price", 12, UIKit.SOFT))
-			var short_coins: bool = not DevTools.on and int(d.get("coins", 0)) < int(c.coins)
-			_d_state.add_child(UIKit.iconed(UIKit.ic("ic_coin"), UIKit.num(int(c.coins)), 14, SHORT if short_coins else UIKit.TEXT, 18.0))
-			for mk in Parts.all_order():
+			var mats := {}
+			for mk in Parts.all_order():   # (the page's own order: cores, essences, coils)
 				if c.mats.has(mk):
-					var short_m: bool = not DevTools.on and int(own.get(mk, 0)) < int(c.mats[mk])
-					_d_state.add_child(UIKit.iconed(_mat_icon(String(mk)), "%d %s" % [int(c.mats[mk]), String(Parts.kind(String(mk)).name)], 14, SHORT if short_m else UIKit.TEXT, 18.0))
+					mats[mk] = int(c.mats[mk])
+			if mats.is_empty():   # coins only: the price is on the gold button, once
+				_d_state.add_child(UIKit.label("Next star", 13, tcol.lerp(Color.WHITE, 0.25)))
+			else:   # the parts it asks for besides coins: a pill each (a tick when met, red have/need when short; a tap: where to find it)
+				var pills := TabKit.price_pills(d, mats, DevTools.on)
+				pills.alignment = BoxContainer.ALIGNMENT_BEGIN
+				_d_state.add_child(pills)
 	var sofar := Talents.totals_text(d, id)
 	_d_sofar.text = ("So far: " + sofar) if sofar != "" else "Nothing charted in %s yet." % String(tr.name)
 	_fit(_d_sofar, 12, 10)
 
 func _paint_buy() -> void:
 	var why := Talents.why_not(d, _track())
-	var text := why if why != "" else "CHART  ·  %s" % Talents.cost_text(Talents.next_k(d))
-	_buy.disabled = why != ""
-	_buy.text = text
-	_buy.add_theme_font_size_override("font_size", 17 if text.length() <= 30 else (15 if text.length() <= 42 else 13))
+	var how := Talents.blocked_by(d, _track())
+	for c in _buy_at.get_children():
+		_buy_at.remove_child(c)
+		c.queue_free()
+	if how == "" or how == "coins" or how == "mats":   # a price: CHART + coin + number; dark when short, the short thing in red (the number, or its pill on the card)
+		_buy = TabKit.price_btn("CHART", int(Talents.cost(Talents.next_k(d)).coins), why != "", how == "coins")
+	else:   # no price to show: the one thing in the way ("Pilot Lv.5 first", "Constellation complete")
+		_buy = TabKit.price_btn(why.to_upper(), 0, true)
+	_buy.name = "ChartGo"
+	_buy.pressed.connect(_on_chart)
+	_buy_at.add_child(_buy)
 
 # ------------------------------------------------------------------ what the player does
 

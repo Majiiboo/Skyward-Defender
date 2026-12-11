@@ -34,6 +34,21 @@ const NEW_TEXT := {
 	"drone_rate": "The drone fires %s faster",
 	"patrol": "Patrol loot +%s",
 }
+# ONE SHORT WORD for what a step node's "+3%" is of, drawn under the node on the map ("Hull +3%"; w1_prep, audit finding
+# 13). Keyed by an old project's id or a new stat's (the long names are Research.LABEL and NEW_LABEL below).
+const SHORT_WORD := {"shield_cells": "Shield", "hull_alloy": "Hull", "ammunition": "Damage", "field_medic": "Health", "optics": "Crit",
+	"drone_ai": "Drone", "power_grid": "Ability", "salvage": "Coins",
+	"pierce": "Pierce", "bld": "Buildings", "pulse": "Pulse", "drone_rate": "Drone rate", "patrol": "Patrol"}
+static func stat_word(id: String) -> String:
+	if not NODES.has(id):
+		return ""
+	var n: Dictionary = NODES[id]
+	match String(n.get("kind", "")):
+		"old":
+			return String(SHORT_WORD.get(String(n.proj), ""))
+		"new":
+			return String(SHORT_WORD.get(String(n.stat), ""))
+	return ""
 const NEW_LABEL := {"pierce": "Pierce chance", "bld": "Building effect", "pulse": "Core Pulse charge", "drone_rate": "Drone fire rate", "patrol": "Patrol loot"}
 # pictures until Luna paints tree/step_<kind>.png (only pictures the game already has)
 const NEW_PIC := {"pierce": "lab_ammunition", "bld": "ic_base", "pulse": "ic_energy", "drone_rate": "tab_drone", "patrol": "patrol"}

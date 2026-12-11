@@ -467,7 +467,7 @@ func _build() -> void:
 		# stage's top corner. A hero you do not own shows none of them (they would talk about the hero on duty).
 		stats_btn.visible = false
 		_talent_btn.visible = false
-		var tal := _side_square("Talents", "talents")
+		var tal := _side_square("Star Chart", "talents")   # (w1_prep, audit finding 8: the button wears the name of the page it opens; it read "Talents")
 		tal.name = "TalentsRail"
 		tal.pressed.connect(func():
 			_keep_view_for_return()   # (R1: the hero in view is in view again when the Star Chart's Back returns here)
@@ -950,14 +950,9 @@ func _repaint_upgrade(wlayer: Control) -> void:
 	if wlayer == null or not is_instance_valid(wlayer):
 		return
 	var ub = wlayer.get_meta("up_btn", null)
-	if ub is Button and is_instance_valid(ub):
+	if ub is Button and is_instance_valid(ub) and not (ub as Button).has_meta("cap_go") and (ub as Button).has_meta("cost"):   # (the cap's ASCEND and MAX are not prices)
 		(ub as Button).disabled = _upgrade_off()
-	var cp = wlayer.get_meta("coin_pill", null)
-	if cp is Control and is_instance_valid(cp):
-		var labels: Array = (cp as Control).find_children("*", "Label", true, false)
-		if not labels.is_empty():
-			var short := coins < _wpn_price(_lvl(gear.equipped["Weapon"])) and not DevTools.on
-			(labels[0] as Label).add_theme_color_override("font_color", UIKit.RED if short else UIKit.TEXT)
+		TabKit.price_btn_short(ub as Button, coins < _wpn_price(_lvl(gear.equipped["Weapon"])) and not DevTools.on)
 
 func _on_upgrade_pressed() -> void:
 	var id: String = gear.equipped[selected_slot]
@@ -4681,6 +4676,7 @@ class WeaponShow extends Control:
 	var muz_up := 0.0            # the barrel s height in the picture, as a share of its thickness above the middle
 	var intro := 0.0             # 1 -> 0: the gun slides in from the right after a switch
 	var sweep := -1.0            # 0 -> 1: a line of light runs stock to barrel after an upgrade
+	var glow := 0.0              # 1 -> 0: one short pulse of light in the element's colour after an upgrade (w1_prep, audit finding 10)
 	var _kick := 0.0             # 1 -> 0: the recoil of the last shot
 	# THE IDLE (SETTLED 7 Dec, weapon page): a gentle hover of a few px (kept inside the box) and a light sweep every
 	# few seconds. An ambient loop (Motion.ambient): it parks after the screen is left alone, off screen and in
@@ -4706,7 +4702,7 @@ class WeaponShow extends Control:
 			UIStates.idle(self, _idle_step, Callable())   # (the shared kit's idle tier: the star)
 
 	func _busy() -> bool:
-		return shot != "" or intro > 0.0 or sweep >= 0.0 or _kick > 0.0
+		return shot != "" or intro > 0.0 or sweep >= 0.0 or _kick > 0.0 or glow > 0.0
 
 	func _idle_step(delta: float) -> void:
 		t += delta
@@ -4724,6 +4720,7 @@ class WeaponShow extends Control:
 		queue_redraw()
 		intro = maxf(intro - delta / 0.16, 0.0)
 		_kick = maxf(_kick - delta / 0.2, 0.0)
+		glow = maxf(glow - delta / 0.55, 0.0)
 		if sweep >= 0.0:
 			sweep += delta / (0.38 if not idle else 0.6)
 			if sweep > 1.0:
@@ -4824,6 +4821,10 @@ class WeaponShow extends Control:
 		# the light: a wide soft glow behind the gun, a pool on the floor under it (every edge fades to nothing)
 		draw_halo(self, Rect2(Vector2(size.x * 0.04, size.y * 0.04), Vector2(size.x * 0.92, size.y * 0.84)), Color(col, 0.34 * breathe))
 		var floor_y := size.y * (0.76 if idle else 0.86)   # (the weapon page: its caption sits under the pool)
+		if glow > 0.0:   # the upgrade's answer: the light behind the gun swells once in his element's colour and settles
+			var gk := glow * glow
+			draw_halo(self, Rect2(Vector2(size.x * 0.02, size.y * 0.06), Vector2(size.x * 0.96, size.y * 0.74)), Color(col.lerp(Color.WHITE, 0.25), 0.6 * gk))
+			draw_halo(self, Rect2(Vector2(cx - size.x * 0.3, size.y * 0.24), Vector2(size.x * 0.6, size.y * 0.36)), Color(col.lerp(Color.WHITE, 0.6), 0.45 * gk))
 		draw_halo(self, Rect2(Vector2(cx - size.x * 0.36, floor_y - size.y * 0.07), Vector2(size.x * 0.72, size.y * 0.14)), Color(col, 0.42 * breathe))
 		draw_halo(self, Rect2(Vector2(cx - size.x * 0.2, floor_y - size.y * 0.025), Vector2(size.x * 0.4, size.y * 0.05)), Color(col.lerp(Color.WHITE, 0.5), 0.35 * breathe))
 		if tex == null:
@@ -5845,7 +5846,7 @@ func _weapons_screen(old: Control = null) -> void:
 	if _ws_fx == "swap":   # a weapon just came to hand: it fades in
 		ws.intro = 1.0
 		ws._cool = 0.18
-	elif _ws_fx == "upgrade":
+	elif _ws_fx == "upgrade" and not Motion.reduced:   # (review of w1_prep: under Reduce motion no line of light runs across the picture; the glow in his colour is the answer)
 		ws.sweep = 0.0
 	if _chip_pop >= 0:   # a chip just went in: the next shot is the one that shows it
 		ws._n = 3
@@ -5914,15 +5915,31 @@ func _weapons_screen(old: Control = null) -> void:
 	var foot := HBoxContainer.new()
 	foot.name = "WeaponFoot"
 	foot.add_theme_constant_override("separation", 6)
-	var atk := UIKit.iconed(UIKit.ic("st_atk"), "ATK %s" % _stat_text("Weapon", _lvl(eq)), 14, UIKit.TEXT)
+	# THE ONE PRICE PATTERN (tab_kit.gd "price"; audit finding 1): the gain on the line above ("ATK +6% → +12%"), the
+	# parts as pills beside it (a tick when met, red have/need when short), the gold button = UPGRADE + coin + number
+	var up_lv := _lvl(eq)
+	var up_cap := GearData.level_cap(GearData.rarity(gear, eq))
+	var can_grow: bool = up_lv < GearData.MAX_LEVEL and up_lv < up_cap
+	var atk := UIKit.iconed(UIKit.ic("st_atk"), "ATK %s" % _stat_text("Weapon", up_lv), 14, UIKit.TEXT)
+	atk.name = "Atk"
 	atk.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var atk_l: Label = atk.get_child(atk.get_child_count() - 1)
+	atk_l.add_theme_font_override("font", UIKit.title_font())
 	foot.add_child(atk)
+	if can_grow:
+		foot.add_child(UIKit.label(TabKit.ARROW, 13, UIKit.SOFT))
+		var gets_l := UIKit.title(_stat_text("Weapon", up_lv + 1), 14, TabKit.GOOD)
+		gets_l.name = "Gets"
+		gets_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		foot.add_child(gets_l)
 	if _ws_fx == "upgrade":
-		atk.pivot_offset = Vector2(40, 10)
-		atk.scale = Vector2(1.25, 1.25)
-		atk.modulate = Color(1.6, 1.6, 1.6)
-		Motion.to(atk, "scale", Vector2.ONE, Motion.POP)
-		Motion.to(atk, "modulate", Color.WHITE, Motion.FADE_SLOW)
+		# THE UPGRADE'S ANSWER (audit finding 10; the Lab's and the Base's shared answer, TabKit.upgrade_value): "ATK +60%"
+		# counts up from the old level's and the gain rises off it in green; the picture gives one short pulse of light
+		# in his element's colour (WeaponShow.glow). Battery saver: none of it. Reduce motion: the number just changes.
+		TabKit.upgrade_value(atk_l, "ATK %s" % _stat_text("Weapon", maxi(up_lv - 1, 0)), "ATK %s" % _stat_text("Weapon", up_lv))
+		if not Perf.lite():
+			ws.glow = 1.0
+			ws.set_process(true)
 	# does his element help on the stage picked on Home (Heroes.element_mult): his element's icon and Strong here (no
 	# weak pill since 2026-12-07), a tap explains it in two lines (Rudy 2026-12-03: a plain "STRONG HERE" chip beside ATK read as part
 	# of the attack number and could not be tapped)
@@ -5968,31 +5985,42 @@ func _weapons_screen(old: Control = null) -> void:
 	var foot_sp := Control.new()
 	foot_sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	foot.add_child(foot_sp)
-	var up_lv := _lvl(eq)
-	var up_cap := GearData.level_cap(GearData.rarity(gear, eq))
-	# value before spending (SETTLED 7 Dec, grammar addendum): ATK above is what he has, the button says what he gets
-	var up_text := "UPGRADE  ·  ATK %s" % _stat_text("Weapon", up_lv + 1)
+	# value before spending (SETTLED 7 Dec, grammar addendum): the line above says what he has and what he gets
+	var ub: Button
 	if up_lv >= GearData.MAX_LEVEL:
-		up_text = "MAX LEVEL"
+		ub = UIKit.ghost_button("MAX LEVEL", 15)
+		ub.custom_minimum_size = Vector2(0, 56)
+		ub.disabled = true
 	elif up_lv >= up_cap:
-		up_text = "Lv.%d cap  ·  ascend %s" % [up_cap, String(Heroes.ROSTER[hid].name)]
-	else:   # what it costs: an icon and a number each, red when you are short of that one
-		var coin_pill := _cost_pill(UIKit.ic("ic_coin"), _wpn_price(up_lv), coins)
-		layer.set_meta("coin_pill", coin_pill)   # (a chip bought on the page re-colours it: _repaint_upgrade)
-		foot.add_child(coin_pill)
+		# AT THE CAP (audit finding 10: it was a dead grey bar "Lv.10 cap · ascend Rook"): the line says why, and the
+		# bar is a real second-rank button that opens the hero's own ASCEND sheet (the weapon's cap follows his stars)
+		var cap_l := UIKit.label("Lv.%d is its cap" % up_cap, 12, UIKit.SOFT)
+		cap_l.name = "CapLine"
+		cap_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		foot.add_child(cap_l)
+		ub = UIKit.teal_button("ASCEND %s" % String(Heroes.ROSTER[hid].name).to_upper(), 16)
+		ub.add_theme_font_override("font", UIKit.title_font())
+		ub.custom_minimum_size = Vector2(0, 56)
+		ub.set_meta("cap_go", true)
+	else:   # what it asks for besides coins: a pill each (a tick when met, red have/need when short; a tap: where to find it)
 		var needs: Dictionary = Materials.weapon_need(up_lv, eq_el)   # (its line only since 2026-12-04)
-		var have_p: Dictionary = Parts.read(sdata)
-		for k in needs:
-			foot.add_child(_cost_pill(Parts.icon(String(k)), int(needs[k]), int(have_p.get(k, 0))))
+		if not needs.is_empty():
+			var pills := TabKit.price_pills(sdata, needs, DevTools.on)
+			pills.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			foot.add_child(pills)
+		var wprice := _wpn_price(up_lv)
+		ub = TabKit.price_btn("UPGRADE", wprice, false, coins < wprice and not DevTools.on)
+		ub.disabled = _upgrade_off()   # from the wallet now (it copied the Heroes page's button, stale after a mastery step or a chip was bought)
 	v.add_child(foot)
-	var ub := UIKit.gold_button(up_text, 16)
 	ub.name = "UpgradeGo"
-	ub.custom_minimum_size = Vector2(0, 56)
-	UIStates.gold_corners(ub)   # the page's ONE main action: the shared kit's gold corners
-	ub.disabled = _upgrade_off()   # from the wallet now (it copied the Heroes page's button, stale after a mastery step or a chip was bought)
 	_tag(ub, "CatchUp", "Catch-up", TAG_CATCHUP, up_lv < up_cap and Heroes.catch_up(hero, hid))   # its levels at the catch-up price (LONGEVITY-MAP.md 4b)
 	layer.set_meta("up_btn", ub)
 	ub.pressed.connect(func():
+		if ub.has_meta("cap_go"):   # at the cap: the weapon page gives way to his ASCEND sheet
+			Sfx.play("tap")
+			UIKit.close_sheet(layer)
+			_level_sheet()
+			return
 		var item_was: String = gear.equipped["Weapon"]
 		var ms_was := Chips.slots(_lvl(item_was))
 		var lv_was := _lvl(item_was)
@@ -6038,18 +6066,25 @@ func _weapon_info(wlayer: Control, hid: String, eq: String) -> void:
 	var v := _weapon_sheet(wlayer)
 	var eq_cls := GearData.weapon_class(eq)
 	v.add_child(UIKit.popup_title("Weapon mastery  ·  %d / %d" % [Mastery.level(_read(), Arsenal.key(hid, eq_cls)), Mastery.STEPS]))
+	# (w1_prep sweep, audit finding 15) what mastery IS, in one line; the cap line went to the page's foot, where the
+	# cap now has its own ASCEND button
+	var what := UIKit.label("Kills with this weapon earn five lasting bonuses.", 13, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+	what.name = "MasteryWhat"
+	what.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(what)
 	v.add_child(_mastery_card(Arsenal.key(hid, eq_cls), wlayer))
 	v.add_child(_mastery_track(Arsenal.key(hid, eq_cls)))
-	var cap := Arsenal.cap(_read(), hid)
-	if cap < GearData.MAX_LEVEL:
-		var cl := UIKit.label("Lv.%d is as far as it goes for now. Ascend %s to raise the cap." % [cap, String(Heroes.ROSTER[hid].name)], 11, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER)
-		cl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		v.add_child(cl)
-	# RESET: back to Lv.1 with everything spent on its levels refunded (Arsenal.reset)
+	# RESET: back to Lv.1 with everything spent on its levels refunded (Arsenal.reset). The button says what it does,
+	# the line under it what comes back (it read "Reset for a full refund" with no word on what is reset)
 	if _lvl(eq) > 1:
 		var back: Dictionary = Arsenal.refund(_read(), hid, eq_cls)
-		var rb := UIKit.ghost_button("Reset for a full refund", 11)
+		var rb := UIKit.ghost_button("Reset weapon to Lv.1", 13)
+		rb.name = "WeaponReset"
+		rb.custom_minimum_size = Vector2(0, 50)
 		rb.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		var rnote := UIKit.label("You get its coins and parts back. Mastery stays.", 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+		rnote.name = "ResetNote"
+		rnote.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		rb.pressed.connect(func():
 			var lines: Array = ["%s coins" % UIKit.num(int(back.coins))]
 			for k in back.parts:
@@ -6065,6 +6100,7 @@ func _weapon_info(wlayer: Control, hid: String, eq: String) -> void:
 			_select(selected_slot)
 			_weapons_screen(wlayer))
 		v.add_child(rb)
+		v.add_child(rnote)   # (review of w1_prep: UNDER its button, as the comment says; above it, it read as a line about the five steps)
 
 # ------------------------------------------------------------------ Workshop > CRAFT (materials.gd, dev189)
 # Rudy's crafting bench: what you own, then one card per recipe (what it makes, what it needs
@@ -7308,11 +7344,9 @@ func _mastery_card(cls: String, layer: Control) -> Control:
 		v.add_child(UIKit.label("%s / %s kills with this weapon" % [UIKit.num(have), UIKit.num(need)], 11, UIKit.MUTED))
 	else:
 		var why := Mastery.why_not(data, cls)
-		var b := UIKit.gold_button("UNLOCK  ·  %s coins" % UIKit.num(int(nx.cost)), 14)
-		b.custom_minimum_size = Vector2(0, 40)
-		b.disabled = why != ""
-		if why != "":
-			b.text = "%s  ·  %s coins" % [why, UIKit.num(int(nx.cost))]
+		var b := TabKit.price_btn("UNLOCK", int(nx.cost), why != "", why != "")   # (the one price pattern: verb + coin + number; here the kills are in, so only coins can be short: the number reads red)
+		b.name = "MasteryGo"
+		b.custom_minimum_size = Vector2(0, 50)
 		b.pressed.connect(func():
 			var d := _read()
 			if Mastery.buy(d, cls):
@@ -7338,6 +7372,8 @@ class ChipTile extends Button:
 	var note := ""          # a few characters under the shape (a price, "Lv.20", "IN USE")
 	var note_col := UIKit.SOFT
 	var note_tex: Texture2D   # a tiny picture before the note: a coin (for sale) or a padlock (not yet)
+	var label := ""         # its NAME, one line right under the shape (the chip sheet, w1_prep: no more unnamed symbols); cut with "..." when too long
+	var label_col := UIKit.TEXT
 	var tint := false       # Luna s white chip symbols: coloured by the chip s rarity
 	var burst := -1.0      # 0 -> 1: a ring flying out, when a chip has just snapped in
 	var lit := false        # a chip sits here / you have it
@@ -7390,7 +7426,7 @@ class ChipTile extends Button:
 		return out
 
 	func _draw() -> void:
-		var note_h := 15.0 if note != "" else 0.0
+		var note_h := (15.0 if note != "" else 0.0) + (14.0 if label != "" else 0.0)
 		var c := Vector2(size.x * 0.5, (size.y - note_h) * 0.5)
 		var r := minf(size.x, size.y - note_h) * 0.43
 		if shape == "shield" and HeroChips.frame() != null:   # every shield the same size, a note or not
@@ -7486,6 +7522,16 @@ class ChipTile extends Button:
 			draw_line(ec - Vector2(0, 8), ec + Vector2(0, 8), pc, 2.0, true)
 
 	func _draw_note() -> void:
+		if label != "":
+			var lf := get_theme_default_font()
+			var room := size.x - 2.0
+			var px := 11 if lf.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x <= room else 10
+			var txt := label
+			var n := label.length()
+			while n > 2 and lf.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > room:   # never cut by the tile's edge: "..." instead
+				n -= 1
+				txt = label.substr(0, n).strip_edges() + "…"
+			draw_string(lf, Vector2(1.0, size.y - (17.0 if note != "" else 3.0)), txt, HORIZONTAL_ALIGNMENT_CENTER, room, px, label_col)
 		if note != "":
 			var f := get_theme_default_font()
 			if note_tex != null:
@@ -7508,7 +7554,7 @@ func _mastery_track(key: String) -> Control:
 	var kills := Mastery.kills(data, key)
 	var steps: Array = Mastery.track(key)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 3)
+	box.add_theme_constant_override("separation", 7)   # (w1_prep sweep: five readable rows, not five lines of small grey text)
 	for i in steps.size():
 		var done: bool = i < lv
 		var nxt: bool = i == lv
@@ -7519,12 +7565,12 @@ func _mastery_track(key: String) -> Control:
 		pip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		pip.add_theme_stylebox_override("panel", UIKit.pill(UIKit.GOLD if done else (UIKit.CYAN if nxt else Color(UIKit.CARD_HI, 0.9)), 5, Vector2.ZERO))
 		row.add_child(pip)
-		var tl := UIKit.label("%s  ·  %s" % [String(steps[i].name), String(steps[i].text)], 11, UIKit.TEXT if done or nxt else UIKit.MUTED)
+		var tl := UIKit.label("%s  ·  %s" % [String(steps[i].name), String(steps[i].text)], 13, UIKit.TEXT if done or nxt else UIKit.SOFT)
 		tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(tl)
 		var need := int(Mastery.KILLS[i])
-		row.add_child(UIKit.label("done" if done else ("ready" if kills >= need and nxt else "%s kills" % UIKit.num(need)), 11, UIKit.GOLD if done else (UIKit.CYAN if nxt else UIKit.MUTED)))
+		row.add_child(UIKit.label("done" if done else ("ready" if kills >= need and nxt else "%s kills" % UIKit.num(need)), 12, UIKit.GOLD if done else (UIKit.CYAN if nxt else UIKit.SOFT)))
 		box.add_child(row)
 	return box
 
@@ -7615,40 +7661,61 @@ func _chip_sheet(wlayer: Control, hid: String, item: String, slot: int, pick: St
 	var lv := _lvl(item)
 	var data := _read()
 	var now: Array = Chips.fitted(data, hid, cls, lv)
+	# THREE GROUPS, NAMED CHIPS, NEVER AN EMPTY BOX (w1_prep, audit finding 4: it was seventeen unnamed symbols in one
+	# grid over "Tap a chip for details"): YOURS (his, ready to fit), BUY (for sale at his stage), LATER (a stage or a
+	# weapon level first). Every chip he owns or can buy wears its name. Display only: Chips' rules are untouched.
+	var groups := {"yours": [], "buy": [], "later": []}
+	for cid in Chips.offered(data, hid, item):
+		var oid := String(cid)
+		if slot == Chips.CHIP_SLOT and not Chips.CHIPS.has(oid):
+			continue   # the chip slot: the general chips only (LONGEVITY-MAP.md item 3a)
+		(groups[Chips.sheet_group(data, hid, lv, oid)] as Array).append(oid)
 	if pick == "-":
 		pick = String(now[slot])
+	if pick == "":   # nothing sits in the slot: the first chip he can use is picked, so the words are there at once
+		pick = Chips.first_pick(data, hid, cls, lv, slot, groups)
 	var v := _weapon_sheet(wlayer, old == null, old as Control)
 	v.add_child(UIKit.popup_title("Chip slot" if slot == Chips.CHIP_SLOT else "Slot %d" % (slot + 1)))
-	var grid := GridContainer.new()
-	grid.columns = 5
-	grid.add_theme_constant_override("h_separation", 4)
-	grid.add_theme_constant_override("v_separation", 4)
-	for cid in Chips.offered(data, hid, item):
-		var id := String(cid)
-		if slot == Chips.CHIP_SLOT and not Chips.CHIPS.has(id):
-			continue   # the chip slot: the general chips only (LONGEVITY-MAP.md item 3a)
-		var lack: String = Chips.why_not_have(data, hid, lv, id)
-		var general: bool = Chips.CHIPS.has(id)
-		var c := ChipTile.new()
-		c.custom_minimum_size = Vector2(0, 78)
-		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		c.shape = Chips.shape(id)
-		c.col = Chips.color(id)
-		c.tex = _chip_tex(id, hid)
-		c.tint = id != Chips.SPECIAL
-		c.lit = lack == ""
-		c.picked = id == pick
-		if now.has(id):
-			c.note = "EQUIPPED" if String(now[slot]) == id else "IN USE"
-			c.note_col = Chips.color(id).lerp(Color.WHITE, 0.35)
-		elif lack != "":
-			var bw := Chips.why_not_buy(data, id) if general else lack
-			c.note = ("St.%d" % int(Chips.RARITY[Chips.rarity_of(id)].stage)) if bw.begins_with("Clear") else (UIKit.num(Chips.cost(id)) if general else lack.replace("Weapon ", ""))
-			c.note_col = UIKit.GOLD if general and bw == "" else (SHORT if general and bw.ends_with("coins") else UIKit.MUTED)
-			c.note_tex = load("res://icons/ui_padlock.png") if (bw.begins_with("Clear") or not general) else UIKit.ic("ic_coin")
-		c.pressed.connect(func(): _chip_sheet(wlayer, hid, item, slot, id))
-		grid.add_child(c)
-	v.add_child(grid)
+	for gk in ["yours", "buy", "later"]:
+		var ids: Array = groups[gk]
+		if ids.is_empty():
+			continue
+		var gh := UIKit.title(String(Chips.SHEET_GROUPS[gk]), 11, UIKit.SOFT)
+		gh.name = "ChipGroup_" + gk
+		v.add_child(gh)
+		var grid := GridContainer.new()
+		grid.name = "ChipGrid_" + gk
+		grid.columns = 5
+		grid.add_theme_constant_override("h_separation", 4)
+		grid.add_theme_constant_override("v_separation", 4)
+		for cid2 in ids:
+			var id := String(cid2)
+			var lack: String = Chips.why_not_have(data, hid, lv, id)
+			var general: bool = Chips.CHIPS.has(id)
+			var c := ChipTile.new()
+			c.name = "Chip_" + id
+			c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			c.shape = Chips.shape(id)
+			c.col = Chips.color(id)
+			c.tex = _chip_tex(id, hid)
+			c.tint = id != Chips.SPECIAL
+			c.lit = lack == ""
+			c.picked = id == pick
+			if gk != "later":
+				c.label = Chips.short_name(id, hid, item)
+				c.label_col = UIKit.TEXT if lack == "" else UIKit.SOFT
+			if now.has(id):
+				c.note = "EQUIPPED" if String(now[slot]) == id else "IN USE"
+				c.note_col = Chips.color(id).lerp(Color.WHITE, 0.35)
+			elif lack != "":
+				var bw := Chips.why_not_buy(data, id) if general else lack
+				c.note = ("St.%d" % int(Chips.RARITY[Chips.rarity_of(id)].stage)) if bw.begins_with("Clear") else (UIKit.num(Chips.cost(id)) if general else lack.replace("Weapon ", ""))
+				c.note_col = UIKit.GOLD if general and bw == "" else (SHORT if general and bw.ends_with("coins") else UIKit.MUTED)
+				c.note_tex = load("res://icons/ui_padlock.png") if (bw.begins_with("Clear") or not general) else UIKit.ic("ic_coin")
+			c.custom_minimum_size = Vector2(0, 62.0 + (14.0 if c.label != "" else 0.0) + (15.0 if c.note != "" or gk == "buy" else 0.0))
+			c.pressed.connect(func(): _chip_sheet(wlayer, hid, item, slot, id))
+			grid.add_child(c)
+		v.add_child(grid)
 	# the one panel of words
 	var info := PanelContainer.new()
 	info.add_theme_stylebox_override("panel", UIKit.pill(Color(UIKit.CARD_HI, 0.6), 16, Vector2(14, 10)))
@@ -7700,7 +7767,7 @@ func _chip_sheet(wlayer: Control, hid: String, item: String, slot: int, pick: St
 		text = "IN ANOTHER SLOT"
 		can = false
 	elif p_lack != "" and p_general:
-		text = ("BUY  ·  %s coins" % UIKit.num(Chips.cost(pick))) if p_buy == "" else (p_buy if p_buy.begins_with("Clear") else "NEEDS %s coins" % UIKit.num(Chips.cost(pick)))
+		text = "BUY" if (p_buy == "" or not p_buy.begins_with("Clear")) else p_buy
 		can = p_buy == ""
 	elif p_lack != "":
 		text = p_lack
@@ -7708,8 +7775,12 @@ func _chip_sheet(wlayer: Control, hid: String, item: String, slot: int, pick: St
 	elif fit_why != "":
 		text = fit_why
 		can = false
-	var go := UIKit.gold_button(text, 14)
-	go.custom_minimum_size = Vector2(0, 48)
+	# (the one price pattern, tab_kit.gd: a purchase reads BUY + the coin + the number, the number red when he is short)
+	var buying: bool = text == "BUY"
+	var go: Button = TabKit.price_btn("BUY", Chips.cost(pick), not can, not can) if buying else UIKit.gold_button(text, 14)
+	go.name = "ChipGo"
+	go.set_meta("word", text)
+	go.custom_minimum_size = Vector2(0, 50)
 	go.disabled = not can
 	go.pressed.connect(func():
 		var d := _read()
