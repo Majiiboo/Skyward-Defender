@@ -353,6 +353,7 @@ func _initialize() -> void:
 	await _check_rv_w2_end()   # (the review of w2_end; REVIEW-rv_w2_end.md)
 	_check_w2_boss()   # (w2_boss: bosses speak before they strike; REVIEW-w2_boss.md)
 	_check_rv_w2_boss()   # (the review of w2_boss; REVIEW-rv_w2_boss.md)
+	_check_nightui()   # (nightui: Luna's socket ring and the core's standby light; REVIEW-nightui.md)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -23452,3 +23453,49 @@ func _check_rv_w2_boss() -> void:
 	B.W2B = on0
 	bn.free()
 	print("rv_w2_boss: checked (%d failures)" % [fails - f0])
+
+# nightui (11 Dec): Luna's socket ring round an empty pad on the Base page, her standby light on the sleeping core
+# (REVIEW-nightui.md)
+func _check_nightui() -> void:
+	var f0 := fails
+	var ring: Texture2D = load("res://fx/ui/pad_socket_ring.png")
+	var lt: Texture2D = load("res://fx/ui/core_standby_light.png")
+	var core: Texture2D = load("res://base/core.png")
+	_expect(ring != null and lt != null, "nightui: both of Luna's pieces are cut and imported")
+	if ring == null or lt == null:
+		return
+	var asp := float(ring.get_height()) / float(ring.get_width())
+	_expect(asp > 0.18 and asp < 0.24, "nightui: the ring keeps her flat angle (height / width %.3f)" % asp)
+	_expect(lt.get_size() == core.get_size(), "nightui: the standby light is on the dome's own canvas (%s vs %s)" % [str(lt.get_size()), str(core.get_size())])
+	_expect(Backdrop.STANDBY_S >= 3.0 and Backdrop.STANDBY_S <= 4.0 and Backdrop.STANDBY_LO >= 0.4, "nightui: the standby light breathes slowly and gently (%.1f s)" % Backdrop.STANDBY_S)
+	var lo := 9.0
+	var hi := -9.0
+	for i in 80:
+		var v: float = Backdrop.standby_k(i * 0.05)
+		lo = minf(lo, v)
+		hi = maxf(hi, v)
+	_expect(lo >= Backdrop.STANDBY_LO - 0.001 and hi <= 1.001, "nightui: its light stays between %.2f and 1 (%.2f..%.2f)" % [Backdrop.STANDBY_LO, lo, hi])
+	var bsrc := FileAccess.get_file_as_string("res://backdrop.gd")
+	_expect(bsrc.contains("if az > 0.0:   # (nightui) ASLEEP, NOT OFF") and bsrc.contains("Color(1, 1, 1, standby_k(t) * az)"),
+		"nightui: the standby light shows only while the base sleeps and fades with it (fm_sleep)")
+	# the deck: a ring under the empty pad, none under a built or a closed one; the walk lights pad and ring
+	var deck := BaseDeck.new()
+	root.add_child(deck)
+	deck.size = Vector2(480, BaseDeck.H)
+	var bt: Texture2D = load("res://base/bld_armory.png")
+	var pods: Array = [{"open": true, "col": UIKit.CYAN, "tex": null, "bare": true}, {"open": true, "col": UIKit.CYAN, "tex": null},
+		{"open": true, "col": UIKit.CYAN, "tex": bt, "level": 1}, {"open": false, "col": UIKit.CYAN, "tex": null}]
+	deck.show_pods(pods, Color(0, 0, 0, 0), ["", "", "", "Stage 10"], 0, "")
+	deck.first_state(1.0, 1.0, 0, true)
+	var r0: Rect2 = deck.socket_ring_rect(0)
+	_expect(r0.size.x > Backdrop.POD_D * BaseDeck.S and r0.position.x >= 0.0, "nightui: the asking pad stands in a ring a bit wider than itself, on the page (%s)" % str(r0))
+	_expect(deck.socket_ring_rect(2) == Rect2() and deck.socket_ring_rect(3) == Rect2(), "nightui: no ring under a built pod or a closed one")
+	_expect(deck.socket_ring_rect(1) != Rect2() and deck.socket_ring_rect(1).intersects(deck._core_rect()) and not r0.intersects(deck._core_rect()),
+		"nightui: pod 2's ring reaches under the dome (drawn whole behind it); pod 1's does not")
+	var sr: Rect2 = deck.socket_rect()
+	_expect(sr.encloses(Rect2(deck.get_global_rect().position + r0.position, r0.size)), "nightui: the walk lights the pad and its whole ring")
+	var dsrc := FileAccess.get_file_as_string("res://base_deck.gd")
+	_expect(not dsrc.contains("draw_arc(sp0, sr + 3.0 * k") and dsrc.contains("_draw_sockets(ks, false)") and dsrc.contains("_draw_sockets(ks, true)"),
+		"nightui: the code-drawn socket ring is gone; her ring is drawn in two halves round the base")
+	deck.free()
+	print("nightui: checked (%d failures)" % [fails - f0])

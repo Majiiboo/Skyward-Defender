@@ -831,6 +831,30 @@ static var fm_dark := 0.0    # 1 = the core's own light out (until the fight's l
 const SLEEP_V := 0.37        # "dimmed to about 35-40%"
 const DARK_V := 0.8
 
+# (nightui, 11 Dec) THE STANDBY LIGHT: Luna's fx/ui/core_standby_light.png (tools/cut_night_ui.gd) is cut on the dome's
+# own 400x263 canvas, so it lies over base/core.png rect for rect, exactly where she painted it. Shown only while the base
+# sleeps (fm_sleep: a new save before its first building; it fades out with the wake). One breath every STANDBY_S seconds,
+# its light between STANDBY_LO and 1; still at STANDBY_STILL under Reduce motion / Battery saver.
+const STANDBY_S := 3.6
+const STANDBY_LO := 0.55
+const STANDBY_STILL := 0.85
+const STANDBY_TEX: Texture2D = preload("res://fx/ui/core_standby_light.png")   # (preloaded: a picture first loaded inside a draw shows white)
+
+static func standby_tex() -> Texture2D:
+	return STANDBY_TEX
+
+static func standby_k(t: float) -> float:
+	var m := UIKit.mo()
+	if m == null or not m.ambient_allowed():
+		return STANDBY_STILL
+	return lerpf(STANDBY_LO, 1.0, 0.5 + 0.5 * sin(t * TAU / STANDBY_S))
+
+static func _draw_standby(c: CanvasItem, cr: Rect2, t: float, az: float) -> void:
+	var tx := standby_tex()
+	if tx == null:
+		return
+	c.draw_texture_rect(tx, cr, false, Color(1, 1, 1, standby_k(t) * az))
+
 static func base_art(name: String) -> Texture2D:
 	if not _base_tex.has(name):
 		var p := "res://base/%s.png" % name
@@ -912,6 +936,8 @@ static func _draw_core_art(c: CanvasItem, width: float, base_y: float, t: float,
 		c.draw_texture_rect(dressed, Rect2(cr.position + cr.size * tr.position, cr.size * tr.size), false, (_dark_tint(w_fall * 0.7) if hurt else Color.WHITE) * slp)
 	else:
 		c.draw_texture_rect(base_art("core"), cr, false, (_dark_tint(w_fall * 0.7) if hurt else Color.WHITE) * slp)
+	if az > 0.0:   # (nightui) ASLEEP, NOT OFF: Luna's one standby light on the dome, on the dome's own canvas, breathing very slowly
+		_draw_standby(c, cr, t, az)
 	var lcol := Color(1, 1, 1, 0.7 + 0.3 * beat) if live else Color(2.2, 0.75, 0.35, 0.75 + 0.25 * beat)
 	lcol.a *= 1.0 - dk   # (THE FIRST MINUTES: the core's own light is out until the lesson's tap; it rises with fm_dark falling)
 	if not hurt:
