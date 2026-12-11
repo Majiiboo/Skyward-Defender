@@ -31,6 +31,9 @@ static func next(save: Dictionary, keep_spot: bool = false) -> Dictionary:
 	if FM.choosing(save):   # THE FIRST MINUTES (10 Dec): no building yet (the walk was skipped or closed): the line keeps asking, before anything else
 		return {"text": "Choose your first building", "go": ["NavGear", "gear_page", 1], "base_slot": 0}
 	if int(save.get("last_lost", 0)) > 0:   # he just lost a Campaign stage: what helps most, first
+		var adv := LossAdvice.goal(save)   # (w2_end: the loss card's own advice, read from what lost the fight; {} = nothing to buy)
+		if not adv.is_empty():
+			return adv
 		if free_slot_build(save):
 			return {"text": "A base slot is free: build on it", "go": ["NavGear", "gear_page", 1], "base_slot": free_slot(save), "fix": true}
 		if lv < cap and Heroes.can_level(save, h, id):
