@@ -1,4 +1,9 @@
+class_name StageMap
 extends Control
+# THE ROUTE MOCK-UPS (w2_campaign, 10 Dec; PREMIUM-PLAN B7): ROUTE picks the route. "current" = this page as below (the
+# shipped game); "rows" (three rows a planet) and "road" (one long road) are campaign_route.gd, for Rudy to pick by
+# looking. A test build (not BuildInfo.store()) can show a mock-up: Settings > Dev mode > Campaign route (save
+# "dev_route"), or the root meta "campaign_route" (captures). Elite always keeps the current page.
 # THE CAMPAIGN AS PLANETS (SETTLED-2026-12-07.md "CAMPAIGN AS PLANETS", Rudy's idea of 7 Dec night; replaces the
 # sixty-platform scroll of 2026-11-30 and the System ring). Opened from Home's Map chip, Home's stage name, Modes'
 # Campaign banner and Elite Campaign; Back as before.
@@ -27,6 +32,8 @@ extends Control
 # ELITE (root meta "campaign_elite", or the pills at the top): the same planets up to your Elite stage, washed purple,
 # no stars or chests; PLAY starts the stage on Elite.
 
+const ROUTE := "current"      # "current" | "rows" | "road" (see the top)
+const ROUTES := ["current", "rows", "road"]
 const SIDE := 16.0            # the page margin (the same on every page)
 const CYAN := Color(0.31, 0.88, 1.0)   # the WORLD light of the planet arc (the done nodes): kept (tokens 8 Dec: "if it glows inside the world it is the world's light"); the page chrome uses UIKit.CYAN
 const GOLD := UIKit.GOLD   # (tokens: action gold)
@@ -122,6 +129,16 @@ var _from := Vector2.ZERO
 var _pos0 := 0.0
 var _vt := VelocityTracker.new()
 var _press_pos := Vector2.ZERO
+var _route: CampaignRoute = null  # a route mock-up in place of the planet view (ROUTE), null = the current page
+
+# the route this visit shows: a capture's root meta, else a test build's Settings pick, else ROUTE; Elite = current
+static func route_kind(save: Dictionary, root: Node, on_elite: bool) -> String:
+	var rk := String(root.get_meta("campaign_route", "")) if root != null else ""
+	if rk == "" and not BuildInfo.store():
+		rk = String(save.get("dev_route", ""))
+	if not ROUTES.has(rk):
+		rk = ROUTE
+	return "current" if on_elite else rk
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -166,6 +183,12 @@ func _ready() -> void:
 	_safe_t = SafeAreaMargin.top_inset(get_viewport())   # (2026-12-02 audit: the bar sat under the status bar and camera hole)
 	_top_h = (108.0 if elite_open else 64.0) + _safe_t
 	_build_view()
+	var rk := route_kind(_d, root, elite)
+	if rk != "current":   # a mock-up: the planet view stays built (hidden) so the page's code paths stay as they are
+		_view.visible = false
+		_route = CampaignRoute.new(self, rk)
+		_route.offset_top = _top_h
+		add_child(_route)
 	_build_top(elite_open)
 	if not elite:
 		_build_replay()
@@ -446,6 +469,8 @@ static func arc_index(k: int) -> int:
 	return 5 - k if k <= 5 else k - 1
 
 func _node_at(s: int) -> Vector2:
+	if _route != null:
+		return _route.node_pos(s)
 	if _g.is_empty():
 		return Vector2.ZERO
 	return (_g.pts as Array)[arc_index(StageData.area_stage(s))]
@@ -458,12 +483,17 @@ func _node_r(s: int) -> float:
 func _idle_tick(dt: float) -> void:
 	t += dt
 	_k = UIStates.pulse(t)
+	if _route != null:
+		_route.idle()
+		return
 	if _area >= 0 and _area < _bodies.size():
 		_bodies[_area].queue_redraw()
 		_overlays[_area].queue_redraw()
 
 func _idle_park() -> void:
 	_k = UIStates.PARKED
+	if _route != null:
+		_route.idle()
 	if _area >= 0 and _area < _overlays.size():
 		_overlays[_area].queue_redraw()
 
@@ -538,6 +568,9 @@ func _planet_cleared(a: int) -> void:
 		await lay.tree_exited
 	if not is_inside_tree() or a >= last:
 		return
+	if _route != null:   # (a route mock-up: it scrolls on to the next planet instead of the glide)
+		_route.scroll_to_area(nxt, true)
+		return
 	_light_a = nxt
 	_light_k = 0.0
 	_preload_area(nxt + 1)
@@ -583,10 +616,14 @@ func _refresh_marks() -> void:
 			_notes.append({"a": a, "i": i, "s": Campaign.note_stage(a, i), "fresh": not Campaign.note_read(_d, a, i), "tex": _tex.get(who)})
 	for o in _overlays:
 		o.queue_redraw()
+	if _route != null:
+		_route.redraw_all()
 
 # where a story face sits beside its stage: stage 1 to the left of the foot node, stages 5 and 10 inside their high
 # node, a little up (toward the planet, clear of the portrait and of its face)
 func _note_pos(s: int) -> Vector2:
+	if _route != null:
+		return _route.note_pos(s)
 	var p := _node_at(s)
 	var k := StageData.area_stage(s)
 	if k == 1:
@@ -781,18 +818,19 @@ func _draw_node(s: int) -> void:
 		_cv.draw_circle(p, r, Color(col, 0.88))
 		_cv.draw_arc(p, r, 0.0, TAU, 48, Color(col.lightened(0.4), 0.9), 1.4, true)
 		_num(p, s, 18 if boss else 16, UIStates.INK)
-		# the tick on its shoulder (done is never colour alone)
-		var tc := p + Vector2(r * 0.74, r * 0.74)
-		_cv.draw_circle(tc, 8.0, Color(NIGHT, 0.96))
-		_cv.draw_circle(tc, 6.6, GREEN)
-		UIStates.tick(_cv, tc, 6.6, UIStates.INK)
+		if _route == null:   # the tick on its shoulder (done is never colour alone; the mock-ups: its stars say it, AUDIT-au_modes 12)
+			var tc := p + Vector2(r * 0.74, r * 0.74)
+			_cv.draw_circle(tc, 8.0, Color(NIGHT, 0.96))
+			_cv.draw_circle(tc, 6.6, GREEN)
+			UIStates.tick(_cv, tc, 6.6, UIStates.INK)
 	else:
 		_cv.draw_circle(p, r, UIStates.LOCK_FILL)
 		_cv.draw_arc(p, r, 0.0, TAU, 48, UIStates.LOCK_EDGE, 1.0, true)
 		_num(p, s, 16, Color(0.75, 0.8, 0.9, 0.38))
-		var lc := p + Vector2(r * 0.74, -r * 0.74)
-		_cv.draw_circle(lc, 8.5, Color(NIGHT, 0.96))
-		UIStates.lock(_cv, lc, 11.0, Color(1, 1, 1, 0.55))
+		if _route == null:   # (the mock-ups: locked simply dims, no padlock on every stage)
+			var lc := p + Vector2(r * 0.74, -r * 0.74)
+			_cv.draw_circle(lc, 8.5, Color(NIGHT, 0.96))
+			UIStates.lock(_cv, lc, 11.0, Color(1, 1, 1, 0.55))
 	if boss and not current:   # the boss nodes wear their kind's colour round them
 		_cv.draw_arc(p, r + 3.5, 0.0, TAU, 48, Color(BOSS_COL if kind == "boss" else MINI_COL, 0.5 if not locked else 0.18), 1.4, true)
 	if s == selected and not current and not locked:   # the stage picked for Home: SELECTED, cool (never IN USE's warm)
@@ -808,7 +846,9 @@ func _draw_node(s: int) -> void:
 	# gold disc with a tick
 	if not elite and s >= Bounties.BOUNTY_FROM:
 		var mc := p + Vector2(r * 0.78, -r * 0.78)
-		if _bounty_won.has(s):
+		if _route != null:   # (the mock-ups: the bounty its own shape, not a star beside the star rating)
+			_route.bounty_mark(mc, _bounty_won.has(s))
+		elif _bounty_won.has(s):
 			_cv.draw_circle(mc, 8.0, Color(NIGHT, 0.95))
 			_cv.draw_circle(mc, 6.6, Color(GOLD, 0.75))
 			UIStates.tick(_cv, mc, 6.6, Color(0.2, 0.13, 0.0))
@@ -1254,6 +1294,8 @@ func _open_card(s: int) -> void:
 	var kind := StageData.boss_kind(s)
 	var a := StageData.area_index(s)
 	var locked := s > unlocked
+	if kind != "":   # a boss stage shows its boss, large, at the top (AUDIT-au_modes 11; PREMIUM-PLAN B7)
+		v.add_child(_boss_banner(s, kind, locked))
 	var head := VBoxContainer.new()
 	head.add_theme_constant_override("separation", 2)
 	head.add_child(UIKit.label("%s%s" % [String(StageData.area(s).name), "  ·  Elite" if elite else ""], 12, ELITE if elite else UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
@@ -1341,6 +1383,38 @@ func _open_card(s: int) -> void:
 		_select(s)
 		_leave("res://hub.tscn"))
 	v.add_child(sel)
+
+# THE BOSS OF A BOSS STAGE at the top of its sheet: Luna's painting of him large in a soft light of his kind's colour,
+# his name under it. Never met (or the stage locked) = his dark shape and "???": the sheet does not spoil him.
+const BOSS_BANNER_H := 124.0
+func _boss_banner(s: int, kind: String, locked: bool) -> Control:
+	var bid := StageData.boss_id(s, kind == "mini")
+	var seen: bool = DevTools.on or (Array(_d.get("seen_enemies", [])).has(bid) and not locked)
+	var bcol := BOSS_COL if kind == "boss" else MINI_COL
+	var box := VBoxContainer.new()
+	box.name = "BossBanner"
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_theme_constant_override("separation", 0)
+	var stage := Control.new()
+	stage.custom_minimum_size = Vector2(0, BOSS_BANNER_H)
+	stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var tex := _boss_tex(s)
+	stage.draw.connect(func() -> void:
+		var c := Vector2(stage.size.x * 0.5, stage.size.y * 0.55)
+		Backdrop.soft_glow(stage, c, BOSS_BANNER_H * 0.62, Color(bcol, 0.3 if seen else 0.12))
+		if tex == null:
+			return
+		var bh := BOSS_BANNER_H - 6.0
+		var bw := bh * float(tex.get_width()) / float(tex.get_height())
+		if bw > stage.size.x * 0.7:
+			bw = stage.size.x * 0.7
+			bh = bw * float(tex.get_height()) / float(tex.get_width())
+		stage.draw_texture_rect(tex, Rect2(c.x - bw * 0.5, stage.size.y - bh, bw, bh), false, Color.WHITE if seen else Color(0.1, 0.12, 0.19, 0.97)))
+	box.add_child(stage)
+	var nm := UIKit.title((StageIntel.name_of(bid).to_upper() if seen else "???"), 15, bcol if seen else UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+	nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(nm)
+	return box
 
 # the stage's bounty (Bounties): its restriction, what it pays once, and the button that starts it
 func _bounty_row(s: int) -> PanelContainer:

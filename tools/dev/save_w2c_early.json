@@ -1,0 +1,42 @@
+{
+ "_note": "w2_campaign captures: stage 8 to play",
+ "bounties": {
+  "done": [
+   6
+  ]
+ },
+ "campaign": {
+  "chests": {
+   "0": 0
+  },
+  "read": [
+   "0/0",
+   "0/1"
+  ],
+  "seen_upto": 8
+ },
+ "coins": 5000,
+ "crystals": 120,
+ "energy": 60,
+ "energy_t": 0,
+ "hints_on": false,
+ "pilot_xp": 7200,
+ "seen_enemies": [
+  "scout",
+  "drifter",
+  "spitter",
+  "diver",
+  "thornwing"
+ ],
+ "selected_stage": 8,
+ "stage_unlocked": 8,
+ "stars": {
+  "1": 3,
+  "2": 1,
+  "3": 3,
+  "4": 3,
+  "5": 3,
+  "6": 2,
+  "7": 2
+ }
+}

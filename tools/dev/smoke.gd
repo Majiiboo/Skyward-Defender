@@ -341,6 +341,7 @@ func _initialize() -> void:
 	await _check_rv_q_aim()   # (the review of q_aim)
 	_check_q_boss()   # (q_boss: bosses out from under their health bar, the Salvage Queen's sweep warning; REVIEW-q_boss.md)
 	_check_rv_q_boss()   # (the review of q_boss; REVIEW-rv_q_boss.md)
+	await _check_w2_campaign()   # W2_CAMPAIGN: the two route mock-ups behind StageMap.ROUTE, the boss on a boss stage's sheet (REVIEW-w2_campaign.md)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -22353,3 +22354,104 @@ func _check_rv_q_boss() -> void:
 	bn.free()
 	print("rv_q_boss: checked (%d failures)" % [fails - f0])
 # ==== END RV_Q_BOSS ====
+
+# ==== W2_CAMPAIGN (REVIEW-w2_campaign.md) ====
+# The Campaign route mock-ups "rows" and "road" (campaign_route.gd) behind StageMap.ROUTE, which stays "current" (the
+# shipped page); a boss stage's sheet shows its boss.
+func _w2c_open(kind: String) -> Control:
+	if kind == "":
+		root.remove_meta("campaign_route")
+	else:
+		root.set_meta("campaign_route", kind)
+	var sm: Control = (load("res://stage_map.tscn") as PackedScene).instantiate()
+	sm.set("_dbg_no_note", 1)
+	root.add_child(sm)
+	for k in 6:
+		await process_frame
+	return sm
+
+func _check_w2_campaign() -> void:
+	var f0 := fails
+	var SM = load("res://stage_map.gd")
+	_expect(String(SM.ROUTE) == "current", "w2_campaign: the shipped route stays today's map (StageMap.ROUTE)")
+	_expect(String(SM.route_kind({}, root, false)) == "current" and String(SM.route_kind({"dev_route": "rows"}, root, true)) == "current",
+		"w2_campaign: no pick = today's map; Elite always today's map")
+	Progress.write({"stage_unlocked": 24, "selected_stage": 24, "hints_on": false, "tips": ["campaign", "bounty"], "stars": {"21": 3, "22": 3, "23": 1, "1": 3, "2": 3, "3": 3, "4": 2},
+		"campaign": {"read": ["0/0", "0/1", "0/2", "1/0", "1/1", "1/2", "2/0"], "seen_upto": 24}, "seen_enemies": [StageData.boss_id(20, false)]})
+	for kind in ["rows", "road"]:
+		var sm: Control = await _w2c_open(kind)
+		var rt = sm.get("_route")
+		_expect(rt != null and not (sm.get("_view") as Control).visible, "w2_campaign %s: the mock-up stands in for the planet view" % kind)
+		if rt == null:
+			sm.queue_free()
+			continue
+		var nodes: Dictionary = rt._node
+		_expect(nodes.size() == StageData.MAX_STAGE and (rt._chest as Array).size() == 3 * StageData.AREAS.size() and (rt._strip as Array).size() == StageData.AREAS.size() + 1,
+			"w2_campaign %s: 60 stages, 18 chests and 7 story strips on the road (%d, %d, %d)" % [kind, nodes.size(), (rt._chest as Array).size(), (rt._strip as Array).size()])
+		var w: float = rt.size.x
+		var bad := ""
+		for s in nodes:
+			var p: Vector2 = nodes[s]
+			var r: float = sm.call("_node_r", int(s))
+			if p.x - r < 0.0 or p.x + r > w:
+				bad += " off%d" % int(s)
+			for s2 in nodes:
+				if int(s2) > int(s) and p.distance_to(nodes[s2]) < r + float(sm.call("_node_r", int(s2))) + 20.0:
+					bad += " %d~%d" % [int(s), int(s2)]
+			for c in rt._chest:
+				if p.distance_to(c.p) < r + 30.0:
+					bad += " %d~chest" % int(s)
+			for g in rt._globe:
+				if p.distance_to(g[0]) < float(g[1]) + r + 6.0:
+					bad += " %d~planet" % int(s)
+			for sp in rt._strip:
+				if (sp.r as Rect2).grow(r * 0.5).has_point(p):
+					bad += " %d~strip" % int(s)
+		_expect(bad == "", "w2_campaign %s: every stage on the page, clear of the others, the chests, the planets and the strips%s" % [kind, bad])
+		var sc: KineticScroll = rt.scroll
+		var p24: Vector2 = rt.node_pos(24)
+		var top := float(sc.scroll_vertical)
+		_expect(p24.y > top and p24.y < top + sc.size.y and sc.max_scroll() > sc.size.y * 3.0, "w2_campaign %s: it scrolls, and opens with the stage to play in view (%.0f in %.0f..%.0f)" % [kind, p24.y, top, top + sc.size.y])
+		_expect(int(rt.stage_at(p24)) == 24 and int(rt.stage_at(rt.node_pos(20) + Vector2(0, -40))) == 20, "w2_campaign %s: a node, and a boss standing on his node, answer a tap" % kind)
+		rt.tap_at(p24)
+		for k in 20:
+			await process_frame
+		_expect(bool(sm.call("_card_open")), "w2_campaign %s: a tap on a stage opens the stage sheet" % kind)
+		sm.queue_free()
+		await process_frame
+	root.remove_meta("campaign_route")
+	# the boss on a boss stage's sheet (live on today's map): met = his picture and name; never met = a dark "???"
+	var sm2: Control = await _w2c_open("")
+	_expect(sm2.get("_route") == null and (sm2.get("_view") as Control).visible, "w2_campaign: without a pick the page is today's map")
+	sm2.call("_open_card", 20)
+	await process_frame
+	var bb: Node = sm2.find_child("BossBanner", true, false)
+	_expect(bb != null and _w2c_text(bb).contains(StageIntel.name_of(StageData.boss_id(20, false)).to_upper()), "w2_campaign: the stage 20 sheet shows its boss, met, by name")
+	sm2.call("_open_card", 25)
+	await process_frame
+	await process_frame
+	var bb2: Node = null
+	for n in sm2.find_children("BossBanner", "", true, false):
+		if not n.is_queued_for_deletion() and n != bb:
+			bb2 = n
+	_expect(bb2 != null and _w2c_text(bb2).contains("???"), "w2_campaign: a boss never met is a dark shape, no name")
+	sm2.call("_open_card", 22)
+	await process_frame
+	await process_frame
+	var plain := 0
+	for n in sm2.find_children("BossBanner", "", true, false):
+		if not n.is_queued_for_deletion() and n != bb and n != bb2:
+			plain += 1
+	_expect(plain == 0, "w2_campaign: a plain stage's sheet has no boss banner")
+	sm2.queue_free()
+	await process_frame
+	print("w2_campaign: checked (%d failures)" % [fails - f0])
+
+func _w2c_text(n: Node) -> String:
+	var out := ""
+	if n is Label:
+		out += (n as Label).text
+	for c in n.get_children():
+		out += _w2c_text(c)
+	return out
+# ==== END W2_CAMPAIGN ====
