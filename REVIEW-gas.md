@@ -1,5 +1,11 @@
 # REVIEW-gas: the Thornwing's poison is gas (decision 10.d, 10 Dec 2026)
 
+> **Reviewed 10 Dec: REVIEW-rv_gas.md.** The review changed the look after this report was written: the puffs are
+> tinted to the front piece's green and fainter (one cloud, not a row of bushes), the front piece is no longer
+> squashed at birth, the warning's wisp lies where the cloud's rim will be, the gas ends 3 px inside the lane's edge
+> (thinning over 18 px), and the drops are left out until Luna's clean ones are in. Where the two reports differ,
+> that one is right.
+
 Rudy's play note 25: the vine wall is static, its joints show, he dislikes code lines; "maybe smoke". Agreed with
 ChatGPT and Luna (SETTLED-2026-12-10.md): the poison is GAS, born at the Thornwing's mouth. Luna painted the pieces
 (art_src/thornwing_gas). This build puts them in the fight.
