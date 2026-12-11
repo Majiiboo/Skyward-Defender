@@ -515,3 +515,45 @@ static func _carry_seen(save: Dictionary) -> void:
 			var to := "%s:%d" % [parts[0], int(ROW_MOVED[int(parts[1])])]
 			if not seen.has(to):
 				seen.append(to)
+
+# ------------------------------------------------------------------ AN OLD SAVE'S HAND-FILLED SLOTS (review of c1_weapon)
+# A weapon nobody touched wears its newest shape by itself (Chips.defaults). But a player who once put ANY chip into
+# a slot by hand (a bought chip into the round socket at Lv.10 is the usual case) has a written row, and that row
+# holds "shape2": at Lv.14-19 he would keep the second shape until he found FIT on the Lv.14 step. He never chose
+# shape II over shape III (III did not exist for him below Lv.20), so ONCE, when the shapes have moved, a written row
+# of a weapon at Lv.14-19 has its "shape2" turned into "shape3". Nothing else in the row changes; a weapon at Lv.20
+# or more is left alone (there he did have the choice); after this one time his choice is his again.
+# Called by SaveIO._migrate on every read; does nothing until chips.gd says 6 and 14 (moved()), then once ("c1w_fit").
+const FIT_FLAG := "c1w_fit"
+const FIT_OLD_TOP := 20   # the level shape III was earned at before the move: from here he had the choice already
+
+static func settle_fit(save: Dictionary) -> int:
+	if save.is_empty() or not moved() or save.has(FIT_FLAG):
+		return 0
+	var ch = save.get("chips", null)
+	if not (ch is Dictionary) or not (ch.get("fit", null) is Dictionary) or Dictionary(ch["fit"]).is_empty():
+		return 0   # (no written row: nothing to settle; the mark is set when the save is next written, mark_fit)
+	save[FIT_FLAG] = 1
+	var fit: Dictionary = ch["fit"]
+	var a := Arsenal.read(save)
+	var n := 0
+	for k in fit:
+		var parts := String(k).split(":")
+		if parts.size() != 2 or not a.has(parts[0]) or not (fit[k] is Array):
+			continue
+		var lv := Arsenal.level(a, parts[0], parts[1])
+		if lv < int(SHAPE_LEVELS[1]) or lv >= FIT_OLD_TOP:
+			continue
+		var row: Array = fit[k]
+		for i in row.size():
+			if String(row[i]) == "shape2":
+				row[i] = "shape3"
+				n += 1
+	return n
+
+# the one-time mark on a save that is being WRITTEN (SaveIO.write): whatever rows he makes from now on are his choice.
+# (A save with written rows was settled and marked when it was read; one without rows has nothing to settle and is
+# not changed by a mere read, so an unchanged save is still never written again.)
+static func mark_fit(save: Dictionary) -> void:
+	if moved() and not save.is_empty() and not save.has(FIT_FLAG):
+		save[FIT_FLAG] = 1

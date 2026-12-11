@@ -158,3 +158,28 @@ up to them.
 3. The round socket for bought chips stays at weapon Lv.10 in this branch (10.h is the build that moves it).
 4. A weapon at Lv.5-9 on an old save loses its first small perk until Lv.10 (it gains the shape at 6). Fine as it
    is, or give the perk at Lv.6 too until the next balance pass?
+
+## Review (second look, branch review-c1_weapon; the full notes are REVIEW-rv_c1_weapon.md)
+
+Verdict: **good to merge; the one open step is still chips.gd** (held by another build, not edited here either).
+Until `tools/dev/c1_weapon_chips.patch` is in, the game plays exactly as before.
+
+- Read the whole diff against main: only the order and the levels of the weapon's steps changed, no perk, shape,
+  enemy, price or damage number; none of the locked files differs from main.
+- All 18 heroes, fresh saves and old saves checked in the quick check in both states (new block `rv_c1_weapon:`).
+  SMOKE OK and MODES OK 78 of 78, each as committed and with the patch in.
+- **Fixed:** an old save whose weapon slots were filled by hand (a bought chip in the round socket is enough) kept
+  shape II at Lv.14-19 until the player tapped FIT. Now such a weapon gets shape III once, his chips stay, and after
+  that the choice is his (`WeaponSteps.settle_fit` / `mark_fit`, called from `save_io.gd`). So the line above
+  ("keeps shape II until he taps FIT") is no longer true for old saves; it is still true for a weapon that reaches
+  Lv.14 from now on with hand-filled slots (the "CHIP SLOT 2" moment offers it, as it always did at Lv.20).
+- **Measured again** (about 2,900 fights a state). The builder's numbers hold. Three corrections:
+  1. Stage 20 with Rook on AUTO is not "inside the noise": both our runs together give 12% before and 24% after.
+     By hand it is about the same (57% and 61%).
+  2. The light player's weapon is Lv.16 at stage 50 and Lv.18 at 60 in the kit file (not 10 and 12), so he gets
+     shape III too: stage 50 17 of 24 -> 24 of 24, stage 60 11 of 24 -> 24 of 24.
+  3. The AUTO rule was only tried with Rook. Hollow, under-levelled (hero 14, weapon 6), on AUTO at stage 20:
+     5 of 48 before, 15 of 48 after. Reported, not changed.
+- All 17 other heroes at stage 20 by hand: 23% -> 40% of fights won; at stage 50: 68% -> 75%. Four heroes (Frost,
+  Hollow, Inkwell, Blaze) won stage 60 16 of 16 before this change; Rook (7 of 24 -> 24 of 24) and Nyx (5 of 16 ->
+  13 of 16) now join them.

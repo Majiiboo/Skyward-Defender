@@ -313,6 +313,7 @@ func _initialize() -> void:
 	# ---- end PN_HOME ----
 	_check_rv_pn_home()   # (the review of pn_home)
 	_check_c1_weapon()   # (decision 10.g: the weapon's shapes at Lv.6 and Lv.14; REVIEW-c1_weapon.md)
+	_check_rv_c1_weapon()   # (the review of c1_weapon)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -19640,3 +19641,97 @@ func _check_c1_weapon() -> void:
 		state_txt = "WAITING: chips.gd still earns the shapes at Lv.%d and Lv.%d (apply tools/dev/c1_weapon_chips.patch, see REVIEW-c1_weapon.md)" % [int(Chips.OWN_LEVEL.shape2), int(Chips.OWN_LEVEL.shape3)]
 	print("c1_weapon: checked (%d failures); %s" % [fails - f0, state_txt])
 # ==== END C1_WEAPON ====
+
+# ==== RV_C1_WEAPON (the review of c1_weapon; REVIEW-rv_c1_weapon.md). Holds in both states (chips.gd at 10 / 20 or
+# at 6 / 14) and says which it found. ====
+func _check_rv_c1_weapon() -> void:
+	var f0 := fails
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	var mv := WeaponSteps.moved()
+	var s2 := int(Chips.OWN_LEVEL.shape2)
+	var s3 := int(Chips.OWN_LEVEL.shape3)
+	# the page (gear.gd) puts own socket n on the track row whose level is Chips.SLOT_LEVELS[n]: the two shape rows
+	# must be exactly the first two socket levels, and no small step may sit on a socket level
+	_expect(int(Chips.SLOT_LEVELS[0]) == s2 and int(Chips.SLOT_LEVELS[1]) == s3 and int(Chips.SLOT_LEVELS[2]) == 30, "rv_c1_weapon: the three own sockets open on the levels their chips are earned at (%s)" % str(Chips.SLOT_LEVELS))
+	_expect(Chips.defaults(s2 - 1)[0] == "" and Chips.defaults(s2)[0] == "shape2" and Chips.defaults(s3 - 1)[0] == "shape2" and Chips.defaults(s3)[0] == "shape3" and Chips.defaults(29)[1] == "" and Chips.defaults(30)[1] == "cap",
+		"rv_c1_weapon: an untouched weapon wears each own chip from the level it is earned at")
+	for hid_v in Arsenal.SETS:
+		var hid := String(hid_v)
+		var cls := Arsenal.first(hid)
+		var item := String(GearData.CLASS_ITEM[cls])
+		var key := Heroes.style_of(hid)
+		var ok := true
+		for i in WeaponSteps.LEVELS.size():
+			var at := int(WeaponSteps.LEVELS[i])
+			var st: Dictionary = WeaponSteps.step(item, key, i)
+			var si := Chips.SLOT_LEVELS.find(at)
+			if st.has("form"):   # a shape row: its socket, and the chip in it carries the row's own name
+				ok = ok and si == int(st.form) - 2 and Chips.chip_name(Chips.OWN[si], hid, item) == String(st.name)
+			elif i < WeaponSteps.LEVELS.size() - 1:
+				ok = ok and si == -1
+			else:
+				ok = ok and si == 2
+		_expect(ok, "rv_c1_weapon %s: on the weapon track each shape row has its socket and its chip's name, small steps have none" % hid)
+		# a fresh save and an old save alike: the levels in between, weapon untouched
+		var fresh := {"hero": {"selected": hid, "owned": [hid]}}
+		var forms: Array = []
+		for lv in [1, 5, 6, 9, 10, 13, 14, 19, 20, 30]:
+			forms.append(int(Chips.live(fresh, hid, cls, lv).form))
+		var want: Array = [1, 1, 2, 2, 2, 2, 3, 3, 3, 3] if mv else [1, 1, 1, 1, 2, 2, 2, 2, 3, 3]
+		_expect(forms == want, "rv_c1_weapon %s: the shape in the fight at Lv.1, 5, 6, 9, 10, 13, 14, 19, 20, 30 (%s)" % [hid, str(forms)])
+		# moving the steps took nothing away for good: by Lv.25 every small step is back, whatever the order
+		var was := {}
+		for r in (WeaponSteps.STEPS_BY_HERO[key][cls] if WeaponSteps.STEPS_BY_HERO.has(key) and Dictionary(WeaponSteps.STEPS_BY_HERO[key]).has(cls) else WeaponSteps.STEPS[cls]):
+			for k in Dictionary(Dictionary(r).get("fx", {})):
+				was[k] = true
+		var b25: Dictionary = WeaponSteps.bonus(cls, key, 25)
+		var b1: Dictionary = WeaponSteps.bonus(cls, key, 1)
+		var back := true
+		for k in was:
+			back = back and b25[k] != b1[k]
+		_expect(back, "rv_c1_weapon %s: every small step is earned by Lv.25" % hid)
+	# AN OLD SAVE'S HAND-FILLED SLOTS (WeaponSteps.settle_fit, called by SaveIO._migrate): once the shapes moved, a
+	# written row of a Lv.14-19 weapon gets shape III once; everything else is his
+	var cr := Arsenal.first("rook")
+	var kr := Arsenal.key("rook", cr)
+	var cs := Arsenal.first("sparks")
+	var kso := Arsenal.key("sparks", cs)
+	var cf := Arsenal.first("frost")
+	var kf := Arsenal.key("frost", cf)
+	var old := {"version": SaveIO.VERSION, "hero": {"selected": "rook", "owned": ["rook", "sparks", "frost"]},
+		"arsenal": {"rook": {"owned": [cr], "equipped": cr, "levels": {cr: 16}}, "sparks": {"owned": [cs], "equipped": cs, "levels": {cs: 12}}, "frost": {"owned": [cf], "equipped": cf, "levels": {cf: 22}}},
+		"chips": {"owned": ["frag"], "fit": {kr: ["shape2", "", "", "frag"], kso: ["shape2", "", "", "frag"], kf: ["shape2", "", "", ""]}}}
+	var empty := {}
+	SaveIO._migrate(empty)
+	_expect(empty.is_empty(), "rv_c1_weapon: an empty save stays empty (no flag written into nothing)")
+	var got: Dictionary = SaveIO._migrate(old)
+	var fit: Dictionary = got.chips.fit
+	if mv:
+		_expect(got.has(WeaponSteps.FIT_FLAG) and fit[kr] == ["shape3", "", "", "frag"] and int(Chips.live(got, "rook", cr, 16).form) == 3 and Array(Chips.live(got, "rook", cr, 16).chips).size() == 1,
+			"rv_c1_weapon: an old save's hand-filled Lv.16 weapon simply has the third shape, his bought chip stays (%s)" % str(fit[kr]))
+		_expect(fit[kso] == ["shape2", "", "", "frag"] and fit[kf] == ["shape2", "", "", ""], "rv_c1_weapon: a Lv.12 row and a Lv.22 row (he had the choice there) are left as he made them")
+		_expect(Arsenal.level(Arsenal.read(got), "rook", cr) == 16 and Array(got.chips.owned) == ["frag"], "rv_c1_weapon: no level and no chip taken")
+		_expect(Chips.fit(got, "rook", cr, 16, 0, "shape2") and WeaponSteps.settle_fit(got) == 0, "rv_c1_weapon: once only: he may go back to shape II")
+		SaveIO._migrate(got)
+		_expect(int(Chips.live(got, "rook", cr, 16).form) == 2, "rv_c1_weapon: ... and the next read leaves his choice alone")
+		var plain := {"version": SaveIO.VERSION, "coins": 5}
+		SaveIO._migrate(plain)
+		_expect(not plain.has(WeaponSteps.FIT_FLAG) and plain.size() == 2, "rv_c1_weapon: a save without hand-filled slots is not changed by reading it")
+		WeaponSteps.mark_fit(plain)   # (SaveIO.write does this)
+		plain["chips"] = {"owned": [], "fit": {kr: ["shape2", "", "", ""]}}
+		plain["arsenal"] = {"rook": {"owned": [cr], "equipped": cr, "levels": {cr: 15}}}
+		SaveIO._migrate(plain)
+		_expect(plain.has(WeaponSteps.FIT_FLAG) and plain.chips.fit[kr] == ["shape2", "", "", ""], "rv_c1_weapon: once a save was written after the move, a row he makes later is his choice")
+		_expect(WeaponSteps.next_level(1) == 6 and WeaponSteps.next_level(6) == 10 and WeaponSteps.next_level(10) == 14 and WeaponSteps.next_level(14) == 20, "rv_c1_weapon: a new player's next weapon step is Lv.6, then 10, 14, 20")
+	else:
+		_expect(not got.has(WeaponSteps.FIT_FLAG) and fit[kr] == ["shape2", "", "", "frag"] and WeaponSteps.settle_fit(got) == 0, "rv_c1_weapon: while chips.gd says 10 and 20 no save is touched and the one-time mark is not spent")
+	# the open step: does tools/dev/c1_weapon_chips.patch still fit chips.gd as it is now (a note, not a failure:
+	# another build holds chips.gd)
+	var csrc := FileAccess.get_file_as_string("res://chips.gd")
+	var note := "chips.gd already says 6 and 14"
+	if not mv:
+		note = "the patch's lines are still in chips.gd as it expects" if csrc.contains("const SLOT_LEVELS := [10, 20, 30]") and csrc.contains("const OWN_LEVEL := {\"shape2\": 10, \"shape3\": 20, \"cap\": 30}") and csrc.contains("\tif level >= 20:\n\t\tout[0] = \"shape3\"\n\telif level >= 10:") else "NOTE: chips.gd changed under tools/dev/c1_weapon_chips.patch, redo it by hand (REVIEW-c1_weapon.md says how)"
+	DevTools.on = dev0
+	print("rv_c1_weapon: checked (%d failures); %s; %s" % [fails - f0, "shapes at Lv.6 and Lv.14" if mv else "WAITING for chips.gd (shapes still at Lv.%d and Lv.%d)" % [s2, s3], note])
+# ==== END RV_C1_WEAPON ====
