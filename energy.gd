@@ -88,6 +88,10 @@ static func try_spend(save: Dictionary, n: int) -> bool:
 # Pay for a stage from the saved file; true = go ahead. Shows the "not enough" box on
 # `parent` otherwise.
 static func try_play(parent: Control, elite: bool, stage: int = 0) -> bool:
+	# THE FIRST MINUTES (10.l): a new save with no building yet starts no fight; he is taken to the choice of three
+	# instead, before anything is charged (first_minutes.gd FM.gate; never an older save, never dev mode)
+	if FM.gate(parent):
+		return false
 	var c := cost(elite, stage)
 	if DevTools.on:
 		return true   # dev mode: power tokens never gate a fight

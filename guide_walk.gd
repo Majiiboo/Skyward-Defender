@@ -8,6 +8,11 @@ extends Control
 #   - once a save: save "walks" = {walk id: steps finished, or DONE}; a finished or skipped walk never comes back;
 #   - it resumes at the last finished step when the game was closed half-way;
 #   - SKIP is always on screen (top right); skipping ends the walk for good and takes nothing away;
+#   - A "MUST" STEP IS NEVER SKIPPED (DESIGN-DECISIONS 10.l, Rudy 10 Dec: "Yes, always build"): SKIP ends the words, the
+#     hand and the dim for good, but a step marked "must" that the walk had not passed yet stays OWED (save "walks" =
+#     OWED + its number; owed(save, id) names it). The engine never traps him on a page for it: the host decides the
+#     kindest moment to ask (for "base1": the next tap that would start a fight, first_minutes.gd FM.gate) and calls
+#     settle(id) once the thing is done;
 #   - it knows when the thing was already done: a step whose `done` is already true is passed over without a word;
 #   - never during a fight (only a menu page starts one), never over a pop-up or a drawer (it steps aside, SKIP stays);
 #   - no paid currency, ever: a walk only points.
@@ -25,14 +30,19 @@ extends Control
 # nothing dims and no hand shows, the walk only waits; "soft": true = the hand and the ring without the dim (the last
 # step: the player may do anything else); "wait": seconds of quiet before the step speaks (what the last step set off
 # is seen first: the base waking); "for": seconds a soft step points before it steps away by itself (review 1: the
-# last pointer stood over Home's stage card, hiding its Enemies row, for as long as he stayed on Home).
+# last pointer stood over Home's stage card, hiding its Enemies row, for as long as he stayed on Home); "must": true =
+# the step SKIP cannot take away (see the rules above).
+# begin(host, id, lead): `lead` seconds of full dim before the first step points (10.l: Home is dimmed from its FIRST
+# frame on the visit a walk is due, so nothing can be tapped in the half second Home takes to arrive). No lead when the
+# step picked up does not dim (a soft or a free step): a visit with nothing to block never blinks.
 
 const DONE := 99
+const OWED := 50   # skipped with "must" step n still owed: save "walks"[id] = OWED + n (finished as far as pointing goes)
 const WALKS := {
 	"base1": {"steps": [
 		{"id": "base", "line": "Your base awaits"},
 		{"id": "pad", "line": "Tap the empty pad"},
-		{"id": "pick", "line": "", "free": true},
+		{"id": "pick", "line": "", "free": true, "must": true},   # (10.l: every new player ends up with a first building)
 		{"id": "home", "line": "Back to Home", "wait": 1.7},
 		{"id": "fight", "line": "Your base fights with you", "soft": true, "for": 8.0},
 	]},
@@ -54,6 +64,19 @@ static func step_at(save: Dictionary, id: String) -> int:
 
 static func finished(save: Dictionary, id: String) -> bool:
 	return step_at(save, id) >= steps_of(id).size()
+
+# the "must" step a skipped walk still owes ("" = none: never skipped, nothing owed, or settled)
+static func owed(save: Dictionary, id: String) -> String:
+	var n := step_at(save, id) - OWED
+	var st := steps_of(id)
+	return String(Dictionary(st[n]).id) if n >= 0 and n < st.size() and step_at(save, id) < DONE else ""
+
+# the owed step has been done (the host says so): the walk is simply over
+static func settle(id: String) -> void:
+	var d := Progress.read()
+	if owed(d, id) != "":
+		set_step(d, id, DONE)
+		Progress.write(d)
 
 static func set_step(save: Dictionary, id: String, n: int) -> void:
 	var w = save.get("walks", {})
@@ -77,7 +100,7 @@ static func on(host: Node) -> GuideWalk:
 	return null
 
 # start (or pick up) walk `id` on `host`; null when it is finished, unknown, or one is already running
-static func begin(host: Control, id: String) -> GuideWalk:
+static func begin(host: Control, id: String, lead: float = 0.0) -> GuideWalk:
 	if host == null or not is_instance_valid(host) or not host.is_inside_tree() or not WALKS.has(id):
 		return null
 	if on(host) != null or finished(Progress.read(), id):
@@ -86,6 +109,7 @@ static func begin(host: Control, id: String) -> GuideWalk:
 	w.name = "GuideWalk_" + id
 	w.walk = id
 	w.host = host
+	w._lead = maxf(lead, 0.0)
 	w.set_anchors_preset(Control.PRESET_FULL_RECT)
 	w.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	w.z_index = 60   # over a page's drawers (20-40): its SKIP stays in reach
@@ -112,6 +136,7 @@ var _shown := -1                # the step the host was told about
 var _ended := false
 var _hold := 0.0                # seconds before the step on show speaks (a step's "wait")
 var _soft_t := 0.0              # seconds the soft step on show has pointed (a step's "for")
+var _lead := 0.0                # seconds of full dim left before the first step points (begin's `lead`)
 
 func _ready() -> void:
 	for i in 4:
@@ -159,6 +184,21 @@ func _ready() -> void:
 	at = clampi(step_at(Progress.read(), walk), 0, steps_of(walk).size())
 	_place_skip()
 	_advance()
+	if _ended:
+		return
+	var s0 := _step()
+	if bool(s0.get("soft", false)) or bool(s0.get("free", false)) or _modal_up():
+		_lead = 0.0   # (nothing to block on this visit: no blink)
+	if _lead > 0.0:
+		# DIMMED FROM THE FIRST FRAME (10.l): the whole page is dark and asleep before this node's first _process, so
+		# the frame Home arrives on cannot be tapped
+		var vp := get_viewport()
+		var full: Vector2 = host.size if host.size.x > 0.0 and host.size.y > 0.0 else (vp.get_visible_rect().size if vp != null else Vector2(480, 960))
+		var d0: ColorRect = _dims[0]
+		d0.position = Vector2.ZERO
+		d0.size = full
+		d0.visible = true
+		_hole = Rect2(-1, -1, 0, 0)   # (not the empty rect: the first _process lays the dim again at the page's real size)
 	set_process(true)
 
 func _exit_tree() -> void:
@@ -178,13 +218,19 @@ func skip() -> void:
 	if _ended:
 		return
 	Sfx.play("tap")
-	_end(true)
+	# a "must" step not passed yet stays owed (10.l): the pointing is over for good, the thing itself is not let go
+	var st := steps_of(walk)
+	var must := -1
+	for i in range(maxi(at, 0), st.size()):
+		if must < 0 and bool(Dictionary(st[i]).get("must", false)):
+			must = i
+	_end(true, must)
 
-func _end(skipped: bool) -> void:
+func _end(skipped: bool, must: int = -1) -> void:
 	if _ended:
 		return
 	_ended = true
-	store(walk, DONE)
+	store(walk, (OWED + must) if must >= 0 else DONE)
 	if host != null and is_instance_valid(host) and host.has_method("walk_ended"):
 		host.call("walk_ended", walk, skipped)
 	queue_free()
@@ -259,6 +305,11 @@ func _process(delta: float) -> void:
 	var free: bool = bool(s.get("free", false)) or _hold > 0.0
 	var modal := _modal_up()
 	var hole := Rect2()
+	if _lead > 0.0:   # the lead: the page is dark and asleep, nothing is lit yet (a pop-up still has the screen to itself)
+		_lead = maxf(_lead - delta, 0.0)
+		_lost = 0.0
+		_lay(Rect2(), not free and not modal and not bool(s.get("soft", false)))
+		return
 	if not free and not modal:
 		var tg = host.call("walk_target", walk, step_id())
 		if tg is Control and is_instance_valid(tg) and (tg as Control).is_visible_in_tree():

@@ -319,6 +319,7 @@ func _initialize() -> void:
 	await _check_fm()   # THE FIRST MINUTES (REVIEW-fm.md): stage 1 the hero only, the walk to the first building, the choice of three, the lesson (it builds Home three times)
 	await _check_rv_fm1()   # (review 1 of it, REVIEW-rv_fm1.md)
 	await _check_rv_fm2()   # (review 2 of it: a new player's eyes, REVIEW-rv_fm2.md)
+	await _check_fmb()   # (decision 10.l: every new player ends up with a first building; REVIEW-fmb.md)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -20155,7 +20156,7 @@ func _check_rv_fm1() -> void:
 	# ---- the walk's words on the way to the pad; the crash question does not eat the walk
 	var hsrc := FileAccess.get_file_as_string("res://hub.gd")
 	var rz_at := hsrc.find("_resume_ask(rz))")
-	_expect(rz_at > 0 and hsrc.substr(rz_at, 400).contains("timeout.connect(_walk_start)"), "rv_fm1: the walk starts once the crash question is answered (it had no walk on that visit)")
+	_expect(rz_at > 0 and hsrc.substr(rz_at, 700).contains("_walk_start(true)"), "rv_fm1: the walk starts once the crash question is answered (it had no walk on that visit)")   # (fmb, 10.l: the walk now starts on the first frame and steps aside for the question)
 	var d1: Dictionary = await _v4_hub(_v4_save(2, 2, {"fm": 1, "coins": 0, "crystals": 0, "pilot_xp": 0, "seen_new": ["ability"], "unlocks_h1": 1, "walks": {"base1": 1}}), 960)   # (closed on the Base page, opened again)
 	var hub1: Control = d1.hub
 	await create_timer(1.3).timeout
@@ -20268,3 +20269,172 @@ func _check_rv_fm2() -> void:
 	DevTools.on = dev0
 	print("rv_fm2: checked (%d failures)" % [fails - f0])
 # ==== END RV_FM2 ====
+
+# ==== FMB: every new player ends up with a first building (DESIGN-DECISIONS 10.l, REVIEW-fmb.md, 10 Dec 2026) ====
+#   1. SKIP on the walk "base1" ends the words, the hand and the dim, but its "pick" step is a MUST: it stays owed, and a
+#      new save with no building starts no fight: every way in (they all pass Energy.try_play; the crash question and
+#      an Expedition stop ask FM.must_build / FM.gate themselves) leads to the Base page with the choice of three up,
+#      which no tap outside closes on that path and whose Back goes Home. Also a save skipped under the old rule.
+#   2. Home is dimmed from its first frame on the visit the walk is due; a visit with no walk has no walk node at all.
+#   3. The cards stand Shield Generator, Armory, Repair Bay; the lock-back rule (FM.TRIO order) is untouched.
+func _check_fmb() -> void:
+	var f0 := fails
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	var keep := Progress.read()
+	var root := get_root()
+	# ---- the engine: a "must" step, owed after SKIP
+	var musts: Array = []
+	for st in GuideWalk.steps_of(FM.WALK):
+		if bool(Dictionary(st).get("must", false)):
+			musts.append(String(Dictionary(st).id))
+	_expect(musts == ["pick"], "fmb: the walk's one 'must' step is the choice of three (%s)" % str(musts))
+	var owed_s := {"walks": {FM.WALK: GuideWalk.OWED + 2}}
+	_expect(GuideWalk.finished(owed_s, FM.WALK) and GuideWalk.owed(owed_s, FM.WALK) == "pick" and GuideWalk.owed({"walks": {FM.WALK: GuideWalk.DONE}}, FM.WALK) == "" and GuideWalk.owed({"walks": {FM.WALK: 1}}, FM.WALK) == "" and GuideWalk.owed({}, FM.WALK) == "",
+		"fmb: a skipped walk is over for the pointing and names the step it still owes; a finished or a running one owes nothing")
+	# ---- who must build: a new save that has won stage 1 and owns nothing, whatever became of its walk
+	var won := {"fm": 1, "stage_unlocked": 2}
+	for wv in [0, 1, GuideWalk.OWED + 2, GuideWalk.DONE]:
+		var sw := won.duplicate(true)
+		sw["walks"] = {FM.WALK: wv}
+		_expect(FM.must_build(sw), "fmb: a new save, stage 1 won, no building, walk at %d: it must build before its next fight" % int(wv))
+	_expect(FM.must_build({"fm": 1, "stage_unlocked": 12, "walks": {FM.WALK: GuideWalk.DONE}}), "fmb: a save skipped under the old rule and far on (stage 12, no building) is led the same way")
+	_expect(not FM.must_build({"fm": 1, "stage_unlocked": 1}) and not FM.must_build({"fm": 0, "stage_unlocked": 2}) and not FM.must_build({"fm": 0, "stage_unlocked": 30, "base": {"slots": ["", "", "", ""], "levels": {}}})
+		and not FM.must_build({"fm": 1, "stage_unlocked": 2, "fm_pick": "armory", "base": {"slots": ["armory", "", "", ""], "levels": {"armory": 1}}}),
+		"fmb: never before stage 1 is won, never an older save (even one with no building), never once a building stands")
+	DevTools.on = true
+	_expect(not FM.must_build(won), "fmb: never in dev mode")
+	DevTools.on = false
+	_expect(not FM.gate(null), "fmb: a tool that asks without a page is never gated")
+	# ---- the order the cards stand in, and the lock-back rule under it
+	_expect(FM.SHOW == ["shield_gen", "armory", "repair_bay"] and FM.TRIO == ["shield_gen", "repair_bay", "armory"], "fmb: the cards stand Shield Generator, Armory, Repair Bay; the lock-back order is still the buildings' own")
+	var back := {"shield_gen": ["repair_bay", "armory"], "armory": ["shield_gen", "repair_bay"], "repair_bay": ["shield_gen", "armory"]}
+	for pick in back:
+		var ps := {"fm": 1, "stage_unlocked": 2, "fm_pick": pick, "base": {"slots": [pick, "", "", ""], "levels": {pick: 1}}}
+		var r: Array = back[pick]
+		_expect(Base.from_of(ps, String(r[0])) == 5 and Base.cost_of(ps, String(r[0])) == 800 and Base.from_of(ps, String(r[1])) == 8 and Base.cost_of(ps, String(r[1])) == 1500 and Base.cost_of(ps, String(pick)) == 0,
+			"fmb: %s chosen: %s after stage 5 for 800, %s after stage 8 for 1,500 (unchanged)" % [pick, r[0], r[1]])
+	# ---- the doors, by the source: one gate before anything is charged or written
+	var esrc := FileAccess.get_file_as_string("res://energy.gd")
+	var tp := esrc.find("static func try_play")
+	_expect(tp > 0 and esrc.find("FM.gate(parent)", tp) > tp and esrc.find("FM.gate(parent)", tp) < esrc.find("var c := cost(elite, stage)", tp), "fmb: Energy.try_play asks the gate before it counts or charges anything")
+	var hsrc := FileAccess.get_file_as_string("res://hub.gd")
+	var ct := hsrc.find("\"main\": [\"CONTINUE\"")
+	_expect(ct > 0 and hsrc.find("FM.must_build(d)", ct) > ct and hsrc.find("FM.must_build(d)", ct) < hsrc.find("d[\"resume_go\"] = true", ct), "fmb: the crash question's CONTINUE asks before it writes anything (the note is kept)")
+	var rsrc := FileAccess.get_file_as_string("res://run_map.gd")
+	var os_at := rsrc.find("func _open_stop")
+	_expect(os_at > 0 and rsrc.find("FM.gate(self)", os_at) > os_at and rsrc.find("FM.gate(self)", os_at) < rsrc.find("UIKit.go(self, \"res://battle.tscn\")", os_at), "fmb: an Expedition stop that is a fight asks the gate")
+	for f in ["res://battle.gd", "res://stage_map.gd", "res://mode_page.gd", "res://quests.gd", "res://run_map.gd"]:
+		var src := FileAccess.get_file_as_string(f)
+		var at := src.find("\"res://battle.tscn\")")
+		var ok := true
+		while at >= 0:
+			var before := src.substr(maxi(at - 900, 0), mini(at, 900))
+			if not before.contains("Energy.try_play(") and not before.contains("FM.gate("):
+				ok = false
+			at = src.find("\"res://battle.tscn\")", at + 10)
+		_expect(ok, "fmb: every way into a fight in %s passes the gate (Energy.try_play or FM.gate)" % String(f).get_file())
+	# ---- Home, the visit the walk is due: dark and asleep from the frame it is added, pointing a moment later
+	if root.has_meta(FM.FORCE):
+		root.remove_meta(FM.FORCE)
+	Progress.write(_v4_save(2, 2, {"fm": 1, "coins": 0, "crystals": 0, "pilot_xp": 0, "seen_new": ["ability"], "unlocks_h1": 1}))
+	var vp := SubViewport.new()
+	vp.size = Vector2i(480, 960)
+	vp.disable_3d = true
+	root.add_child(vp)
+	var hub: Control = (load("res://hub.tscn") as PackedScene).instantiate()
+	vp.add_child(hub)
+	var w := GuideWalk.on(hub)   # (no frame has passed)
+	var d0: ColorRect = (w.get("_dims") as Array)[0] if w != null else null
+	_expect(w != null and d0 != null and d0.visible and d0.mouse_filter == Control.MOUSE_FILTER_STOP and d0.size.x >= 479.0 and d0.size.y >= 959.0 and d0.position == Vector2.ZERO,
+		"fmb: Home is dimmed and asleep from its first frame on the visit the walk is due (dim %s)" % (str(d0.size) if d0 != null else "none"))
+	for i in 4:
+		await process_frame
+	var play: Control = hub.call("_walk_play")
+	_expect(w != null and is_instance_valid(w) and d0.visible and play != null and d0.get_global_rect().encloses(play.get_global_rect()) and Rect2(w.get("_hole")).size == Vector2.ZERO,
+		"fmb: four frames on, FIGHT is still under the dim and nothing is lit yet")
+	await create_timer(float(hub.get("WALK_LEAD")) + 0.5).timeout
+	_expect(w != null and is_instance_valid(w) and w.step_id() == "base" and Rect2(w.get("_hole")).size != Vector2.ZERO, "fmb: after the lead the walk points at the Heroes button as before")
+	# ---- SKIP: the pointing is over, the choice is owed
+	if w != null and is_instance_valid(w):
+		w.skip()
+	await process_frame
+	await process_frame
+	var s1 := Progress.read()
+	_expect(GuideWalk.on(hub) == null and GuideWalk.step_at(s1, FM.WALK) == GuideWalk.OWED + 2 and not FM.walk_due(s1) and FM.must_build(s1), "fmb: SKIP on Home ends the walk and leaves the first building owed (walks %s)" % str(s1.get("walks")))
+	# ---- FIGHT (and whatever else pays its Fuel through Energy.try_play): no fight, the Base page, the choice up
+	_expect(not Energy.try_play(hub, false, 2) and root.has_meta(FM.FORCE), "fmb: FIGHT with no building starts no fight and sets him on his way to the choice")
+	await create_timer(2.2).timeout
+	var gv: Control = hub.get("_current_view")
+	var bt: BaseTab = gv.get("_base_tab") if gv != null and gv.has_method("walk_page") else null
+	_expect(bt != null and int(gv.call("walk_page")) == 1 and bt.first_open() and not root.has_meta(FM.FORCE), "fmb: ... the Base page is on show with the choice of three up")
+	if bt != null and bt.first_open():
+		var fl: Control = bt.get("_first")
+		_expect(fl.has_meta("forced") and GuideWalk.on(hub) == null, "fmb: the forced choice, no walk over it (no dim of the walk's, no hand)")
+		var names: Array = []
+		for c in (fl.find_child("Cards", true, false) as Control).get_children():
+			names.append(String(c.name))
+		_expect(names == ["First_shield_gen", "First_armory", "First_repair_bay"], "fmb: the cards stand Shield Generator, Armory, Repair Bay (%s)" % str(names))
+		var head_ok := false
+		for c in (fl.find_child("Choice", true, false) as Control).get_children():
+			if c is Label and (c as Label).text == "Choose your first building":
+				head_ok = true
+		_expect(head_ok, "fmb: its one line: 'Choose your first building'")
+		await create_timer(float(BaseTab.FIRST_DEAF_MS) / 1000.0 + 0.2).timeout
+		(fl.find_child("Dim", true, false) as Button).pressed.emit()
+		await process_frame
+		_expect(bt.first_open(), "fmb: a tap outside does not close the forced choice")
+		_expect(bool((load("res://app_guard.gd") as GDScript).call("close_top_sheet", gv)), "fmb: the phone's Back finds the forced choice")
+		await create_timer(1.4).timeout
+		_expect((not is_instance_valid(bt) or not bt.first_open()) and hub.get("_current_view") == null and FM.must_build(Progress.read()), "fmb: Back from it is Home, still with no building")
+		# FIGHT again, then choose
+		_expect(not Energy.try_play(hub, false, 2), "fmb: FIGHT leads there again")
+		await create_timer(2.2).timeout
+		gv = hub.get("_current_view")
+		bt = gv.get("_base_tab") if gv != null and gv.has_method("walk_page") else null
+		_expect(bt != null and bt.first_open(), "fmb: ... the choice is up again")
+		if bt != null and bt.first_open():
+			fl = bt.get("_first")
+			var small := fl.find_child("SmallPrint", true, false) as Label
+			await create_timer(float(BaseTab.FIRST_DEAF_MS) / 1000.0 + 0.2).timeout
+			var want := {"shield_gen": "Repair Bay after stage 5, Armory after stage 8.", "repair_bay": "Shield Generator after stage 5, Armory after stage 8.", "armory": "Shield Generator after stage 5, Repair Bay after stage 8."}
+			for id in want:
+				(fl.find_child("First_" + String(id), true, false) as Button).pressed.emit()
+				var sp := {"fm": 1, "stage_unlocked": 2, "fm_pick": id}
+				var o: Array = FM.others(sp)
+				_expect(small.text == String(want[id]) and Base.from_of(sp, String(o[0])) == 5 and Base.from_of(sp, String(o[1])) == 8 and small.text.begins_with(String(Base.BUILDINGS[o[0]].name)),
+					"fmb: %s picked: the small print is true (%s)" % [id, small.text])
+			(fl.find_child("FirstBuildGo", true, false) as Button).pressed.emit()   # (the Armory, picked last)
+			await process_frame
+			await process_frame
+			var s2 := Progress.read()
+			_expect(Base.read(s2).slots[0] == "armory" and int(s2.get("coins", -1)) == 0 and GuideWalk.step_at(s2, FM.WALK) == GuideWalk.DONE and GuideWalk.owed(s2, FM.WALK) == "" and not FM.must_build(s2),
+				"fmb: BUILD: the Armory stands, free, the owed step is settled, nothing is owed any more")
+			_expect(Energy.try_play(hub, false, 2) and not root.has_meta(FM.FORCE), "fmb: with a building FIGHT is a fight again")
+	vp.queue_free()
+	await process_frame
+	# ---- an older save, and a new save with its building: no walk node on any frame, no gate
+	for sv in [_v4_save(2, 2, {"fm": 0, "seen_new": ["ability"]}), _v4_save(3, 3, {"fm": 1, "fm_pick": "armory", "walks": {FM.WALK: GuideWalk.DONE}, "base": {"slots": ["armory", "", "", ""], "levels": {"armory": 1}}})]:
+		Progress.write(sv)
+		var vp2 := SubViewport.new()
+		vp2.size = Vector2i(480, 960)
+		vp2.disable_3d = true
+		root.add_child(vp2)
+		var hub2: Control = (load("res://hub.tscn") as PackedScene).instantiate()
+		vp2.add_child(hub2)
+		var none: bool = GuideWalk.on(hub2) == null
+		for i in 5:
+			await process_frame
+		_expect(none and GuideWalk.on(hub2) == null and not FM.must_build(Progress.read()) and Energy.try_play(hub2, false, 2) and not root.has_meta(FM.FORCE),
+			"fmb: a save with no walk due (fm %d) has no dim on any frame and FIGHT is a fight" % int(Dictionary(sv).fm))
+		vp2.queue_free()
+		await process_frame
+	_expect(not FM.choosing({"fm": 0, "stage_unlocked": 9, "base": {"slots": ["", "", "", ""], "levels": {}}}), "fmb: an older save never meets the choice")
+	if root.has_meta(FM.FORCE):
+		root.remove_meta(FM.FORCE)
+	if root.has_meta("gear_page"):
+		root.remove_meta("gear_page")
+	Progress.write(keep)
+	DevTools.on = dev0
+	print("fmb: checked (%d failures)" % [fails - f0])
+# ==== END FMB ====

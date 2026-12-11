@@ -2251,6 +2251,8 @@ func _open_stop(kind: String) -> void:
 		_busy = false
 		return
 	if Runs.is_fight(kind):
+		if FM.gate(self):   # (10.l) a new save with no first building starts no fight: he is taken to the choice of three (the stop waits)
+			return
 		UIKit.go(self, "res://battle.tscn")
 		return
 	_busy = true

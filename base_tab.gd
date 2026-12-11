@@ -1110,8 +1110,14 @@ func socket_rect() -> Rect2:
 		return Rect2()
 	return _deck.socket_rect()
 
-func first_build() -> void:
+# `forced` (DESIGN-DECISIONS 10.l, "Yes, always build"): he was brought here because a fight cannot start without a
+# first building (FM.gate). The same three cards; but a tap outside does not close them, and the phone's Back closes
+# them and runs `on_back` (Home, where FIGHT leads here again). The building is free, none is picked for him.
+func first_build(forced: bool = false, on_back: Callable = Callable()) -> void:
 	if first_open():
+		if forced and not _first.has_meta("built"):   # (already up from his own tap on the pad: it becomes the one that stays)
+			_first.set_meta("forced", true)
+			_first.set_meta("forced_back", on_back)
 		return
 	var data := _data()
 	if not FM.choosing(data):
@@ -1138,7 +1144,17 @@ func first_build() -> void:
 					layer.queue_free())
 		else:
 			layer.queue_free()
-	layer.set_meta("back", close)   # (the phone's Back closes it: AppGuard.close_top_sheet)
+	if forced:
+		layer.set_meta("forced", true)
+		layer.set_meta("forced_back", on_back)
+	# the phone's Back closes it (AppGuard.close_top_sheet); on the forced path it then goes back where he came from
+	layer.set_meta("back", func() -> void:
+		if layer.has_meta("built"):
+			return   # (BUILD is pressed, the building is on its way to the pad: nothing to go back from)
+		var fb: Variant = layer.get_meta("forced_back") if layer.has_meta("forced") and layer.has_meta("forced_back") else null
+		close.call()
+		if fb is Callable and (fb as Callable).is_valid():
+			(fb as Callable).call())
 	var dim := Button.new()
 	dim.name = "Dim"
 	dim.set_meta("no_press", true)
@@ -1151,7 +1167,7 @@ func first_build() -> void:
 	# him, "none pre-selected" broken, or on the dim and closed the choice. The choice is deaf for its first half second.)
 	var born := Time.get_ticks_msec()
 	dim.pressed.connect(func() -> void:
-		if Time.get_ticks_msec() - born >= FIRST_DEAF_MS:
+		if Time.get_ticks_msec() - born >= FIRST_DEAF_MS and not layer.has_meta("forced"):   # (10.l: on the forced path a tap outside closes nothing)
 			close.call())
 	layer.add_child(dim)
 	var col := VBoxContainer.new()
@@ -1189,7 +1205,7 @@ func first_build() -> void:
 	col.add_child(go)
 	var pick := [""]
 	var cards := {}
-	for bid in FM.TRIO:
+	for bid in FM.SHOW:   # (10.l: Shield Generator, Armory, Repair Bay. Only where they stand: the lock-back rule keeps FM.TRIO)
 		var id := String(bid)
 		var def: Dictionary = Base.BUILDINGS[id]
 		var card := Button.new()
@@ -1291,6 +1307,7 @@ func first_build() -> void:
 		layer.set_meta("built", true)
 		Base.place(b2, 0, id)
 		_write(d2, b2)
+		GuideWalk.settle(FM.WALK)   # (10.l: a walk skipped with this step still owed is simply over now)
 		Sfx.play("buy")
 		Progress.bump("turret_upgrades")
 		slot = 0

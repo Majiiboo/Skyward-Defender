@@ -207,19 +207,28 @@ func _ready() -> void:
 	# before any moment below could show, so none is marked seen on this visit; the next plain visit shows it (night
 	# round 2: the stage 10 "A NEW HERO JOINS YOU" moment was marked seen and never shown after a loss card's Level up)
 	var tab_wait: bool = get_tree().root.has_meta("hub_tab") and NAV_PATHS.has(String(get_tree().root.get_meta("hub_tab")))
-	if typeof(rz) == TYPE_DICTIONARY and not rz.is_empty():
+	# (10.l) brought here to choose the first building (FM.lead from a fight's end card or a page of its own): the
+	# choice has this visit; the crash question keeps its note and asks on the next one
+	var fm_forced: bool = get_tree().root.has_meta(FM.FORCE) and tab_wait
+	if typeof(rz) == TYPE_DICTIONARY and not rz.is_empty() and not fm_forced:
 		_moment_visit = true   # (ONE moment a visit, first-hour fixes (b): the question takes it)
 		get_tree().create_timer(0.5).timeout.connect(func():
 			if is_inside_tree():
 				_resume_ask(rz))
 		if FM.walk_due(ws):   # (review 1: "No, leave it" left this visit with no walk and nothing lit; it starts once the question is gone)
-			get_tree().create_timer(1.4).timeout.connect(_walk_start)
+			# (10.l: dimmed from the first frame here too; the walk steps aside for the question and points once it is gone)
+			_walk_start(true)
 	elif FM.walk_due(ws):
 		# THE FIRST MINUTES, A QUIET FIRST HOME (10.a): until the walk to the first building is done nothing else
 		# competes. The walk takes this visit: no unlock moment, no stage offer, no gift or Patrol box, no guide
 		# (they are not marked seen and nothing earned is lost: each comes on a later visit by its own rule).
+		# (10.l) HOME IS DIMMED FROM ITS FIRST FRAME on this visit: the walk starts now and holds the page dark and
+		# asleep for the 0.6 s Home takes to arrive, then points (reviewers: FIGHT could be tapped in that gap).
 		_moment_visit = true
-		get_tree().create_timer(0.6).timeout.connect(_walk_start)
+		if fm_forced:
+			get_tree().create_timer(0.6).timeout.connect(_walk_start)   # (the Base page is opening over Home: nothing to dim)
+		else:
+			_walk_start(true)
 	elif tab_wait:
 		pass
 	elif hero_gift:
@@ -2006,6 +2015,8 @@ func _animate_nav_in() -> void:
 const NAV_PAIRS := [["on", "off"], ["lit", "dim"]]
 
 func _process(_delta: float) -> void:
+	if get_tree().root.has_meta(FM.FORCE):   # (10.l: on his way to the choice of three; nothing on any other frame)
+		_fm_force_tick(_delta)
 	# Base picture of each layered nav icon fades out only once the top picture is
 	# over half in, so a cross-fade never shows a see-through dip or both at once.
 	for tab in _nav_layers:
@@ -3725,6 +3736,9 @@ func _resume_ask(rz: Dictionary) -> void:
 		"on_close": func(): _popup_layer = null,   # Back or a tap outside; a button frees it too, which _popup_open() sees
 		"main": ["CONTINUE", func():
 			var d := Progress.read()
+			if FM.must_build(d):   # (10.l) no fight without a first building: the note is kept, he is taken to the choice
+				_fm_lead_soon()
+				return
 			d["selected_stage"] = st
 			d["selected_elite"] = bool(rz.get("elite", false))
 			d["selected_mode"] = "normal"
@@ -3797,16 +3811,53 @@ static func boxes_open(s: Dictionary) -> bool:
 # page it opens (gear.gd walk_*). Steps: base (the bar's Heroes button, then the Base tab) -> pad (the empty pad with
 # its socket ring) -> pick (the choice of three: its own screen) -> home (the bar's Home button) -> fight (FIGHT lit).
 # Skipped or finished, it never comes back; the pad keeps its ring and the Base page stays open either way.
-func _walk_start() -> void:
+const WALK_LEAD := 0.6   # (10.l) Home's first frame: the walk holds the page dark this long before it points
+func _walk_start(first: bool = false) -> void:
 	if not is_inside_tree() or GuideWalk.on(self) != null:
 		return
-	if _transitioning or _popup_open() or not _modals_up().is_empty():   # (Home is still arriving: a moment later)
+	if not first and (_transitioning or _popup_open() or not _modals_up().is_empty()):   # (Home is still arriving: a moment later)
 		get_tree().create_timer(0.4).timeout.connect(_walk_start)
 		return
 	if not FM.walk_due(Progress.read()):
 		return
 	get_tree().root.set_meta("gear_page", 1)   # the Heroes button opens on its Base tab
-	GuideWalk.begin(self, FM.WALK)
+	GuideWalk.begin(self, FM.WALK, WALK_LEAD if first else 0.0)
+
+# ---- (10.l) EVERY NEW PLAYER ENDS UP WITH A FIRST BUILDING: the forced way to the choice of three (FM.gate / FM.lead)
+# FM.lead set root meta FM.FORCE and asked for the Heroes page on its Base tab. Once that page stands, the choice of
+# three is opened on it (base_tab.gd first_build, forced: no tap outside closes it, Back goes Home). The meta is let go
+# when the choice is up, when a building stands, when he turns to another page, or after 8 s of nothing.
+var _fm_force_t := 0.0
+func _fm_force_tick(delta: float) -> void:
+	var root := get_tree().root
+	_fm_force_t += delta
+	var g := _walk_gear()
+	var drop: bool = _fm_force_t > 8.0
+	if not drop and not _transitioning and _current_view != null and g == null:
+		drop = true   # (another page is on show: he chose to go there)
+	if not drop and g != null and not _transitioning and int(g.call("walk_page")) == 1:
+		var bt = g.get("_base_tab")
+		if bt is BaseTab and is_instance_valid(bt):
+			(bt as BaseTab).first_build(true, _fm_home)
+			drop = true   # (up now, or there is nothing left to choose)
+	if drop:
+		root.remove_meta(FM.FORCE)
+		_fm_force_t = 0.0
+
+func _fm_home() -> void:   # Back on the forced choice: Home (FIGHT there leads to the choice again)
+	if _current_view != null:
+		_on_nav_tap("NavBattle", "")
+
+# FM.lead once whatever pop-up asked for the fight has gone (the crash question's CONTINUE)
+func _fm_lead_soon() -> void:
+	await get_tree().create_timer(0.3).timeout
+	if not is_inside_tree():
+		return
+	if _popup_open() or not _modals_up().is_empty() or _transitioning:
+		_fm_lead_soon()
+		return
+	if FM.must_build(Progress.read()):
+		FM.lead(self)
 
 func _walk_gear() -> Node:   # the Heroes page, when it is the page on show
 	return _current_view if _current_view != null and is_instance_valid(_current_view) and _current_view_name == "NavGear" and _current_view.has_method("walk_page") else null
