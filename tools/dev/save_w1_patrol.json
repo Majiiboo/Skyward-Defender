@@ -1,0 +1,4 @@
+{"_note": "w1_store captures: a Patrol store with three kinds in it (the other seven slots empty), stage 26 cleared. 'since' lies in the future so no time is added while the picture is taken.",
+ "coins": 16100, "crystals": 300, "pilot_xp": 9000, "stage_unlocked": 27, "selected_stage": 26,
+ "energy": 60, "energy_t": 0, "hints_on": false,
+ "patrol": {"stage": 26, "since": 4000000000, "stored_s": 7200.0, "store": {"coins": 188.0, "alloy": 6.0, "cell": 2.0}, "day": 99999}}

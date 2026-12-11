@@ -122,6 +122,8 @@ static func pack_bonus(amount: int, price: String) -> int:
 # Luna's crystal piles (store2 crystals_1..5): one crystal, a handful, a small pile, a big pile, a heap
 static func crystal_pile(n: int) -> Texture2D:
 	var k := 1 if n < 150 else (2 if n < 500 else (3 if n < 1000 else (4 if n < 2500 else 5)))
+	if n >= 8000 and ResourceLoader.exists("res://icons/crystals_6.png"):   # the biggest pack's own picture, once Luna has painted it (w1_store ask; until then it shares the heap)
+		k = 6
 	return UIKit.ic("crystals_%d" % k, "ui_crystal")
 
 # a fixed amount or price on a Store tile, in full with a thousands comma ("1,250", "18,500", "10,000"), so every pack
@@ -569,6 +571,8 @@ func _code_line() -> Control:
 
 # the key of tab i's scroll place (ScrollMemory)
 func _place_key(i: int) -> String:
+	if i == T_SUPPLIES and _supply_sub > 0:   # (each Supplies sub-tab keeps its own place)
+		return "store/supplies/%d" % _supply_sub
 	return "store/%s" % String(TAB_NAMES[i]).to_lower()
 
 # the TabPager's prepare: fill tab page i (first time: as it is; later: in place, the list where it was)
@@ -599,7 +603,7 @@ func _fill(how: String = "tap", dir: int = 0) -> void:
 		if tab == T_PODS:
 			call_deferred("_tips")
 		return
-	if how != "arrive" and how != "prep":
+	if how != "arrive" and how != "prep" and how != "sub":
 		var ks := KineticScroll.of(_page)
 		if ks != null:
 			ks.keep_across_refill()   # (the list stays where it is across the refill)
@@ -613,10 +617,14 @@ func _fill(how: String = "tap", dir: int = 0) -> void:
 		T_PODS: _fill_pods()
 		T_SUPPLIES: _fill_supplies()
 		T_LOOKS:
-			_page.add_child(_looks_head())
-			_fill_looks(_tile_grid("LooksGrid"), Skins.store_items(d))
+			_fill_looks(Skins.store_items(d))
 		T_CRYSTALS: _fill_crystals()
 		_: _fill_event()
+	if how == "sub":   # a sub-tab of Supplies was picked: its list opens at its top
+		var sks := KineticScroll.of(_page)
+		if sks != null:
+			sks.rekey(_place_key(tab))
+			sks.scroll_to(0.0, false)
 	_open_section()   # a link asked for a section of this page: open there
 	if how == "prep" or how == "refresh":
 		return
@@ -678,9 +686,15 @@ func _tab_seen() -> void:
 func _gift_strip() -> void:
 	_gift_btn = null   # (only today's cell, when there is one: never a cell freed by an earlier fill)
 	var view := Monthly.round_view(d)
+	# (w1_store, audit finding 10) NOTHING TO CLAIM = ONE SLIM LINE: today's gift taken and no 30-day prize waiting, the
+	# card folds to "Daily gifts · Day 4 of 30 ›" (still the door to the 30-day drawer), so the three pods stand on
+	# the first screen under the Recruit banner. It stands tall again the moment there is something to take.
+	if not bool(view.claimable) and Array(Monthly.state(d).owed).is_empty():
+		_page.add_child(_gift_line(view))
+		return
 	var card := Button.new()
 	card.name = "GiftCard"
-	card.custom_minimum_size = Vector2(0, 142)
+	card.custom_minimum_size = Vector2(0, GIFT_H)
 	card.focus_mode = Control.FOCUS_NONE
 	var gs := UIKit.glass(22.0)
 	for st in ["normal", "hover", "pressed", "disabled"]:
@@ -692,9 +706,9 @@ func _gift_strip() -> void:
 	v.set_anchors_preset(Control.PRESET_FULL_RECT)
 	v.offset_left = 16.0
 	v.offset_right = -16.0
-	v.offset_top = 12.0
-	v.offset_bottom = -14.0
-	v.add_theme_constant_override("separation", 10)
+	v.offset_top = 9.0
+	v.offset_bottom = -10.0
+	v.add_theme_constant_override("separation", 7)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var head := HBoxContainer.new()
 	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -710,13 +724,13 @@ func _gift_strip() -> void:
 	var ready: bool = bool(view.claimable)
 	# today first (it takes the page's gold when no pod FREE is ready), then a waiting prize, then the days ahead
 	var first: int = int(view.today) if int(view.today) >= 1 else 1
-	var today_cell := _gift_day(view, first, 78.0, ready and _gold_left and not _gold_pod)
+	var today_cell := _gift_day(view, first, GIFT_CELL, ready and _gold_left and not _gold_pod)
 	if ready and _gold_left and not _gold_pod:
 		_gold_left = false
 	var owed: Array = Monthly.state(d).owed
 	for mark in Monthly.MARKS:
 		if owed.has(mark) and shown < 2:
-			var pc := _gift_prize(int(mark), owed.count(mark), 78.0)
+			var pc := _gift_prize(int(mark), owed.count(mark), GIFT_CELL)
 			cells.add_child(pc)
 			shown += 1
 	cells.add_child(today_cell)
@@ -724,12 +738,53 @@ func _gift_strip() -> void:
 	shown += 1
 	var k := first + 1
 	while shown < 4:
-		cells.add_child(_gift_day(view, k, 78.0))
+		cells.add_child(_gift_day(view, k, GIFT_CELL))
 		k += 1
 		shown += 1
 	v.add_child(cells)
 	card.add_child(v)
 	_page.add_child(card)
+
+const GIFT_H := 124.0     # the gifts card while something waits (was 142: with the Recruit banner the third pod fell under the bar)
+const GIFT_CELL := 74.0
+const GIFT_LINE_H := 50.0
+
+# the gifts card folded to one line (nothing to claim now): a tap opens the 30-day drawer, as the card does
+func _gift_line(view: Dictionary) -> Button:
+	var b := Button.new()
+	b.name = "GiftCard"
+	b.set_meta("slim", true)
+	b.custom_minimum_size = Vector2(0, GIFT_LINE_H)
+	b.focus_mode = Control.FOCUS_NONE
+	var gs := UIKit.glass(18.0)
+	for st in ["normal", "hover", "pressed", "disabled"]:
+		b.add_theme_stylebox_override(st, gs)
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	var h := HBoxContainer.new()
+	h.set_anchors_preset(Control.PRESET_FULL_RECT)
+	h.offset_left = 16.0
+	h.offset_right = -16.0
+	h.add_theme_constant_override("separation", 10)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ic := TextureRect.new()
+	ic.texture = UIKit.ic("ic_gift")
+	ic.custom_minimum_size = Vector2(26, 26)
+	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(ic)
+	var t := UIKit.title("Daily gifts", 16, UIKit.TEXT)
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	t.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(t)
+	var day := UIKit.label("Day %d of %d  ›" % [clampi(maxi(int(view.today), 1), 1, Monthly.DAYS), Monthly.DAYS], 12, UIKit.CYAN)
+	day.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(day)
+	b.add_child(h)
+	b.pressed.connect(_gifts_drawer)
+	UIKit.press_fx(b)
+	return b
 
 # one day of the daily gifts (DailyGifts.day_cell: the drawing is shared with Home's new-day box, pn_home). Today's
 # cell, when its gift is ready, claims it (gold = the page's gold thing, else a gold edge, and it breathes); other
@@ -1467,40 +1522,88 @@ func _was_label(n: int) -> Label:
 # pack carries its first-buy bonus ("First time: +60, once") while crystals are sold. The Speed Pack is sold HERE ONLY
 # (7 Dec: it was in Supplies too, for 300 crystals), "Owned" once he has it. Without real purchases every tile says
 # "Coming soon" and a tap says so (the billing path will call deliver_pack / set the flag).
+# (w1_store, audit finding 6) IT IS THE MONEY PAGE: it has to look the most finished. Seven grey "Coming soon" buttons
+# are ONE calm band at the top while nothing is sold (the tiles carry no button until then; a tap still says why); the
+# six packs have names of their own, in the family of the coin packs (CRYSTAL_NAMES: display only, PACKS and every
+# price untouched); the Speed Pack is a wide card like the Starter Pack, so no tile stands alone on a row; the biggest
+# pack has its own picture as soon as Luna paints one (icons/crystals_6.png: crystal_pile looks for it).
+const CRYSTAL_NAMES := {60: "Crystal Shard", 330: "Crystal Handful", 720: "Crystal Stash", 1600: "Crystal Pile", 4500: "Crystal Hoard", 10000: "Crystal Vault"}
+const CRYSTAL_TILE_H := 150.0   # a pack tile without a price pill (before the Play release)
+
+static func crystal_name(amount: int) -> String:
+	return String(CRYSTAL_NAMES.get(amount, "Crystals"))
+
 func _fill_crystals() -> void:
 	var soon := func(): _toast("Opens with the Google Play release")
+	if not REAL_MONEY:
+		_page.add_child(_soon_band())
 	var g: GridContainer = null
+	var speed: Button = null
 	for p in PACKS:
 		var name: String = p[0]
 		if name.begins_with("Starter"):
-			var wide := _wide_card(UIKit.ic(Rewards.pack_pic("starter"), "starter"), name, _reward_row({"coins": 1500, "crystals": 100}), _pack_tag(String(p[2])))
+			var wide := _wide_card(UIKit.ic(Rewards.pack_pic("starter"), "starter"), name, _reward_row({"coins": 1500, "crystals": 100}), _pack_tag(String(p[2])) if REAL_MONEY else null)
 			wide.name = "StarterPack"
 			wide.pressed.connect(soon)
 			_page.add_child(wide)
 			continue
-		if g == null:
-			g = _tile_grid("CrystalPacks")
 		if name.begins_with("Speed"):
 			var owned := bool(d.get("speed_pack", false))
-			var sp := _tile_sq({"id": "SpeedPack", "tex": UIKit.ic("ic_energy", "ui_energy"), "name": "Speed Pack", "count": "x2",
-				"line": "Game speed, forever", "state": _state_pill("Owned", "plain", null, UIKit.SOFT) if owned else _pack_tag(String(p[2])), "dim": owned})
+			var sstate: Control = _state_pill("Owned", "plain", null, UIKit.SOFT) if owned else (_pack_tag(String(p[2])) if REAL_MONEY else null)
+			speed = _wide_card(UIKit.ic("ic_energy", "ui_energy"), "Speed Pack", _small("x2 game speed, forever"), sstate)
+			speed.name = "SpeedPack"
 			if owned:
-				sp.disabled = true
+				speed.disabled = true
+				var spic := speed.find_child("WidePic", true, false) as Control
+				if spic != null:
+					(spic.get_child(0) as CanvasItem).modulate = Color(0.5, 0.55, 0.68, 0.8)
 			else:
-				sp.pressed.connect(soon)
-			g.add_child(sp)
+				speed.pressed.connect(soon)
 			continue
+		if g == null:
+			g = _tile_grid("CrystalPacks")
 		var amount := pack_amount(name)
 		var bonus := first_bonus(d, amount) if first_shown() else 0
 		var line: Variant = ""
 		if bonus > 0:
 			line = UIKit.label("First time: +%s, once" % full_num(bonus), 11, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 			(line as Label).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # (the big packs take two lines, never cut)
-		var b := _tile_sq({"id": "Crystals%d" % amount, "tex": crystal_pile(amount), "name": "Crystals", "count": full_num(amount), "line": line, "state": _pack_tag(String(p[2]))})
+		var b := _tile_sq({"id": "Crystals%d" % amount, "tex": crystal_pile(amount), "name": crystal_name(amount), "count": full_num(amount), "line": line,
+			"state": _pack_tag(String(p[2])) if REAL_MONEY else null})
+		if not REAL_MONEY and bonus <= 0:
+			b.custom_minimum_size.y = CRYSTAL_TILE_H
 		b.pressed.connect(soon)
 		g.add_child(b)
-	if not REAL_MONEY:
-		_page.add_child(_small("Opens with the Google Play release"))
+	if speed != null:   # under the six packs, full width
+		_page.add_child(speed)
+
+# "Coming soon", once, for the whole tab (instead of on every tile)
+func _soon_band() -> Control:
+	var band := PanelContainer.new()
+	band.name = "SoonBand"
+	var sb := UIKit.glass(18.0)
+	sb.content_margin_left = 16
+	sb.content_margin_right = 16
+	sb.content_margin_top = 10
+	sb.content_margin_bottom = 10
+	band.add_theme_stylebox_override("panel", sb)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 12)
+	var ic := TextureRect.new()
+	ic.texture = UIKit.ic("ic_crystal", "ui_crystal")
+	ic.custom_minimum_size = Vector2(28, 28)
+	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(ic)
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_theme_constant_override("separation", 0)
+	v.add_child(UIKit.title("Coming soon", 16, UIKit.TEXT))
+	v.add_child(UIKit.label("Opens with the Google Play release", 12, UIKit.SOFT))
+	h.add_child(v)
+	band.add_child(h)
+	return band
 
 # ------------------------------------------------------------------ code (pop-up)
 func _code_popup() -> void:
@@ -1719,7 +1822,8 @@ func _fill_pods() -> void:
 	if big_beacon:
 		_page.add_child(_beacon_banner())
 	_gift_strip()
-	_page.add_child(UIKit.header("Supply pods"))
+	if not big_beacon:   # (w1_store, finding 10: under the Recruit banner the three pod cards follow at once: each says "Pod" itself, and the header's line is what the third pod needs to stand above the bar)
+		_page.add_child(UIKit.header("Supply pods"))
 	var mats := Materials.read(d)
 	for tier in CHEST_ORDER:
 		_page.add_child(_chest_card(String(tier), mats))
@@ -1749,7 +1853,9 @@ func _fill_stage_bundles() -> void:
 		t.pressed.connect(func(): _toast("Opens with the Google Play release"))   # (the billing path will call StageOffers.buy)
 		g.add_child(t)
 
-# ================================================================== SUPPLIES: ONE SCROLLING PAGE OF TIME-BOXED SECTIONS
+# ================================================================== SUPPLIES: THREE SUB-TABS (w1_store, 10 Dec: it was one scrolling page of the
+# seven sections below; they are grouped under Free & deals | Coins & Fuel | Parts now, see _fill_supplies. The section
+# names and what each sells are as listed here; only today's deals and the Season Pass still show an "Ends in" clock.)
 # SETTLED-2026-12-07.md: each section header says how long is left, as a duration ("Ends in 6 h 12 m"). In this order:
 #   Today       the free Daily Pack FIRST, the Daily Spin, today's three deals (Deals)          ends at 00:00 UTC
 #   This week   the free Weekly Pack (from stage 10)                                            ends with the event week
@@ -1762,35 +1868,126 @@ func _fill_stage_bundles() -> void:
 # shown ("supply_tab", captures): the page opens at that section's header.
 const SUPPLY_KINDS := ["Sale", "Week", "Month", "Coins", "Fuel", "Parts", "Special"]
 
+# THREE SUB-TABS, NO LONG SCROLL, NO HOLES (w1_store, audit finding 2; Rudy's menu rule: sub-tabs, not long scrolls).
+# The seven sections used to stand under each other on one page, three of them one tile alone in a three-wide grid.
+#   Free & deals   the free packs and the Daily Spin on ONE row (Daily, Spin, Weekly, Monthly: as many as are open,
+#                  sharing the row's width; the Daily Pack alone is one wide card), today's three deals with their
+#                  clock, then the Season Pass banner with the season's clock
+#   Coins & Fuel   the six coin packs, the Fuel top-up as one wide card
+#   Parts          the parts (three across), the special parts (four: two by two)
+# A link still asks for a section by its old name (SUPPLY_KINDS) or its place: the sub-tab that holds it opens
+# (SUPPLY_SUB) and the list stands at its header. What is sold, for how much and when is unchanged.
+const SUPPLY_SUB := {"Sale": 0, "Week": 0, "Month": 0, "Coins": 1, "Fuel": 1, "Parts": 2, "Special": 2}
+var _supply_sub := 0
+
+# the sections on sale today, in the old page's order (a link by place counts along these)
+func _supply_shown() -> Array:
+	var out: Array = ["Sale"]
+	if not free_locked(d, "pack_weekly"):
+		out.append("Week")
+	if not free_locked(d, "pack_monthly") or Season.open(d):
+		out.append("Month")
+	out.append("Coins")
+	if Energy.in_use(d):
+		out.append("Fuel")
+	if Unlocks.open(d, "workshop"):
+		out.append("Parts")
+	out.append("Special")
+	return out
+
+func _supply_sub_names() -> Array:
+	return ["Free & deals" if Deals.open(d) else "Free", "Coins & %s" % Energy.WORD if Energy.in_use(d) else "Coins", "Parts"]
+
 func _fill_supplies() -> void:
 	_clocks = []
+	for k in SUPPLY_KINDS:
+		_supply_heads.erase(k)
+	if _supply_kind == "" and _supply_tab > 0:   # a link by place: the section's name
+		var shown := _supply_shown()
+		_supply_kind = String(shown[clampi(_supply_tab, 0, shown.size() - 1)])
+	_supply_tab = 0
+	if SUPPLY_SUB.has(_supply_kind):
+		_supply_sub = int(SUPPLY_SUB[_supply_kind])
 	var crystals := int(d.get("crystals", 0))
-	# TODAY (LONGEVITY-MAP.md item 7: the day's Store things are one visit with one red dot)
-	_section("Sale", "Today", DAY_S)
-	var tg := _tile_grid("TodayFree")
-	tg.add_child(_pack_tile(PACKS_FREE[0]))
-	if Spin.open(d):   # (hidden until it opens: 2026-12-02)
-		var sq := _spin_tile()
-		tg.add_child(sq)
-		_new_here("spin", sq)
-		sq.pressed.connect(func(): _seen_here("spin"))
+	var subs := UIKit.sub_tabs(_supply_sub_names(), _supply_sub, func(i: int) -> void:
+		var was := _supply_sub
+		_supply_sub = i
+		_fill("sub", signi(i - was)), [bool(tab_dot_list(d)[T_SUPPLIES]), false, false])
+	subs.name = "SupplySubs"
+	_page.add_child(subs)
+	match _supply_sub:
+		0: _supplies_free()
+		1: _supplies_coins(crystals)
+		_: _supplies_parts(crystals)
+	# (review of w1_store) A LINK TO A SECTION THAT IS NOT OPEN YET LETS GO HERE: "Parts" before the Forge, the Weekly
+	# Pack before stage 17. Its sub-tab is open now, but it has no header for _open_section to find, so the link stayed
+	# set, and every later fill put this sub-tab back: no other sub-tab of Supplies could be picked any more.
+	if SUPPLY_SUB.has(_supply_kind) and not (_supply_heads.has(_supply_kind) and is_instance_valid(_supply_heads[_supply_kind])):
+		_supply_kind = ""
+
+# FREE & DEALS (LONGEVITY-MAP.md item 7: the day's Store things are one visit with one red dot)
+func _supplies_free() -> void:
+	var week := not free_locked(d, "pack_weekly")
+	var month := not free_locked(d, "pack_monthly")
+	var spin := Spin.open(d)   # (hidden until it opens: 2026-12-02)
+	var fh := _supply_head("Sale", "Free")
+	if week:
+		_supply_heads["Week"] = fh
+	if month:
+		_supply_heads["Month"] = fh
+	var n_free := 1 + (1 if spin else 0) + (1 if week else 0) + (1 if month else 0)
+	if n_free == 1:   # the Daily Pack alone: one wide card, never one tile beside two holes
+		var one := VBoxContainer.new()
+		one.name = "TodayFree"
+		one.add_child(_pack_tile(PACKS_FREE[0], true))
+		_page.add_child(one)
+	else:
+		var tg := _tile_grid("TodayFree")
+		tg.columns = n_free
+		tg.add_child(_pack_tile(PACKS_FREE[0]))
+		if spin:
+			var sq := _spin_tile()
+			tg.add_child(sq)
+			_new_here("spin", sq)
+			sq.pressed.connect(func(): _seen_here("spin"))
+		if week:
+			var wt := _pack_tile(PACKS_FREE[1])
+			tg.add_child(wt)
+			_new_here("packs", wt, true)
+		if month:
+			tg.add_child(_pack_tile(PACKS_FREE[2]))
 	if Deals.open(d):
-		_new_here("deals", _supply_heads.get("Sale", null), true)
-		for deal in Deals.today():
-			tg.add_child(_deal_tile(deal))
-	# THIS WEEK / THIS MONTH (the old Offers tab's Weekly and Monthly)
-	if not free_locked(d, "pack_weekly"):
-		var wh := _section("Week", "This week", WEEK_S)
-		_new_here("packs", wh, true)
-		_tile_grid("WeekGrid").add_child(_pack_tile(PACKS_FREE[1]))
-	var month_pack := not free_locked(d, "pack_monthly")
-	if month_pack or Season.open(d):
-		_section("Month", "This month", MONTH_S)
-		if Season.open(d):
-			_page.add_child(_season_banner())
-		if month_pack:
-			_tile_grid("MonthGrid").add_child(_pack_tile(PACKS_FREE[2]))
-	# COINS, FUEL, PARTS, SPECIAL PARTS
+		var clock := UIKit.label("Ends in " + dur_text(period_left_s(DAY_S)), 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_RIGHT)
+		clock.name = "SaleClock"
+		clock.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		_clocks.append([clock, DAY_S])
+		var dh := _supply_head("Deals", "Today's deals", clock)
+		_new_here("deals", dh, true)
+		var dg := _tile_grid("TodayDeals")
+		var deals: Array = Deals.today()
+		dg.columns = _cols_for(deals.size())
+		for deal in deals:
+			dg.add_child(_deal_tile(deal))
+	if Season.open(d):
+		var sb := _season_banner()
+		_page.add_child(sb)
+		_supply_heads["Month"] = sb
+	# what opens next here, as one quiet line (hide what is locked, tease one thing: Rudy 2 Dec)
+	var soon: Array = []
+	if not week:
+		soon.append([int(FREE_FROM.get("pack_weekly", 0)), "Weekly and Monthly Pack"])
+	if not spin:
+		soon.append([Spin.SPIN_FROM, "Daily Spin"])
+	if not Deals.open(d):
+		soon.append([Deals.DEALS_FROM, "Today's deals"])
+	soon.sort_custom(func(a: Array, b: Array) -> bool: return int(a[0]) < int(b[0]))
+	if not soon.is_empty():
+		var tease := UIKit.locked_chip_row("Stage %d" % int(soon[0][0]), String(soon[0][1]))
+		tease.name = "SupplyNext"
+		_page.add_child(tease)
+
+# COINS & FUEL
+func _supplies_coins(crystals: int) -> void:
 	_section("Coins", "Coins")
 	var cg := _tile_grid("CoinPacks")
 	for o in OFFERS:
@@ -1803,16 +2000,30 @@ func _fill_supplies() -> void:
 	if Energy.in_use(d):   # (review 7 Dec: not sold while nothing costs fuel yet, like Home's counter)
 		_section("Fuel", Energy.WORD)   # (Rudy's 7 Dec note 13)
 		var have := Energy.update(d)
-		var fw := _tile_sq({"id": "FuelRefill", "tex": load("res://icons/ic_bolt.svg"), "name": Energy.WORD, "count": "+%d" % Energy.REFILL,
-			"line": "%d / %d" % [have, Energy.MAX], "state": _price_pill(Energy.REFILL_PRICE, crystals >= Energy.REFILL_PRICE)})
+		var line := _small("You have %d / %d" % [have, Energy.MAX])
+		var fw := _wide_card(load("res://icons/ic_bolt.svg"), "+%d %s" % [Energy.REFILL, Energy.WORD], line, _price_pill(Energy.REFILL_PRICE, crystals >= Energy.REFILL_PRICE))
+		fw.name = "FuelRefill"
 		fw.pressed.connect(_buy_fuel)
-		_tile_grid("FuelGrid").add_child(fw)
+		_page.add_child(fw)
+
+# PARTS
+func _supplies_parts(crystals: int) -> void:
 	if Unlocks.open(d, "workshop"):   # parts once the Workshop is open
 		var ph := _section("Parts", "Parts")
 		_new_here("parts", ph, true)
 		_fill_part_grid(PART_DEALS, crystals)
 	_section("Special", "Special parts")
 	_fill_part_grid(SPECIALTY, crystals)
+
+# how many tiles across leave no hole: threes when they divide, four as two by two, two as halves, one whole
+static func _cols_for(n: int) -> int:
+	if n <= 0 or n % TILE_COLS == 0:
+		return TILE_COLS
+	if n == 4 or n == 2:
+		return 2
+	if n == 1:
+		return 1
+	return TILE_COLS
 
 # a section's header, remembered by name (where a link scrolls to); `period` > 0 = a time-boxed section with its
 # "Ends in" clock at the right (the time left of the day, the event week or the season's 30 days, all at 00:00 UTC)
@@ -1850,13 +2061,7 @@ static func sale_left_s() -> int:
 
 # a link asked for a section: open the page there (by name, or by its place among the Supplies sections shown)
 func _open_section() -> void:
-	var want := ""
-	if _supply_kind != "":
-		want = _supply_kind
-	elif _supply_tab > 0 and tab == T_SUPPLIES:
-		var shown: Array = SUPPLY_KINDS.filter(func(k): return _supply_heads.has(k) and is_instance_valid(_supply_heads[k]))
-		if not shown.is_empty():
-			want = String(shown[clampi(_supply_tab, 0, shown.size() - 1)])
+	var want := _supply_kind   # (a link by place was turned into its name by _fill_supplies, which also opened its sub-tab)
 	if want == "" or not _supply_heads.has(want) or not is_instance_valid(_supply_heads[want]):
 		return
 	var h: Control = _supply_heads[want]
@@ -1864,6 +2069,8 @@ func _open_section() -> void:
 		return
 	_supply_kind = ""
 	_supply_tab = 0
+	if h.get_index() <= 1:   # the first section under the sub-tab row: the list opens at its top, the sub-tabs in view
+		return
 	_scroll_to_section(want, tab)
 
 # open tab `on`'s list at a section's header (once it is laid out)
@@ -1898,13 +2105,31 @@ func _scroll_to_section(key: String, on: int = T_SUPPLIES) -> void:
 
 # a free pack (Daily / Weekly / Monthly): FREE (the page's first ready FREE is gold), "Claimed" once taken this period;
 # the "?" shows what is inside
-func _pack_tile(p: Dictionary) -> Button:
+# (`wide`: the same pack as one wide card, when it is the only free thing on its row: w1_store, finding 2)
+func _pack_tile(p: Dictionary, wide: bool = false) -> Button:
 	var left_s := free_left_s(d, "pack_" + String(p.id), int(p.every))
 	var per := String({DAY_S: "today", WEEK_S: "this week", MONTH_S: "this month"}.get(period_s(int(p.every)), "today"))
 	var got := resolve(d, p.free)
-	var b := _tile_sq({"id": "Pack_" + String(p.id), "tex": UIKit.ic(Rewards.pack_pic(String(p.id)), "ic_pack"), "name": String(p.name),
-		"line": limit_text(1 if left_s == 0 else 0, 1, per), "peek": got, "dim": left_s > 0,
-		"state": _state_pill("FREE", "free") if left_s == 0 else _state_pill("Claimed", "plain", null, UIKit.SOFT)})
+	var state := _state_pill("FREE", "free") if left_s == 0 else _state_pill("Claimed", "plain", null, UIKit.SOFT)
+	var b: Button
+	if wide:
+		b = _wide_card(UIKit.ic(Rewards.pack_pic(String(p.id)), "ic_pack"), String(p.name), _small(limit_text(1 if left_s == 0 else 0, 1, per)), state)
+		b.name = "Pack_" + String(p.id)
+		var wpic := b.find_child("WidePic", true, false) as Control
+		if wpic != null:
+			if left_s > 0:
+				(wpic.get_child(0) as CanvasItem).modulate = Color(0.5, 0.55, 0.68, 0.8)
+			var q := _peek_button(got)   # (what is inside, as on the tile)
+			q.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+			q.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+			q.offset_left = -PEEK_HIT + 6.0
+			q.offset_right = 6.0
+			q.offset_top = -6.0
+			q.offset_bottom = PEEK_HIT - 6.0
+			wpic.add_child(q)
+	else:
+		b = _tile_sq({"id": "Pack_" + String(p.id), "tex": UIKit.ic(Rewards.pack_pic(String(p.id)), "ic_pack"), "name": String(p.name),
+			"line": limit_text(1 if left_s == 0 else 0, 1, per), "peek": got, "dim": left_s > 0, "state": state})
 	var pk: Dictionary = p
 	b.pressed.connect(func():
 		d = Progress.read()
@@ -1992,7 +2217,17 @@ func _deal_tile(deal: Dictionary) -> Button:
 # track live on its own page; rewards waiting show as CLAIM (this tab's dot, tab_dot_list).
 func _season_banner() -> Button:
 	var claim := Season.claimable(d)
-	var line := _small("Tier %d of %d  ·  %s" % [Season.tier(d), Season.TIERS, Season.name_of()])
+	# (w1_store: the banner stands without a "This month" header now, so the season's clock is its second line)
+	var line := VBoxContainer.new()
+	line.add_theme_constant_override("separation", 2)
+	var l1 := _small("Tier %d of %d  ·  %s" % [Season.tier(d), Season.TIERS, Season.name_of()])
+	l1.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	line.add_child(l1)
+	var clock := _small("Ends in " + dur_text(period_left_s(MONTH_S)))
+	clock.name = "ClockMonth"
+	clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_clocks.append([clock, MONTH_S])
+	line.add_child(clock)
 	var w := _wide_card(UIKit.ic("tab_trophies", "ic_rank"), "Season Pass", line,
 		_state_pill("CLAIM", "free") if claim else _state_pill("Open", "plain", null, UIKit.TEXT))
 	w.name = "SeasonPass"
@@ -2026,6 +2261,7 @@ static func coin_pile(coins: int) -> int:
 # Supplies > Parts / Special parts: a part (or material) a tile ("ess" = the essence the picked planet is weak to)
 func _fill_part_grid(list: Array, crystals: int) -> void:
 	var sg := _tile_grid()
+	sg.columns = _cols_for(list.size())   # (four special parts stand two by two: no tile alone on a row)
 	var have := Parts.read(d)
 	for item in list:
 		var deal: Dictionary = item
@@ -2038,7 +2274,8 @@ func _fill_part_grid(list: Array, crystals: int) -> void:
 		sg.add_child(sb)
 
 # one wide card: the picture left, the name and a line under it, the state pill (price) right. The whole card is the
-# button. Showcase things only (SETTLED-2026-12-07.md): the Starter Pack (Crystals) and the Season Pass (Supplies).
+# button. Showcase things (SETTLED-2026-12-07.md: the Starter Pack, the Season Pass) and, since w1_store, anything that
+# would stand alone on a row of tiles: the Speed Pack, the Fuel top-up, the Daily Pack while it is the only free thing.
 func _wide_card(tex: Texture2D, title_text: String, line: Control, state: Control) -> Button:
 	var wide := _square()
 	wide.custom_minimum_size = Vector2(0, 112)
@@ -2052,6 +2289,7 @@ func _wide_card(tex: Texture2D, title_text: String, line: Control, state: Contro
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var pic := _floating(tex, 88.0, 0.0)
 	pic.custom_minimum_size = Vector2(96, 88)
+	pic.name = "WidePic"
 	h.add_child(pic)
 	var tv := VBoxContainer.new()
 	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -2067,9 +2305,10 @@ func _wide_card(tex: Texture2D, title_text: String, line: Control, state: Contro
 			(line as BoxContainer).alignment = BoxContainer.ALIGNMENT_BEGIN
 		tv.add_child(line)
 	h.add_child(tv)
-	state.custom_minimum_size = Vector2(92, 40)
-	state.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	h.add_child(state)
+	if state != null:   # (no pill: a thing that cannot be bought yet, the Crystals tab before the Play release)
+		state.custom_minimum_size = Vector2(92, 40)
+		state.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(state)
 	wide.add_child(h)
 	return wide
 
@@ -2333,17 +2572,147 @@ static func _pod_col(tier: String) -> Color:   # the light of a pod's tier on it
 # LOOKS (skins.gd; Rudy 2026-12-02: skins and colourways): every painted look on sale, a tile each (its picture, the
 # hero, the look's name, the crystal price or Owned). Cosmetic only: a look changes no number. A tile opens the look's
 # PREVIEW SHEET here (SETTLED-2026-12-07.md: buy in place, no jump to the Heroes page).
-func _fill_looks(g: GridContainer, items: Array) -> void:
+# (w1_store, audit finding 7) THE WARDROBE. Customisation is a pillar, and this is its shop window: it was two tiles
+# 145 wide (the hero 90 px tall) on an empty page. Each look is a tall card now, two across: the look's showcase POSE
+# (Skins.tile_path: Luna's pose, already cut for every look) standing on a lit floor in the look's own colour
+# (LookStage: light and a floor only, her picture is placed and scaled), the look's name as the title, the hero small
+# over it, ONE pill (the price, Owned, or Worn). An odd last look takes the whole width, so no card stands beside a
+# hole. A tap opens the look's preview sheet (buy or wear in place, SETTLED-2026-12-07.md). Prices: Skins, untouched.
+const LOOK_CARD_H := 312.0
+const LOOK_CARD_TALL := 380.0   # one row of looks only: the cards take more of the page
+const LOOK_WIDE_H := 208.0
+const LOOK_FOOT := 92.0         # the words and the pill at a card's foot
+
+func _fill_looks(items: Array) -> void:
+	_page.add_child(_looks_head(items))
 	var crystals := int(d.get("crystals", 0))
-	for it in items:
-		var x: Dictionary = it
-		var hid := String(x.hero)
-		var key := String(x.key)
-		var owned: bool = bool(x.owned)
-		var b := _tile_sq({"id": "LookItem_%s_%s" % [hid, key.replace("/", "_")], "tex": _look_tex(hid, key), "name": String(Heroes.ROSTER[hid].name),
-			"line": String(x.name), "state": _state_pill("Owned", "plain", null, UIKit.SOFT) if owned else _price_pill(int(x.price), crystals >= int(x.price))})
-		b.pressed.connect(func(): _look_sheet(hid, key))   # (an owned one opens too: to wear it)
-		g.add_child(b)
+	var n := items.size()
+	var g := _tile_grid("LooksGrid")
+	g.columns = 2
+	for i in n:
+		var x: Dictionary = items[i]
+		var wide: bool = n % 2 == 1 and i == n - 1
+		var card := _look_card(x, crystals, wide, LOOK_CARD_TALL if n <= 2 else LOOK_CARD_H)
+		if wide:
+			_page.add_child(card)
+		else:
+			g.add_child(card)
+	if g.get_child_count() == 0:
+		g.queue_free()
+	# what is still to come: the looks of heroes he has not recruited yet, as one quiet line (never a wall of padlocks)
+	var more := 0
+	for hid in Heroes.pool():
+		if Heroes.unlocked(d, String(hid)):
+			continue
+		for e in Skins.looks(String(hid)):
+			var all: Array = [e]
+			all.append_array(Array((e as Dictionary).get("cws", [])))
+			for one in all:
+				if String((one as Dictionary).get("source", "")) == "store":
+					more += 1
+	if more > 0:
+		var tease := UIKit.locked_chip_row("New heroes", "%d more look%s" % [more, "" if more == 1 else "s"])
+		tease.name = "LooksMore"
+		_page.add_child(tease)
+
+# one look in the wardrobe (wide = the odd last one, across the page: the pose left, the words right)
+func _look_card(x: Dictionary, crystals: int, wide: bool, tall: float) -> Button:
+	var hid := String(x.hero)
+	var key := String(x.key)
+	var owned: bool = bool(x.owned)
+	var worn: bool = owned and Skins.equipped(d, hid) == key
+	var b := _square()
+	b.name = "LookItem_%s_%s" % [hid, key.replace("/", "_")]
+	b.custom_minimum_size = Vector2(0, LOOK_WIDE_H if wide else tall)
+	b.clip_contents = true
+	var stage := LookStage.new()
+	stage.name = "Stage"
+	stage.tex = _look_tex(hid, key)
+	stage.col = Skins.swatch(hid, key)
+	stage.wide = wide
+	stage.set_anchors_preset(Control.PRESET_FULL_RECT)
+	b.add_child(stage)
+	var v := VBoxContainer.new()
+	v.name = "Words"
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_theme_constant_override("separation", 2)
+	if wide:
+		v.set_anchors_preset(Control.PRESET_FULL_RECT)
+		v.anchor_left = LookStage.WIDE_SPLIT
+		v.offset_left = 4.0
+		v.offset_right = -16.0
+		v.offset_top = 14.0
+		v.offset_bottom = -14.0
+		v.alignment = BoxContainer.ALIGNMENT_CENTER
+	else:
+		v.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+		v.offset_left = 10.0
+		v.offset_right = -10.0
+		v.offset_top = -LOOK_FOOT
+		v.offset_bottom = -10.0
+		v.alignment = BoxContainer.ALIGNMENT_END
+	var who := UIKit.label(String(Heroes.ROSTER[hid].name), 11, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+	who.name = "Hero"
+	v.add_child(who)
+	var nm := UIKit.title(String(x.name), 16, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	nm.name = "LookName"
+	UIKit.fit(nm)
+	v.add_child(nm)
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(0, 4)
+	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(gap)
+	var pill: PanelContainer
+	if worn:
+		pill = _state_pill("Worn", "plain", null, UIKit.CYAN)
+	elif owned:
+		pill = _state_pill("Owned", "plain", null, UIKit.SOFT)
+	else:
+		pill = _price_pill(int(x.price), crystals >= int(x.price))
+	pill.name = "LookPill"
+	v.add_child(pill)
+	b.add_child(v)
+	b.pressed.connect(func(): _look_sheet(hid, key))   # (an owned one opens too: to wear it)
+	return b
+
+# THE STAGE A LOOK STANDS ON: a soft light in the look's colour behind it and a lit floor under its feet; the pose
+# itself is Luna's picture, scaled to the card and stood on the floor (nothing of it is drawn here)
+class LookStage extends Control:
+	const WIDE_SPLIT := 0.44   # a wide card: the pose keeps this share of the width, the words the rest
+	var tex: Texture2D
+	var col := Color(0.4, 0.8, 1.0)
+	var wide := false
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		resized.connect(queue_redraw)
+	# the room the pose has (the card without its words)
+	func room() -> Rect2:
+		if wide:
+			return Rect2(8.0, 10.0, size.x * WIDE_SPLIT - 8.0, size.y - 20.0)
+		return Rect2(8.0, 10.0, size.x - 16.0, size.y - 10.0 - LOOK_FOOT)
+	func _draw() -> void:
+		var r := room()
+		if r.size.x <= 8.0 or r.size.y <= 8.0:
+			return
+		var floor_w := minf(r.size.x * 0.72, r.size.y * 0.8)
+		var fc := Vector2(r.get_center().x, r.end.y - floor_w * 0.13)
+		Backdrop.soft_glow(self, Vector2(fc.x, r.position.y + r.size.y * 0.46), minf(r.size.x, r.size.y) * 0.62, Color(col, 0.34))
+		var top := PackedVector2Array()
+		var rim := PackedVector2Array()
+		for k in 33:
+			var a := TAU * float(k) / 32.0
+			top.append(fc + Vector2(cos(a) * floor_w * 0.5, sin(a) * floor_w * 0.11))
+			rim.append(fc + Vector2(cos(a) * floor_w * 0.5, sin(a) * floor_w * 0.11 + floor_w * 0.03))
+		draw_colored_polygon(rim, Color(0.02, 0.04, 0.08))
+		draw_colored_polygon(top, Color(0.08, 0.12, 0.19))
+		draw_polyline(top, Color(col, 0.7), 1.4, true)
+		Backdrop.soft_glow(self, fc, floor_w * 0.36, Color(col, 0.24))
+		if tex == null:
+			return
+		var ts := Vector2(tex.get_size())
+		var k2 := minf(r.size.x / ts.x, (fc.y + floor_w * 0.04 - r.position.y) / ts.y)
+		var sz := ts * k2
+		draw_texture_rect(tex, Rect2(fc.x - sz.x * 0.5, fc.y + floor_w * 0.04 - sz.y, sz.x, sz.y), false)
 
 func _look_tex(hid: String, key: String) -> Texture2D:
 	var tp := Skins.tile_path(hid, key)
@@ -2407,14 +2776,28 @@ func _wear_look(hid: String, key: String) -> void:
 	_fill()
 
 # the Looks tab's head: the rule in one line, and the Look Shards he holds (a tap: where they come from)
-func _looks_head() -> Control:
+func _looks_head(items: Array = []) -> Control:
 	var row := HBoxContainer.new()
 	row.name = "LooksHead"
 	row.add_theme_constant_override("separation", 8)
-	var rl := UIKit.label(Skins.RULE_TEXT, 12, UIKit.SOFT)
-	rl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	rl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(rl)
+	var tv := VBoxContainer.new()
+	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	tv.add_theme_constant_override("separation", 0)
+	var mine := 0
+	for it in items:
+		mine += 1 if bool((it as Dictionary).get("owned", false)) else 0
+	var th := HBoxContainer.new()
+	th.add_theme_constant_override("separation", 8)
+	th.add_child(UIKit.title("Wardrobe", 18, UIKit.TEXT))
+	if not items.is_empty():
+		var cnt := UIKit.label("%d / %d yours" % [mine, items.size()], 12, UIKit.SOFT)
+		cnt.name = "LooksCount"
+		cnt.size_flags_vertical = Control.SIZE_SHRINK_END
+		th.add_child(cnt)
+	tv.add_child(th)
+	tv.add_child(UIKit.label(Skins.RULE_TEXT, 12, UIKit.SOFT))
+	row.add_child(tv)
 	var wb := Button.new()
 	wb.name = "LookShards"
 	wb.focus_mode = Control.FOCUS_NONE
@@ -2474,7 +2857,8 @@ func _beacon_link() -> Button:
 # count badge, as on Home). A tap opens the Recruit page (beacon_page.gd: the opening, the odds, the history, every
 # price: nothing of fair.gd is shown or changed here). It shows from the stage the beacon stands on Home
 # (BeaconPage.home_open: stage 11, the first-hour ladder); before that the old small link keeps its place below the pods.
-const BANNER_H := 210.0   # (448 wide on a phone: the cut below, whole)
+const BANNER_H := 150.0   # (w1_store, audit finding 10: was 210, and only one and a half pods fitted under it. At 150 her picture keeps its whole height, 320 wide at the card's right; the words stand on the card's own dark at its left)
+const BANNER_PROP := Vector2(0.6, 0.62)   # the beacon's box on the disc, as shares of the banner's height
 func _beacon_banner() -> Button:
 	var held := BeaconPage.held_all(d)
 	var b := Button.new()
@@ -2495,7 +2879,7 @@ func _beacon_banner() -> Button:
 		if not is_instance_valid(prop) or not is_instance_valid(art):
 			return
 		var pr: Rect2 = art.pic_rect()
-		var box := Vector2(BANNER_H * 0.6, BANNER_H * 0.62)
+		var box := BANNER_PROP * BANNER_H
 		prop.size = box
 		prop.position = Vector2(pr.position.x + pr.size.x * BeaconBanner.STAND.x - box.x * 0.5, pr.size.y * BeaconBanner.STAND.y - box.y).round()
 	b.resized.connect(place)
@@ -2504,9 +2888,9 @@ func _beacon_banner() -> Button:
 	var v := VBoxContainer.new()
 	v.set_anchors_preset(Control.PRESET_FULL_RECT)
 	v.offset_left = 18.0
-	v.offset_top = 16.0
+	v.offset_top = 14.0
 	v.offset_right = -18.0
-	v.offset_bottom = -14.0
+	v.offset_bottom = -12.0
 	v.add_theme_constant_override("separation", 2)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var t := UIKit.title("RECRUIT", 26, UIKit.TEXT)
