@@ -152,3 +152,22 @@ bare number so the map stays calm.
    bursting out of the base's core, in the cyan of the shield, readable at 15 px. It drops in front of "Pulse wait
    -3%" on the Drone card with no code change (the words stand alone until then).
 2. Nothing else: no finding of this batch needed a new painting.
+
+## Review (10 Dec, a second pair of eyes; branch `review-w1_prep`; the full account is REVIEW-rv_w1_prep.md)
+
+Verdict: **good to merge.**
+
+- **Nothing paid or granted changed.** The whole diff was read; the only table touched is the Forge's four group
+  names. The locked files are untouched. A new tool, `tools/dev/rv_w1_prep_pay.gd`, pressed the real buttons (weapon
+  UPGRADE, mastery, chip BUY, CHART, research START, drone LEVEL UP / ASCEND / UNLOCK, Forge refine and craft) on a
+  test save with main's code and with this branch: the save changed by the same values both times.
+- **Fast taps:** `tools/dev/rv_w1_prep_taps.gd` double- and triple-taps the nine new controls with real touches:
+  9 of 9 fine (nothing paid twice, never two sheets, the Forge strip and its list stay in step).
+- **The look:** own before/after pictures of every changed page (early, rich, veteran and short-of-coins saves, 480
+  wide and at 864 pixels, Reduce motion) in `captures_review/rv_w1_prep/`. Every page is clearly better; nothing is
+  cut off or crowded.
+- **Two small fixes:** on the mastery sheet the line about what a reset gives back now stands under its button (it
+  stood above it); with Reduce motion on, a weapon upgrade no longer runs the line of light across the picture.
+- **Smoke:** SMOKE OK with 4 more checks (`rv_w1_prep:`). **Long check:** see REVIEW-rv_w1_prep.md, last section.
+- Left as it was: the chassis UNLOCK button stays gold when you are short (a press offers the crystal price, as
+  before). For Rudy: the two-tab Forge and the quieter Star Chart dot are his to confirm.

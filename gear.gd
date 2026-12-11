@@ -5844,7 +5844,7 @@ func _weapons_screen(old: Control = null) -> void:
 	if _ws_fx == "swap":   # a weapon just came to hand: it fades in
 		ws.intro = 1.0
 		ws._cool = 0.18
-	elif _ws_fx == "upgrade":
+	elif _ws_fx == "upgrade" and not Motion.reduced:   # (review of w1_prep: under Reduce motion no line of light runs across the picture; the glow in his colour is the answer)
 		ws.sweep = 0.0
 	if _chip_pop >= 0:   # a chip just went in: the next shot is the one that shows it
 		ws._n = 3
@@ -6083,7 +6083,6 @@ func _weapon_info(wlayer: Control, hid: String, eq: String) -> void:
 		var rnote := UIKit.label("You get its coins and parts back. Mastery stays.", 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
 		rnote.name = "ResetNote"
 		rnote.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		v.add_child(rnote)
 		rb.pressed.connect(func():
 			var lines: Array = ["%s coins" % UIKit.num(int(back.coins))]
 			for k in back.parts:
@@ -6099,6 +6098,7 @@ func _weapon_info(wlayer: Control, hid: String, eq: String) -> void:
 			_select(selected_slot)
 			_weapons_screen(wlayer))
 		v.add_child(rb)
+		v.add_child(rnote)   # (review of w1_prep: UNDER its button, as the comment says; above it, it read as a line about the five steps)
 
 # ------------------------------------------------------------------ Workshop > CRAFT (materials.gd, dev189)
 # Rudy's crafting bench: what you own, then one card per recipe (what it makes, what it needs

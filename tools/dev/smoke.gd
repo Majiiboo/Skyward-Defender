@@ -314,6 +314,7 @@ func _initialize() -> void:
 	_check_rv_pn_home()   # (the review of pn_home)
 	# ---- W1_PREP: the preparation pages (REVIEW-w1_prep.md) ----
 	await _check_w1_prep()
+	_check_rv_w1_prep()   # (the review of w1_prep)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -19698,3 +19699,39 @@ func _check_w1_prep() -> void:
 	DevTools.on = dev0
 	print("w1_prep: checked (%d failures)" % [fails - f0])
 # ==== END W1_PREP ====
+
+# ==== RV_W1_PREP (10 Dec, the review of w1_prep; REVIEW-rv_w1_prep.md) ====
+func _check_rv_w1_prep() -> void:
+	var f0 := fails
+	# the mastery sheet: the line about what a reset gives back stands UNDER its button (above it, it read as a line about the steps)
+	var gsrc := FileAccess.get_file_as_string("res://gear.gd")
+	_expect(gsrc.contains("v.add_child(rb)\n\t\tv.add_child(rnote)") and gsrc.count("v.add_child(rnote)") == 1, "rv_w1_prep: the reset note is added once, right under the Reset button")
+	# the Forge's two tabs lose no recipe: every recipe sits in exactly one group (its name is what a READY NOW card says the part is for)
+	var groups: Array = load("res://forge.gd").GROUPS
+	var seen := {}
+	var twice := false
+	for g in groups:
+		for id in g[1]:
+			twice = twice or seen.has(String(id))
+			seen[String(id)] = true
+	var all_in := true
+	for r in Materials.RECIPES:
+		all_in = all_in and seen.has(String(r.id))
+	_expect(all_in and not twice and groups.size() == 4, "rv_w1_prep: every Forge recipe is in exactly one group of the Craft tab (%d ids)" % seen.size())
+	# the drone's damage a second counts the bolts the fight fires: two for every gun but the beam and the missile (battle.gd, read only)
+	var bolts: Dictionary = load("res://drone_tab.gd").BOLTS
+	var bsrc := FileAccess.get_file_as_string("res://battle.gd")
+	var bolts_ok: bool = bsrc.contains("match String(_drone.pod):") and bsrc.contains("for s in [-1.0, 1.0]:")
+	for pid in DroneData.PODS:
+		if float(DroneData.PODS[pid].every) > 0.0:
+			bolts_ok = bolts_ok and int(bolts.get(pid, 1)) == (1 if String(pid) in ["beam", "missile"] else 2)
+	_expect(bolts_ok, "rv_w1_prep: the drone page's bolts a volley match the fight's (two for the Twin Blaster, one for the beam and the missile)")
+	# a price button that is off and short marks its number; an affordable one is lit
+	var off_b := TabKit.price_btn("BUY", 800, true, true)
+	var on_b := TabKit.price_btn("BUY", 800)
+	_expect(off_b.disabled and (off_b.get_meta("cost") as Label).has_meta("short") and not on_b.disabled and not (on_b.get_meta("cost") as Label).has_meta("short"),
+		"rv_w1_prep: a price button short of coins is dark and marks its number; an affordable one is lit")
+	off_b.free()
+	on_b.free()
+	print("rv_w1_prep: checked (%d failures)" % [fails - f0])
+# ==== END RV_W1_PREP ====
