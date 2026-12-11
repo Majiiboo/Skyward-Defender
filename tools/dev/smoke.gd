@@ -23873,6 +23873,8 @@ func _check_fresh() -> void:
 		var line := w1.get_node_or_null("Line") as Control
 		_expect(card.size != Vector2.ZERO and line != null and line.visible and not line.get_global_rect().intersects(card) and line.get_global_rect().position.y > card.end.y,
 			"fresh 2: 'Your base awaits' stands clear of the stage card, beside the hand (line %s, card %s)" % [str(line.get_global_rect()) if line != null else "-", str(card)])
+		_expect(line != null and line.get_global_rect().end.y <= hole.position.y - 2.0,
+			"rv_fresh: the line's foot stands over the lit button, clear of the FIGHT word above the bar (line %s, hole %s)" % [str(line.get_global_rect()) if line != null else "-", str(hole)])
 		var nxt: Control = hub1.get("_next_slot")
 		_expect(nxt != null and not _texts_of(nxt).contains("Slot 2"), "fresh 9: no 'New base slot: Slot 2' while slot 1 is still empty (%s)" % (_texts_of(nxt) if nxt != null else "-"))
 	await _v4_free(d1)

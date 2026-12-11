@@ -388,12 +388,13 @@ func _lay(hole: Rect2, dim_on: bool) -> void:
 		if hand_above and _hand != null and hole.get_center().y > h * 0.5 and hole.size.x < WIDE_HOLE:
 			var hsz := _hand_size()
 			var hl := _hand_tip_x(hole) - hsz.x * _tip.x
-			var hy := hole.position.y + minf(12.0, hole.size.y * 0.3) - hsz.y * 0.5 - 6.0   # the hand's middle (at rest)
 			var sx := hl + hsz.x + 10.0
 			if sx + ls.x > w - 10.0:
 				sx = hl - 10.0 - ls.x
 			if sx >= 10.0:
-				lpos = Vector2(sx, maxf(hy - ls.y * 0.5, 8.0))
+				# (rv_fresh) its foot just over the lit button, beside the hand's lower half: level with the hand's middle it
+				# lay across the lower half of the dimmed FIGHT word above the bar (two things in one place again)
+				lpos = Vector2(sx, maxf(hole.position.y - ls.y - 6.0, 8.0))
 		# (review 2) a host may name a rect the words must stand clear of (walk_clear): the last line, "Your base fights
 		# with you", lay across Home's stage card, on its Enemies row: two things in one place. It stands over the card.
 		if host != null and is_instance_valid(host) and host.has_method("walk_clear"):
