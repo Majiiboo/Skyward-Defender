@@ -268,6 +268,7 @@ func _arrived() -> void:
 		_height_from([_target] as Array[int])
 	if _settled_on != _target:
 		_settled_on = _target
+		Sfx.play("tab_settle")   # (w1_motion: a named hook, silent until the sound pass makes it)
 		Haptic.tick()
 
 # fit_height: the pages the pager's height is taken from. Set in the frame a finger acts (a tap, a grab, a release)

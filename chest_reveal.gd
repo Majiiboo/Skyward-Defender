@@ -1,5 +1,6 @@
 class_name ChestReveal
 extends RefCounted
+const MT := preload("res://motion.gd")   # the Motion autoload's script: its tokens (the node itself through UIKit.mo())
 # THE BIG ONE: OPENING A SUPPLY POD. The same opening for a Store pod, Open 10, the Home pod, a pod won
 # from a mode / quest / season, and the campaign star chest (the pod pictures with a gold star badge):
 #
@@ -72,6 +73,8 @@ const T_RISE := 0.28      # a show-off card lifting out of the stack
 const T_FLIP := 0.24
 const T_LEAVE := 0.24     # a turned card sliding into the tray
 const T_SUM := 0.32       # the tray becoming the summary sheet
+const COLLECT_LIFT := 56.0   # COLLECT: each prize lifts this far off the sheet (its time and stagger are motion.gd's tokens)
+const COLLECT_SMALL := 0.6   # ... and shrinks to this as it goes
 const LINGER := 0.45      # a plain card stays face up this long when nobody taps
 const LINGER_FAST := 0.2  # ... in a long run (Open 10, or more than six cards)
 const HOLD_SHOW := {3: 0.3, 4: 0.6, 5: 0.6}       # by rarity rank (3 Epic, 4 Legendary, 5 Mythic): the tremble before the flip
@@ -260,6 +263,7 @@ class Opening extends Control:
 	var skipped := false
 	var closing := false
 	var frozen := false
+	var collect_t := -1.0     # seconds since COLLECT was pressed (-1: not yet): the prizes lift away (_close, _apply_cards)
 	var shake := 0.0
 	var sparks: Array = []
 	var dust_t := -1.0
@@ -304,7 +308,7 @@ class Opening extends Control:
 		dim.pressed.connect(_tap)
 		set_meta("back", _on_back)   # the phone's Back skips to the summary, then closes (app_guard.gd; night round 4)
 		modulate.a = 0.0
-		create_tween().tween_property(self, "modulate:a", 1.0, 0.14)
+		UIKit.mo().fade_to(self, 1.0, MT.T_SELECT)   # (w1_motion: a token; it was 0.14)
 		n = items.size()
 		var count := int(opts.get("count", 1))
 		fast = n > 6 or count > 1
@@ -675,8 +679,28 @@ class Opening extends Control:
 				pairs.append([items[i], sum_slots[i]])
 		var hst := host
 		var cb: Callable = Dictionary(opts.get("again", {})).get("call", Callable()) if again else on_close
+		# (w1_motion, 10 Dec; AUDIT-au_motion.md "the pod opening's last beat: COLLECT just closes".) COLLECT LANDS:
+		# the phone confirms, every prize lifts off the sheet and shrinks away upward, one after the other (the list
+		# stagger, T_PAGE each, the exit ease: _apply_cards reads collect_t), the buttons and the sheet let go, THEN
+		# the layer fades (T_CLOSE) and the coins stream on to the counter from where their tiles went. "It is yours
+		# now." Not for "Open another" (the next pod is the answer), in battery saver or under Reduce motion: there it
+		# is the short fade alone, as before.
+		var mo := UIKit.mo()
+		var lands: bool = not again and mo != null and not mo.still() and not mo.reduced and n > 0
 		var out := create_tween()
-		out.tween_property(self, "modulate:a", 0.0, 0.16)
+		if lands:
+			Sfx.play("collect")   # (a named hook: silent until the sound pass makes it)
+			Haptic.confirm()
+			collect_t = 0.0
+			add_to_group("motion")
+			for b in [btn_main, btn_done]:
+				if b != null and is_instance_valid(b):
+					(b as Button).mouse_filter = Control.MOUSE_FILTER_IGNORE   # (not `disabled`: that would turn the gold button grey as it goes)
+					mo.fade_to(b as Button, 0.0, MT.T_CLOSE)
+			for pr in pairs:
+				pr[1] = (pr[1] as Vector2) + Vector2(0.0, -COLLECT_LIFT)
+			out.tween_interval(MT.stagger(n - 1) + MT.T_PAGE - MT.T_CLOSE * 0.5)   # (the fade overlaps the last tile's lift by half)
+		MT.eased(out.tween_property(self, "modulate:a", 0.0, MT.T_REDUCED if (mo != null and mo.reduced) else MT.T_CLOSE), MT.EXIT)
 		out.tween_callback(func():
 			queue_free()
 			for pr in pairs:
@@ -732,6 +756,7 @@ class Opening extends Control:
 						c.st = 0.0
 						if not c.rare:
 							Sfx.play("coin", 1.0 + 0.05 * float(mini(i, 12)))
+							Rewards.feel(String(c.item.get("rarity", "common")))   # (w1_motion: the hand, by the one ladder of weight)
 							Rewards.shine(c.big)
 				SHOWN:
 					if i == cur and c.st >= _linger(c):
@@ -777,12 +802,13 @@ class Opening extends Control:
 				var bb: Button = b
 				bb.visible = true
 				bb.modulate.a = 0.0
-				bb.create_tween().tween_property(bb, "modulate:a", 1.0, 0.22).set_delay(T_SUM * 0.6)
+				UIKit.mo().fade_to(bb, 1.0, MT.T_PAGE, T_SUM * 0.6)   # (w1_motion: a token)
 
 	# the rays, the flash, the sound, the name chip: the moment a shown-off card turns its face
 	func _show_fx(c: ChestReveal.Card) -> void:
 		var legend: bool = c.rank >= 4 and not c.mini
 		Sfx.play("reveal_rare" if (legend and Sfx.DEFS.has("reveal_rare")) else "reveal")
+		Rewards.feel(String(c.item.get("rarity", "epic")))   # (w1_motion: the hand, by the one ladder: the thud for Epic, twice for Legendary)
 		if legend:
 			Sfx.play("unlock")
 			shake = 0.8
@@ -808,12 +834,14 @@ class Opening extends Control:
 		pc.reset_size()
 		pc.position = Vector2(stage_c.x + 14.0 - pc.size.x * 0.5, stage_c.y - 10.0 - card_sz.y * _big(c) * 0.5 - pc.size.y - 8.0)
 		pc.modulate.a = 0.0
-		pc.create_tween().tween_property(pc, "modulate:a", 1.0, 0.15)
+		UIKit.mo().fade_to(pc, 1.0, MT.T_SELECT)   # (w1_motion: a token)
 		chip = pc
 
 	func _process(delta: float) -> void:
 		real_t += delta
 		frame_dt = delta
+		if collect_t >= 0.0:
+			collect_t += delta
 		if not frozen:
 			t += delta * sp * (4.0 if ff and t < T_DROP + t_lock else 1.0)
 			if phase == 0 and t >= t_cards:
@@ -973,10 +1001,18 @@ class Opening extends Control:
 			var ts: float = lerpf(tray_s, 1.0, es)
 			if c.state == LEAVE:
 				ts *= 1.0 + 0.12 * sin(PI * tile_a)
+			if collect_t >= 0.0:   # COLLECT: the prize lifts off the sheet and shrinks away (see _close)
+				var cu: float = clampf((collect_t - MT.stagger(i)) / MT.T_PAGE, 0.0, 1.0)
+				var ce: float = MT.ease_of(cu, MT.EXIT)
+				tp.y -= COLLECT_LIFT * ce
+				ts *= lerpf(1.0, COLLECT_SMALL, ce)
+				tile_a *= 1.0 - clampf((cu - 0.5) / 0.5, 0.0, 1.0)
 			c.tile.modulate.a = tile_a
 			_put(c.tile, tp, Vector2.ONE * ts, 0.0)
 		if sheet != null:
 			sheet.modulate.a = clampf(sum_t / T_SUM, 0.0, 1.0) if phase == 2 else 0.0
+			if collect_t >= 0.0:
+				sheet.modulate.a *= 1.0 - clampf(collect_t / MT.T_CLOSE, 0.0, 1.0)
 		show_a = lerpf(show_a, want_rays, 1.0 - exp(-13.4 * frame_dt))
 		show_rays.modulate.a = show_a * 0.9
 		show_rays.position = stage_c + Vector2(14.0, -10.0)

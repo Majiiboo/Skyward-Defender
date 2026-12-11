@@ -319,6 +319,8 @@ func _initialize() -> void:
 	await _check_fm()   # THE FIRST MINUTES (REVIEW-fm.md): stage 1 the hero only, the walk to the first building, the choice of three, the lesson (it builds Home three times)
 	await _check_rv_fm1()   # (review 1 of it, REVIEW-rv_fm1.md)
 	await _check_rv_fm2()   # (review 2 of it: a new player's eyes, REVIEW-rv_fm2.md)
+	_check_w1_motion()   # (w1_motion: the one motion token set and the reward moments, REVIEW-w1_motion.md)
+	_check_rv_w1_motion()   # (the review of w1_motion: REVIEW-rv_w1_motion.md)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -6777,10 +6779,10 @@ func _check_motion(host: Control) -> void:
 	var squeezing: bool = root.get_node("Motion").moving(b, "scale")
 	b.set_meta("press_in", -100000)   # (as if the pressed look had been held long enough)
 	b.button_up.emit()
-	_expect(squeezing and root.get_node("Motion").moving(b, "scale") and is_equal_approx(UIKit.press_depth(b), 0.95), "motion: the press squeezes on a spring (a 104 px tile to 0.95) and the release retargets it")
+	_expect(squeezing and root.get_node("Motion").moving(b, "scale") and is_equal_approx(UIKit.press_depth(b), 0.97), "motion: the press squeezes on a spring (to 0.97, w1_motion: one press size) and the release retargets it")
 	var wide := Button.new()
 	wide.size = Vector2(448, 54)
-	_expect(is_equal_approx(UIKit.press_depth(wide), 0.98), "motion: a full-width button squeezes to 0.98 (the size rule)")
+	_expect(is_equal_approx(UIKit.press_depth(wide), 0.97), "motion: a full-width button squeezes to 0.97 too (w1_motion: one press size for every button)")
 	wide.free()
 	var styled := UIKit.gold_button("Go")
 	_expect(styled.get_theme_stylebox("pressed") == styled.get_theme_stylebox("normal") and styled.get_theme_stylebox("hover") == styled.get_theme_stylebox("normal"), "motion: a kit button's pressed and hover boxes are its normal box (no one-frame swap)")
@@ -20268,3 +20270,194 @@ func _check_rv_fm2() -> void:
 	DevTools.on = dev0
 	print("rv_fm2: checked (%d failures)" % [fails - f0])
 # ==== END RV_FM2 ====
+# ==== W1_MOTION (REVIEW-w1_motion.md): one motion token set, and the reward moments on it ====
+func _check_w1_motion() -> void:
+	var f0 := fails
+	var MT := load("res://motion.gd") as GDScript
+	var M: Node = root.get_node("Motion")
+	var c: Dictionary = MT.get_script_constant_map()
+	# the reviewer's numbers are the tokens, and each spring settles in its token's time (motion_unit checks the springs)
+	_expect(is_equal_approx(float(c.T_PRESS), 0.06) and is_equal_approx(float(c.T_RELEASE), 0.10) and is_equal_approx(float(c.T_SELECT), 0.15)
+		and is_equal_approx(float(c.T_TAB), 0.18) and is_equal_approx(float(c.T_PAGE), 0.22) and is_equal_approx(float(c.T_OPEN), 0.20)
+		and is_equal_approx(float(c.T_CLOSE), 0.15) and is_equal_approx(float(c.T_UPGRADE), 0.35) and is_equal_approx(float(c.T_MOMENT), 0.6)
+		and is_equal_approx(float(c.T_MOMENT_MAX), 1.0) and is_equal_approx(float(c.T_REDUCED), 0.09) and is_equal_approx(float(c.PRESS_SCALE), 0.97)
+		and is_equal_approx(float(c.STAGGER), 0.025) and is_equal_approx(float(c.STAGGER_MAX), 0.12),
+		"w1_motion: the token set is the agreed one (press 0.06, release 0.10, select 0.15, tab 0.18, page 0.22, open 0.20, close 0.15, upgrade 0.35, moment 0.6-1.0, reduced 0.09, press 0.97, stagger 0.025 up to 0.12)")
+	var ss: Dictionary = c.SETTLE_S
+	_expect(is_equal_approx(float(ss.PRESS_IN), 0.06) and is_equal_approx(float(ss.PRESS_OUT), 0.10) and is_equal_approx(float(ss.CLOSE), 0.15)
+		and is_equal_approx(float(ss.PAGE), 0.22) and is_equal_approx(float(ss.FADE), 0.15) and is_equal_approx(float(ss.VALUE), 0.35) and is_equal_approx(float(ss.FADE_REDUCED), 0.09),
+		"w1_motion: the springs are tied to the tokens (press, release, close, page, fade, value, the reduced fade)")
+	_expect(is_equal_approx((c.PRESS_OUT as Vector2).y, 1.0) and is_equal_approx((c.PRESS_IN as Vector2).y, 1.0),
+		"w1_motion: an ordinary button does not bounce (its two springs are critically damped)")
+	_expect(is_equal_approx(float(M.call("stagger", 0)), 0.0) and is_equal_approx(float(M.call("stagger", 3)), 0.075) and is_equal_approx(float(M.call("stagger", 40)), 0.12),
+		"w1_motion: the one stagger is 25 ms an item and never more than 0.12 s")
+	_expect(float(M.call("show_step", 19, 20)) <= float(c.SHOW_MAX) + 0.0001 and is_equal_approx(float(M.call("show_step", 2, 4)), 0.12),
+		"w1_motion: a show's items are 60 ms apart and a long run still fits in its half second")
+	_expect(float(M.call("ease_of", 0.5, int(c.ENTER))) > 0.8 and float(M.call("ease_of", 0.5, int(c.EXIT))) < 0.3 and is_equal_approx(float(M.call("ease_of", 0.5, int(c.CONT))), 0.5)
+		and is_equal_approx(float(M.call("ease_of", 1.0, int(c.ENTER))), 1.0) and is_equal_approx(float(M.call("ease_of", 0.0, int(c.EXIT))), 0.0),
+		"w1_motion: entrances ease out (cubic), exits ease in (quadratic), continuous motion is sine in-out")
+	# one press size
+	var small := Button.new()
+	small.size = Vector2(60, 60)
+	var wide := Button.new()
+	wide.size = Vector2(448, 56)
+	_expect(is_equal_approx(UIKit.press_depth(small), 0.97) and is_equal_approx(UIKit.press_depth(wide), 0.97), "w1_motion: every button presses to 0.97")
+	small.free()
+	wide.free()
+	# the shared helpers hold no numbers of their own any more: none of the old pops, no hand-written tween time
+	for f in ["ui_kit.gd", "moment.gd", "rewards.gd", "flow.gd", "chest_reveal.gd", "motion_fx.gd", "sheet_drag.gd", "tab_pager.gd", "tab_strip.gd"]:
+		var src := FileAccess.get_file_as_string("res://" + f)
+		_expect(not src.contains("TRANS_" + "BACK"), "w1_motion: %s has no back-ease pop left (Motion.pop is the one bounce)" % f)
+	var lint: Dictionary = load("res://tools/dev/motion_unit.gd").counts()
+	for f in ["moment.gd", "rewards.gd", "flow.gd", "chest_reveal.gd", "motion_fx.gd"]:
+		var row: PackedInt32Array = lint.get(f, PackedInt32Array([0, 0, 0, 0, 0, 0]))
+		_expect(row[2] == 0 and row[3] <= (3 if f == "moment.gd" else 1), "w1_motion: %s writes no ease of its own and no timed tween but a slow ambient loop (%d eases, %d times)" % [f, row[2], row[3]])   # (the moment keeps its slow turn of the rays and the bob of its picture: deliberately long)
+	var urow: PackedInt32Array = lint.get("ui_kit.gd", PackedInt32Array([0, 0, 0, 0, 0, 0]))
+	_expect(urow[1] == 0 and urow[2] <= 2 and urow[3] <= 2, "w1_motion: ui_kit.gd keeps only its ready-swell loop off the helpers (%d eases, %d times)" % [urow[2], urow[3]])
+	# the ladder of weight: one table, heavier with rarity
+	var wt: Array = c.WEIGHT
+	var rising := wt.size() == Rewards.RANK.size()
+	for i in range(1, wt.size()):
+		if float(wt[i].bump) < float(wt[i - 1].bump) or float(wt[i].hold) < float(wt[i - 1].hold) or float(wt[i].dip) < float(wt[i - 1].dip) or float(wt[i].flash) < float(wt[i - 1].flash):
+			rising = false
+	_expect(rising and String(Rewards.weight("common").hand) == "tick" and String(Rewards.weight("rare").hand) == "confirm"
+		and String(Rewards.weight("epic").hand) == "heavy" and String(Rewards.weight("legendary").hand) == "heavy2" and float(Rewards.weight("common").hold) == 0.0,
+		"w1_motion: one ladder of weight, a row a rarity, never lighter as the rarity rises")
+	var h0 := Haptic.fired
+	Rewards.feel("epic")
+	_expect(Haptic.fired == h0 + 1 and Haptic.last == Haptic.HEAVY_CLICK, "w1_motion: an Epic prize lands with the heavy tick")
+	Rewards.feel("common", true)
+	_expect(Haptic.last == Haptic.CONFIRM, "w1_motion: the last plain prize of a card takes the confirm tick")
+	# the reward card: plain to best, whatever order the reward was given in
+	var host := Control.new()
+	host.size = Vector2(480, 960)
+	root.add_child(host)
+	var card := Rewards.card(host, "TEST", {"items": [{"k": "herocore", "n": 1, "rarity": "epic"}, {"k": "coins", "n": 500, "rarity": "common"}, {"k": "crystals", "n": 20, "rarity": "rare"}]}, {"save": {"coins": 1}})
+	var amounts: Array = []
+	for l in card.find_children("Amount", "Label", true, false):
+		amounts.append(String((l as Label).text))
+	_expect(amounts.size() == 3 and amounts[0] == "x500" and amounts[1] == "x20", "w1_motion: the reward card lays its prizes plain to best (%s)" % str(amounts))
+	card.free()
+	# the unlock moment: complete at once where nothing may move, and it has its ring
+	var m := Moment.show(host, {"title": "T", "text": "t", "go": func() -> void: pass})
+	var shown := true
+	for b in m.find_children("*", "Button", true, false):
+		if (b as Button).modulate.a < 1.0:
+			shown = false
+	_expect(shown and m.modulate.a == 1.0 and not m.find_children("*", "", true, false).filter(func(n: Node) -> bool: return n is Moment.Ring).is_empty(),
+		"w1_motion: the unlock moment stands complete at once without a window, and has its landing ring")
+	m.free()
+	# a label counts to its number
+	var lab := Label.new()
+	host.add_child(lab)
+	UIKit.count_to(lab, 7, "Lv.%s")
+	_expect(lab.text == "Lv.7" and int(lab.get_meta("count_n", -1)) == 7, "w1_motion: UIKit.count_to shows the number at once the first time (%s)" % lab.text)
+	UIKit.count_to(lab, 9, "Lv.%s")
+	_expect(bool(M.call("moving", lab, "@count")) and lab.text == "Lv.7", "w1_motion: ... and counts from the number on show to the next")
+	for i in 90:
+		M.call("step_for_test", 1.0 / 60.0, Engine.get_process_frames() + 10 + i)
+	_expect(lab.text == "Lv.9", "w1_motion: the count ends on the new number (%s)" % lab.text)
+	# a drawn tap target presses: down to 1, back to 0, on the button's own two springs
+	var drawn := Control.new()
+	host.add_child(drawn)
+	UIKit.press_drawn(drawn, "node7", true)
+	for i in 30:
+		M.call("step_for_test", 1.0 / 60.0, Engine.get_process_frames() + 200 + i)
+	var held := UIKit.pressed_k(drawn, "node7")
+	(drawn.get_meta("press_drawn") as Dictionary)["press_node7_ms"] = 0   # (as if it had been held long enough)
+	UIKit.press_drawn(drawn, "node7", false)
+	for i in 30:
+		M.call("step_for_test", 1.0 / 60.0, Engine.get_process_frames() + 300 + i)
+	_expect(is_equal_approx(held, 1.0) and is_equal_approx(UIKit.pressed_k(drawn, "node7"), 0.0) and is_equal_approx(UIKit.pressed_scale(drawn, "other"), 1.0),
+		"w1_motion: a drawn tap target presses and comes back (held %.2f, after %.2f)" % [held, UIKit.pressed_k(drawn, "node7")])
+	# Reduce motion: every fade is the one short fade, and nothing else moves
+	var was_reduced: bool = M.get("reduced")
+	M.set("reduced", true)
+	var rc := Control.new()
+	host.add_child(rc)
+	rc.modulate.a = 0.0
+	M.call("to", rc, "modulate:a", 1.0, c.FADE)
+	M.call("to", rc, "scale", Vector2(2, 2), c.POP)
+	_expect(rc.scale == Vector2(2, 2) and bool(M.call("moving", rc, "modulate:a")) and not bool(M.call("moving", rc, "scale")), "w1_motion: under Reduce motion a size change is simply there and a fade still fades")
+	for i in 7:   # 0.117 s: past the 0.09 s fade
+		M.call("step_for_test", 1.0 / 60.0, Engine.get_process_frames() + 400 + i)
+	_expect(rc.modulate.a > 0.985, "w1_motion: ... and that fade is the 0.09 s one (%.3f after 0.117 s)" % rc.modulate.a)
+	M.set("reduced", was_reduced)
+	host.free()
+	# full pages: forward and back differ, and Flow keeps no fade through dark where it can take the picture
+	var fsrc := FileAccess.get_file_as_string("res://flow.gd")
+	_expect(fsrc.contains("UIKit.page_dir = dir if tex != null else 0") and fsrc.contains("var dir := -1 if path == HOME else 1") and UIKit.page_dir == 0,
+		"w1_motion: Flow tells the new page which way it came (forward from the right, Back from the left)")
+	# the pod opening's last beat, and the probe's standard pages
+	var csrc := FileAccess.get_file_as_string("res://chest_reveal.gd")
+	_expect(csrc.contains("collect_t = 0.0") and csrc.contains("COLLECT_LIFT * ce") and csrc.find("Haptic.confirm()") > 0, "w1_motion: COLLECT lands (the prizes lift away, the phone confirms)")
+	var psrc := FileAccess.get_file_as_string("res://tools/dev/menu_probe.gd")
+	_expect(psrc.contains("func _std()") and psrc.contains("PlayReactor") and psrc.contains("TabStrip") and psrc.contains("PROBE STALE") and psrc.contains("func _popups()"),
+		"w1_motion: the menu probe checks Home's FIGHT press, the Heroes strips and the pop-ups, and says when a row has gone stale")
+	print("w1_motion: checked (%d failures)" % [fails - f0])
+# ==== END W1_MOTION ====
+
+# ==== RV_W1_MOTION (the review of w1_motion, REVIEW-rv_w1_motion.md) ====
+func _check_rv_w1_motion() -> void:
+	var f0 := fails
+	# the named hooks make no sound: nothing new is heard until the sound pass makes them
+	var heard: Array = []
+	for nm in ["page_back", "page_open", "toggle", "coin_land", "toast", "collect", "moment_land", "moment_close", "bar_change", "sheet_open", "sheet_close", "tab_settle"]:
+		if Sfx.DEFS.has(nm) or Sfx.ALIAS.has(nm):
+			heard.append(nm)
+	_expect(heard.is_empty(), "rv_w1_motion: the named sound hooks of the motion pass are silent (no new sound: %s)" % str(heard))
+	# a wait is kept under Reduce motion (it is timing, not movement)
+	var msrc := FileAccess.get_file_as_string("res://motion.gd")
+	_expect(not msrc.contains("0.0 if reduced else delay"), "rv_w1_motion: Motion.tween keeps its wait under Reduce motion (TAP TO CONTINUE comes after the prizes)")
+	# the reward card shows every prize it was given, each once, with its own amount (the sort loses and doubles nothing)
+	var host := Control.new()
+	host.size = Vector2(480, 960)
+	root.add_child(host)
+	var given := {"items": [{"k": "herocore", "n": 1, "rarity": "epic"}, {"k": "coins", "n": 500, "rarity": "common"}, {"k": "crystals", "n": 20, "rarity": "rare"},
+		{"k": "alloy", "n": 3, "rarity": "common"}, {"k": "cell", "n": 2, "rarity": "uncommon"}]}
+	var closed := [0]
+	var card := Rewards.card(host, "TEST", given, {"save": {"coins": 1}, "on_close": func() -> void: closed[0] += 1})
+	var amounts: Array = []
+	for l in card.find_children("Amount", "Label", true, false):
+		amounts.append(String((l as Label).text))
+	var want := ["x500", "x3", "x2", "x20", "x1"]
+	var all_there := amounts.size() == want.size()
+	for w in want:
+		if amounts.count(w) != 1:
+			all_there = false
+	_expect(all_there, "rv_w1_motion: the reward card shows each prize once with its amount (%s)" % str(amounts))
+	card.free()
+	_expect(closed[0] == 0, "rv_w1_motion: a reward card that is thrown away runs no claim of its own")
+	# a pod's COLLECT is taken once, however often it is pressed
+	var pod: Node = ChestReveal.show(host, "u", {"coins": 100, "alloy": 2}, Callable(), {"paid": "free"})
+	var opening: Node = pod if pod.has_method("_close") else null
+	if opening == null:
+		for ch in pod.find_children("*", "", true, false):
+			if ch.has_method("_close"):
+				opening = ch
+	_expect(opening != null, "rv_w1_motion: the pod opening is there to be closed")
+	if opening != null:
+		opening.call("_close", false)
+		opening.call("_close", false)
+		_expect(bool(opening.get("closing")), "rv_w1_motion: COLLECT pressed twice closes the pod once (the second press is refused)")
+	if is_instance_valid(pod):
+		pod.free()
+	host.free()
+	# a screen that is slow to load gets the veil, not a still picture that looks like a page that stopped answering
+	var fsrc := FileAccess.get_file_as_string("res://flow.gd")
+	_expect(fsrc.contains("Time.get_ticks_msec() - t0 > int(MT.T_OPEN * 1000.0)") and fsrc.contains("tex = null   # (from here on it is the veil's change"),
+		"rv_w1_motion: Flow fades the still picture to the veil when the next screen takes longer than T_OPEN to load (the first fight)")
+	var ksrc := FileAccess.get_file_as_string("res://ui_kit.gd")
+	_expect(ksrc.contains("if b.has_meta(\"sheen\") or Perf.lite() or (mo() != null and mo().reduced)"), "rv_w1_motion: no sweeping band on a gold button under Reduce motion")
+	# ui_kit.gd: the helpers other pages call are all still there under their names
+	var names: Array = []
+	for m in (load("res://ui_kit.gd") as GDScript).get_script_method_list():
+		names.append(String(m.name))
+	var gone: Array = []
+	for nm in ["press_depth", "reveal", "reveal_under", "fade_rows", "slide_in", "slide_under", "swap_in", "pulse", "cross_fade", "enter", "leave", "count_up", "fly_reward",
+		"wallet", "wallet_roll", "amount", "pop_new", "toast", "close_sheet", "glide_bar", "back_out", "sheet_head", "dialog_close", "go"]:
+		if not names.has(nm):
+			gone.append(nm)
+	_expect(gone.is_empty(), "rv_w1_motion: no shared helper of ui_kit.gd was renamed or removed (%s)" % str(gone))
+	print("rv_w1_motion: checked (%d failures)" % [fails - f0])
+# ==== END RV_W1_MOTION ====

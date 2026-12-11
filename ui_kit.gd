@@ -322,8 +322,11 @@ static func _unswap(b: Button) -> void:
 			if b.get_theme_color(c) != fc:
 				b.add_theme_color_override(c, fc)
 
-static func press_depth(b: Control) -> float:
-	return 1.0 - clampf(6.0 / maxf(maxf(b.size.x, b.size.y), 1.0), 0.02, 0.05)
+# (w1_motion, 10 Dec: ONE press size for every button, MotionT.PRESS_SCALE = 0.97, down in 0.06 s and back in 0.10 s
+# with no bounce. It used to run from 0.95 for a small tile to 0.98 for a full-width button, and spring back with an
+# overshoot. `_b` is kept so nothing that calls it changes.)
+static func press_depth(_b: Control) -> float:
+	return MotionT.PRESS_SCALE
 
 # is the button inside something that scrolls (its squeeze waits for the tap timeout there)?
 static func _in_scroller(b: Node) -> bool:
@@ -426,7 +429,69 @@ static func _press_no(b: Button, ev: InputEvent) -> void:
 
 # a POP spring (k 800, z 0.6) kicked from rest with speed v peaks at v * POP_PEAK: pulse and the "no" dip size
 # their kick from it (worked out from the spring's exact solution)
-const POP_PEAK := 0.01766
+const POP_PEAK := MotionT.POP_PEAK
+
+# A DRAWN TAP TARGET PRESSES TOO (w1_motion, AUDIT-au_motion.md finding 10). A Campaign node, an Expedition platform,
+# a Trophy Wall item, a bottom-bar icon are drawn by their page, not Buttons, so the press hook never reached them.
+#   UIKit.press_drawn(who, key, true)    the finger went down on the item called `key`
+#   UIKit.press_drawn(who, key, false)   it came up or left (always send this, tap or not)
+#   UIKit.pressed_k(who, key)            0..1 while it is held and as it springs back: the page's _draw scales the
+#                                        item by UIKit.pressed_scale(who, key) and may darken it a little
+#   UIKit.tap_drawn()                    the tap counted: the house tap sound and the phone's tick
+# `who` is the CanvasItem that draws it (it is asked to redraw each step); `key` any name or number of the item.
+# The same times as a button: down in T_PRESS, back in T_RELEASE, held at least PRESS_HOLD_MS, no bounce.
+static func press_drawn(who: CanvasItem, key: Variant, down: bool) -> void:
+	if who == null or not is_instance_valid(who) or mo() == null:
+		return
+	var id := "press_%s" % str(key)
+	if not who.has_meta("press_drawn"):
+		who.set_meta("press_drawn", {})
+	var book: Dictionary = who.get_meta("press_drawn")
+	var paint := func(x: float) -> void:
+		if is_instance_valid(who):
+			book[id] = clampf(x, 0.0, 1.0)
+			who.queue_redraw()
+	if down:
+		book[id + "_ms"] = Time.get_ticks_msec()
+		var s := mo().drive(who, StringName(id), float(book.get(id, 0.0)), 1.0, MotionT.PRESS_IN, paint)
+		if s != null:
+			s.eps = 0.002
+		return
+	var left := PRESS_HOLD_MS - (Time.get_ticks_msec() - int(book.get(id + "_ms", 0)))
+	var up := func() -> void:
+		if is_instance_valid(who):
+			var s2 := mo().drive(who, StringName(id), float(book.get(id, 0.0)), 0.0, MotionT.PRESS_OUT, paint)
+			if s2 != null:
+				s2.eps = 0.002
+	if left > 4 and who.is_inside_tree():
+		who.get_tree().create_timer(float(left) / 1000.0).timeout.connect(up)
+	else:
+		up.call()
+
+static func pressed_k(who: CanvasItem, key: Variant) -> float:
+	if who == null or not is_instance_valid(who) or not who.has_meta("press_drawn"):
+		return 0.0
+	return float((who.get_meta("press_drawn") as Dictionary).get("press_%s" % str(key), 0.0))
+
+# the size to draw a pressed item at (1 at rest, MotionT.PRESS_SCALE held down)
+static func pressed_scale(who: CanvasItem, key: Variant) -> float:
+	return lerpf(1.0, MotionT.PRESS_SCALE, pressed_k(who, key))
+
+# the tap on a drawn target counted: the same sound and tick a button gives
+static func tap_drawn(small: bool = true) -> void:
+	Sfx.play("tap")
+	if small:
+		Haptic.tick()
+	else:
+		Haptic.tap()
+
+# a switch or a check box answers in the hand (its knob is its press look; it had the tap sound and no tick)
+static func _toggle_tick(n: Node) -> void:
+	if n is BaseButton and not n.has_meta("toggle_tick"):
+		n.set_meta("toggle_tick", true)
+		(n as BaseButton).toggled.connect(func(_on: bool) -> void:
+			Sfx.play("toggle")   # (a named hook: silent until the sound pass makes it)
+			Haptic.tick())
 
 # EVERY MENU BUTTON gets the press (it replaces MenuAnim, which only reached Home): hooked once on the tree like
 # surface_hook. Not: the bottom bar (Nav*: the dock animates its own), check boxes and switches (their knob is
@@ -454,7 +519,10 @@ static func _press_auto_late(w: WeakRef) -> void:
 static func _press_auto(n: Node) -> void:
 	if not is_instance_valid(n) or not n.is_inside_tree() or n.has_meta("press_fx") or n.has_meta("no_press"):
 		return
-	if n is CheckBox or n is CheckButton or String(n.name).begins_with("Nav"):
+	if n is CheckBox or n is CheckButton:
+		_toggle_tick(n)   # (w1_motion: no squeeze, its knob is the answer; it ticks in the hand)
+		return
+	if String(n.name).begins_with("Nav"):
 		return
 	if _is_dim(n as Button):
 		return
@@ -482,9 +550,10 @@ static func _full_rect(c: Control) -> bool:
 
 # ---- MOTION, one place (2026-12-02 motion pass, Rudy: "smoothness overall") ----
 # The house timings and eases. New motion should use these so every page moves alike.
-const T_QUICK := 0.15     # a small answer to a tap (a chip, a tint)
-const T_MOVE := 0.24      # something moves to a new place (a tab's pill, a page sliding in)
-const T_BAR := 0.5        # a bar or a number glides to its value
+# (w1_motion, 10 Dec: these three now only NAME tokens of motion.gd; the numbers live there and nowhere else)
+const T_QUICK := MotionT.T_SELECT   # a small answer to a tap (a chip, a tint)
+const T_MOVE := MotionT.T_PAGE      # something moves to a new place (a page sliding in)
+const T_BAR := MotionT.T_UPGRADE    # a bar or a number glides to its value
 # ease with a small overshoot (the same curve as the bottom bar's notch, nav_dock.gd _back_out)
 static func back_out(t: float) -> float:
 	var c := 1.05   # one soft settle, no second wobble
@@ -533,41 +602,31 @@ static func glide_bar(bar: Range, from: float = 0.0, _secs: float = T_BAR) -> vo
 # it slides in reads as a page popping in late
 static var swipe_in := false
 
-static func reveal(box: Node, stagger: float = 0.035, rise: float = 14.0, from: int = 0) -> void:
-	if box == null or not box.is_inside_tree() or swipe_in:
+# (w1_motion, 10 Dec; AUDIT-au_motion.md finding 6: "lists arrive in a slow trickle, and each page has its own speed".)
+# THE ONE LIST ENTRANCE: Motion.list_in. Each row fades in and rises MotionT.RISE units, MotionT.STAGGER (25 ms) after
+# the row before, and the LAST row starts no later than MotionT.STAGGER_MAX (0.12 s) after the first, so a list of
+# twelve is in as quickly as a list of four (it was 35 ms a row with no limit: the twelfth row began at 0.39 s).
+# `_stagger` and `_rise` are kept so no page's call changes; the numbers are motion.gd's.
+static func reveal(box: Node, _stagger: float = 0.035, _rise: float = 14.0, from: int = 0) -> void:
+	if box == null or not box.is_inside_tree() or swipe_in or mo() == null or mo().still():
 		return   # (not on screen: nothing to animate, and nothing may be left see-through for ever)
 	var items: Array = []
 	for c in box.get_children():
 		if c.get_index() < from:
 			continue
 		if c is Control and c.visible:
-			c.modulate.a = 0.0
 			items.append(c)
-	if items.is_empty():
-		return
-	await box.get_tree().process_frame   # let the container lay them out first
-	var i := 0
-	for c in items:
-		if not is_instance_valid(c) or c.is_queued_for_deletion():
-			continue
-		var ctl: Control = c
-		var tw := ctl.create_tween().set_parallel(true)
-		tw.tween_property(ctl, "modulate:a", 1.0, 0.22).set_delay(i * stagger)
-		# a small rise, done through position so containers can still lay out
-		var y0 := ctl.position.y
-		ctl.position.y = y0 + rise
-		tw.tween_property(ctl, "position:y", y0, 0.28).set_delay(i * stagger).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		i += 1
+	mo().list_in(items)   # (each row is see-through from now, and its place is read as its own move begins)
 
-# A sub-tab was switched: only what sits UNDER the row of sub-tabs arrives (quickly); everything above it,
-# and the row itself, stays where it is. With no sub-tab row in the box nothing is animated.
+# A sub-tab was switched: only what sits UNDER the row of sub-tabs arrives; everything above it, and the row
+# itself, stays where it is. With no sub-tab row in the box nothing is animated.
 static func reveal_under(box: Node) -> void:
 	var at := -1
 	for c in box.get_children():
 		if c.has_meta("sub_tabs"):
 			at = c.get_index()
 	if at >= 0:
-		reveal(box, 0.02, 8.0, at + 1)
+		reveal(box, 0.0, 0.0, at + 1)
 
 # ---- motion pass, part two (2026-11-28): what a TAP may move ----
 # The rule above stands (no entrance after a tap). These are the small moves a tap may make: the thing that
@@ -576,24 +635,21 @@ static func reveal_under(box: Node) -> void:
 # A tab or sub-tab was switched: the children of `box` from index `from` on arrive TOGETHER (no stagger), a few
 # px from the side the tab lies on (dir 1 = the new tab is to the right, -1 = to the left, 0 = fade only).
 static func slide_in(box: Node, dir: int = 0, from: int = 0, px: float = 14.0) -> void:
-	if Perf.lite() or not box.is_inside_tree() or swipe_in:
+	if Perf.lite() or not box.is_inside_tree() or swipe_in or mo() == null or mo().still():
 		return
 	var items: Array = []
 	for c in box.get_children():
 		if c.get_index() >= from and c is Control and c.visible:
 			c.modulate.a = 0.0
-			c.create_tween().tween_property(c, "modulate:a", 1.0, 0.17)   # the fade starts on the very next frame: no empty frame
+			mo().fade_to(c, 1.0, MotionT.T_SELECT)   # the fade starts on the very next frame: no empty frame
 			items.append(c)
-	if items.is_empty() or dir == 0:
+	if items.is_empty() or dir == 0 or px == 0.0:
 		return
 	await box.get_tree().process_frame   # let the container lay them out first, then the slide
 	for c in items:
 		if not is_instance_valid(c) or c.is_queued_for_deletion() or c.has_meta("sub_slide"):   # (a sub-tab swipe slides it itself)
 			continue
-		var ctl: Control = c
-		var x0 := ctl.position.x
-		ctl.position.x = x0 + px * signf(dir)
-		ctl.create_tween().tween_property(ctl, "position:x", x0, 0.2).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		mo().slide_from(c as Control, Vector2(MotionT.RISE * signf(dir), 0.0), MotionT.T_TAB)   # (a tab's time, the one entrance distance)
 
 # slide_in for what sits under a row of sub-tabs (the row and everything above it stay put)
 static func slide_under(box: Node, dir: int = 0) -> void:
@@ -606,21 +662,19 @@ static func slide_under(box: Node, dir: int = 0) -> void:
 
 # ONE control was rebuilt with new content (a card after a choice, a line of words): it fades up, optionally
 # a few px from a side or from below (rise).
-static func swap_in(ctl: Control, dir: int = 0, rise: float = 0.0, secs: float = 0.18) -> void:
-	if Perf.lite() or ctl == null or swipe_in:
+static func swap_in(ctl: Control, dir: int = 0, rise: float = 0.0, _secs: float = 0.18) -> void:
+	if Perf.lite() or ctl == null or swipe_in or mo() == null or mo().still():
 		return
 	ctl.modulate.a = 0.0
 	if not ctl.is_inside_tree():
 		await ctl.tree_entered   # (not `ready`: it comes once in a node's life, so a control added again would stay see-through)
-	ctl.create_tween().tween_property(ctl, "modulate:a", 1.0, secs * 0.9)   # the fade starts at once: no empty frame
+	mo().fade_to(ctl, 1.0, MotionT.T_SELECT)   # the fade starts at once: no empty frame
 	if dir == 0 and rise == 0.0:
 		return
 	await ctl.get_tree().process_frame   # the move waits for the container to place it
 	if not is_instance_valid(ctl) or ctl.is_queued_for_deletion() or ctl.has_meta("sub_slide"):   # (a sub-tab swipe slides it itself)
 		return
-	var p0 := ctl.position
-	ctl.position = p0 + Vector2(12.0 * signf(dir), rise)
-	ctl.create_tween().tween_property(ctl, "position", p0, secs).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	mo().slide_from(ctl, Vector2(MotionT.RISE * signf(dir), MotionT.RISE * signf(rise)), MotionT.T_TAB)
 
 # The one tile / number that changed answers the tap: a quick swell that settles, a moment brighter.
 static func pulse(ctl: Control, amount: float = 1.06) -> void:
@@ -631,10 +685,10 @@ static func pulse(ctl: Control, amount: float = 1.06) -> void:
 	await ctl.get_tree().process_frame   # after the container has given it its size
 	if not is_instance_valid(ctl) or ctl.is_queued_for_deletion():
 		return
-	# (phase 2) a POP spring kicked from rest: it swells to about `amount` and settles back by itself, from wherever
-	# it is (a second pulse adds to the first, never restarts it); the brightness comes back with FADE
-	ctl.pivot_offset = ctl.size * 0.5
-	mo().kick(ctl, "scale", (amount - 1.0) / POP_PEAK, MotionT.POP)
+	# (w1_motion) Motion.answer: it swells to about `amount` and comes back with NO bounce (an ordinary answer to a
+	# tap; the bounce is kept for real rewards: Motion.bump, Motion.pop), from wherever it is (a second pulse adds to
+	# the first, never restarts it); the brightness comes back with FADE
+	mo().answer(ctl, amount)
 	var was: Color = ctl.get_meta("pulse_base") if mo().moving(ctl, "modulate") and ctl.has_meta("pulse_base") else ctl.modulate
 	ctl.set_meta("pulse_base", was)
 	ctl.modulate = Color(was.r * 1.35, was.g * 1.35, was.b * 1.35, was.a)
@@ -643,17 +697,19 @@ static func pulse(ctl: Control, amount: float = 1.06) -> void:
 # A whole layer was rebuilt (a full page that redraws itself after a tap): the new one fades in OVER the old
 # one, which is freed when it is covered. What did not change does not flicker (same pixels under and over);
 # what changed cross-fades. With no old layer the new one simply fades in.
-static func cross_fade(old: Node, fresh: Control, secs: float = 0.16) -> void:
+static func cross_fade(old: Node, fresh: Control, _secs: float = 0.16) -> void:
 	var has_old := old != null and is_instance_valid(old) and not old.is_queued_for_deletion()
 	if Perf.lite() or not fresh.is_inside_tree() or DisplayServer.get_name() == "headless":
 		if has_old:
 			old.queue_free()
 		return
 	fresh.modulate.a = 0.0
-	var tw := fresh.create_tween()
-	tw.tween_property(fresh, "modulate:a", 1.0, secs).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	var tw: Tween = mo().fade_to(fresh, 1.0, MotionT.T_SELECT)
 	if has_old:
-		tw.tween_callback(old.queue_free)
+		if tw != null:
+			tw.tween_callback(old.queue_free)
+		else:
+			old.queue_free()
 
 # The place of a control inside `box` as child numbers ("2/0/1"), and the control at such a place: how a page
 # that refills itself finds the tile that was tapped again (pulse it). "" / null when there is none.
@@ -696,7 +752,7 @@ static func clear(box: Node) -> void:
 # A light sweep across a gold button every few seconds (dev145): a thin bright band
 # slides over it, clipped to the button, so the main action catches the eye.
 static func sheen(b: Button) -> void:
-	if b.has_meta("sheen") or Perf.lite():
+	if b.has_meta("sheen") or Perf.lite() or (mo() != null and mo().reduced):   # (review of w1_motion: no sweeping band under Reduce motion either)
 		return
 	b.set_meta("sheen", true)
 	b.clip_contents = true
@@ -713,7 +769,7 @@ static func sheen(b: Button) -> void:
 		band.draw_colored_polygon(pts, Color(1, 1, 1, 0.22)))
 	b.add_child(band)
 	var tw := b.create_tween().set_loops()
-	tw.tween_method(func(v: float): x[0] = v; band.queue_redraw(), -0.4, 1.4, 0.7).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	MotionT.eased_m(tw.tween_method(func(v: float): x[0] = v; band.queue_redraw(), -0.4, 1.4, MotionT.T_MOMENT), MotionT.CONT)
 	tw.tween_interval(2.6)
 
 # A gold button that WAITS (ASCEND while its needs are being collected: DESIGN-DECISIONS.md 0.1, R6) stands still: its
@@ -738,7 +794,43 @@ static func amount(icon: Texture2D, n: int, col: Color, px: float = 18.0, font: 
 	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	h.add_child(tr)
 	h.add_child(label(num(n), font, col))
+	h.set_meta("amount_n", n)
+	if icon != null and px == 18.0 and font == 13 and (col == GOLD or col == CYAN):   # a page's TOTAL (the wallet's two rows, Heroes' coins)
+		_total_replace(h, icon, n)
 	return h
+
+# A TOTAL COUNTS EVEN WHEN ITS PAGE REBUILDS IT (w1_motion, 10 Dec; AUDIT-au_motion.md finding 2: "coins ... jump
+# instead of counting"). Heroes, Base, Drone and Forge throw their coin counter away and build a new one on every
+# spend, so the number jumped (900 to 810 in one frame). A total (the standard coin or crystal amount at the top of a
+# page) that takes the place of one still standing with ANOTHER number starts at that number and COUNTS to its own
+# (Motion.roll, the one count-up) with one small answer of the row. Not when the one before was built a blink ago: a
+# page that repaints its total every frame is counting by itself (Quests), and a second count on top would only lag
+# it. `total_plain` = true while a total must simply show its number (Rewards.small puts the old total back first).
+static var total_plain := false
+static var _total_last := {}       # the icon's id -> [WeakRef of the row built last with it, when (msec)]
+const WALLET_OWN_MS := 120         # a total rebuilt sooner than this after the last one is being counted by its page
+
+static func _total_replace(h: HBoxContainer, icon: Texture2D, n: int) -> void:
+	var id := icon.get_instance_id()
+	var rec: Array = _total_last.get(id, [])
+	var now := Time.get_ticks_msec()
+	var old: Node = (rec[0] as WeakRef).get_ref() as Node if rec.size() == 2 else null
+	if old != null and is_instance_valid(old) and not total_plain and now - int(rec[1]) > WALLET_OWN_MS and mo() != null and not mo().still():
+		var was := int(old.get_meta("amount_n", n))
+		if was != n:
+			(h.get_child(1) as Label).text = num(was)
+			h.ready.connect(func() -> void: _total_roll(h, was, n), CONNECT_ONE_SHOT)
+	_total_last[id] = [weakref(h), now]
+
+static func _total_roll(h: HBoxContainer, was: int, n: int) -> void:
+	var l := h.get_child(1) as Label
+	if l == null:
+		return
+	var f := l.get_theme_font("font")
+	var px := l.get_theme_font_size("font_size")
+	l.custom_minimum_size.x = ceilf(maxf(f.get_string_size(num(was), HORIZONTAL_ALIGNMENT_LEFT, -1, px).x, f.get_string_size(num(n), HORIZONTAL_ALIGNMENT_LEFT, -1, px).x) + 4.0)
+	count_up(l, was, n, func(v: int) -> void: l.text = num(v))
+	pulse(h, MotionT.BUMP)
 
 static func num(n: int) -> String:
 	if n >= 999950:   # (not 1000000: 999,950+ rounded to "1000.0k", night round 4)
@@ -751,7 +843,7 @@ static func wallet(coins: int, crystals: int) -> HBoxContainer:
 	h.add_theme_constant_override("separation", 10)
 	h.add_child(amount(ic("ic_coin", "ui_coin"), coins, GOLD))
 	h.add_child(amount(ic("ic_crystal", "ui_crystal"), crystals, CYAN))
-	h.set_meta("n", [coins, crystals])
+	h.set_meta("n", [coins, crystals])   # (each of its two rows is a total: it counts by itself when a page rebuilds the wallet, see amount)
 	return h
 
 # THE WALLET ROLLS (phase 2): a wallet() row counts to new totals on a VALUE spring per number (count_up), from the
@@ -765,6 +857,7 @@ static func wallet_roll(w: Node, coins: int, crystals: int) -> bool:
 	w.set_meta("n", now)
 	for k in 2:
 		var row := w.get_child(k)
+		row.set_meta("amount_n", int(now[k]))   # (what this total stands at, for the total that may replace it)
 		var l := row.get_child(row.get_child_count() - 1) as Label
 		if l == null or int(was[k]) == int(now[k]):
 			continue
@@ -1091,43 +1184,41 @@ static func screen_title(text: String) -> Label:
 # Home's bottom bar sets nav_dir while it changes tabs (1 = the new tab lies to the right, -1 = left): the page
 # then slides in sideways from that side instead of rising (2026-12-02 motion pass). 0 = the usual rise.
 static var nav_dir := 0
+# FORWARD AND BACK DIFFER (w1_motion, AUDIT-au_motion.md finding 9). Flow sets page_dir while it changes the screen:
+# 1 = a page opened from Home (it comes in from the RIGHT), -1 = Back (the page comes in from the LEFT), 0 = neither.
+static var page_dir := 0
+# All on motion.gd's tokens: the page fades in over T_PAGE (0.22 s) and comes MotionT.PAGE_SHIFT units sideways when
+# there is a direction (the bottom bar's nav_dir first, then Flow's page_dir), else it rises MotionT.RISE units;
+# cubic ease-out. It was 0.22 / 0.24 / 0.30 s over 40 or 28 units. Reduce motion: the 0.09 s fade only. Battery
+# saver: it is simply there.
 static func enter(page: Control) -> void:
+	var m := mo()
+	if m == null or m.still() or not page.is_inside_tree():
+		return
 	page.modulate.a = 0.0
-	var y0 := page.position.y
-	var dir: int = nav_dir if not Perf.lite() else 0
-	var x0 := page.position.x
-	if dir != 0:
-		page.position.x = x0 + 40.0 * float(dir)
-	else:
-		page.position.y = y0 + 28.0
+	var dir: int = nav_dir if nav_dir != 0 else page_dir
 	# The motion starts two frames after the page is built (2026-12-01): the frame that builds a page and its
 	# first draw are the long ones, and a tween started before them jumped a third of the way at once (menu
 	# stutter on dev408, tools/dev/menu_probe.gd). Hidden meanwhile, so nothing shows the wait.
-	if page.is_inside_tree() and DisplayServer.get_name() != "headless":
-		await page.get_tree().process_frame
-		await page.get_tree().process_frame
-		if not is_instance_valid(page) or not page.is_inside_tree():
-			return
-	var tw := page.create_tween().set_parallel(true)
-	tw.tween_property(page, "modulate:a", 1.0, 0.22)
-	if dir != 0:
-		tw.tween_property(page, "position:x", x0, T_MOVE).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	else:
-		tw.tween_property(page, "position:y", y0, 0.3).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	await page.get_tree().process_frame
+	await page.get_tree().process_frame
+	if not is_instance_valid(page) or not page.is_inside_tree():
+		return
+	m.fade_to(page, 1.0, MotionT.T_PAGE)
+	m.slide_from(page, Vector2(MotionT.PAGE_SHIFT * float(dir), 0.0) if dir != 0 else Vector2(0.0, MotionT.RISE), MotionT.T_PAGE)
 
-# A page leaves: it sinks and fades, then frees itself. Returns at once.
+# A page leaves: it fades and steps away (T_CLOSE, quadratic ease-in: an exit is quicker than an entrance), then
+# frees itself. Returns at once. A bottom-bar change: it leaves sideways, away from the page coming in.
 static func leave(page: Control) -> void:
 	page.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for c in page.get_children():
 		if c is Control:
 			c.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var tw := page.create_tween().set_parallel(true)
-	tw.tween_property(page, "modulate:a", 0.0, 0.16)
-	if nav_dir != 0 and not Perf.lite():   # a bottom-bar tab change: it leaves the other way, sideways
-		tw.tween_property(page, "position:x", page.position.x - 30.0 * float(nav_dir), 0.16).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
-	else:
-		tw.tween_property(page, "position:y", page.position.y + 18.0, 0.16).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
-	tw.chain().tween_callback(page.queue_free)
+	var shift := Vector2(-MotionT.PAGE_SHIFT * float(nav_dir), 0.0) if nav_dir != 0 else Vector2(0.0, MotionT.RISE)
+	if mo() == null:
+		page.queue_free()
+		return
+	mo().depart(page, shift, MotionT.T_CLOSE, page.queue_free)
 
 # A floating panel (pause menu, pop-ups) pops into place (MOTION-STANDARD.md 2.3 "Dialog", phase 2): from
 # `from_scale` to 1 with SPATIAL, its opacity with FADE as ONE picture (Motion.group_fade), the pivot read from
@@ -1271,7 +1362,7 @@ static func dialog_close(layer: Control) -> void:
 	if card == null or not is_instance_valid(card):
 		layer.queue_free()
 		return
-	mo().to(card, "scale", Vector2(DIALOG_TO, DIALOG_TO), MotionT.SNAP)
+	mo().to(card, "scale", Vector2(DIALOG_TO, DIALOG_TO), MotionT.CLOSE)   # (w1_motion: a pop-up closes in 0.15 s, no bounce)
 	mo().group_fade(card, 0.0)
 	mo().tag("dialog")
 	mo().then(card, "modulate:a", func() -> void:
@@ -1566,8 +1657,13 @@ static func tab_pager(strip: HBoxContainer, pages: Dictionary, prepare: Callable
 # ---- a reward that FLIES to your total (Rudy, dev265) ----
 # `n` small pictures burst out of `from`, hang a beat and stream to `to` (both in `host`'s own
 # coordinates), one after the other; on_land runs as the first one arrives (count the total up).
-static func fly_reward(host: Control, icon: Texture2D, from: Vector2, to: Vector2, n: int = 8, on_land: Callable = Callable()) -> void:
+static func fly_reward(host: Control, icon: Texture2D, from: Vector2, to: Vector2, n: int = 8, on_land: Callable = Callable(), counter: Control = null) -> void:
 	if host == null or icon == null or not host.is_inside_tree():
+		if on_land.is_valid():
+			on_land.call()
+		return
+	if mo() != null and mo().reduced:   # (w1_motion) Reduce motion: nothing flies; the total simply answers
+		land(counter, true)
 		if on_land.is_valid():
 			on_land.call()
 		return
@@ -1586,38 +1682,66 @@ static func fly_reward(host: Control, icon: Texture2D, from: Vector2, to: Vector
 		host.add_child(tr)
 		var ang: float = TAU * float(i) / float(n) + 0.4
 		var out: Vector2 = from + Vector2(cos(ang), sin(ang)) * (26.0 + 14.0 * float(i % 3)) - Vector2(11, 11)
+		# (w1_motion: on the tokens. Out in T_SELECT on the entrance ease, a short hang, home in T_UPGRADE on the exit
+		# ease; the hang's stagger is the list stagger. It was 0.22 out, 0.38 home, 45 ms a coin.)
 		var tw := tr.create_tween()
-		tw.tween_property(tr, "position", out, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		tw.parallel().tween_property(tr, "scale", Vector2.ONE, 0.22)
-		tw.tween_interval(0.08 + 0.045 * float(i))
-		tw.tween_property(tr, "position", to - Vector2(11, 11), 0.38).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
-		tw.parallel().tween_property(tr, "scale", Vector2(0.6, 0.6), 0.38)
+		MotionT.eased(tw.tween_property(tr, "position", out, MotionT.T_SELECT), MotionT.ENTER)
+		tw.parallel().tween_property(tr, "scale", Vector2.ONE, MotionT.T_SELECT)
+		tw.tween_interval(MotionT.T_PRESS + MotionT.STAGGER * float(i))
+		MotionT.eased(tw.tween_property(tr, "position", to - Vector2(11, 11), MotionT.T_UPGRADE), MotionT.EXIT)
+		tw.parallel().tween_property(tr, "scale", Vector2(0.6, 0.6), MotionT.T_UPGRADE)
 		if i == 0:
 			tw.tween_callback(func():
 				Sfx.play("coin")
+				land(counter, true)
 				if on_land.is_valid():
 					on_land.call())
 		elif i % 3 == 0:
-			tw.tween_callback(func(): Sfx.play("coin", 1.0 + 0.04 * float(i)))
+			tw.tween_callback(func():
+				Sfx.play("coin", 1.0 + 0.04 * float(i))
+				land(counter, false))
 		tw.tween_callback(tr.queue_free)
 
-# count a number label-maker up from `a` to `b` over `secs`: calls paint(value) each step.
-# `host` = the label (or the box) that paint writes into: the count runs on a tween of host and dies with it. A
-# page passed as host outlives a label it rebuilds, and every step then hits the freed label ("Lambda capture
-# ... was freed" in the log, 2026-12-02 sweep).
-# (phase 2) a VALUE spring: a second count on the same host while it still rolls keeps rolling from the number on
-# show to the new one (a second buy mid-roll never restarts it). `_secs` is no longer used (the house value time).
+# THE COUNTER ANSWERS (w1_motion, AUDIT-au_motion.md finding 8): what flew to a counter has landed in it. The counter
+# swells (Motion.bump, the reward bounce, MotionT.BUMP) and, for the first coin of a stream, the phone ticks once.
+# null = no counter on this page: nothing.
+static func land(counter: Control, first: bool = true) -> void:
+	if counter == null or not is_instance_valid(counter) or mo() == null:
+		return
+	mo().bump(counter)
+	if first:
+		Sfx.play("coin_land")   # (a named hook: silent until the sound pass makes it)
+		Haptic.tick()
+
+# count a number label-maker up from `a` to `b`: calls paint(value) each step.
+# `host` = the label (or the box) that paint writes into: the count dies with it. A page passed as host outlives a
+# label it rebuilds, and every step then hits the freed label ("Lambda capture ... was freed" in the log, 2026-12-02).
+# (w1_motion) THE ONE COUNT-UP IS Motion.roll (T_UPGRADE on the VALUE spring): this is its old name. A second count on
+# the same host while it still rolls keeps rolling from the number on show (a second buy mid-roll never restarts it).
 static func count_up(host: Node, a: int, b: int, paint: Callable, _secs: float = 0.6) -> void:
-	var rolling := host != null and is_instance_valid(host) and mo().moving(host, "@count")
-	if host == null or not host.is_inside_tree() or (a == b and not rolling):
+	if mo() == null:
 		paint.call(b)
 		return
-	var s := mo().drive(host, &"count", float(a), float(b), MotionT.VALUE, func(x: float) -> void:
-		paint.call(roundi(x)))
-	if s != null:
-		s.eps = 0.45   # (a whole number on show: within half of the end it already reads the end)
-		if not rolling:
-			paint.call(a)
+	mo().roll(host, a, b, paint)
+
+# A LABEL COUNTS TO ITS NEW NUMBER (a level, a price, a total): UIKit.count_to(label, 120) or
+# UIKit.count_to(label, 7, "Lv.%s"). It rolls from the number it showed last through this helper (or from `from`,
+# for a label that was just rebuilt), and the text is fmt % UIKit.num(n) ("%s" when fmt is ""). The label keeps the
+# width of its widest end while it rolls, so nothing beside it shifts.
+static func count_to(l: Label, to: int, fmt: String = "", from: int = -1) -> void:
+	if l == null or not is_instance_valid(l):
+		return
+	var f := fmt if fmt != "" else "%s"
+	var a: int = from if from >= 0 else int(l.get_meta("count_n", to))
+	l.set_meta("count_n", to)
+	if a == to or mo() == null:
+		l.text = f % num(to)
+		return
+	var font := l.get_theme_font("font")
+	var px := l.get_theme_font_size("font_size")
+	l.custom_minimum_size.x = maxf(l.custom_minimum_size.x, ceilf(maxf(font.get_string_size(f % num(a), HORIZONTAL_ALIGNMENT_LEFT, -1, px).x,
+		font.get_string_size(f % num(to), HORIZONTAL_ALIGNMENT_LEFT, -1, px).x) + 4.0))
+	mo().roll(l, a, to, func(n: int) -> void: l.text = f % num(n))
 
 # ---- FLOW (2026-11-25): one way to change screens and one way to close a sheet ----
 # Change to another screen through the Flow node (a veil closes, the screen swaps under it, the veil opens).
@@ -1661,19 +1785,25 @@ static func close_sheet(layer: Node) -> void:
 		_dismissed(layer)
 		layer.queue_free()
 		return
-	var tw := layer.create_tween().set_parallel(true)
+	# (w1_motion: Motion.depart on the tokens: T_CLOSE, the exit ease, the one entrance distance. It was 0.16 / 0.18 s
+	# over 46 units on a sine.)
+	var gone := func() -> void:
+		if is_instance_valid(layer):
+			_dismissed(layer)
+			layer.queue_free()
 	var i := 0
+	var last: Control = null
+	for c in layer.get_children():
+		if c is Control:
+			last = c
 	for c in layer.get_children():
 		if c is Control:
 			var ctl: Control = c
 			ctl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			tw.tween_property(ctl, "modulate:a", 0.0, 0.16)
-			if i > 0:
-				tw.tween_property(ctl, "position:y", ctl.position.y + 46.0, 0.18).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+			mo().depart(ctl, Vector2(0.0, MotionT.RISE) if i > 0 else Vector2.ZERO, MotionT.T_CLOSE, gone if ctl == last else Callable())
 			i += 1
-	tw.chain().tween_callback(func() -> void:
-		_dismissed(layer)
-		layer.queue_free())
+	if last == null:
+		gone.call()
 
 static func _dismissed(layer: Node) -> void:
 	var cb: Variant = layer.get_meta("dismiss_cb") if layer.has_meta("dismiss_cb") else null
@@ -1873,18 +2003,17 @@ static func sheet_frame(host: Control, on_close: Callable = Callable(), accent: 
 		drag.open_now()
 	return {"layer": layer, "body": body, "foot": foot, "close": closer, "panel": panel, "drag": drag, "dim": dim}
 
-# rows of a list arrive one after the other (a fade only, 30 ms apart: safe inside any container or
-# scroller, where moving a row by hand can leave it out of place). Nothing runs once they are in.
-static func fade_rows(box: Node, stagger: float = 0.03) -> void:
-	if Perf.lite() or DisplayServer.get_name() == "headless" or swipe_in:
+# rows of a list arrive one after the other (a fade only: inside a scroller a row is not moved). Nothing runs once
+# they are in. (w1_motion: the one stagger, Motion.list_in: 25 ms a row and the last row no later than 0.12 s after
+# the first. It was 60 ms, then 30 ms a row up to twelve rows: the last row of a sheet was in at 0.62 s.)
+static func fade_rows(box: Node, _stagger: float = 0.03) -> void:
+	if Perf.lite() or swipe_in or mo() == null or mo().still():
 		return
-	var i := 0
+	var rows: Array = []
 	for c in box.get_children():
-		if c is Control and c.visible:
-			var ctl: Control = c
-			ctl.modulate.a = 0.0
-			ctl.create_tween().tween_property(ctl, "modulate:a", 1.0, 0.2).set_delay(0.06 + mini(i, 12) * stagger)
-			i += 1
+		if c is Control and c.visible and c.is_inside_tree():
+			rows.append(c)
+	mo().list_in(rows, 0.0, MotionT.T_SELECT)
 
 # an icon + number chip (the standard way to show an amount in a sheet)
 static func num_chip(icon: Texture2D, text: String, col: Color = TEXT) -> PanelContainer:
@@ -1969,13 +2098,10 @@ static func sheet_head(body: Container, o: Dictionary) -> void:
 					holder.draw_circle(c, px * (0.62 - i * 0.09), Color(glow, 0.035 + 0.02 * i)))
 		holder.add_child(tr)
 		body.add_child(holder)
-		if not Perf.lite() and DisplayServer.get_name() != "headless":   # the picture lands with a small bounce (once; nothing runs after it)
+		if mo() != null and not mo().still():   # the picture grows in with its sheet (once; nothing runs after it)
+			# (w1_motion: Motion.grow_in, no bounce: a drawer opening is not an achievement. It was a 0.34 s back-ease.)
 			holder.resized.connect(func(): tr.pivot_offset = holder.size * 0.5)
-			tr.scale = Vector2(0.8, 0.8)
-			tr.modulate.a = 0.0
-			var tw := tr.create_tween().set_parallel(true)
-			tw.tween_property(tr, "scale", Vector2.ONE, 0.34).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT).set_delay(0.08)
-			tw.tween_property(tr, "modulate:a", 1.0, 0.18).set_delay(0.08)
+			mo().grow_in(tr, MotionT.POP_FROM, MotionT.T_PRESS)
 	var head := VBoxContainer.new()
 	head.add_theme_constant_override("separation", 3)
 	if String(o.get("kicker", "")) != "":
@@ -2145,6 +2271,7 @@ static func toast(host: Control, text: String, icon: Texture2D = null, col: Colo
 	mo().to(p, "position:y", rest_y.call(), MotionT.SPATIAL)
 	mo().to(p, "modulate:a", 1.0, MotionT.FADE)
 	mo().tag("toast")
+	Sfx.play("toast")   # (w1_motion: a named hook, silent until the sound pass makes it)
 	host.get_tree().create_timer(secs + 0.2).timeout.connect(_toast_late.bind(weakref(wrap)))
 
 static func _toast_late(w: WeakRef) -> void:
@@ -2301,18 +2428,21 @@ static func _corner_others(host: Control, on: bool) -> void:
 static func pop_new(ctl: Control, delay: float = 0.25) -> void:
 	if ctl == null or not is_instance_valid(ctl) or Perf.lite() or DisplayServer.get_name() == "headless":
 		return
-	ctl.scale = Vector2(0.55, 0.55)
+	# (w1_motion: something NEW opening is an achievement, so it gets the one bounce: Motion.pop, from POP_FROM on
+	# the POP spring, then a warm flash that cools over T_UPGRADE. It was four hand-timed steps on a back-ease from 55 %.)
 	ctl.modulate = Color(1, 1, 1, 0.0)
 	var go := func():
-		if not is_instance_valid(ctl):
+		if not is_instance_valid(ctl) or not ctl.is_inside_tree() or mo() == null:
+			if is_instance_valid(ctl):
+				ctl.modulate = Color.WHITE
 			return
-		ctl.pivot_offset = ctl.size * 0.5
-		var tw := ctl.create_tween()
-		tw.tween_interval(delay)
-		tw.tween_property(ctl, "modulate", Color(1.6, 1.5, 1.1, 1.0), 0.18)
-		tw.parallel().tween_property(ctl, "scale", Vector2(1.08, 1.08), 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		tw.tween_property(ctl, "scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-		tw.parallel().tween_property(ctl, "modulate", Color.WHITE, 0.35)
+		var flash := func() -> void:
+			if is_instance_valid(ctl) and not mo().reduced:
+				var cool := ctl.create_tween()
+				cool.tween_interval(MotionT.T_PRESS)   # (the pop's own fade-in is over by then)
+				cool.tween_callback(func() -> void: ctl.modulate = Color(1.6, 1.5, 1.1, 1.0))
+				MotionT.eased(cool.tween_property(ctl, "modulate", Color.WHITE, MotionT.T_UPGRADE), MotionT.ENTER)
+		mo().pop(ctl, MotionT.POP_FROM, delay, flash)
 	go.call_deferred()
 
 # ONE "NEXT UP" CARD (2026-12-02): the very next unlock (Unlocks.next_up), small and quiet: its picture,
