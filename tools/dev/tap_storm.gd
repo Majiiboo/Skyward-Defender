@@ -354,6 +354,9 @@ func _inpage() -> void:
 					lost += 1
 					if not swipe:
 						print("  INPAGE %s: %s button %s: lost" % [sl, tab, what])
+						if is_instance_valid(b):
+							var hov := root.gui_get_hovered_control()
+							print("    it is %s; under the thumb: %s; toggle %s, action_mode %d, filter %d" % [_hub.get_path_to(b), _hub.get_path_to(hov) if hov != null else NodePath("nothing"), b.toggle_mode, b.action_mode, b.mouse_filter])
 		if swipe:   # (far enough to be a swipe of the pages: the button must NOT fire)
 			print("%-44s %d of %d did not press (a swipe: as meant)" % ["INPAGE (thumb slides %s)" % sl, lost, n])
 		else:
