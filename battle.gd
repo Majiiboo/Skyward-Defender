@@ -4574,7 +4574,7 @@ func _update_enemies(delta: float) -> void:
 				# and lowers its claw arm onto it: the turret is HELD (it cannot fire) until the
 				# Wrecker has taken a quarter of its health since the grab, then it lets go, lifts
 				# and goes for another one a few seconds later. With no turret it hangs over the base.
-				var hover_y: float = WRECKER_HOVER_Y if BOSS_LOW else WRECKER_HOVER_OLD   # q_boss: lower, its rotors out from under its health bar
+				var hover_y: float = (WRECKER_HOVER_Y + (BOSS_TOP_PAIR if e.has("side") else 0.0)) if BOSS_LOW else WRECKER_HOVER_OLD   # q_boss: lower, its rotors out from under its health bar (review: and under the second bar when it is one of a Boss Rush pair)
 				if not e.get("arrived", false):
 					e.pos.y += e.speed * delta
 					if e.pos.y >= hover_y:
