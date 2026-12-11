@@ -44,6 +44,18 @@ func _init() -> void:
 	custom_minimum_size = Vector2(0, H)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_lock_tex = UIKit.ic("ui_padlock")   # loaded now: a picture first loaded inside a draw shows white
+	# (w2_base) on a page wider than 480 the base is drawn bigger (k = width / 480): the deck grows as tall with it and
+	# the base stands as far down, so its pods no longer reach up over the sub-tabs (at 864 wide they did). 480 = as before.
+	resized.connect(func() -> void:
+		var want: float = H * _kw()
+		if not is_equal_approx(custom_minimum_size.y, want):
+			custom_minimum_size.y = want)
+
+func _kw() -> float:
+	return maxf(1.0, size.x / 480.0)
+
+func _base_y() -> float:
+	return BASE_Y * _kw()
 
 func _ready() -> void:
 	if UIKit.mo() != null:
@@ -94,6 +106,23 @@ func wake(i: int) -> void:
 	_wake = 0.0 if BaseDeck.moving_ok() else -1.0
 	queue_redraw()
 
+# (w2_base, 10 Dec; AUDIT-au_base.md finding 2) A NEW BUILDING LANDS on pod i: a shaft of light falls onto the pad, the
+# pad lights in the building's colour, one ring runs out round it and its sparks fly (the big burst). Once, LAND_S long
+# (a big moment of the motion set, 0.6-1.0 s); the page takes taps the whole time. Reduce motion / Battery saver: none.
+const LAND_S := 0.8
+var _land := -1.0           # 0..1 through the landing (-1 = none)
+var _land_at := 0
+func land(i: int) -> void:
+	if i < 0 or i >= pods.size() or not BaseDeck.moving_ok():
+		return
+	_land_at = i
+	_land = 0.0
+	burst(i, true)
+	queue_redraw()
+
+func landing() -> bool:
+	return _land >= 0.0
+
 # where the socket pad is on the screen, as a square a finger can hit (the guided walk lights it)
 func socket_rect() -> Rect2:
 	if socket < 0 or socket >= pods.size():
@@ -135,6 +164,10 @@ func _run(dt: float) -> void:
 		_wake += dt / WAKE_S
 		if _wake >= 1.0:
 			_wake = -1.0
+	if _land >= 0.0:
+		_land += dt / LAND_S
+		if _land >= 1.0:
+			_land = -1.0
 	var j := 0
 	while j < _sparks.size():
 		var sp: Dictionary = _sparks[j]
@@ -156,10 +189,11 @@ func _park() -> void:
 	_sleep = sleep_to
 	_dark = dark_to
 	_wake = -1.0
+	_land = -1.0
 	queue_redraw()
 
 func _pod(i: int) -> Vector2:
-	return Backdrop.pod_pos(i, size.x, BASE_Y, S)
+	return Backdrop.pod_pos(i, size.x, _base_y(), S)
 
 # where pod i is on the screen (a building flies there when it is placed)
 func pod_screen(i: int) -> Vector2:
@@ -197,11 +231,11 @@ func _draw() -> void:
 	var k := size.x / 480.0
 	var ks := k * S
 	var font := UIKit.title_font()
-	var eye := Backdrop.core_eye(size.x, BASE_Y, S)
+	var eye := Backdrop.core_eye(size.x, _base_y(), S)
 	# the pool of light the base stands on: a wide soft ellipse under the core and the pods (a theme fielded whole
 	# tints it), and a faint rim where it meets the page
 	var pool_col := Color(theme_tint, 1.0) if theme_tint.a > 0.0 else Color(0.38, 0.62, 1.0)
-	var pc := Vector2(size.x * 0.5, BASE_Y - 8.0 * ks)
+	var pc := Vector2(size.x * 0.5, _base_y() - 8.0 * ks)
 	draw_set_transform(pc, 0.0, Vector2(1.0, 0.3))
 	var lit: float = lerpf(1.0, 0.3, _sleep) * lerpf(1.0, 0.8, _dark)   # THE FIRST MINUTES: the page's light (asleep: low; it rises a notch as the base wakes)
 	for g in 10:
@@ -224,7 +258,7 @@ func _draw() -> void:
 			draw_circle(p, 2.0 * ks, Color(col, 0.25 + 0.55 * sin(u * PI)))
 	Backdrop.fm_sleep = _sleep
 	Backdrop.fm_dark = _dark
-	Backdrop.draw_core_base(self, size.x, BASE_Y, size.y, _t, pods, 1.0, theme_tint, S)
+	Backdrop.draw_core_base(self, size.x, _base_y(), size.y, _t, pods, 1.0, theme_tint, S)
 	Backdrop.fm_sleep = 0.0
 	Backdrop.fm_dark = 0.0
 	if socket >= 0 and socket < pods.size():   # THE SOCKET: a soft ring that breathes round the pad that asks for the first building
@@ -244,6 +278,22 @@ func _draw() -> void:
 		var wa := (1.0 - _wake) * (1.0 - _wake)
 		draw_arc(wp, wr, 0.0, TAU, 96, Color(0.85, 0.95, 1.0, 0.75 * wa), 5.0, true)
 		draw_arc(wp, wr - 6.0 * k, 0.0, TAU, 96, Color(0.6, 0.8, 1.0, 0.3 * wa), 12.0, true)
+	if _land >= 0.0 and _land_at < pods.size():   # A NEW BUILDING LANDS (land): the shaft, the lit pad, one ring
+		var lp := _pod(_land_at)
+		var lr := Backdrop.POD_D * 0.5 * ks
+		var lc: Color = Color(Dictionary(pods[_land_at]).get("col", UIKit.CYAN)).lerp(Color.WHITE, 0.35)
+		var shaft: float = clampf(_land / 0.12, 0.0, 1.0) * clampf((0.55 - _land) / 0.35, 0.0, 1.0)   # up fast, gone by 0.55
+		if shaft > 0.0:
+			var top_w := lr * 0.35
+			var poly := PackedVector2Array([lp + Vector2(-top_w, -lp.y), lp + Vector2(top_w, -lp.y), lp + Vector2(lr * 0.9, 0.0), lp + Vector2(-lr * 0.9, 0.0)])
+			var cols := PackedColorArray([Color(lc, 0.0), Color(lc, 0.0), Color(lc, 0.34 * shaft), Color(lc, 0.34 * shaft)])
+			draw_polygon(poly, cols)
+		var glow: float = sin(clampf(_land, 0.0, 1.0) * PI)
+		Backdrop.soft_glow(self, lp, lr * 1.6, Color(lc, 0.5 * glow))
+		var ru: float = clampf((_land - 0.1) / 0.9, 0.0, 1.0)   # the ring leaves as the building touches down
+		if ru > 0.0:
+			var re := 1.0 - pow(1.0 - ru, 3.0)
+			draw_arc(lp, lerpf(lr, lr * 2.6, re), 0.0, TAU, 64, Color(lc, 0.85 * (1.0 - ru)), 3.0 * k, true)
 	for i in pods.size():
 		var p := _pod(i)
 		var pd: Dictionary = pods[i]

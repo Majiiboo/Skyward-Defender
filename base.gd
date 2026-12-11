@@ -658,6 +658,38 @@ const PULSE_LINE := "Tap the core for a wall that stops everything."
 static func line(id: String) -> String:
 	return String(LINE.get(id, ""))
 
+# (w2_base, 10 Dec; AUDIT-au_base.md finding 12) what an UNBUILT building does, in three or four words, under its name on
+# the Buildings tab (the full line stays in its sheet). DISPLAY ONLY.
+const LINE_TINY := {
+	"shield_gen": "Stronger base shield",
+	"repair_bay": "Mends after waves",
+	"armory":     "Hero hits harder",
+	"medbay":     "More hero health",
+	"plating":    "Thicker base hull",
+	"hangar":     "Stronger drones",
+	"reactor":    "Faster hero ability",
+	"radar":      "Earlier warnings",
+	"refinery":   "More coins a fight",
+}
+static func line_tiny(id: String) -> String:
+	return String(LINE_TINY.get(id, ""))
+
+# (w2_base; PREMIUM-PLAN B5, AUDIT-au_depth.md finding 4) THE COVERAGE PIPS on the Loadout: what the fielded buildings
+# cover, as three words Base / Hero / Attack. Read from each building's own job (the measured split of the audit:
+# Shield, Repair, Plating guard the base; the Med Bay guards the hero; Armory, Hangar, Reactor, Radar add attack; the
+# Refinery covers none). DISPLAY ONLY: nothing in the fight reads it.
+const ROLE := {"shield_gen": "base", "repair_bay": "base", "plating": "base", "medbay": "hero",
+	"armory": "attack", "hangar": "attack", "reactor": "attack", "radar": "attack"}
+const ROLE_ORDER := ["base", "hero", "attack"]
+const ROLE_WORD := {"base": "Base", "hero": "Hero", "attack": "Attack"}
+static func covers(on: Array) -> Dictionary:   # {role: [building ids fielded that cover it]}
+	var out := {"base": [], "hero": [], "attack": []}
+	for id in on:
+		var r := String(ROLE.get(String(id), ""))
+		if r != "":
+			(out[r] as Array).append(String(id))
+	return out
+
 # what `lv` levels give, as the number alone: "+24%" ("+1.5%" for the Repair Bay)
 static func gain(id: String, lv: int) -> String:
 	var a := amount(id, lv) * 100.0
