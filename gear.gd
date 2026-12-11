@@ -852,7 +852,7 @@ func _fill_bag() -> void:
 		var open := GearData.set_unlocked(set_id, t_unlocked) or GearData.owned(gear, id)
 		var is_on: bool = gear.equipped[selected_slot] == id
 		var rn := GearData.rarity_name(GearData.rarity(gear, id))
-		var sub := ("Lv.%d · %s" % [_lvl(id), rn]) if open else "Stage %d" % (int(GearData.SETS[set_id].unlock_stage) - 1)
+		var sub := ("Lv.%d · %s" % [_lvl(id), rn]) if open else UIKit.need_stage(int(GearData.SETS[set_id].unlock_stage) - 1)
 		var t := UIKit.tile(info.name, sub, set_id, GearData.SETS[set_id].name, _pic(id) if open else load("res://icons/ui_padlock.png"), Vector2(108, 88))
 		if not open:
 			t.tooltip_text = "Clear stage %d" % (int(GearData.SETS[set_id].unlock_stage) - 1)
@@ -4362,7 +4362,7 @@ func _roster_shown() -> Array:
 func _locked_line(id: String) -> String:
 	var sv := _read()
 	if Heroes.gift_locked(sv, id):
-		return "Stage %d" % Heroes.gate(id)
+		return UIKit.need_stage(Heroes.gate(id))   # (w2_polish 3: the one locked wording; it read "Stage N")
 	return "Unlock" if Heroes.can_afford(sv, id) else "Recruit"
 
 func _face_marks(b: Button, id: String, nd: Dictionary) -> void:
@@ -6778,6 +6778,8 @@ func _level_cost_box(title_text: String, coin_cost: int, needs: Dictionary) -> H
 		box.add_child(l)
 		if k == "coins":
 			box.set_meta("cost", l)
+			UIKit.steady_num(l)   # (w2_polish 2: 90 -> 120 no longer moves the word LEVEL UP: the price has a steady slot)
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	return box
 
 # the whole gold button (the Base's LEVEL UP and BUILD). Disabled, it turns dark like every kit button (UIKit._ink

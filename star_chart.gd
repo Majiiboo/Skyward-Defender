@@ -338,7 +338,7 @@ func _paint_detail() -> void:
 		var k := Talents.next_k(d)
 		var why := Talents.blocked_by(d, id)
 		if why == "level":
-			_d_state.add_child(UIKit.iconed(UIKit.ic("ui_padlock"), "Opens at pilot Lv.%d" % Talents.door(k), 13, UIKit.GOLD, 16.0))
+			_d_state.add_child(UIKit.locked_chip(UIKit.need_pilot(Talents.door(k))))   # (w2_polish 3: the one locked state; it read "Opens at pilot Lv.N" in gold)
 		else:
 			var c := Talents.cost(k)
 			var mats := {}
@@ -554,7 +554,7 @@ func _bonus_sheet() -> void:
 		ds.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		nv.add_child(ds)
 		row.add_child(nv)
-		var st := UIKit.label("Unlocked" if open else "%d stars" % int(at), 12, UIKit.GOLD if open else UIKit.SOFT, HORIZONTAL_ALIGNMENT_RIGHT)
+		var st: Control = UIKit.label("Unlocked", 12, UIKit.GOLD, HORIZONTAL_ALIGNMENT_RIGHT) if open else UIKit.locked_chip("Chart %d stars" % int(at))   # (w2_polish 3: the one locked state)
 		st.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(st)
 		var pad := MarginContainer.new()

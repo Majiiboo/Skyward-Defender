@@ -647,6 +647,8 @@ static func price_btn(verb: String, coins: int, off: bool = false, short: bool =
 		box.add_child(ic)
 		var cl := UIKit.title(UIKit.num(coins), PRICE_BTN_PX, UIKit.GOLD_INK)
 		cl.name = "Cost"
+		UIKit.steady_num(cl)   # (w2_polish 2: a new price never moves the verb: the number has a steady slot)
+		cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		if short:
 			cl.set_meta("short", true)
 		box.add_child(cl)

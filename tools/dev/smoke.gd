@@ -341,6 +341,7 @@ func _initialize() -> void:
 	await _check_rv_q_aim()   # (the review of q_aim)
 	_check_q_boss()   # (q_boss: bosses out from under their health bar, the Salvage Queen's sweep warning; REVIEW-q_boss.md)
 	_check_rv_q_boss()   # (the review of q_boss; REVIEW-rv_q_boss.md)
+	await _check_w2_polish()   # (w2_polish: Back keeps your place, steady numbers, one locked state, the gift box's first moment, the power ledger; REVIEW-w2_polish.md)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -22353,3 +22354,120 @@ func _check_rv_q_boss() -> void:
 	bn.free()
 	print("rv_q_boss: checked (%d failures)" % [fails - f0])
 # ==== END RV_Q_BOSS ====
+
+# ==== W2_POLISH: the menu polish sweep (REVIEW-w2_polish.md) ====
+func _check_w2_polish() -> void:
+	var f0 := fails
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	# 4. THE GIFT BOX'S FIRST MOMENT: a sheet made deaf takes no tap outside and no button for DEAF_MS
+	var host := Control.new()
+	host.size = Vector2(480, 960)
+	root.add_child(host)
+	var hit := [0]
+	var r := UIKit.sheet(host, {"title": "Daily gift", "main": ["CLAIM", func(): hit[0] += 1], "close": "Later"})
+	var layer: Control = r.layer
+	UIKit.deafen(layer)
+	_expect(UIKit.deaf(layer), "w2_polish 4: a deafened sheet is deaf at once")
+	(r.close as Callable).call()
+	var mains: Array = []
+	for b in layer.find_children("*", "Button", true, false):
+		if (b as Button).text == "CLAIM":
+			mains.append(b)
+	if not mains.is_empty():
+		(mains[0] as Button).pressed.emit()
+	_expect(not layer.has_meta("closing") and hit[0] == 0, "w2_polish 4: in its first moment neither a tap outside nor CLAIM acts (the bar tap that landed as it appeared)")
+	layer.set_meta("deaf_until", Time.get_ticks_msec() - 1)
+	_expect(not UIKit.deaf(layer), "w2_polish 4: after DEAF_MS it hears again")
+	if not mains.is_empty():
+		(mains[0] as Button).pressed.emit()
+	_expect(hit[0] == 1, "w2_polish 4: then CLAIM works")
+	_expect(UIKit.DEAF_MS >= 200 and UIKit.DEAF_MS <= 300, "w2_polish 4: about a quarter of a second (%d ms)" % UIKit.DEAF_MS)
+	var hub_src := FileAccess.get_file_as_string("res://hub.gd")
+	_expect(hub_src.contains("layer.name = \"GiftBox\"\n\tUIKit.deafen(layer)") and hub_src.contains("layer.has_meta(\"closing\") or UIKit.deaf(layer):\n\t\t\t\t\treturn\n\t\t\t\tUIKit.close_sheet(layer)\n\t\t\t\t_gift_box_claim()"),
+		"w2_polish 4: Home's daily gift box is the deafened one (its day cell too); the Patrol box is not")
+	host.queue_free()
+	# 5. THE POWER LEDGER: each block's sources multiply to its total, and the total is the fight's own number
+	var s := {"hints_on": false, "stage_unlocked": 30, "coins": 0, "pilot_xp": Turrets.xp_for_level(20),
+		"hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 12}, "tiers": {"rook": 3}},
+		"base": {"slots": ["shield_gen", "armory", "", ""], "levels": {"shield_gen": 4, "armory": 3}}}
+	var led: Array = TabKit.power_ledger(s)
+	var bad := ""
+	for blk in led:
+		var prod := 1.0
+		for row in blk.rows:
+			prod *= float(row[1])
+		if absf(prod - float(blk.total)) > 0.001 * float(blk.total):
+			bad += " %s %.3f vs %.3f" % [String(blk.name), prod, float(blk.total)]
+	_expect(led.size() == 3 and bad == "", "w2_polish 5: Attack, Hero health, Base health; the rows multiply to the total" + bad)
+	var gs := Heroes.stats(s)
+	var rb := Research.bonus(s)
+	var bs := Base.stats(s)
+	var want := float(gs.damage) * (1.0 + float(rb.damage)) * (1.0 + float(bs.damage) * (1.0 + float(rb.bld)))
+	_expect(led.size() > 0 and is_equal_approx(float(led[0].total), want) and float(led[0].total) > 1.0, "w2_polish 5: the attack total is heroes.gd stats x the Lab x the buildings (%.3f)" % want)
+	var names := []
+	for row in led[0].rows:
+		names.append(String(row[0]))
+	_expect(names.has("Hero level") and names.has("Weapon") and names.has("Star Chart") and names.has("Research Lab") and names.has("Buildings"), "w2_polish 5: attack names its sources " + str(names))
+	_expect(TabKit.ledger_pct(1.414) == "+41%" and TabKit.ledger_pct(1.002) == "–", "w2_polish 5: '+41%', and a dash for nothing")
+	var lv := TabKit.ledger_view(s)
+	_expect(lv.get_child_count() == 3, "w2_polish 5: the sheet's view has one card a block")
+	lv.free()
+	for f in ["res://research_page.gd", "res://star_chart.gd"]:
+		var src := FileAccess.get_file_as_string(f)
+		_expect(src.contains("TabKit.ledger_view(d)"), "w2_polish 5: %s's All bonuses starts with the ledger" % f.get_file())
+	# 2. STEADY NUMBERS: tabular figures in Inter; a total keeps its width; a price keeps its slot
+	var a := UIKit.amount(UIKit.ic("ic_coin", "ui_coin"), 900, UIKit.GOLD)
+	var b2 := UIKit.amount(UIKit.ic("ic_coin", "ui_coin"), 811, UIKit.GOLD)
+	var la := a.get_child(1) as Label
+	var lb := b2.get_child(1) as Label
+	_expect(la.has_meta("steady") and la.get_combined_minimum_size().x == lb.get_combined_minimum_size().x, "w2_polish 2: 900 and 811 coins stand at one width (%.0f, %.0f)" % [la.get_combined_minimum_size().x, lb.get_combined_minimum_size().x])
+	var tf: Font = UIKit.tabular_font(load("res://fonts/inter_text.tres"))
+	_expect(tf.get_string_size("1111", HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x == tf.get_string_size("8888", HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x, "w2_polish 2: Inter's tabular figures are on (1111 as wide as 8888)")
+	a.free()
+	b2.free()
+	var p1 := TabKit.price_btn("START", 90)
+	var p2 := TabKit.price_btn("START", 120)
+	var c1 := p1.get_meta("cost") as Label
+	var c2 := p2.get_meta("cost") as Label
+	_expect(c1.get_combined_minimum_size().x == c2.get_combined_minimum_size().x, "w2_polish 2: a price of 90 and of 120 take one slot (the verb does not move)")
+	p1.free()
+	p2.free()
+	# 3. ONE LOCKED STATE: the words
+	_expect(UIKit.need_stage(5) == "Clear stage 5" and UIKit.need_pilot(8) == "Reach pilot Lv.8" and UIKit.need_stars(1) == "Reach 1 star", "w2_polish 3: one way of saying what opens it")
+	for f in ["res://store.gd", "res://mode_page.gd", "res://quests.gd", "res://modes.gd", "res://star_chart.gd"]:
+		var src := FileAccess.get_file_as_string(f)
+		_expect(src.contains("UIKit.need_stage(") or src.contains("UIKit.need_pilot("), "w2_polish 3: %s says it the one way" % f.get_file())
+		_expect(not src.contains("locked_chip(\"Stage %d\"") and not src.contains("\"Opens at pilot Lv.%d\""), "w2_polish 3: %s has no bare 'Stage N' padlock left" % f.get_file())
+	# 1. BACK KEEPS YOUR PLACE: the return mark is taken once, by its own page only
+	UIKit.mark_return(root, "heroes")
+	_expect(not UIKit.take_return(root, "store") and not root.has_meta(UIKit.RETURN_META), "w2_polish 1: another page takes the mark away (it never lingers)")
+	UIKit.mark_return(root, "heroes")
+	_expect(UIKit.take_return(root, "heroes") and not UIKit.take_return(root, "heroes"), "w2_polish 1: its own page takes it, once")
+	# ... on the real page: Back from the Lab to Heroes > Base keeps where the Base list was left (a link opens it at its top)
+	Progress.write({"hints_on": false, "stage_unlocked": 30, "selected_stage": 25, "coins": 50000, "crystals": 0, "pilot_xp": Turrets.xp_for_level(20),
+		"hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 3}, "tiers": {"rook": 1}},
+		"base": {"slots": ["shield_gen", "", "", ""], "levels": {"shield_gen": 1}}})
+	for ret in [false, true]:
+		ScrollMemory.put("heroes/1", 260.0)
+		root.set_meta("gear_page", 1)
+		if ret:
+			UIKit.mark_return(root, "heroes")
+		var gp: Control = load("res://gear.tscn").instantiate()
+		root.add_child(gp)
+		await process_frame
+		await process_frame
+		var deep: bool = bool(gp.get("_deep_page"))
+		_expect(deep != ret, "w2_polish 1: %s the Heroes page %s" % ["a Back from the Lab:" if ret else "a link to Base:", "keeps its place (remember)" if ret else "opens at its top"])
+		gp.queue_free()
+		await process_frame
+	for f in ["res://research_page.gd", "res://star_chart.gd"]:
+		var src := FileAccess.get_file_as_string(f)
+		_expect(src.contains("UIKit.mark_return(self, \"heroes\")") and src.contains("func phone_back() -> void:\n\t_go_back()"), "w2_polish 1: %s's Back (and the phone's) marks the return to Heroes" % f.get_file())
+	var st_src := FileAccess.get_file_as_string("res://store.gd")
+	_expect(st_src.count("UIKit.mark_return(self, \"store\")") >= 3 and st_src.contains("UIKit.take_return(self, \"store\")"), "w2_polish 1: the Store's Season Pass and Recruit doors mark the return; the Store takes it")
+	if root.has_meta(UIKit.RETURN_META):
+		root.remove_meta(UIKit.RETURN_META)
+	DevTools.on = dev0
+	print("w2_polish: checked (%d failures)" % [fails - f0])
+# ==== END W2_POLISH ====

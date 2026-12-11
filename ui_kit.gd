@@ -793,9 +793,11 @@ static func amount(icon: Texture2D, n: int, col: Color, px: float = 18.0, font: 
 	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	h.add_child(tr)
-	h.add_child(label(num(n), font, col))
+	var nl := label(num(n), font, col)
+	h.add_child(nl)
 	h.set_meta("amount_n", n)
 	if icon != null and px == 18.0 and font == 13 and (col == GOLD or col == CYAN):   # a page's TOTAL (the wallet's two rows, Heroes' coins)
+		steady_num(nl)   # (w2_polish 2: a total keeps its width as it counts and after: nothing beside it moves)
 		_total_replace(h, icon, n)
 	return h
 
@@ -828,9 +830,38 @@ static func _total_roll(h: HBoxContainer, was: int, n: int) -> void:
 		return
 	var f := l.get_theme_font("font")
 	var px := l.get_theme_font_size("font_size")
-	l.custom_minimum_size.x = ceilf(maxf(f.get_string_size(num(was), HORIZONTAL_ALIGNMENT_LEFT, -1, px).x, f.get_string_size(num(n), HORIZONTAL_ALIGNMENT_LEFT, -1, px).x) + 4.0)
+	l.custom_minimum_size.x = maxf(l.custom_minimum_size.x, ceilf(maxf(f.get_string_size(num(was), HORIZONTAL_ALIGNMENT_LEFT, -1, px).x, f.get_string_size(num(n), HORIZONTAL_ALIGNMENT_LEFT, -1, px).x) + (0.0 if l.has_meta("steady") else 4.0)))
 	count_up(l, was, n, func(v: int) -> void: l.text = num(v))
 	pulse(h, MotionT.BUMP)
+
+# (w2_polish 2) STEADY NUMBERS. A number that changes (a wallet, a price on a button) must not push what stands beside
+# it. Two parts: TABULAR FIGURES (every digit as wide as an 8: Inter has them as its "tnum" feature, measured: "1111"
+# 28 -> 42 units at 16 px, as wide as "8888"; Oxanium's digits are tabular already), and a SLOT: the label is never
+# narrower than `slot` in that font, so 900 -> 810, and 90 -> 120 inside "8888", keep one width.
+const STEADY_SLOT := "8888"
+static var _tnum := {}   # a font's instance id -> its tabular FontVariation
+static func tabular_font(f: Font) -> Font:
+	if f == null:
+		return f
+	var id := f.get_instance_id()
+	if not _tnum.has(id):
+		var fv := FontVariation.new()
+		fv.base_font = f
+		fv.opentype_features = {TextServerManager.get_primary_interface().name_to_tag("tnum"): 1}
+		_tnum[id] = fv
+	return _tnum[id]
+
+static func steady_num(l: Label, slot: String = STEADY_SLOT) -> Label:
+	if l == null:
+		return l
+	var tf := tabular_font(l.get_theme_font("font"))
+	if tf == null:
+		return l
+	l.add_theme_font_override("font", tf)
+	l.set_meta("steady", true)
+	var px := l.get_theme_font_size("font_size")
+	l.custom_minimum_size.x = maxf(l.custom_minimum_size.x, ceilf(tf.get_string_size(slot, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x))
+	return l
 
 static func num(n: int) -> String:
 	if n >= 999950:   # (not 1000000: 999,950+ rounded to "1000.0k", night round 4)
@@ -865,8 +896,8 @@ static func wallet_roll(w: Node, coins: int, crystals: int) -> bool:
 		# every frame (a container's new layout would also cut the pulse short)
 		var f := l.get_theme_font("font")
 		var px := l.get_theme_font_size("font_size")
-		l.custom_minimum_size.x = ceilf(maxf(f.get_string_size(num(int(was[k])), HORIZONTAL_ALIGNMENT_LEFT, -1, px).x,
-			f.get_string_size(num(int(now[k])), HORIZONTAL_ALIGNMENT_LEFT, -1, px).x) + 4.0)   # (+4: a number on the way may be a little wider)
+		l.custom_minimum_size.x = maxf(l.custom_minimum_size.x, ceilf(maxf(f.get_string_size(num(int(was[k])), HORIZONTAL_ALIGNMENT_LEFT, -1, px).x,
+			f.get_string_size(num(int(now[k])), HORIZONTAL_ALIGNMENT_LEFT, -1, px).x) + (0.0 if l.has_meta("steady") else 4.0)))   # (+4: a number on the way may be a little wider; not in tabular figures, w2_polish)
 		count_up(l, int(was[k]), int(now[k]), func(n: int) -> void: l.text = num(n))
 		pulse(row as Control, 1.08)
 	return true
@@ -2393,6 +2424,19 @@ static func price(icon: Texture2D, n: int, can_pay: bool = true, size_px: int = 
 	return row
 
 # the locked state: a padlock and the one condition ("Stage 12", "Hero Lv.20")
+# (w2_polish 3) ONE LOCKED STATE: what is shut says how to open it in one short line, in the same words everywhere,
+# on the same padlock chip (locked_chip). A stage gate (Unlocks: open once stage N is CLEARED, stage_unlocked > N)
+# reads "Clear stage N" (it read "Stage N", "stage N", "after stage N", "Opens at ..." by page); a pilot level gate
+# "Reach pilot Lv.N"; a star gate "Reach N stars".
+static func need_stage(n: int) -> String:
+	return "Clear stage %d" % n
+
+static func need_pilot(lv: int) -> String:
+	return "Reach pilot Lv.%d" % lv
+
+static func need_stars(n: int) -> String:
+	return "Reach %d star%s" % [n, "" if n == 1 else "s"]
+
 static func locked_chip(condition: String) -> PanelContainer:
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel", pill(Color(T_BG, 0.85), 11, Vector2(9, 3)))

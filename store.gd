@@ -1986,7 +1986,7 @@ func _supplies_free() -> void:
 		soon.append([Deals.DEALS_FROM, "Today's deals"])
 	soon.sort_custom(func(a: Array, b: Array) -> bool: return int(a[0]) < int(b[0]))
 	if not soon.is_empty():
-		var tease := UIKit.locked_chip_row("Stage %d" % int(soon[0][0]), String(soon[0][1]))
+		var tease := UIKit.locked_chip_row(UIKit.need_stage(int(soon[0][0])), String(soon[0][1]))   # (w2_polish 3: the one locked wording)
 		tease.name = "SupplyNext"
 		_page.add_child(tease)
 
@@ -2186,7 +2186,7 @@ func _deal_tile(deal: Dictionary) -> Button:
 		dstate = _state_pill("Bought", "plain", null, UIKit.SOFT)
 	elif shut:   # the locked state (a padlock and the stage), not a red price money cannot fix
 		var season_on := Season.open(d)
-		dstate = _state_pill("Track full" if season_on else "Stage %d" % Season.SEASON_FROM, "plain", null if season_on else UIKit.ic("ui_padlock"), UIKit.SOFT)
+		dstate = _state_pill("Track full" if season_on else UIKit.need_stage(Season.SEASON_FROM), "plain", null if season_on else UIKit.ic("ui_padlock"), UIKit.SOFT)
 	elif String(dl.cur) == "crystals":   # (a crystal price with its real-money price: _price_pill, fair.gd)
 		dstate = _price_pill(int(dl.cost), can)
 	else:
@@ -2858,9 +2858,8 @@ func _beacon_link() -> Button:
 	b.custom_minimum_size = Vector2(0, 48)
 	if held > 0:
 		b.text = "Beacons  ·  %d  →" % held
-	b.pressed.connect(func():
-		UIKit.mark_return(self, "store")   # (w2_polish 1: its Back comes back here, where the list was left)
-		BeaconPage.go(self, "NavStore"))
+	b.pressed.connect(func(): UIKit.mark_return(self, "store"))   # (w2_polish 1: its Back comes back here, where the list was left; connected first, so it runs first)
+	b.pressed.connect(func(): BeaconPage.go(self, "NavStore"))
 	return b
 
 
@@ -2921,9 +2920,8 @@ func _beacon_banner() -> Button:
 	go.name = "Go"
 	v.add_child(go)
 	b.add_child(v)
-	b.pressed.connect(func():
-		UIKit.mark_return(self, "store")   # (w2_polish 1: its Back comes back here, where the list was left)
-		BeaconPage.go(self, "NavStore"))
+	b.pressed.connect(func(): UIKit.mark_return(self, "store"))   # (w2_polish 1: its Back comes back here, where the list was left; connected first, so it runs first)
+	b.pressed.connect(func(): BeaconPage.go(self, "NavStore"))
 	UIKit.press_fx(b)
 	return b
 

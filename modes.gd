@@ -415,10 +415,13 @@ func _teaser(id: String) -> Button:
 	var nm := UIKit.title("Weekly Event" if id == "event" else String(NAME.get(id, id)), 17, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
 	nm.name = "Name"
 	v.add_child(nm)
-	var l := UIKit.label("Clear stage %d" % clear, 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
-	l.name = "Line"
+	var l := UIKit.locked_chip(UIKit.need_stage(clear))   # (w2_polish 3: the one locked state, the padlock chip)
+	l.name = "LineChip"
+	l.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	for c in l.find_children("*", "Label", true, false):
+		c.name = "Line"   # (the words, as before: tests read them)
 	v.add_child(l)
-	b.pressed.connect(func() -> void: UIKit.toast(self, "Clear stage %d to open it" % clear, pad, UIKit.TEXT))
+	b.pressed.connect(func() -> void: UIKit.toast(self, "%s to open it" % UIKit.need_stage(clear), pad, UIKit.TEXT))
 	return b
 
 # every tile opens the mode's own page
