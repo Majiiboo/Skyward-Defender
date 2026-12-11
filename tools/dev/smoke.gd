@@ -331,6 +331,7 @@ func _initialize() -> void:
 	await _check_w1_store()
 	# ---- end W1_STORE ----
 	await _check_rv_w1_store()   # (the review of w1_store)
+	await _check_q_chips()   # (decision 10.h: chips earlier; REVIEW-q_chips.md)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -5110,7 +5111,7 @@ func _check_four_weapons() -> void:
 	_expect(paid == want and int(m.coins) == 1000 + want and int(Parts.read(m).get("alloy", 0)) == want_alloy, "the lost weapons pay back every coin and part (%d of %d, alloy %d of %d)" % [paid, want, int(Parts.read(m).get("alloy", 0)), want_alloy])
 	_expect(Arsenal.level(fa, "frost", "main") == 14 and Arsenal.equipped(fa, "frost") == "main" and Array(fa["frost"].owned) == ["main"] and Arsenal.level(fa, "rook", "sidearm") == 5, "the kept weapon takes the highest level he had")
 	var fit: Dictionary = Chips.read(m).fit
-	_expect(not fit.has("frost:heavy") and not fit.has("rook:twin") and Array(fit["frost:main"]) == ["frag", "cryo", "", "drill"] and Array(fit["rook:sidearm"]) == ["", "", "", ""] and Chips.read(m).owned.has("drill"), "chips move into free slots of the kept weapon (the chip slot too, LONGEVITY-MAP.md 3a), the rest stay owned (%s)" % str(fit))
+	_expect(not fit.has("frost:heavy") and not fit.has("rook:twin") and Array(fit["frost:main"]) == ["frag", "cryo", "", "drill"] and Array(fit["rook:sidearm"]) == ["", "", "", "frag"] and Chips.read(m).owned.has("drill"), "chips move into free slots of the kept weapon (the chip slot too, LONGEVITY-MAP.md 3a), the rest stay owned; since decision 10.h a Lv.5 weapon has the chip slot, so Rook keeps his Frag in it (%s)" % str(fit))
 	_expect(Mastery.kills(m, "frost:main") == 420 and Mastery.level(m, "frost:main") == 1 and not Dictionary(m.mastery).has("frost:heavy"), "the lost weapons kills count for the kept one")
 	_expect(bool(m.get(Arsenal.FLAG, false)) and not m.has("arsenal_old") and Arsenal.settle(m) == -1 and int(m.coins) == 1000 + want and Dictionary(m.get("weapon_refund", {})).has("coins"), "folded once only")
 	# an arsenal that came from the FIRST migration: the shared weapons levels were copied to every hero for
@@ -8931,9 +8932,9 @@ func _check_hero_chips() -> void:
 		tot += HeroChips.cost(String(id))
 	_expect(tot == 96400, "hero chips: all thirteen cost about 96,000 coins (%d)" % tot)
 	# slots by star
-	_expect(HeroChips.slots_for("rook", 1) == 1 and HeroChips.slots_for("rook", 2) == 1 and HeroChips.slots_for("rook", 3) == 2 and HeroChips.slots_for("rook", 5) == 3 and HeroChips.slots_for("rook", 6) == 4 and HeroChips.slots_for("rook", 8) == 5 and HeroChips.slots_for("rook", 10) == 5, "hero chips: slots open at star 1, 3, 5, red 1 and red 3")
-	_expect(HeroChips.slots_for("frost", 2) == 1 and HeroChips.slots_for("nyx", 2) == 2 and HeroChips.slots_for("ember", 3) == 2 and HeroChips.slots_for("ember", 5) == 3, "hero chips: an Epic or Legendary hero arrives with his second slot")
-	_expect(HeroChips.slot_star("nyx", 1) == 2 and HeroChips.slot_star("rook", 1) == 3, "hero chips: the star a slot opens at, his own")
+	_expect(HeroChips.slots_for("rook", 1) == 1 and HeroChips.slots_for("rook", 2) == 2 and HeroChips.slots_for("rook", 3) == 2 and HeroChips.slots_for("rook", 4) == 2 and HeroChips.slots_for("rook", 5) == 3 and HeroChips.slots_for("rook", 6) == 4 and HeroChips.slots_for("rook", 8) == 5 and HeroChips.slots_for("rook", 10) == 5, "hero chips: slots open at star 1, 2 (decision 10.h; it was 3), 5, red 1 and red 3")
+	_expect(HeroChips.slots_for("frost", 2) == 2 and HeroChips.slots_for("nyx", 2) == 2 and HeroChips.slots_for("ember", 3) == 2 and HeroChips.slots_for("ember", 5) == 3, "hero chips: an Epic or Legendary hero arrives with his second slot")
+	_expect(HeroChips.slot_star("nyx", 1) == 2 and HeroChips.slot_star("rook", 1) == 2, "hero chips: the star a slot opens at, his own")
 	# an old save with no hero chips: Keen Eye owned and worn, nothing else
 	var old := {"stage_unlocked": 5, "coins": 100, "hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 8}, "tiers": {"rook": 1}}}
 	_expect(HeroChips.owned(old, "keen") and not HeroChips.owned(old, "heavy") and Array(HeroChips.fitted(old, "rook")) == ["keen", "", "", "", ""], "hero chips: an old save owns Keen Eye and every hero wears it")
@@ -10398,7 +10399,7 @@ func _check_fz_chores_fixes() -> void:
 # edge, (d) spare shards at red 5 into beacons, (e) the Veteran look honest until its art lands
 func _check_fz_promises() -> void:
 	# (a) THE CHIP SLOT
-	_expect(not Chips.slot_open(9, Chips.CHIP_SLOT) and Chips.slot_open(Chips.CHIP_SLOT_LEVEL, Chips.CHIP_SLOT) and Chips.open_slots(10) == 2 and Chips.open_slots(30) == 4 and Chips.slots(30) == 3, "fz promises: the chip slot opens at weapon Lv.10, the three own slots as before")
+	_expect(not Chips.slot_open(Chips.CHIP_SLOT_LEVEL - 1, Chips.CHIP_SLOT) and Chips.slot_open(Chips.CHIP_SLOT_LEVEL, Chips.CHIP_SLOT) and Chips.open_slots(10) == 2 and Chips.open_slots(30) == 4 and Chips.slots(30) == 3, "fz promises: the chip slot opens at its weapon level (Lv.5 since decision 10.h), the three own slots as before")
 	var cs := {"stage_unlocked": 30, "coins": 0, "chips": {"owned": ["frag", "cryo"], "fit": {"rook:sidearm": ["shape2", "", ""]}}}
 	_expect(Array(Chips.fitted(cs, "rook", "sidearm", 12)) == ["shape2", "", "", ""], "fz promises: an old row of three reads with the chip slot empty")
 	_expect(Chips.can_fill(cs, "rook", "laser_pistol", 12), "fz promises: a bought chip has a place even with the shape in the first slot")
@@ -10406,7 +10407,7 @@ func _check_fz_promises() -> void:
 	_expect(Chips.fit(cs, "rook", "sidearm", 12, Chips.CHIP_SLOT, "frag"), "fz promises: a chip goes into the chip slot")
 	var lv: Dictionary = Chips.live(cs, "rook", "sidearm", 12)
 	_expect(int(lv.form) == 2 and (lv.chips as Array).size() == 1 and String(lv.chips[0].id) == "frag", "fz promises: the fight reads the shape AND the chip (%s)" % str(lv))
-	_expect(Chips.why_not_fit(cs, "rook", "sidearm", 9, Chips.CHIP_SLOT, "cryo") == "Weapon Lv.10" and Array(Chips.fitted(cs, "rook", "sidearm", 9))[Chips.CHIP_SLOT] == "", "fz promises: below Lv.10 the chip slot is shut")
+	_expect(Chips.why_not_fit(cs, "rook", "sidearm", 4, Chips.CHIP_SLOT, "cryo") == "Weapon Lv.5" and Array(Chips.fitted(cs, "rook", "sidearm", 4))[Chips.CHIP_SLOT] == "", "fz promises: below Lv.5 the chip slot is shut")
 	var gsrc := FileAccess.get_file_as_string("res://gear.gd")
 	_expect(gsrc.contains("for i in Chips.SLOT_COUNT:") and gsrc.contains("s.shape = \"circ\" if chip_slot else \"hex\""), "fz promises: the weapon page draws four sockets, the chip slot round")
 	# (b) THE THIRD STAR / MISSION STEP 3 / EVENT +5
@@ -21254,3 +21255,109 @@ func _check_rv_w1_store() -> void:
 	DevTools.on = dev0
 	print("rv_w1_store: checked (%d failures)" % [fails - f0])
 # ==== END RV_W1_STORE ====
+# ==== Q_CHIPS (decision 10.h, 10 Dec 2026: chips earlier; REVIEW-q_chips.md) ====
+# The weapon's round socket for bought chips opens at weapon Lv.5 (it was 10); the second HERO chip slot opens at
+# 2 stars (it was 3). Old saves: a weapon at Lv.5-9 has the socket at once and it wears NEW until tapped; a weapon that
+# had it already (Lv.10+) gets no NEW; a hero at 2 stars has his second slot.
+func _check_q_chips() -> void:
+	var f0 := fails
+	var keep := Progress.read()
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	# ---- the two numbers
+	_expect(Chips.CHIP_SLOT_LEVEL == 5 and Chips.slot_level(Chips.CHIP_SLOT) == 5 and not Chips.slot_open(4, Chips.CHIP_SLOT) and Chips.slot_open(5, Chips.CHIP_SLOT), "q_chips: the round socket opens at weapon Lv.5")
+	_expect(Chips.open_slots(4) == 0 and Chips.open_slots(5) == 1 and Chips.slots(5) == 0 and Chips.slots(int(Chips.SLOT_LEVELS[0])) == 1 and Chips.open_slots(30) == 4, "q_chips: at Lv.5 one slot is open and it is not one of the weapon's own three")
+	_expect(Array(HeroChips.SLOT_STARS) == [1, 2, 5, 6, 8] and HeroChips.slots_for("rook", 1) == 1 and HeroChips.slots_for("rook", 2) == 2 and HeroChips.slots_for("rook", 4) == 2 and HeroChips.slots_for("rook", 5) == 3, "q_chips: the second hero chip slot opens at 2 stars, the others as before (%s)" % str(HeroChips.SLOT_STARS))
+	_expect(HeroChips.slot_star("rook", 1) == 2 and HeroChips.slot_star("nyx", 1) == 2 and HeroChips.slot_star("ember", 1) == 2 and HeroChips.slot_star("rook", 2) == 5, "q_chips: the star the second slot names is 2 for everyone")
+	# ---- an old save, weapon Lv.7, an old row of three written by hand: the socket is there, empty, nothing lost
+	var cls := Arsenal.first("rook")
+	var kr := Arsenal.key("rook", cls)
+	var os := {"stage_unlocked": 14, "coins": 5000, "chips": {"owned": ["frag"], "fit": {kr: ["", "", ""]}},
+		"hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 12}, "tiers": {"rook": 2}}}
+	_expect(Array(Chips.fitted(os, "rook", cls, 7)) == ["", "", "", ""] and Chips.can_fill(os, "rook", "laser_pistol", 7), "q_chips: an old save's Lv.7 weapon has the socket open and a bought chip can go in")
+	_expect(Chips.why_not_fit(os, "rook", cls, 7, Chips.CHIP_SLOT, "frag") == "" and Chips.why_not_fit(os, "rook", cls, 4, Chips.CHIP_SLOT, "frag") == "Weapon Lv.5", "q_chips: at Lv.7 the round socket takes a chip; at Lv.4 it is shut")
+	_expect(Chips.fit(os, "rook", cls, 7, Chips.CHIP_SLOT, "frag"), "q_chips: the chip goes in at Lv.7")
+	var lv7: Dictionary = Chips.live(os, "rook", cls, 7)
+	var lv4: Dictionary = Chips.live(os, "rook", cls, 4)
+	_expect((lv7.chips as Array).size() == 1 and String(lv7.chips[0].id) == "frag" and (lv4.chips as Array).is_empty(), "q_chips: the fight reads the bought chip at Lv.7 and nothing at Lv.4 (%s)" % str(lv7))
+	_expect(int(os.coins) == 5000 and Array(Chips.read(os).owned) == ["frag"], "q_chips: nothing was paid or lost on the way")
+	# ---- an old save, a hero at 2 stars: the second slot is his, and what an old row held there comes back
+	var hs := {"stage_unlocked": 14, "coins": 0, "hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 12}, "tiers": {"rook": 2}},
+		"hero_chips": {"owned": ["plating"], "fit": {"rook": ["keen", "plating", "", "", ""]}}}
+	_expect(HeroChips.slots(hs, "rook") == 2 and Array(HeroChips.fitted(hs, "rook")) == ["keen", "plating", "", "", ""], "q_chips: a 2-star hero wears two hero chips (%s)" % str(HeroChips.fitted(hs, "rook")))
+	hs.hero.tiers["rook"] = 1
+	_expect(HeroChips.slots(hs, "rook") == 1 and Array(HeroChips.fitted(hs, "rook")) == ["keen", "", "", "", ""] and HeroChips.why_not_fit(hs, "rook", 1, "plating") == "Opens at %s" % Gates.step_name(2), "q_chips: at 1 star the second slot is shut and names the step it opens at (%s)" % HeroChips.why_not_fit(hs, "rook", 1, "plating"))
+	hs.hero.tiers["rook"] = 2
+	hs.erase("hero_chips")
+	_expect(not HeroChips.can_fill(hs, "rook") and HeroChips.slots(hs, "rook") == 2, "q_chips: a 2-star hero who owns only Keen Eye has an empty second slot and no dot (nothing to put in yet)")
+	# ---- the Weapon page: NEW on the round socket of a Lv.7 weapon of an old save, none on a Lv.12 one; a tap takes it off
+	var s := {"hints_on": false, "stage_unlocked": 30, "selected_stage": 14, "coins": 50000, "crystals": 0, "pilot_xp": 0,
+		"hero": {"selected": "rook", "owned": ["rook", "sparks", "frost"], "levels": {"rook": 12, "sparks": 12, "frost": 3}, "tiers": {"rook": 2, "sparks": 2}, "shards": {}}}
+	Progress.write(s)
+	var gp: Control = await _h1_page()
+	var wd := Progress.read()
+	var wa := Arsenal.read(wd)
+	wa["rook"].levels[Arsenal.first("rook")] = 7
+	wa["sparks"].levels[Arsenal.first("sparks")] = 12
+	Arsenal.write(wd, wa)
+	Progress.write(wd)
+	gp._load()
+	gp._view_hero("rook")
+	gp._weapons_screen()
+	for i in 6:
+		await process_frame
+	var wl: Control = gp.get_child(gp.get_child_count() - 1)
+	var sock := wl.find_child("ChipSlot", true, false) as Control
+	_expect(sock != null and not bool(sock.get("lock")) and bool(sock.get("plus")) and sock.get_node_or_null("NewChip") != null, "q_chips: an old save's Lv.7 weapon shows the round socket open, empty and NEW")
+	var seen0: Array = Dictionary(Progress.read().get("new_seen", {})).get("wsock", ["?"])
+	_expect(seen0 == ["sparks"], "q_chips: the first look takes the weapons that had the socket before (Lv.10+) as seen: %s" % str(seen0))
+	if sock != null:
+		(sock as BaseButton).pressed.emit()
+		for i in 6:
+			await process_frame
+	var seen1: Array = Dictionary(Progress.read().get("new_seen", {})).get("wsock", [])
+	_expect(seen1.has("rook") and seen1.has("sparks") and (sock == null or not is_instance_valid(sock) or sock.get_node_or_null("NewChip") == null) and wl.find_child("WeaponSheet", true, false) != null, "q_chips: a tap opens the chip drawer and the NEW is gone for good (%s)" % str(seen1))
+	if is_instance_valid(wl):
+		wl.queue_free()
+	for i in 3:
+		await process_frame
+	gp._view_hero("sparks")
+	gp._weapons_screen()
+	for i in 6:
+		await process_frame
+	wl = gp.get_child(gp.get_child_count() - 1)
+	sock = wl.find_child("ChipSlot", true, false) as Control
+	_expect(sock != null and not bool(sock.get("lock")) and sock.get_node_or_null("NewChip") == null, "q_chips: a weapon that had the socket already (Lv.12) gets no NEW")
+	if is_instance_valid(wl):
+		wl.queue_free()
+	for i in 3:
+		await process_frame
+	# a weapon under Lv.5: shut, with its level under the padlock
+	gp._view_hero("frost")
+	gp._weapons_screen()
+	for i in 6:
+		await process_frame
+	wl = gp.get_child(gp.get_child_count() - 1)
+	sock = wl.find_child("ChipSlot", true, false) as Control
+	_expect(sock != null and bool(sock.get("lock")) and String(sock.get("note")) == "Lv.5" and sock.get_node_or_null("NewChip") == null, "q_chips: under Lv.5 the round socket is shut and reads Lv.5 (%s)" % (String(sock.get("note")) if sock != null else "none"))
+	if is_instance_valid(wl):
+		wl.queue_free()
+	gp.queue_free()
+	for i in 3:
+		await process_frame
+	# ---- the words on the page are computed or say the new numbers
+	var gsrc := FileAccess.get_file_as_string("res://gear.gd")
+	_expect(gsrc.contains("A slot for any chip you buy.") and gsrc.contains("\"This chip slot opens at weapon Lv.%d\" % Chips.slot_level(slot)") and gsrc.contains("s.note = \"Lv.%d\" % Chips.slot_level(i)") and gsrc.contains("Gates.step_name(HeroChips.slot_star(id, si))"), "q_chips: the round socket has its own moment and the pages' words read the levels from the rules")
+	# ---- tools/dev/c1_weapon_chips.patch (decision 10.g) is still NOT applied, and every line it expects is in chips.gd
+	var csrc := FileAccess.get_file_as_string("res://chips.gd").replace("\r", "")
+	var psrc := FileAccess.get_file_as_string("res://tools/dev/c1_weapon_chips.patch").replace("\r", "")
+	var waiting := csrc.contains("const SLOT_LEVELS := [10, 20, 30]")
+	var ctx_ok := true
+	for ln in psrc.split("\n"):
+		if (ln.begins_with(" ") or ln.begins_with("-")) and not ln.begins_with("---") and ln.length() > 1 and not csrc.contains(ln.substr(1)):
+			ctx_ok = false
+	_expect(not waiting or ctx_ok, "q_chips: every line tools/dev/c1_weapon_chips.patch expects is in chips.gd (it must still apply)")
+	Progress.write(keep)
+	DevTools.on = dev0
+	print("q_chips: checked (%d failures); round socket Lv.%d, second hero chip slot at %d stars; c1_weapon_chips.patch %s" % [fails - f0, Chips.CHIP_SLOT_LEVEL, int(HeroChips.SLOT_STARS[1]), "NOT applied, its lines still fit" if waiting and ctx_ok else ("already applied" if not waiting else "DOES NOT FIT")])
+# ==== END Q_CHIPS ====

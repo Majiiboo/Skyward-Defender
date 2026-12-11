@@ -21,7 +21,7 @@ class_name Chips
 
 const SLOT_LEVELS := [10, 20, 30]
 const CHIP_SLOT := 3            # the fourth slot: general chips only
-const CHIP_SLOT_LEVEL := 10     # it opens with the first own slot (a named number for the balance pass)
+const CHIP_SLOT_LEVEL := 5      # (decision 10.h, 10 Dec 2026: it was 10, with the first own slot; a named number for the balance pass)
 const SLOT_COUNT := 4
 const RATE := {"sidearm": 1.0, "twin": 1.0, "main": 3.0, "heavy": 0.4}
 const SPECIAL := "special"
