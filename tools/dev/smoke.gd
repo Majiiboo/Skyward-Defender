@@ -354,6 +354,7 @@ func _initialize() -> void:
 	_check_w2_boss()   # (w2_boss: bosses speak before they strike; REVIEW-w2_boss.md)
 	_check_rv_w2_boss()   # (the review of w2_boss; REVIEW-rv_w2_boss.md)
 	_check_nightui()   # (nightui: Luna's socket ring and the core's standby light; REVIEW-nightui.md)
+	_check_rv_nightui()   # (the review of nightui; REVIEW-rv_nightui.md)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -23499,3 +23500,71 @@ func _check_nightui() -> void:
 		"nightui: the code-drawn socket ring is gone; her ring is drawn in two halves round the base")
 	deck.free()
 	print("nightui: checked (%d failures)" % [fails - f0])
+
+# THE REVIEW OF NIGHTUI (rv_nightui, 11 Dec): her ring lies UNDER the pad's rim (its near arc on the deck below the pad,
+# its tips out at the sides), not across the pad's face; a pad beside the dome shows the part of its near arc outside
+# the dome's own outline (before, pads 2 and 3 showed none of it); the quieter rings at 0.85; the asking pad's face
+# lit; a ring fades out when its pad gets a building (at once under Reduce motion); her art kept to its own shape.
+func _check_rv_nightui() -> void:
+	var f0 := fails
+	var ring: Texture2D = load("res://fx/ui/pad_socket_ring.png")
+	var src := Image.load_from_file(ProjectSettings.globalize_path("res://art_src/ui_night/pad_socket_ring.png"))
+	if ring == null or src == null:
+		_expect(false, "rv_nightui: her ring and its source are there")
+		return
+	# her ring's own shape: the cut keeps the source ring's height / width within 10%
+	src.convert(Image.FORMAT_RGBA8)
+	var x0 := src.get_width()
+	var y0 := src.get_height()
+	var x1 := -1
+	var y1 := -1
+	for y in range(0, src.get_height(), 2):
+		for x in range(0, src.get_width(), 2):
+			var cc := src.get_pixel(x, y)
+			if maxf(cc.r, maxf(cc.g, cc.b)) > 0.06:
+				x0 = mini(x0, x)
+				y0 = mini(y0, y)
+				x1 = maxi(x1, x)
+				y1 = maxi(y1, y)
+	var a_src := float(y1 - y0) / float(maxi(x1 - x0, 1))
+	var a_cut := float(ring.get_height()) / float(ring.get_width())
+	_expect(absf(a_cut / a_src - 1.0) < 0.1, "rv_nightui: the cut ring keeps her shape (%.3f vs her %.3f)" % [a_cut, a_src])
+	_expect(BaseDeck.SOCK_DY >= 0.85 and BaseDeck.SOCK_DY <= 1.0, "rv_nightui: the ring's middle sits near the pad's rim (%.2f radii below its middle)" % BaseDeck.SOCK_DY)
+	var half_h := BaseDeck.SOCK_W * a_cut   # the ring's half height in pad radii
+	_expect(BaseDeck.SOCK_DY + half_h > 1.05, "rv_nightui: its near arc runs on the deck BELOW the pad (%.2f radii)" % (BaseDeck.SOCK_DY + half_h))
+	_expect(BaseDeck.SOCK_IDLE_A >= 0.8 and BaseDeck.SOCK_FACE_A > 0.0 and BaseDeck.SOCK_FADE_S >= 0.3 and BaseDeck.SOCK_FADE_S <= 0.8,
+		"rv_nightui: quiet rings seen (%.2f), the asking face lit, a fade of %.2f s" % [BaseDeck.SOCK_IDLE_A, BaseDeck.SOCK_FADE_S])
+	var deck := BaseDeck.new()
+	root.add_child(deck)
+	deck.size = Vector2(480, BaseDeck.H)
+	var bt: Texture2D = load("res://base/bld_armory.png")
+	var pods: Array = [{"open": true, "col": UIKit.CYAN, "tex": null}, {"open": true, "col": UIKit.CYAN, "tex": null},
+		{"open": true, "col": UIKit.CYAN, "tex": null}, {"open": false, "col": UIKit.CYAN, "tex": null}]
+	deck.show_pods(pods, Color(0, 0, 0, 0), ["", "", "", ""], -1, "")
+	# pads 2 and 3 beside the dome: part of each near arc lies outside the dome's own outline
+	for i in [1, 2]:
+		var rr: Rect2 = deck.socket_ring_rect(i)
+		var sp: Vector2 = deck._dome_span(rr.position.y + rr.size.y * 0.5, rr.end.y)
+		var ccx: float = rr.get_center().x
+		var seen: float = (minf(sp.x, rr.end.x) - rr.position.x) if ccx < sp.x else (rr.end.x - maxf(sp.y, rr.position.x))
+		_expect(sp.y > sp.x and seen > rr.size.x * 0.4, "rv_nightui: pad %d's ring shows outside the dome (%.0f of %.0f px; dome %s)" % [i + 1, seen, rr.size.x, str(sp)])
+	# the fade: a pad that gets its building lets its ring go over SOCK_FADE_S, not at once
+	deck._t = 1.0
+	deck._sock_fade_step()
+	_expect(is_equal_approx(float(deck._sock_k.get(0, 0.0)), 1.0), "rv_nightui: an empty pad's ring at full")
+	deck.pods[0] = {"open": true, "col": UIKit.CYAN, "tex": bt, "level": 1}
+	deck._t = 1.1
+	deck._sock_fade_step()
+	var k1: float = float(deck._sock_k.get(0, 0.0))
+	if BaseDeck.moving_ok():
+		_expect(k1 > 0.0 and k1 < 1.0, "rv_nightui: the ring fades as the building lands (%.2f after 0.1 s)" % k1)
+	else:
+		_expect(k1 == 0.0, "rv_nightui: under Reduce motion the ring goes at once")
+	for s in 10:
+		deck._t += 0.1
+		deck._sock_fade_step()
+	_expect(float(deck._sock_k.get(0, 1.0)) == 0.0 and float(deck._sock_k.get(1, 0.0)) == 1.0, "rv_nightui: gone after its fade; the other empty pads keep theirs")
+	deck.free()
+	var dsrc := FileAccess.get_file_as_string("res://base_deck.gd")
+	_expect(dsrc.contains("a *= kf") and dsrc.contains("_sock_fade_step()"), "rv_nightui: every ring is drawn through the fade")
+	print("rv_nightui: checked (%d failures)" % [fails - f0])

@@ -239,9 +239,14 @@ func _gui_input(ev: InputEvent) -> void:
 # Battery saver: still. Key, crop, scale, place, fade only: nothing of hers is redrawn.
 const SOCK_TEX: Texture2D = preload("res://fx/ui/pad_socket_ring.png")
 const SOCK_W := 1.24          # the ring's width / the pad's diameter
-const SOCK_DY := 0.62         # its middle below the pad's middle, in pad radii (the pad stands in it)
+const SOCK_DY := 0.92         # its middle below the pad's middle, in pad radii: the near arc runs on the deck under the pad's rim, its tips out at the sides (rv_nightui; 0.62 laid it across the pad's face)
 const SOCK_BREATH_S := 2.9
-const SOCK_IDLE_A := 0.55     # an empty pad that is not the one asked for
+const SOCK_FACE_R := 1.1      # (rv_nightui) the asking pad's face light: its radius in pad radii ...
+const SOCK_FACE_A := 0.09     # ... and its light, from this to twice this with the breath
+const SOCK_FADE_S := 0.45     # (rv_nightui) a ring fades out over this when its pad gets its building
+var _sock_k := {}             # pod -> its ring's light 0..1 (the fade)
+var _sock_t := -1.0
+const SOCK_IDLE_A := 0.85     # an empty pad that is not the one asked for (rv_nightui: 0.55 left only a grey thread on the dark deck)
 
 # one breath of the asking socket, 0..1 (still: 0.7)
 func _sock_breath() -> float:
@@ -251,13 +256,30 @@ func _sock_on(i: int) -> bool:
 	var pd: Dictionary = pods[i]
 	return bool(pd.get("open", false)) and pd.get("tex") == null
 
+# (rv_nightui) a ring FADES out when its pad gets a building (over SOCK_FADE_S), not popping off; Reduce motion: at once.
+# Called once a frame from the far pass.
+func _sock_fade_step() -> void:
+	var dt: float = clampf(_t - _sock_t, 0.0, 0.1) if _sock_t >= 0.0 else 0.0
+	_sock_t = _t
+	for i in pods.size():
+		var on := 1.0 if _sock_on(i) else 0.0
+		if not _sock_k.has(i) or on > 0.0 or not BaseDeck.moving_ok():
+			_sock_k[i] = on   # (a ring comes back at once: a pad only empties when the page is rebuilt)
+		else:
+			_sock_k[i] = move_toward(float(_sock_k[i]), 0.0, dt / SOCK_FADE_S)
+
 func _draw_sockets(ks: float, near: bool) -> void:
 	var tw: float = SOCK_TEX.get_width()
 	var th: float = SOCK_TEX.get_height()
+	if not near:
+		_sock_fade_step()
 	for i in pods.size():
-		if not _sock_on(i):
+		var kf: float = float(_sock_k.get(i, 0.0))
+		if kf <= 0.0:
 			continue
 		var pd: Dictionary = pods[i]
+		if not bool(pd.get("open", false)):
+			continue
 		var a := SOCK_IDLE_A
 		var sc := 1.0
 		var br := 0.0
@@ -265,23 +287,41 @@ func _draw_sockets(ks: float, near: bool) -> void:
 			br = _sock_breath()
 			a = lerpf(0.72, 1.0, br)
 			sc = lerpf(1.0, 1.04, br)
+		a *= kf
 		var r: float = Backdrop.POD_D * 0.5 * ks * (1.0 + 0.12 * clampf(float(pd.get("lift", 0.0)), 0.0, 1.0))
 		var w: float = r * 2.0 * SOCK_W * sc
 		var h: float = w * th / tw
 		var c := _pod(i) + Vector2(0.0, r * SOCK_DY)
 		if not near and i == socket:   # the asking pad: a faint cyan light on the deck under it, breathing with the ring
-			Backdrop.soft_glow(self, c, w * 0.42, Color(0.35, 0.85, 1.0, 0.14 + 0.12 * br))
+			Backdrop.soft_glow(self, c, w * 0.42, Color(0.35, 0.85, 1.0, (0.14 + 0.12 * br) * kf))
+		if near and i == socket:   # (rv_nightui) ... and a soft cyan light on the pad's own face, so the pad that asks reads lit, not a black hole
+			Backdrop.soft_glow(self, _pod(i), r * SOCK_FACE_R, Color(0.35, 0.85, 1.0, (SOCK_FACE_A + SOCK_FACE_A * br) * kf))
 		var top := c - Vector2(w, h) * 0.5
-		# a pod that stands behind the core (its ring reaches under the dome): the whole ring goes in the far pass, so the
-		# dome covers it as it covers the pod (its near half drawn last ran across the dome)
+		# a pod beside the core (its ring reaches under the dome): its near half is cut at the dome's edge (below), so it
+		# does not run across the dome
 		var behind: bool = Rect2(top, Vector2(w, h)).intersects(_core_rect())
 		if near and not behind:
 			draw_texture_rect_region(SOCK_TEX, Rect2(top + Vector2(0.0, h * 0.5), Vector2(w, h * 0.5)), Rect2(0.0, th * 0.5, tw, th * 0.5), Color(1, 1, 1, a))
-		elif not near:
-			if behind:
-				draw_texture_rect(SOCK_TEX, Rect2(top, Vector2(w, h)), false, Color(1, 1, 1, a))
-			else:
-				draw_texture_rect_region(SOCK_TEX, Rect2(top, Vector2(w, h * 0.5)), Rect2(0.0, 0.0, tw, th * 0.5), Color(1, 1, 1, a))
+		elif near:
+			# (rv_nightui) a pod beside the dome (pads 2 and 3): its near half drawn last, but only the part of it OUTSIDE
+			# the dome's own outline at that height (a crop of her ring, cut at the dome's edge), so the dome still stands
+			# in front of it; before, the whole ring went behind the dome and the pad and none of it was seen
+			var hr := Rect2(top + Vector2(0.0, h * 0.5), Vector2(w, h * 0.5))
+			var sp := _dome_span(hr.position.y, hr.end.y)
+			if sp.y <= sp.x:
+				draw_texture_rect_region(SOCK_TEX, hr, Rect2(0.0, th * 0.5, tw, th * 0.5), Color(1, 1, 1, a))
+			elif c.x < sp.x:   # the pod left of the dome: the ring up to the dome's left edge
+				var x1: float = minf(sp.x, hr.end.x)
+				if x1 > hr.position.x:
+					var f: float = (x1 - hr.position.x) / w
+					draw_texture_rect_region(SOCK_TEX, Rect2(hr.position, Vector2(x1 - hr.position.x, hr.size.y)), Rect2(0.0, th * 0.5, tw * f, th * 0.5), Color(1, 1, 1, a))
+			elif c.x > sp.y:   # ... right of it: from the dome's right edge on
+				var x0: float = maxf(sp.y, hr.position.x)
+				if x0 < hr.end.x:
+					var f0: float = (x0 - hr.position.x) / w
+					draw_texture_rect_region(SOCK_TEX, Rect2(Vector2(x0, hr.position.y), Vector2(hr.end.x - x0, hr.size.y)), Rect2(tw * f0, th * 0.5, tw * (1.0 - f0), th * 0.5), Color(1, 1, 1, a))
+		else:
+			draw_texture_rect_region(SOCK_TEX, Rect2(top, Vector2(w, h * 0.5)), Rect2(0.0, 0.0, tw, th * 0.5), Color(1, 1, 1, a))
 
 # the core picture's rect on the deck (as Backdrop._draw_core_art places it)
 func _core_rect() -> Rect2:
@@ -290,6 +330,52 @@ func _core_rect() -> Rect2:
 	var ch: float = cw * Backdrop.CORE_ASPECT
 	var eye := Backdrop.core_eye(size.x, _base_y(), S)
 	return Rect2(eye - Vector2(cw * Backdrop.CORE_EYE_IN.x, ch * Backdrop.CORE_EYE_IN.y), Vector2(cw, ch))
+
+# (rv_nightui) the dome's own outline: the widest left..right of the core picture's opaque pixels between two heights
+# (local), Vector2(x0, x1); x1 <= x0 = the dome is not there. Read once from base/core.png (imported lossless).
+static var _core_img: Image = null
+func _dome_span(y0: float, y1: float) -> Vector2:
+	var cr := _core_rect()
+	var key := Vector4(roundf(y0), roundf(y1), roundf(cr.position.y), roundf(cr.size.x))
+	if _span_cache.has(key):
+		return _span_cache[key]
+	var out := _dome_span_scan(cr, y0, y1)
+	if _span_cache.size() > 64:
+		_span_cache.clear()
+	_span_cache[key] = out
+	return out
+
+var _span_cache := {}
+
+func _dome_span_scan(cr: Rect2, y0: float, y1: float) -> Vector2:
+	if _core_img == null:
+		var tx := Backdrop.base_art("core")
+		if tx == null:
+			return Vector2(1, 0)
+		_core_img = tx.get_image()
+		if _core_img == null:
+			return Vector2(1, 0)
+		if _core_img.is_compressed():
+			_core_img.decompress()
+	var iw := _core_img.get_width()
+	var ih := _core_img.get_height()
+	var lo := INF
+	var hi := -INF
+	for s in 5:
+		var y: float = lerpf(y0, y1, float(s) / 4.0)
+		var py := int((y - cr.position.y) / cr.size.y * ih)
+		if py < 0 or py >= ih:
+			continue
+		for px in iw:
+			if _core_img.get_pixel(px, py).a > 0.5:
+				lo = minf(lo, cr.position.x + float(px) / iw * cr.size.x)
+				break
+		for q in iw:
+			var px := iw - 1 - q
+			if _core_img.get_pixel(px, py).a > 0.5:
+				hi = maxf(hi, cr.position.x + float(px + 1) / iw * cr.size.x)
+				break
+	return Vector2(lo, hi) if hi > lo else Vector2(1, 0)
 
 # where the socket ring of pod i lies on the deck (local; Rect2() = no ring there), for tests and the walk's light
 func socket_ring_rect(i: int) -> Rect2:
