@@ -313,6 +313,7 @@ func _initialize() -> void:
 	# ---- end PN_HOME ----
 	_check_rv_pn_home()   # (the review of pn_home)
 	await _check_fm()   # THE FIRST MINUTES (REVIEW-fm.md): stage 1 the hero only, the walk to the first building, the choice of three, the lesson (it builds Home three times)
+	await _check_rv_fm1()   # (review 1 of it, REVIEW-rv_fm1.md)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -19690,7 +19691,7 @@ func _check_fm() -> void:
 			var tg = hub1.walk_target(FM.WALK, "pad")
 			_expect(bt != null and tg is Rect2 and (tg as Rect2).size.x >= 50.0 and bt._deck.socket == 0 and is_equal_approx(bt._deck.sleep_to, 1.0), "fm C: the empty pad wears its socket ring and is what the walk lights; the deck is asleep")
 			bt._on_pod(0)
-			await create_timer(0.4).timeout
+			await create_timer(0.75).timeout   # (review 1: the choice takes no tap for its first half second, BaseTab.FIRST_DEAF_MS; was 0.4)
 			var fl: Control = bt.get("_first")
 			_expect(bt.first_open() and w1.step_id() == "pick", "fm C: a tap on the pad opens the choice of three (%s)" % w1.step_id())
 			if bt.first_open():
@@ -19739,3 +19740,91 @@ func _check_fm() -> void:
 	DevTools.on = dev0
 	print("fm: checked (%d failures)" % [fails - f0])
 # ==== END FM ====
+
+# ==== RV_FM1: review 1 of the first minutes (REVIEW-rv_fm1.md, 10 Dec 2026) ====
+# What the review found by driving the walk with real presses (tools/dev/rv_fm_drive.gd) and put right:
+#   - the second tap of a quick double tap on the pad picked the card rising under the finger ("none pre-selected"
+#     broken) or closed the choice: the choice is deaf for its first half second (BaseTab.FIRST_DEAF_MS);
+#   - a walk picked up on Home at its "pad" step said "Tap the empty pad" of the bar's Heroes button (Home's walk_line);
+#   - after BUILD the walk asked the save up to 0.3 s late whether a building stood, fell back to "tap the pad" and
+#     dimmed the whole page for a blink (seen with Reduce motion);
+#   - "No, leave it" on the crash question left that Home visit without its walk.
+func _check_rv_fm1() -> void:
+	var f0 := fails
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	var keep := Progress.read()
+	# ---- rules the review leaned on, said once more for the cases the builder's block does not hold
+	var late := {"fm": 1, "stage_unlocked": 12, "coins": 5000, "walks": {"base1": GuideWalk.DONE}}   # skipped, never built, far in
+	var free3 := FM.choosing(late)
+	for id in FM.TRIO:
+		free3 = free3 and Base.can_build(late, String(id)) and Base.cost_of(late, String(id)) == 0
+	var lb := Base.read(late)
+	_expect(free3 and Base.build(late, lb, "repair_bay") == "" and int(late.coins) == 5000 and Base.cost_of(late, "shield_gen") == 800 and Base.cost_of(late, "armory") == 1500
+		and Base.can_build(late, "shield_gen") and Base.can_build(late, "armory") and Base.cost_of(late, "medbay") == 2000 and Base.from_of(late, "medbay") == 10,
+		"rv_fm1: a new save that skipped and builds late: the first is still free, the other two then cost 800 and 1,500 (open at once: their stages are behind it); Med Bay as ever")
+	late["base"] = Base.write(lb)
+	_expect(Base.build(late, lb, "repair_bay") == "Already built" and int(late.coins) == 5000 and String(late[FM.PICK]) == "repair_bay", "rv_fm1: the first building cannot be built (or paid) twice")
+	var mid := {"stage_unlocked": 2, "coins": 120}   # an older build's save: stage 1 won, the base never written, the old lesson not taken
+	_expect(FM.touch(mid) and int(mid.fm) == 0 and Base.read(mid).slots[0] == "shield_gen" and not FM.walk_due(mid) and not FM.core_dark(mid) and not FM.lesson_due(mid) and not FM.win_detour(mid, 1)
+		and not Unlocks.open(mid, "turrets") and Base.from_of(mid, "shield_gen") == 5, "rv_fm1: an older build's save with only stage 1 won: Shield Generator kept, no walk, core lit, the Base page after stage 5 as before")
+	for pick in FM.TRIO:   # "Next" stays true through stages 5 and 8, whatever was chosen; nothing of the three is named before the choice
+		var sv := {"fm": 1, "stage_unlocked": 6, FM.PICK: String(pick), "base": {"slots": [String(pick), "", "", ""], "levels": {String(pick): 1}}}
+		var rest: Array = FM.others(sv)
+		var ids5: Array = []
+		for m in Unlocks.milestones(sv):
+			ids5.append(String(Dictionary(m).get("id", "")))
+		_expect(not ids5.has("bld_" + String(pick)) and not ids5.has("bld_" + String(rest[0])) and ids5.has("bld_" + String(rest[1])), "rv_fm1: %s chosen, stage 5 cleared: only %s is still 'to come' (after stage 8)" % [pick, rest[1]])
+	var ids0: Array = []
+	for m in Unlocks.milestones({"fm": 1, "stage_unlocked": 2}):
+		ids0.append(String(Dictionary(m).get("id", "")))
+	_expect(not ids0.has("bld_shield_gen") and not ids0.has("bld_repair_bay") and not ids0.has("bld_armory"), "rv_fm1: before the choice none of the three is listed as a building to come")
+	var last_step: Dictionary = GuideWalk.steps_of(FM.WALK)[GuideWalk.steps_of(FM.WALK).size() - 1]
+	_expect(bool(last_step.get("soft", false)) and float(last_step.get("for", 0.0)) >= 5.0 and float(last_step.get("for", 0.0)) <= 12.0,
+		"rv_fm1: the last pointer (FIGHT) steps away by itself after a few seconds (it stood over Home's stage card for as long as he stayed)")
+	# ---- the walk's words on the way to the pad; the crash question does not eat the walk
+	var hsrc := FileAccess.get_file_as_string("res://hub.gd")
+	var rz_at := hsrc.find("_resume_ask(rz))")
+	_expect(rz_at > 0 and hsrc.substr(rz_at, 400).contains("timeout.connect(_walk_start)"), "rv_fm1: the walk starts once the crash question is answered (it had no walk on that visit)")
+	var d1: Dictionary = await _v4_hub(_v4_save(2, 2, {"fm": 1, "coins": 0, "crystals": 0, "pilot_xp": 0, "seen_new": ["ability"], "unlocks_h1": 1, "walks": {"base1": 1}}), 960)   # (closed on the Base page, opened again)
+	var hub1: Control = d1.hub
+	await create_timer(1.3).timeout
+	var w1 := GuideWalk.on(hub1)
+	_expect(w1 != null and w1.step_id() == "pad" and hub1.walk_target(FM.WALK, "pad") == hub1._nav_btn("NavGear") and String(hub1.walk_line(FM.WALK, "pad")) == "Your base awaits",
+		"rv_fm1: a walk picked up on Home at its pad step lights the Heroes button and says 'Your base awaits', not 'Tap the empty pad'")
+	if w1 != null:
+		hub1._on_nav_tap("NavGear", "res://gear.tscn")
+		await create_timer(1.4).timeout
+		var gv: Control = hub1.get("_current_view")
+		_expect(gv != null and gv.has_method("walk_page") and int(gv.walk_page()) == 1 and String(hub1.walk_line(FM.WALK, "pad")) == "" and hub1.walk_target(FM.WALK, "pad") is Rect2, "rv_fm1: on the Base page the pad is lit with its own line")
+		if gv != null and gv.has_method("walk_page"):
+			var bt: BaseTab = gv.get("_base_tab")
+			bt._on_pod(0)
+			await process_frame
+			await process_frame
+			var fl: Control = bt.get("_first")
+			_expect(bt.first_open(), "rv_fm1: the pad opens the choice")
+			if bt.first_open():
+				var go_b := fl.find_child("FirstBuildGo", true, false) as Button
+				(fl.find_child("First_shield_gen", true, false) as Button).pressed.emit()   # the tail of a double tap, on the rising card
+				(fl.find_child("Dim", true, false) as Button).pressed.emit()                 # ... or beside it
+				await process_frame
+				_expect(bt.first_open() and go_b.disabled, "rv_fm1: a double tap on the pad neither picks a card nor closes the choice (deaf for its first half second)")
+				await create_timer(float(BaseTab.FIRST_DEAF_MS) / 1000.0 + 0.2).timeout
+				(fl.find_child("First_repair_bay", true, false) as Button).pressed.emit()
+				_expect(not go_b.disabled, "rv_fm1: after that a tap picks")
+				go_b.pressed.emit()
+				go_b.pressed.emit()   # BUILD twice
+				(fl.find_child("First_armory", true, false) as Button).pressed.emit()   # and another card after it
+				await process_frame
+				var st := Progress.read()
+				_expect(Dictionary(Base.read(st).levels).size() == 1 and Base.read(st).slots[0] == "repair_bay" and String(st.get(FM.PICK, "")) == "repair_bay" and int(st.get("coins", -1)) == 0,
+					"rv_fm1: BUILD twice and another card after it: one building, the one picked, free")
+				hub1.set("_walk_built_ms", Time.get_ticks_msec())   # (the save was asked a moment ago: the 0.3 s rule would say "not yet")
+				hub1.set("_walk_built", false)
+				_expect(not bt.first_open() and bool(hub1.walk_done(FM.WALK, "pick")) and w1.step_id() != "pad", "rv_fm1: the choice closing after BUILD is a step done at once (the walk never falls back to the pad for a blink)")
+	await _v4_free(d1)
+	Progress.write(keep)
+	DevTools.on = dev0
+	print("rv_fm1: checked (%d failures)" % [fails - f0])
+# ==== END RV_FM1 ====

@@ -23,7 +23,8 @@ extends Control
 # A step: "id"; "line" = the words (short); "free": true = the step is a screen of its own (a choice in a drawer):
 # nothing dims and no hand shows, the walk only waits; "soft": true = the hand and the ring without the dim (the last
 # step: the player may do anything else); "wait": seconds of quiet before the step speaks (what the last step set off
-# is seen first: the base waking).
+# is seen first: the base waking); "for": seconds a soft step points before it steps away by itself (review 1: the
+# last pointer stood over Home's stage card, hiding its Enemies row, for as long as he stayed on Home).
 
 const DONE := 99
 const WALKS := {
@@ -32,7 +33,7 @@ const WALKS := {
 		{"id": "pad", "line": "Tap the empty pad"},
 		{"id": "pick", "line": "", "free": true},
 		{"id": "home", "line": "Back to Home", "wait": 1.7},
-		{"id": "fight", "line": "Your base fights with you", "soft": true},
+		{"id": "fight", "line": "Your base fights with you", "soft": true, "for": 8.0},
 	]},
 }
 const DIM := Color(0.01, 0.02, 0.05, 0.66)
@@ -108,6 +109,7 @@ var _ring: StyleBoxFlat = null
 var _shown := -1                # the step the host was told about
 var _ended := false
 var _hold := 0.0                # seconds before the step on show speaks (a step's "wait")
+var _soft_t := 0.0              # seconds the soft step on show has pointed (a step's "for")
 
 func _ready() -> void:
 	for i in 4:
@@ -247,6 +249,11 @@ func _process(delta: float) -> void:
 	_place_skip()
 	var s := _step()
 	_hold = maxf(_hold - delta, 0.0)
+	if bool(s.get("soft", false)) and float(s.get("for", 0.0)) > 0.0 and _hole.size != Vector2.ZERO:
+		_soft_t += delta
+		if _soft_t >= float(s.get("for", 0.0)):   # it has pointed long enough: the screen is his (the walk was already over for good)
+			_end(false)
+			return
 	var free: bool = bool(s.get("free", false)) or _hold > 0.0
 	var modal := _modal_up()
 	var hole := Rect2()
@@ -259,6 +266,16 @@ func _process(delta: float) -> void:
 		if hole.size != Vector2.ZERO:
 			var inv := get_global_transform().affine_inverse()
 			hole = Rect2(inv * hole.position, hole.size).grow(HOLE_PAD)
+	# the words for what is lit NOW (review 1): a host may name the way there (walk_line): a walk picked up on Home at
+	# its "pad" step lights the bar's Heroes button, and "Tap the empty pad" was said of it
+	var words := String(s.get("line", ""))
+	if hole.size != Vector2.ZERO and host.has_method("walk_line"):
+		var hw := String(host.call("walk_line", walk, step_id()))
+		if hw != "":
+			words = hw
+	if _line_l.text != words:
+		_line_l.text = words
+		_line.reset_size()
 	var dim_on: bool = not free and not modal and not bool(s.get("soft", false))
 	if dim_on and hole.size == Vector2.ZERO:
 		_lost += delta

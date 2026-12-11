@@ -1097,6 +1097,7 @@ func _pod_sheet(id: String) -> void:
 # card under the deck keeps its gold CHOOSE, with or without the guided walk.
 # Reduce motion / Battery saver: no rise, no fold, no flight: the cards stand, the building is simply on its pad.
 var _first: Control = null
+const FIRST_DEAF_MS := 500   # the choice takes no tap for its first half second (a double tap on the pad picks nothing)
 
 func first_open() -> bool:
 	return is_instance_valid(_first) and not _first.is_queued_for_deletion() and not _first.has_meta("closing")
@@ -1144,7 +1145,12 @@ func first_build() -> void:
 	ds.bg_color = Color(UIKit.T_BG * 0.4, 0.74)
 	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
 		dim.add_theme_stylebox_override(st, ds)
-	dim.pressed.connect(close)
+	# (review 1: the second tap of a quick double tap on the pad landed on the card rising out of it and PICKED it for
+	# him, "none pre-selected" broken, or on the dim and closed the choice. The choice is deaf for its first half second.)
+	var born := Time.get_ticks_msec()
+	dim.pressed.connect(func() -> void:
+		if Time.get_ticks_msec() - born >= FIRST_DEAF_MS:
+			close.call())
 	layer.add_child(dim)
 	var col := VBoxContainer.new()
 	col.name = "Choice"
@@ -1216,6 +1222,8 @@ func first_build() -> void:
 		card.add_child(cv)
 		cards[id] = card
 		card.pressed.connect(func():
+			if Time.get_ticks_msec() - born < FIRST_DEAF_MS or layer.has_meta("built") or layer.has_meta("closing"):
+				return   # (still rising out of the pad: the tail of a double tap picks nothing; nor does a tap after BUILD)
 			pick[0] = id
 			for k in cards:
 				if k == id:

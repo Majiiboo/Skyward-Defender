@@ -212,6 +212,8 @@ func _ready() -> void:
 		get_tree().create_timer(0.5).timeout.connect(func():
 			if is_inside_tree():
 				_resume_ask(rz))
+		if FM.walk_due(ws):   # (review 1: "No, leave it" left this visit with no walk and nothing lit; it starts once the question is gone)
+			get_tree().create_timer(1.4).timeout.connect(_walk_start)
 	elif FM.walk_due(ws):
 		# THE FIRST MINUTES, A QUIET FIRST HOME (10.a): until the walk to the first building is done nothing else
 		# competes. The walk takes this visit: no unlock moment, no stage offer, no gift or Patrol box, no guide
@@ -3856,6 +3858,12 @@ func walk_done(_id: String, step: String) -> bool:
 			if built:
 				return true
 			if g == null or not bool(g.call("walk_choice_open")):
+				# (review 1: the choice has just closed. Was it BUILD? The save is asked now, not up to 0.3 s later: with
+				# Reduce motion the walk fell back to "tap the pad" and dimmed the whole page for a blink, right over
+				# the base waking)
+				_walk_built_ms = -100000
+				if _walk_has_building():
+					return true
 				var w := GuideWalk.on(self)   # the choice was closed without a pick: back to the pad
 				if w != null and not _transitioning:
 					w.back_to(1)
@@ -3865,6 +3873,15 @@ func walk_done(_id: String, step: String) -> bool:
 		"fight":
 			return _current_view != null   # (he went somewhere else: the walk is over, FIGHT stays where it is)
 	return false
+
+# the words when what is lit is only the WAY to the step's own control ("" = the step's own line). Review 1: a walk
+# picked up on Home at its pad step said "Tap the empty pad" of the bar's Heroes button.
+func walk_line(_id: String, step: String) -> String:
+	if step == "pad":
+		var g := _walk_gear()
+		if g == null or int(g.call("walk_page")) != 1:
+			return String(Dictionary(GuideWalk.steps_of(FM.WALK)[0]).line)   # "Your base awaits", as on the first step
+	return ""
 
 func walk_shown(_id: String, step: String) -> void:
 	if step == "base" or step == "pad":

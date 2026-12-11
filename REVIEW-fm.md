@@ -242,3 +242,33 @@ new save, "Second base pad"), battle.gd (the sleeping base, the lesson, the one-
 base_deck.gd (the base asleep, the socket ring, the wake), base_tab.gd (the choice of three), gear.gd and hub.gd (the
 walk's host, a quiet first Home, the shortcuts), goals.gd ("Choose your first building"), tools/balance_sim.gd,
 tools/dev/modes_check.gd, tools/dev/economy_check.gd, tools/dev/smoke.gd.
+
+## Review 1 (flow, saves, trying to break it; 10 Dec, branch review-fm1)
+
+Full write-up: REVIEW-rv_fm1.md. Verdict: **good to merge.**
+
+- Read the whole change; drove the game with real presses (tools/dev/rv_fm_drive.gd, every run pictured in
+  captures_review/rv_fm1/): a new save through stage 1, the win, the walk, each of the three choices and the stage 2
+  lesson; SKIP at every step; the game closed and reopened at every step; stage 1 lost then won; stage 2 lost before
+  the lesson; the lesson not taken; old saves (far in, and an old build's save with only stage 1 won); Reduce motion,
+  Battery saver; 480 and 864 wide; fast double taps; Back at every step; a tab tapped during the walk; AUTO in the
+  lesson fight; the crash question during the walk.
+- Found and fixed, each with an automatic check (`rv_fm1:` at the end of smoke.gd):
+  1. A quick double tap on the pad picked the card rising under the finger (or closed the choice). The choice now
+     takes no tap for its first half second.
+  2. A walk reopened on its pad step pointed at the Heroes button but said "Tap the empty pad". It says "Your base
+     awaits" there.
+  3. With Reduce motion the whole page went dark for a blink right after BUILD. Gone.
+  4. "No, leave it" on the crash question left that Home visit without the walk. It starts once the question is gone.
+  5. The last pointer on FIGHT stood over Home's stage card for as long as he stayed. It steps away after 8 seconds.
+- Lock-back rule checked for all three choices (800 after stage 5, 1,500 after stage 8, in building order; "Next"
+  lines true; no unlock told twice). base.gd and unlocks.gd carry no other change; progress.gd and stage_data.gd are
+  untouched.
+- Older saves: seeded fight traces on stages 3, 12 and 30 are identical, letter for letter, before and after.
+- The builder's numbers measured again: they agree. A slow-thumbed player on stage 1, new here: wins both ways, hull
+  never touched.
+- SMOKE OK; MODES OK, 78 of 78 (alone in save folder rv_fm1).
+- Still not done by anyone: a phone, a real first-time player, sound by ear.
+- For Rudy, on top of the builder's questions: a player who never builds has no hero move in any fight (should the
+  game insist?); the lesson's last-wave rule; the card order (built: Shield Generator, Repair Bay, Armory); FIGHT can
+  be tapped in Home's first half second, before the walk dims the page; stage 1 pays 18 less pilot XP than before.
