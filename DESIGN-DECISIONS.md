@@ -125,6 +125,7 @@ Still Rudy's, on his phone: Fortress cracks over the armour plates (ChatGPT want
 | 10.i | "AIM FOR THIS": one evolution a hero can be marked in the Card Book; its cards come up MORE OFTEN in picks, never guaranteed, no level or requirement skipped. Stages 10, 20, 50 measured before and after; and why a fight without any evolution cannot be won at 10 and 50 is looked into. (C3, ChatGPT's preference version) | "Yes, all five" |
 | 10.j | Daily quests never deal two of the same kind on one day. (C6) | "Yes, all five" |
 | 10.k | Big bosses hover lower, out from under their health bar; the Salvage Queen's sweep warns 0.6 s like the others. (C7) | "Yes, all five" |
+| 10.l | Every new player ends up with a first building: SKIP on the first walk skips the words and pointers, but the pad step stays (the choice of three must be made before the next fight). Home is dimmed from its first frame on that visit, so FIGHT cannot be tapped before the walk. Card order as settled: Shield Generator, Armory, Repair Bay. | "Yes, always build" (10 Dec) |
 
 Not decided yet (SETTLED-2026-12-10.md): the Campaign route (two mock-ups first), card pick pacing, the Today's Mission system, comics, sound, the ad double-upgrade.
 
