@@ -15,7 +15,8 @@ extends Control
 #   walk_target(id, step) -> the Control to light, or a Rect2 in screen coordinates (a pad drawn inside a picture), or
 #                            null (nothing to light now: a page is still sliding in, or the step is its own screen)
 #   walk_done(id, step)   -> bool: the thing this step asks for has been done
-# and may have: walk_shown(id, step) (the step has just come up) and walk_ended(id, skipped).
+# and may have: walk_shown(id, step) (the step has just come up), walk_ended(id, skipped), walk_line(id, step) (other
+# words while only the way to the step is lit) and walk_clear(id, step) -> Rect2 (what the words must not lie across).
 # The target is always "what to tap NEXT to get this step done", so a walk closed half-way picks up from Home again.
 # BUILT SO FAR: "base1" (the first building, 10.a / 10.b). To come, one at a time (10.c): the first hero level-up, the
 # first weapon upgrade, the first evolution, the Drone, the Forge, Recruit. A new walk = a row in WALKS + the two
@@ -36,9 +37,10 @@ const WALKS := {
 		{"id": "fight", "line": "Your base fights with you", "soft": true, "for": 8.0},
 	]},
 }
-const DIM := Color(0.01, 0.02, 0.05, 0.66)
+const DIM := Color(0.01, 0.02, 0.05, 0.76)   # (review 2: 0.66 left Home's gold FIGHT bar the loudest thing on the dimmed page, louder than the lit control)
 const HOLE_PAD := 6.0
 const HAND_H := 64.0
+const HAND_LIGHT := Color(1.5, 1.5, 1.55)   # (review 2) her dark glove drawn half again as bright (light only): it was lost on the dimmed page
 const POLL := 0.12
 const LOST_S := 2.5   # a step whose control cannot be found this long lets the screen go (never a dead screen)
 
@@ -313,8 +315,17 @@ func _lay(hole: Rect2, dim_on: bool) -> void:
 		var y := hole.end.y + 12.0 if hand_above else hole.end.y + hand_room + 6.0
 		if y + ls.y > h - 8.0 or (hand_above and hole.get_center().y > h * 0.5):   # low on the screen, or no room under it: over the hand (the bar under it stays clear)
 			y = hole.position.y - (hand_room if hand_above else 0.0) - ls.y - 12.0
+		var lpos := Vector2(clampf(hole.get_center().x - ls.x * 0.5, 10.0, maxf(w - ls.x - 10.0, 10.0)), maxf(y, 8.0))
+		# (review 2) a host may name a rect the words must stand clear of (walk_clear): the last line, "Your base fights
+		# with you", lay across Home's stage card, on its Enemies row: two things in one place. It stands over the card.
+		if host != null and is_instance_valid(host) and host.has_method("walk_clear"):
+			var cr = host.call("walk_clear", walk, step_id())
+			if cr is Rect2 and (cr as Rect2).size != Vector2.ZERO:
+				var cl := Rect2(get_global_transform().affine_inverse() * (cr as Rect2).position, (cr as Rect2).size)
+				if Rect2(lpos, ls).intersects(cl):
+					lpos.y = maxf(cl.position.y - ls.y - 8.0, 8.0)
 		_line.size = ls
-		_line.position = Vector2(clampf(hole.get_center().x - ls.x * 0.5, 10.0, maxf(w - ls.x - 10.0, 10.0)), maxf(y, 8.0)).round()
+		_line.position = lpos.round()
 	queue_redraw()
 
 func _draw() -> void:
@@ -342,11 +353,11 @@ func _draw() -> void:
 	Backdrop.soft_glow(self, hc, sz.y * 0.95, Color(1.0, 0.9, 0.62, 0.3))
 	if above:   # the hand over the control, its tip just inside the top edge
 		var tp := Vector2(_hole.get_center().x, _hole.position.y + inset)
-		draw_texture_rect(_hand, Rect2(Vector2(tp.x - sz.x * _tip.x, tp.y - sz.y * _tip.y - off), sz), false)
+		draw_texture_rect(_hand, Rect2(Vector2(tp.x - sz.x * _tip.x, tp.y - sz.y * _tip.y - off), sz), false, HAND_LIGHT)
 	else:       # no room over it: from under, the picture flipped
 		var tp2 := Vector2(_hole.get_center().x, _hole.end.y - inset)
 		draw_set_transform(Vector2(tp2.x - sz.x * _tip.x, tp2.y + sz.y * _tip.y + off), 0.0, Vector2(1, -1))
-		draw_texture_rect(_hand, Rect2(Vector2.ZERO, sz), false)
+		draw_texture_rect(_hand, Rect2(Vector2.ZERO, sz), false, HAND_LIGHT)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 static func _smooth(x: float) -> float:

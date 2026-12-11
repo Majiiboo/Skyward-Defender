@@ -8,6 +8,7 @@ extends SceneTree
 #   RW_FRESH=1 (no save at all), RW_SAVE=file.json, RW_PATCH='{"reduce_motion":true}', RW_SCENE (default hub.tscn),
 #   RW_OUT=captures_review/rv_fm1/name (folder + prefix of the pictures), RW_SPEED=3 (the fight's clock, not the menus'),
 #   RW_SLOW=1.0 (a slow thumb in a fight this tool flies: px a frame; 6 when unset)
+#   RW_FILM=20 (review 2: a picture every 20 frames into RW_OUT, named by frame and plan step; a film to cut into a contact sheet)
 #   RW_PLAN="step;step;..." with:
 #     wait:N            N frames
 #     shot:name         a picture
@@ -46,6 +47,7 @@ var _reach_max := 0
 var _sh_min := 1.0
 var _hull_min := 1.0
 var _hp_min := 1.0
+var _film := int(OS.get_environment("RW_FILM")) if OS.get_environment("RW_FILM") != "" else 0
 
 func _initialize() -> void:
 	if not bool(ProjectSettings.get_setting("application/config/use_custom_user_dir", false)):
@@ -214,6 +216,8 @@ func _process(_delta: float) -> bool:
 	if current_scene == null:
 		return false
 	_frames += 1
+	if _film > 0 and _frames % _film == 0 and _out != "" and DisplayServer.get_name() != "headless":
+		root.get_texture().get_image().save_png("res://%s_f%05d_%s.png" % [_out, _frames, (String(_plan[_at]).replace(":", "-") if _at < _plan.size() else "end")])
 	for p in _presses.duplicate():
 		if int(p[0]) <= _frames:
 			_ev(p[1], true)

@@ -1098,6 +1098,8 @@ func _pod_sheet(id: String) -> void:
 # Reduce motion / Battery saver: no rise, no fold, no flight: the cards stand, the building is simply on its pad.
 var _first: Control = null
 const FIRST_DEAF_MS := 500   # the choice takes no tap for its first half second (a double tap on the pad picks nothing)
+const FIRST_UNDER_GAP := 2.0    # (review 2) the choice stands this far under the deck when there is room
+const FIRST_FLOOR := 10.0       # ... and keeps this much clear at the foot of the page
 
 func first_open() -> bool:
 	return is_instance_valid(_first) and not _first.is_queued_for_deletion() and not _first.has_meta("closing")
@@ -1239,6 +1241,43 @@ func first_build() -> void:
 					rest.append(String(o))
 			small.text = "%s after stage %d, %s after stage %d." % [String(Base.BUILDINGS[rest[0]].name), int(FM.BACK_STAGE[0]), String(Base.BUILDINGS[rest[1]].name), int(FM.BACK_STAGE[1])])
 		row.add_child(card)
+	# THE BASE STAYS IN THE PICTURE (review 2: the choice stood in the middle of an all-dark screen, ON the deck: the pad
+	# the cards rise from, and the base he is building on, were gone). When there is room the cards stand UNDER the
+	# deck and the dark lets the deck through: the sleeping base and its breathing socket stay on show above the three
+	# cards, and the building is seen flying up onto its pad. No room (a short or a very wide screen): as before.
+	var deck_r: Rect2 = Rect2(_deck.get_global_rect().position - host.get_global_rect().position, _deck.size) if is_instance_valid(_deck) else Rect2()
+	var page_h: float = host.size.y if host.size.y > 0.0 else 960.0
+	var col_h: float = head.get_combined_minimum_size().y + 206.0 + 34.0 + 56.0 + 3.0 * 12.0   # (title, cards, small print, BUILD, the gaps; the wrapped small print has no honest minimum before it is laid out)
+	var under_y: float = deck_r.end.y + FIRST_UNDER_GAP
+	var under := [false]   # the choice stands under the deck (the deck is on show through the dark)
+	if deck_r.size.y > 40.0 and deck_r.position.y >= 0.0 and under_y + col_h <= page_h - FIRST_FLOOR:
+		col.anchor_top = 0.0
+		col.anchor_bottom = 0.0
+		col.offset_top = under_y
+		col.offset_bottom = under_y + col_h
+		col.grow_vertical = Control.GROW_DIRECTION_END
+		under[0] = true
+		var veil := TextureRect.new()
+		veil.name = "Veil"
+		veil.set_anchors_preset(Control.PRESET_FULL_RECT)
+		veil.stretch_mode = TextureRect.STRETCH_SCALE
+		veil.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var dark := Color(ds.bg_color, 0.86)
+		var floor_c := Color(ds.bg_color, 0.95)   # (under the deck: the page's own "Your first building" card must not read through the choice)
+		var thin := Color(ds.bg_color, 0.16)
+		var gr := Gradient.new()
+		gr.offsets = PackedFloat32Array([0.0, clampf((deck_r.position.y - 6.0) / page_h, 0.01, 0.9), clampf((deck_r.position.y + 34.0) / page_h, 0.02, 0.92), clampf((deck_r.end.y - 30.0) / page_h, 0.03, 0.94), clampf((deck_r.end.y + 6.0) / page_h, 0.04, 0.96), 1.0])
+		gr.colors = PackedColorArray([dark, dark, thin, thin, floor_c, floor_c])
+		var gt := GradientTexture2D.new()
+		gt.gradient = gr
+		gt.width = 4
+		gt.height = 256
+		gt.fill_from = Vector2(0, 0)
+		gt.fill_to = Vector2(0, 1)
+		veil.texture = gt
+		dim.add_child(veil)
+		ds.bg_color = Color(ds.bg_color, 0.0)   # (the Dim button still takes the tap outside; the veil is its dark now)
 	go.pressed.connect(func():
 		var id: String = pick[0]
 		if id == "" or layer.has_meta("closing") or layer.has_meta("built"):
@@ -1256,6 +1295,10 @@ func first_build() -> void:
 		Progress.bump("turret_upgrades")
 		slot = 0
 		var land := func() -> void:
+			# (review 2) under the deck the choice stays until the building has LANDED: closed at 0.22 s it bared the page's own
+			# "Your first building / CHOOSE" card, gold and lit, for a blink after he had already built
+			if under[0]:
+				close.call()
 			refresh()
 			if is_instance_valid(_deck):
 				_deck.wake(0)
@@ -1278,7 +1321,8 @@ func first_build() -> void:
 				UIKit.mo().timed(c, "scale", Vector2(1.0, 0.05), UIKit.MotionT.MEDIUM, UIKit.MotionT.EMPH_ACCEL)
 		for wc in [head, small, go]:   # the words step back at once: the flight has the screen
 			UIKit.mo().timed(wc, "modulate:a", 0.0, UIKit.MotionT.SHORT, UIKit.MotionT.STANDARD)
-		get_tree().create_timer(0.22).timeout.connect(close)
+		if not under[0]:
+			get_tree().create_timer(0.22).timeout.connect(close)
 		TabKit.fly(host, Base.pic(id, 1), from_pt, to_pt, 88.0, 44.0, land))
 	if moving:   # THE CARDS RISE OUT OF THE PAD: each grows from the pad's own point to its place, one after the other
 		for c in [dim, head, small, go]:

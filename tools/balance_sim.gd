@@ -83,6 +83,8 @@ var _mode := "idle"
 var _pick_mode := OS.get_environment("SIM_PICK")
 var _low := float(OS.get_environment("SIM_LOW")) if OS.get_environment("SIM_LOW") != "" else 0.0
 var _sharp := OS.get_environment("SIM_SHARP") == "1"
+#   SIM_WEAK=n     (review 2 of the first minutes) a WEAK human bot: his thumb is n times slower and he decides n times less often (3 = a clumsy first-timer)
+var _weak := maxf(float(OS.get_environment("SIM_WEAK")), 1.0) if OS.get_environment("SIM_WEAK") != "" else 1.0
 const DMG_FIRST := ["heavy_bolts", "rapid_pulse", "burst_fire", "split_shot", "rook_twin", "piercing_rounds", "chain_spark", "killer_instinct", "seeker", "hot_rounds", "frost_rounds", "shield_recharge", "reinforced_hull"]
 
 func _initialize() -> void:
@@ -1046,7 +1048,7 @@ func _step() -> bool:
 	elif pilot == "human":
 		# a player in MANUAL (2026-11-10): finger down, he flies under the bug he wants and fires straight
 		# up, and slides away from shots; decides every 0.25 s and misses about one decision in three
-		if (steps % 4 == 0) if _sharp else (steps % 8 == 0 and randf() > 0.3):
+		if (steps % 4 == 0) if _sharp else (steps % int(8.0 * _weak) == 0 and randf() > 0.3):
 			_manual_decide()
 		# his ability: on a crowd or a boss, as soon as it is ready
 		if b._ult_t <= 0.0 and b._ability_open() and b.enemies.size() >= 5:
@@ -1055,7 +1057,7 @@ func _step() -> bool:
 			b._core_tap()
 		b.dragging = true
 		if human_x >= 0.0:
-			b._drag_by(Vector2(clampf(human_x - b.soldier_pos.x, -SPEED * DT, SPEED * DT), 0))
+			b._drag_by(Vector2(clampf(human_x - b.soldier_pos.x, -SPEED * DT / _weak, SPEED * DT / _weak), 0))
 		if _low > 0.0:
 			b._drag_by(Vector2(0, clampf(b.BASE_Y - _low - b.soldier_pos.y, -SPEED * DT, SPEED * DT)))
 		b._ways_dip(DT)   # FAMILY WAYS: he comes down to clear Hive pickers off the shield, as the autopilot does
@@ -1407,7 +1409,7 @@ func _finish() -> void:
 		str(r.first_heart_wave), str(r.first_base_wave), r.kills, r.lvl,
 		100.0 * r.pilot_dmg / maxf(r.pilot_dmg + r.turret_dmg, 0.001), ",".join(r.cards.slice(0, 6))])
 	print("    shield min %3.0f%%  hero health min %3.0f%%  runners caught %d, hits on the base %d, most on screen %d" % [float(r.get("min_shield", 100.0)), float(r.get("min_hp", 100.0)), b._runners_caught, r.base_hits, b.stat_peak])
-	if OS.get_environment("SIM_FM") == "new":   # THE FIRST MINUTES: did the core lesson come in this fight and when; what was left of the base
+	if OS.get_environment("SIM_FM") != "":   # THE FIRST MINUTES: did the core lesson come in this fight and when; what was left of the base
 		var fm_txt := ("at %.0fs" % _fm_at) if _fm_at >= 0.0 else ("none (no building)" if float(b._fm_sleep) > 0.5 else ("none" if bool(b._fm_off) else "not due"))
 		print("    FM lesson %s; core lit at the end: %s; hull left %3.0f%%, shield left %3.0f%%" % [fm_txt, "no" if bool(b._fm_off) else "yes", 100.0 * float(b.hull) / maxf(float(b.hull_max), 1.0), 100.0 * float(b.shield) / maxf(float(b.shield_max), 1.0)])
 	# ONE LINE A FIGHT FOR THE COMBAT BASELINE (c0base, tools/dev/combat_baseline.sh reads only these): stage, run,

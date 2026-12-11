@@ -3883,6 +3883,12 @@ func walk_line(_id: String, step: String) -> String:
 			return String(Dictionary(GuideWalk.steps_of(FM.WALK)[0]).line)   # "Your base awaits", as on the first step
 	return ""
 
+# what the step's words must not lie across (review 2): on the last step, Home's stage card (its Enemies row was under them)
+func walk_clear(_id: String, step: String) -> Rect2:
+	if step == "fight" and _mission != null and is_instance_valid(_mission) and _mission.is_visible_in_tree():
+		return _mission.get_global_rect()
+	return Rect2()
+
 func walk_shown(_id: String, step: String) -> void:
 	if step == "base" or step == "pad":
 		get_tree().root.set_meta("gear_page", 1)

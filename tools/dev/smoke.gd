@@ -314,6 +314,7 @@ func _initialize() -> void:
 	_check_rv_pn_home()   # (the review of pn_home)
 	await _check_fm()   # THE FIRST MINUTES (REVIEW-fm.md): stage 1 the hero only, the walk to the first building, the choice of three, the lesson (it builds Home three times)
 	await _check_rv_fm1()   # (review 1 of it, REVIEW-rv_fm1.md)
+	await _check_rv_fm2()   # (review 2 of it: a new player's eyes, REVIEW-rv_fm2.md)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -19828,3 +19829,73 @@ func _check_rv_fm1() -> void:
 	DevTools.on = dev0
 	print("rv_fm1: checked (%d failures)" % [fails - f0])
 # ==== END RV_FM1 ====
+
+# ==== RV_FM2: review 2 of the first minutes (a new player's eyes; REVIEW-rv_fm2.md, 10 Dec 2026) ====
+# What the film of a brand-new save showed and this review changed:
+#   - the choice of three stood in the middle of an all-dark screen, on top of the deck: the pad the cards rise from and
+#     the base he is building on were gone. With room it now stands UNDER the deck, the deck on show through the dark;
+#   - the page's own "Your first building / CHOOSE" card flashed gold for a blink after BUILD: the choice now stays
+#     until the building has landed;
+#   - the last line ("Your base fights with you") lay across Home's stage card: it stands over the card (walk_clear);
+#   - the dim left Home's gold FIGHT bar louder than the lit control: deeper.
+func _check_rv_fm2() -> void:
+	var f0 := fails
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	var keep := Progress.read()
+	_expect(GuideWalk.DIM.a >= 0.72 and GuideWalk.DIM.a <= 0.85, "rv_fm2: the walk's dim is deep enough for the lit control to lead (and not black)")
+	# ---- the choice stands under the deck, the deck on show
+	var d1: Dictionary = await _v4_hub(_v4_save(2, 2, {"fm": 1, "coins": 0, "crystals": 0, "pilot_xp": 0, "seen_new": ["ability"], "unlocks_h1": 1, "walks": {"base1": 1}}), 960)
+	var hub1: Control = d1.hub
+	await create_timer(1.3).timeout
+	hub1._on_nav_tap("NavGear", "res://gear.tscn")
+	await create_timer(1.4).timeout
+	var gv: Control = hub1.get("_current_view")
+	_expect(gv != null and gv.has_method("walk_page"), "rv_fm2: the Base page is on show")
+	if gv != null and gv.has_method("walk_page"):
+		var bt: BaseTab = gv.get("_base_tab")
+		bt._on_pod(0)
+		await process_frame
+		await process_frame
+		await process_frame
+		var fl: Control = bt.get("_first")
+		_expect(bt.first_open(), "rv_fm2: the pad opens the choice")
+		if bt.first_open():
+			var deck: Control = bt.get("_deck")
+			var col := fl.find_child("Choice", true, false) as Control
+			var veil := fl.find_child("Veil", true, false) as Control
+			var go_b := fl.find_child("FirstBuildGo", true, false) as Button
+			_expect(veil != null and col != null and col.get_global_rect().position.y >= deck.get_global_rect().end.y - 1.0,
+				"rv_fm2: on a 960-high screen the choice stands under the deck, which stays on show (choice top %d, deck foot %d)" % [int(col.get_global_rect().position.y) if col != null else -1, int(deck.get_global_rect().end.y)])
+			_expect(go_b != null and go_b.get_global_rect().end.y <= fl.get_global_rect().end.y - 4.0 and go_b.size.y >= 50.0,
+				"rv_fm2: BUILD is whole on the page and a finger high")
+			var ws: Array = []
+			for id in FM.TRIO:
+				var c := fl.find_child("First_" + String(id), true, false) as Control
+				ws.append(c.size if c != null else Vector2.ZERO)
+			_expect(ws.size() == 3 and ws[0] == ws[1] and ws[1] == ws[2] and (ws[0] as Vector2).x >= 100.0, "rv_fm2: the three cards are the same size")
+			await create_timer(float(BaseTab.FIRST_DEAF_MS) / 1000.0 + 0.2).timeout
+			(fl.find_child("First_armory", true, false) as Button).pressed.emit()
+			go_b.pressed.emit()
+			await process_frame
+			await process_frame
+			var st := Progress.read()
+			_expect(Base.read(st).slots[0] == "armory" and int(st.get("coins", -1)) == 0 and not bt.first_open(), "rv_fm2: BUILD from the new place: the Armory stands, free, the choice gone")
+	await _v4_free(d1)
+	# ---- the last line stands clear of Home's stage card
+	var d2: Dictionary = await _v4_hub(_v4_save(2, 2, {"fm": 1, "fm_pick": "armory", "coins": 0, "crystals": 0, "pilot_xp": 0, "seen_new": ["ability"], "unlocks_h1": 1, "walks": {"base1": 4},
+		"base": {"slots": ["armory", "", "", ""], "levels": {"armory": 1}}}), 960)
+	var hub2: Control = d2.hub
+	await create_timer(1.6).timeout
+	var w2 := GuideWalk.on(hub2)
+	_expect(w2 != null and w2.step_id() == "fight" and hub2.has_method("walk_clear"), "rv_fm2: a walk picked up after the building points at FIGHT")
+	if w2 != null and w2.step_id() == "fight":
+		var line := w2.get("_line") as Control
+		var card: Rect2 = hub2.walk_clear(FM.WALK, "fight")
+		_expect(card.size.y > 40.0 and line != null and line.visible and not line.get_global_rect().intersects(card),
+			"rv_fm2: 'Your base fights with you' does not lie across the stage card (line %s, card %s)" % [str(Rect2i(line.get_global_rect())) if line != null else "-", str(Rect2i(card))])
+	await _v4_free(d2)
+	Progress.write(keep)
+	DevTools.on = dev0
+	print("rv_fm2: checked (%d failures)" % [fails - f0])
+# ==== END RV_FM2 ====

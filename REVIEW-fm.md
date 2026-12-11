@@ -272,3 +272,27 @@ Full write-up: REVIEW-rv_fm1.md. Verdict: **good to merge.**
 - For Rudy, on top of the builder's questions: a player who never builds has no hero move in any fight (should the
   game insist?); the lesson's last-wave rule; the card order (built: Shield Generator, Repair Bay, Armory); FIGHT can
   be tapped in Home's first half second, before the walk dims the page; stage 1 pays 18 less pilot XP than before.
+
+## Review 2 (a new player's eyes, and the numbers; 10 Dec, branch review-fm)
+
+Full write-up: REVIEW-rv_fm2.md. Verdict: **good to merge.**
+
+- Filmed a brand-new save from the title screen through stage 1, the win, the walk, the choice, stage 2 and its
+  lesson (480 x 960, real speed). Contact sheet, 24 frames in order:
+  `captures_review/rv_fm2/first_minutes_contact_sheet.png` (the whole film: `captures_review/rv_fm2/film2/`;
+  made by `bash tools/dev/rv_fm2_film.sh`). Every frame says where to tap; the core waking in stage 2 lands well.
+- Changed, looks only (no rule, no word, nothing an older save sees):
+  1. The choice of three stands UNDER the base and the dark lets the sleeping base and its breathing pad through
+     (it stood in the middle of an all-black screen, on top of the base). Short screens: as before.
+  2. The choice stays until the building has landed (the page's own gold CHOOSE flashed for a blink after BUILD).
+  3. "Your base fights with you" stands above Home's stage card, not across its Enemies row.
+  4. The walk's dim is deeper (76%, was 66%) and the pointing glove is drawn brighter.
+- Numbers measured again (tools/dev/rv_fm2_measure.sh), with a weak player added (SIM_WEAK=12):
+  stage 1 is not harder without the building (test player 30/30 both ways; weak player 30/30 both ways, shield
+  left 60% before, 72% after); stages 2 to 5 with each building alone all hold (test player and autopilot: every
+  fight won, hull never touched); the weak player wins stage 4 in 16, 13 and 15 fights of 30 (Shield Generator,
+  Armory, Repair Bay) against 18 before. **No choice is a trap, none is a must-pick.** Nothing retuned.
+- Home shortcuts at stage 2, 8, 12 and 20: no hole, order Recruit, Lab, Gifts
+  (`captures_review/rv_fm2/short_sheet.png`).
+- SMOKE OK (new block `rv_fm2:`); MODES OK, 78 of 78 (alone in save folder rv_fm2).
+- For Rudy, first: close the half second on Home before the walk points (my view: yes). The rest in REVIEW-rv_fm2.md.
