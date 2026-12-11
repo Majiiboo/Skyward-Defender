@@ -882,6 +882,22 @@ func _auto_kit(d: Dictionary, stage: int) -> void:
 		d["chips"] = {"owned": own, "fit": {Arsenal.key(hid, cls): row}}
 		if row.has("special"):
 			d["special_test"] = true   # the Specialty chip without earning the mastery
+	# SIM_SOCKET=<chip id> (decision 10.h, 10 Dec 2026): a bought chip in the weapon's ROUND socket (Chips.CHIP_SLOT), on
+	# top of the weapon's own chips as its level gives them (it does nothing while the socket is shut at that level).
+	# SIM_HCHIPS="keen,plating": the hero chips in his slots, in order (owned for the run; a shut slot reads empty).
+	var sim_sock := OS.get_environment("SIM_SOCKET")
+	if sim_sock != "" and Chips.CHIPS.has(sim_sock):
+		var srow: Array = Chips.defaults(wl)
+		srow[Chips.CHIP_SLOT] = sim_sock
+		d["chips"] = {"owned": [sim_sock], "fit": {Arsenal.key(hid, cls): srow}}
+		_wkit += " | socket %s (%s)" % [sim_sock, "open" if Chips.slot_open(wl, Chips.CHIP_SLOT) else "SHUT at Lv.%d" % wl]
+	var sim_hc := OS.get_environment("SIM_HCHIPS")
+	if sim_hc != "":
+		var hrow: Array = []
+		for p in sim_hc.split(","):
+			hrow.append(String(p))
+		d["hero_chips"] = {"owned": hrow.duplicate(), "fit": {hid: hrow}}
+		_wkit += " | hero chips %s (%d slots at %d stars)" % [sim_hc, HeroChips.slots_for(hid, star), star]
 	# SIM_BLV="3,3,3,3" (2026-12-08): force the level of the buildings standing in slots 1-4 (a what-if on any kit)
 	if OS.get_environment("SIM_BLV") != "":
 		var blv := OS.get_environment("SIM_BLV").split(",")

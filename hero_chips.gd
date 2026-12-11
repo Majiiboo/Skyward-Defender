@@ -9,7 +9,7 @@ class_name HeroChips
 # The fight reads `live` (battle.gd _hero_chips_setup); nothing new is shown on the fight screen.
 # Save: "hero_chips" {owned: [ids], fit: {"<hero>": [id x5]}}.
 
-const SLOT_STARS := [1, 3, 5, 6, 8]   # the star each slot opens at
+const SLOT_STARS := [1, 2, 5, 6, 8]   # the star each slot opens at (decision 10.h, 10 Dec 2026: the second at 2 stars, it was 3)
 const MAX_SLOTS := 5
 const STARTER := "keen"
 
