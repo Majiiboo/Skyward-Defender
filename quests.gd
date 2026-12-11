@@ -1364,9 +1364,9 @@ func _career() -> void:
 	# what is still shut is NOT shown (Rudy 2026-12-02); one Next card names the nearest one
 	var nq: Dictionary = {}
 	if not Unlocks.open(d, "repeat"):
-		nq = {"name": "Repeat quests", "when": "stage %d" % Unlocks.stage_of("repeat"), "pic": UIKit.ic("tab_repeat")}
+		nq = {"name": "Repeat quests", "when": UIKit.need_stage(Unlocks.stage_of("repeat")), "pic": UIKit.ic("tab_repeat")}
 	elif not Contracts.open(d):
-		nq = {"name": "Hero contracts", "when": "stage %d" % Contracts.CONTRACTS_FROM, "pic": UIKit.ic("tab_career")}
+		nq = {"name": "Hero contracts", "when": UIKit.need_stage(Contracts.CONTRACTS_FROM), "pic": UIKit.ic("tab_career")}
 	var nqc := UIKit.next_card(nq)
 	if nqc != null:
 		nqc.size_flags_horizontal = Control.SIZE_SHRINK_CENTER

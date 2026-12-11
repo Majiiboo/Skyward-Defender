@@ -793,9 +793,11 @@ static func amount(icon: Texture2D, n: int, col: Color, px: float = 18.0, font: 
 	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	h.add_child(tr)
-	h.add_child(label(num(n), font, col))
+	var nl := label(num(n), font, col)
+	h.add_child(nl)
 	h.set_meta("amount_n", n)
 	if icon != null and px == 18.0 and font == 13 and (col == GOLD or col == CYAN):   # a page's TOTAL (the wallet's two rows, Heroes' coins)
+		steady_num(nl)   # (w2_polish 2: a total keeps its width as it counts and after: nothing beside it moves)
 		_total_replace(h, icon, n)
 	return h
 
@@ -828,9 +830,43 @@ static func _total_roll(h: HBoxContainer, was: int, n: int) -> void:
 		return
 	var f := l.get_theme_font("font")
 	var px := l.get_theme_font_size("font_size")
-	l.custom_minimum_size.x = ceilf(maxf(f.get_string_size(num(was), HORIZONTAL_ALIGNMENT_LEFT, -1, px).x, f.get_string_size(num(n), HORIZONTAL_ALIGNMENT_LEFT, -1, px).x) + 4.0)
+	l.custom_minimum_size.x = maxf(l.custom_minimum_size.x, ceilf(maxf(f.get_string_size(num(was), HORIZONTAL_ALIGNMENT_LEFT, -1, px).x, f.get_string_size(num(n), HORIZONTAL_ALIGNMENT_LEFT, -1, px).x) + (0.0 if l.has_meta("steady") else 4.0)))
 	count_up(l, was, n, func(v: int) -> void: l.text = num(v))
 	pulse(h, MotionT.BUMP)
+
+# (w2_polish 2) STEADY NUMBERS. A number that changes (a wallet, a price on a button) must not push what stands beside
+# it. Two parts: TABULAR FIGURES (every digit as wide as an 8: Inter has them as its "tnum" feature, measured: "1111"
+# 28 -> 42 units at 16 px, as wide as "8888"; Oxanium's digits are tabular already), and a SLOT: the label is never
+# narrower than `slot` in that font, so 900 -> 810, and 90 -> 120 inside "8888", keep one width.
+const STEADY_SLOT := "8888"
+static var _tnum := {}   # a font's instance id -> its tabular FontVariation
+static func tabular_font(f: Font) -> Font:
+	if f == null:
+		return f
+	var id := f.get_instance_id()
+	if not _tnum.has(id):
+		# (a FontVariation is copied with the feature added: wrapped in a second variation it lost its own weight axis,
+		# and Oxanium 800 printed the price thin)
+		var fv: FontVariation = (f as FontVariation).duplicate() if f is FontVariation else FontVariation.new()
+		if not (f is FontVariation):
+			fv.base_font = f
+		var feats: Dictionary = fv.opentype_features.duplicate()
+		feats[TextServerManager.get_primary_interface().name_to_tag("tnum")] = 1
+		fv.opentype_features = feats
+		_tnum[id] = fv
+	return _tnum[id]
+
+static func steady_num(l: Label, slot: String = STEADY_SLOT) -> Label:
+	if l == null:
+		return l
+	var tf := tabular_font(l.get_theme_font("font"))
+	if tf == null:
+		return l
+	l.add_theme_font_override("font", tf)
+	l.set_meta("steady", true)
+	var px := l.get_theme_font_size("font_size")
+	l.custom_minimum_size.x = maxf(l.custom_minimum_size.x, ceilf(tf.get_string_size(slot, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x))
+	return l
 
 static func num(n: int) -> String:
 	if n >= 999950:   # (not 1000000: 999,950+ rounded to "1000.0k", night round 4)
@@ -865,8 +901,8 @@ static func wallet_roll(w: Node, coins: int, crystals: int) -> bool:
 		# every frame (a container's new layout would also cut the pulse short)
 		var f := l.get_theme_font("font")
 		var px := l.get_theme_font_size("font_size")
-		l.custom_minimum_size.x = ceilf(maxf(f.get_string_size(num(int(was[k])), HORIZONTAL_ALIGNMENT_LEFT, -1, px).x,
-			f.get_string_size(num(int(now[k])), HORIZONTAL_ALIGNMENT_LEFT, -1, px).x) + 4.0)   # (+4: a number on the way may be a little wider)
+		l.custom_minimum_size.x = maxf(l.custom_minimum_size.x, ceilf(maxf(f.get_string_size(num(int(was[k])), HORIZONTAL_ALIGNMENT_LEFT, -1, px).x,
+			f.get_string_size(num(int(now[k])), HORIZONTAL_ALIGNMENT_LEFT, -1, px).x) + (0.0 if l.has_meta("steady") else 4.0)))   # (+4: a number on the way may be a little wider; not in tabular figures, w2_polish)
 		count_up(l, int(was[k]), int(now[k]), func(n: int) -> void: l.text = num(n))
 		pulse(row as Control, 1.08)
 	return true
@@ -1747,6 +1783,25 @@ static func count_to(l: Label, to: int, fmt: String = "", from: int = -1) -> voi
 # Change to another screen through the Flow node (a veil closes, the screen swaps under it, the veil opens).
 # GO TO ONE OF HOME'S TABS (Rudy 2026-12-02: after the Forge, Back left him on a Heroes page with no bottom bar):
 # from a page inside Home the tab changes in place; from any other scene Home is opened on that tab.
+# (w2_polish 1) BACK KEEPS YOUR PLACE. A page that sends the player to a sub-page it expects him back from (Heroes >
+# Base > the Lab, Heroes > the Star Chart, Store > the Season Pass or the Recruit platform) marks the return for
+# itself: `page` = "heroes" / "store" / ... When it is built again and the mark is its own, it is a RETURN, not a
+# link: its lists come back where they were (KineticScroll.remember) instead of opening at the top of the tab the
+# link asks for. The mark is taken (removed) by the first page that asks, whoever it is, so it never lingers.
+const RETURN_META := "page_return"
+static func mark_return(from: Node, page: String) -> void:
+	var tree: SceneTree = from.get_tree() if from != null and from.is_inside_tree() else (Engine.get_main_loop() as SceneTree)
+	if tree != null:
+		tree.root.set_meta(RETURN_META, page)
+
+static func take_return(from: Node, page: String) -> bool:
+	var tree: SceneTree = from.get_tree() if from != null and from.is_inside_tree() else (Engine.get_main_loop() as SceneTree)
+	if tree == null or not tree.root.has_meta(RETURN_META):
+		return false
+	var mine := String(tree.root.get_meta(RETURN_META)) == page
+	tree.root.remove_meta(RETURN_META)
+	return mine
+
 static func to_tab(from: Node, tab: String) -> void:
 	var n: Node = from
 	while n != null:
@@ -1881,6 +1936,16 @@ const CARD_SHADOW := preload("res://ui/shadow_card.png")
 const CARD_SHADOW_A := 0.6
 const CARD_SHADOW_PAD := Vector4(38, 34, 38, 46)   # left, top, right, bottom: how far the picture reaches out of the card
 
+# (w2_polish item 4) a sheet that came up BY ITSELF (Home's daily gift box) can be made deaf for its first moment:
+# a tap that was already on its way (a bar tap in the very instant the box appears) neither closes it nor presses its
+# buttons. Set with deafen(layer); sheet_frame's tap outside / Back and sheet's buttons ask deaf().
+const DEAF_MS := 250
+static func deafen(layer: Control, ms: int = DEAF_MS) -> void:
+	layer.set_meta("deaf_until", Time.get_ticks_msec() + ms)
+
+static func deaf(layer: Control) -> bool:
+	return is_instance_valid(layer) and int(layer.get_meta("deaf_until", 0)) > Time.get_ticks_msec()
+
 # the bare frame: dim + rising sheet + scrolling body + pinned foot. -> {layer, body, foot, close}
 static func sheet_frame(host: Control, on_close: Callable = Callable(), accent: Color = SURF_NONE, o: Dictionary = {}) -> Dictionary:
 	# o (phase 4: every drawer of the game on this one frame): "name" (default "KitSheet"), "z" (20), "dim" (the dim's
@@ -1898,7 +1963,7 @@ static func sheet_frame(host: Control, on_close: Callable = Callable(), accent: 
 	# a dismissal (a tap outside, Back, a pull down): on_close runs once, when the drawer has gone (sheet_drag.gd: a
 	# drawer sent away can be caught again on its way out, and then on_close does not run)
 	var closer := func():
-		if not is_instance_valid(layer) or layer.has_meta("closing") or locked:
+		if not is_instance_valid(layer) or layer.has_meta("closing") or locked or UIKit.deaf(layer):
 			return
 		layer.set_meta("dismissed", true)
 		if on_close.is_valid():
@@ -2153,7 +2218,7 @@ static func sheet(host: Control, o: Dictionary) -> Dictionary:
 		b.custom_minimum_size = Vector2(0, 54 if gold else 44)
 		var fn: Callable = spec[1]
 		b.pressed.connect(func():
-			if not is_instance_valid(layer) or layer.has_meta("closing"):
+			if not is_instance_valid(layer) or layer.has_meta("closing") or UIKit.deaf(layer):
 				return   # the sheet is already leaving: a second tap does not run it again (a double tap paid a refill twice)
 			if not keep:
 				UIKit.close_sheet(layer)
@@ -2364,6 +2429,19 @@ static func price(icon: Texture2D, n: int, can_pay: bool = true, size_px: int = 
 	return row
 
 # the locked state: a padlock and the one condition ("Stage 12", "Hero Lv.20")
+# (w2_polish 3) ONE LOCKED STATE: what is shut says how to open it in one short line, in the same words everywhere,
+# on the same padlock chip (locked_chip). A stage gate (Unlocks: open once stage N is CLEARED, stage_unlocked > N)
+# reads "Clear stage N" (it read "Stage N", "stage N", "after stage N", "Opens at ..." by page); a pilot level gate
+# "Reach pilot Lv.N"; a star gate "Reach N stars".
+static func need_stage(n: int) -> String:
+	return "Clear stage %d" % n
+
+static func need_pilot(lv: int) -> String:
+	return "Reach pilot Lv.%d" % lv
+
+static func need_stars(n: int) -> String:
+	return "Reach %d star%s" % [n, "" if n == 1 else "s"]
+
 static func locked_chip(condition: String) -> PanelContainer:
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel", pill(Color(T_BG, 0.85), 11, Vector2(9, 3)))

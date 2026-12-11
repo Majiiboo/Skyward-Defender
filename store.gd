@@ -175,6 +175,7 @@ static func tab_of(v) -> int:
 	return int(OLD_TAB[clampi(int(v), 0, OLD_TAB.size() - 1)])
 
 var tab := 0
+var _returning := false   # (w2_polish 1) built by a Back from a page the Store sent him to: lists where they were left
 var d := {}
 var _page: VBoxContainer
 var _tab_pages: Array[VBoxContainer] = []   # one list per main tab (phase 2: kept in a TabPager)
@@ -497,6 +498,9 @@ func _build() -> void:
 	var deep := false   # opened by a link to a tab or a section: that list opens at its top
 	for mk in ["store_tab", "offers_tab", "supply_tab", "supply_kind"]:
 		deep = deep or rt.has_meta(mk)
+	if UIKit.take_return(self, "store"):   # (w2_polish 1: Back from the Season Pass or the Recruit platform: the tab it asks for, where it was left)
+		deep = false
+		_returning = true
 	if rt.has_meta("store_tab"):
 		tab = tab_of(rt.get_meta("store_tab"))
 		rt.remove_meta("store_tab")
@@ -1982,7 +1986,7 @@ func _supplies_free() -> void:
 		soon.append([Deals.DEALS_FROM, "Today's deals"])
 	soon.sort_custom(func(a: Array, b: Array) -> bool: return int(a[0]) < int(b[0]))
 	if not soon.is_empty():
-		var tease := UIKit.locked_chip_row("Stage %d" % int(soon[0][0]), String(soon[0][1]))
+		var tease := UIKit.locked_chip_row(UIKit.need_stage(int(soon[0][0])), String(soon[0][1]))   # (w2_polish 3: the one locked wording)
 		tease.name = "SupplyNext"
 		_page.add_child(tease)
 
@@ -2070,6 +2074,9 @@ func _open_section() -> void:
 	_supply_kind = ""
 	_supply_tab = 0
 	if h.get_index() <= 1:   # the first section under the sub-tab row: the list opens at its top, the sub-tabs in view
+		return
+	if _returning:   # (w2_polish 1) a return: the list is where it was left (ScrollMemory), not at the section's head
+		_returning = false
 		return
 	_scroll_to_section(want, tab)
 
@@ -2179,7 +2186,7 @@ func _deal_tile(deal: Dictionary) -> Button:
 		dstate = _state_pill("Bought", "plain", null, UIKit.SOFT)
 	elif shut:   # the locked state (a padlock and the stage), not a red price money cannot fix
 		var season_on := Season.open(d)
-		dstate = _state_pill("Track full" if season_on else "Stage %d" % Season.SEASON_FROM, "plain", null if season_on else UIKit.ic("ui_padlock"), UIKit.SOFT)
+		dstate = _state_pill("Track full" if season_on else UIKit.need_stage(Season.SEASON_FROM), "plain", null if season_on else UIKit.ic("ui_padlock"), UIKit.SOFT)
 	elif String(dl.cur) == "crystals":   # (a crystal price with its real-money price: _price_pill, fair.gd)
 		dstate = _price_pill(int(dl.cost), can)
 	else:
@@ -2238,6 +2245,7 @@ func _season_banner() -> Button:
 	w.pressed.connect(func():
 		_seen_here("season")
 		get_tree().root.set_meta("season_from_store", true)   # (its Back comes back here, to This month)
+		UIKit.mark_return(self, "store")   # (w2_polish 1: ... where the list was left)
 		UIKit.go(self, "res://season_page.tscn"))
 	_new_here("season", w)
 	return w
@@ -2850,6 +2858,7 @@ func _beacon_link() -> Button:
 	b.custom_minimum_size = Vector2(0, 48)
 	if held > 0:
 		b.text = "Beacons  ·  %d  →" % held
+	b.pressed.connect(func(): UIKit.mark_return(self, "store"))   # (w2_polish 1: its Back comes back here, where the list was left; connected first, so it runs first)
 	b.pressed.connect(func(): BeaconPage.go(self, "NavStore"))
 	return b
 
@@ -2911,6 +2920,7 @@ func _beacon_banner() -> Button:
 	go.name = "Go"
 	v.add_child(go)
 	b.add_child(v)
+	b.pressed.connect(func(): UIKit.mark_return(self, "store"))   # (w2_polish 1: its Back comes back here, where the list was left; connected first, so it runs first)
 	b.pressed.connect(func(): BeaconPage.go(self, "NavStore"))
 	UIKit.press_fx(b)
 	return b

@@ -647,6 +647,8 @@ static func price_btn(verb: String, coins: int, off: bool = false, short: bool =
 		box.add_child(ic)
 		var cl := UIKit.title(UIKit.num(coins), PRICE_BTN_PX, UIKit.GOLD_INK)
 		cl.name = "Cost"
+		UIKit.steady_num(cl)   # (w2_polish 2: a new price never moves the verb: the number has a steady slot)
+		cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		if short:
 			cl.set_meta("short", true)
 		box.add_child(cl)
@@ -700,3 +702,120 @@ static func price_block(o: Dictionary) -> VBoxContainer:
 	v.set_meta("gain", gain)
 	v.set_meta("pills", pills)
 	return v
+
+# ==== W2_POLISH: WHERE YOUR POWER COMES FROM (the "All bonuses" sheet of the Lab and the Star Chart; AUDIT-au_depth
+# finding 14, PREMIUM-PLAN B8). A reference, read only: for the hero on duty, what each system adds to his attack, his
+# health and the base's health, each as the factor the fight multiplies by (heroes.gd stats, battle.gd _apply_research
+# and _bld_apply read the same numbers). "Other" = what the listed rows do not explain (milestones, passives): the
+# total is always the true one. NOT counted (they live only inside a fight or a mode): base set bonuses, power cards,
+# elements, Expedition boosts, weapon mastery. No animation: a sheet to read.
+# -> [{name, icon, total, rows: [[source, factor], ...]}]
+static func power_ledger(save: Dictionary) -> Array:
+	var h := Heroes.read(save)
+	var id := Heroes.selected(h)
+	var steps := Heroes.level(h, id) - 1
+	var star := Heroes.tier(h, id)
+	var gs := Heroes.stats(save)
+	var tb := Talents.bonus(save)
+	var tt := Talents.totals(save)
+	var rb := Research.bonus(save)
+	var bs := Base.stats(save)
+	var bld := 1.0 + float(rb.get("bld", 0.0))
+	var rank := Promotion.bonus(Promotion.rank(save))
+	var star_f := Gates.power_mult(star)
+	var edge_f := 1.0 + Heroes.edge(id, star)
+	var gear := GearData.read(save)
+	var wlv := GearData.level(gear, String(Dictionary(gear.equipped).get("Weapon", "")))
+	var b_dmg := 1.0 + float(bs.damage) * bld
+	var b_hp := 1.0 + float(bs.hp) * bld
+	var b_hull := 1.0 + float(bs.hull) * bld
+	var chart_hp := float(tt.get("hp_mult", 0.0))
+	var out: Array = []
+	var atk := [["Hero level", 1.0 + float(Heroes.PER_LEVEL.atk) * steps], ["Hero stars", star_f * edge_f],
+		["Weapon", 1.0 + float(GearData.SLOT_STAT["Weapon"].per) * wlv], ["Star Chart", float(tb.damage)],
+		["Pilot rank", rank], ["Research Lab", 1.0 + float(rb.damage)], ["Buildings", b_dmg]]
+	out.append(_ledger_block("Attack", "st_atk", atk, float(gs.damage) * (1.0 + float(rb.damage)) * b_dmg))
+	var tough := float(Dictionary(Dictionary(Heroes.ROSTER[id]).build).tough)
+	var hp := [["Hero level", 1.0 + Heroes.HP_PER_LEVEL * steps], ["Hero stars", star_f * edge_f],
+		["Star Chart", 1.0 + chart_hp], ["Research Lab", 1.0 + float(rb.hp)], ["Buildings", b_hp]]
+	out.append(_ledger_block("Hero health", "st_hp", hp, float(gs.hp) / (Heroes.BASE_HP * tough) * (1.0 + float(rb.hp)) * b_hp))
+	var fort := [["Hero stars", star_f], ["Star Chart", float(tb.fortress)], ["Pilot rank", rank],
+		["Research Lab", 1.0 + float(rb.hull)], ["Buildings", b_hull]]
+	out.append(_ledger_block("Base health", "ic_base", fort, float(gs.fortress) * (1.0 + float(rb.hull)) * b_hull))
+	return out
+
+static func _ledger_block(what: String, icon: String, rows: Array, total: float) -> Dictionary:
+	var prod := 1.0
+	for r in rows:
+		prod *= float(r[1])
+	var other := total / maxf(prod, 0.0001)
+	if absf(other - 1.0) >= 0.005:
+		rows.append(["Other", other])
+	return {"name": what, "icon": icon, "total": total, "rows": rows}
+
+# "+41%" for a factor of 1.41; "–" for nothing (also below 0.5%)
+static func ledger_pct(f: float) -> String:
+	var p := (f - 1.0) * 100.0
+	if absf(p) < 0.5:
+		return "–"
+	# (rv_w2_polish: under 10% a half step shows, "+4.5%", as the Lab and Chart table under it prints it; it read "+4%")
+	if absf(p) < 10.0 and absf(p - roundf(p)) >= 0.05:
+		return ("+%.1f%%" % p) if p > 0.0 else ("%.1f%%" % p)
+	return ("+%d%%" % roundi(p)) if p > 0.0 else ("%d%%" % roundi(p))
+
+# the blocks as one column: each a head (icon, name, the total "x2.41" in gold) and its sources, each with a thin bar
+# for its share of the gain (the log of its factor against the block's: the bars of a block add up to the whole) and
+# its number in a fixed-width column (numbers line up)
+static func ledger_view(save: Dictionary) -> VBoxContainer:
+	var v := VBoxContainer.new()
+	v.name = "PowerLedger"
+	v.add_theme_constant_override("separation", 8)
+	for blk in power_ledger(save):
+		var card := PanelContainer.new()
+		var cs := card_style(UIKit.CYAN, false).duplicate() as StyleBoxFlat
+		cs.content_margin_left = 12.0
+		cs.content_margin_right = 12.0
+		cs.content_margin_top = 8.0
+		cs.content_margin_bottom = 8.0
+		card.add_theme_stylebox_override("panel", cs)
+		var cv := VBoxContainer.new()
+		cv.add_theme_constant_override("separation", 2)
+		card.add_child(cv)
+		var head := HBoxContainer.new()
+		head.add_theme_constant_override("separation", 8)
+		head.add_child(pic(UIKit.ic(String(blk.icon), "ic_lab"), 22.0))
+		var hn := UIKit.title(String(blk.name).to_upper(), 14, UIKit.TEXT)
+		hn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		head.add_child(hn)
+		var tot := float(blk.total)
+		var tl := UIKit.title("x%.2f" % tot, 16, UIKit.GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
+		tl.custom_minimum_size = Vector2(70, 0)
+		head.add_child(tl)
+		cv.add_child(head)
+		var whole := maxf(log(maxf(tot, 1.0001)), 0.0001)
+		for r in blk.rows:
+			var f := float(r[1])
+			var on := absf(f - 1.0) >= 0.005
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 8)
+			var nl := UIKit.label(String(r[0]), 13, UIKit.TEXT if on else UIKit.SOFT)
+			nl.custom_minimum_size = Vector2(108, 0)
+			row.add_child(nl)
+			var track := Control.new()
+			track.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			track.custom_minimum_size = Vector2(0, 18)
+			track.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var share := clampf(log(f) / whole, 0.0, 1.0) if f > 1.0 else 0.0
+			track.draw.connect(func():
+				var y := track.size.y * 0.5 - 3.0
+				track.draw_rect(Rect2(0, y, track.size.x, 6), Color(1, 1, 1, 0.06))
+				if share > 0.0:
+					track.draw_rect(Rect2(0, y, maxf(track.size.x * share, 3.0), 6), Color(UIKit.CYAN, 0.8)))
+			row.add_child(track)
+			var pl := UIKit.title(ledger_pct(f), 13, (GOOD if f > 1.0 else UIKit.RED) if on else UIKit.SOFT, HORIZONTAL_ALIGNMENT_RIGHT)
+			pl.custom_minimum_size = Vector2(56, 0)
+			row.add_child(pl)
+			cv.add_child(row)
+		v.add_child(card)
+	return v
+# ==== END W2_POLISH LEDGER ====

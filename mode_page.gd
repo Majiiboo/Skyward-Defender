@@ -1156,7 +1156,7 @@ func _rank_row(i: int, won: bool, is_next: bool) -> Control:
 	if is_next:
 		tv.add_child(_twists(Array(Promotion.RANK_MODS[i])))
 		if not Promotion.unlocked(_save):
-			var lc := UIKit.locked_chip("Stage %d" % Promotion.open_stage(i))
+			var lc := UIKit.locked_chip(UIKit.need_stage(Promotion.open_stage(i)))   # (w2_polish 3: the one locked wording)
 			lc.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN   # (a chip its own width: it stretched into a dark bar across the row; review of w1_modes)
 			tv.add_child(lc)
 	elif won:

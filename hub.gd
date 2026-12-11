@@ -4005,6 +4005,7 @@ func _gift_box(s: Dictionary) -> void:
 		"main": ["CLAIM", _gift_box_claim]})
 	var layer: Control = r.layer
 	layer.name = "GiftBox"
+	UIKit.deafen(layer)   # (w2_polish 4) a bar tap landing in the instant it appears neither closes it nor claims
 	_popup_layer = layer
 	var row := HBoxContainer.new()
 	row.name = "Week"
@@ -4014,7 +4015,7 @@ func _gift_box(s: Dictionary) -> void:
 		var cell := DailyGifts.day_cell(view, k, BOX_CELL_H)
 		if bool(cell.get_meta("ready", false)):
 			cell.pressed.connect(func():
-				if not is_instance_valid(layer) or layer.has_meta("closing"):
+				if not is_instance_valid(layer) or layer.has_meta("closing") or UIKit.deaf(layer):
 					return
 				UIKit.close_sheet(layer)
 				_gift_box_claim())

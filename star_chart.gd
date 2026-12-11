@@ -122,7 +122,7 @@ func _build_top() -> void:
 	var back := UIKit.ghost_button("Back")
 	back.name = "BackButton"
 	back.custom_minimum_size = UIKit.BACK_SIZE   # the house Back, 76 x 44 (size check 2026-12-03: was 70 x 32)
-	back.pressed.connect(func(): get_tree().change_scene_to_file("res://hub.tscn"))
+	back.pressed.connect(_go_back)
 	top.add_child(back)
 	var ttl := UIKit.screen_title("STAR CHART")
 	ttl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -338,7 +338,7 @@ func _paint_detail() -> void:
 		var k := Talents.next_k(d)
 		var why := Talents.blocked_by(d, id)
 		if why == "level":
-			_d_state.add_child(UIKit.iconed(UIKit.ic("ui_padlock"), "Opens at pilot Lv.%d" % Talents.door(k), 13, UIKit.GOLD, 16.0))
+			_d_state.add_child(UIKit.locked_chip(UIKit.need_pilot(Talents.door(k))))   # (w2_polish 3: the one locked state; it read "Opens at pilot Lv.N" in gold)
 		else:
 			var c := Talents.cost(k)
 			var mats := {}
@@ -370,6 +370,21 @@ func _paint_buy() -> void:
 	_buy_at.add_child(_buy)
 
 # ------------------------------------------------------------------ what the player does
+
+# (w2_polish 1) BACK KEEPS YOUR PLACE: the Star Chart is opened from the Heroes page's rail; Back returns there, on the
+# hero that was in view and where the page was left (it was a hard cut to Home, then the Heroes tab from its top), with
+# the house's back motion (UIKit.go)
+func _go_back() -> void:
+	var rt := get_tree().root
+	if not rt.has_meta("hub_tab"):
+		rt.set_meta("hub_tab", "NavGear")
+	if String(rt.get_meta("hub_tab")) == "NavGear":
+		UIKit.mark_return(self, "heroes")
+	UIKit.go(self, "res://hub.tscn")
+
+# the phone's Back (app_guard.gd): a sheet first (AppGuard), then the same way as the Back button
+func phone_back() -> void:
+	_go_back()
 
 func _on_tab(i: int) -> void:
 	_land()   # a star still on its way arrives before the sky changes
@@ -483,7 +498,7 @@ func _group_head(text: String, count: String, col: Color) -> Control:
 # every stat's total from all four constellations, then the four power cards
 func _bonus_sheet() -> void:
 	d = Progress.read()
-	var made := _sheet("All bonuses", "For every hero")
+	var made := _sheet("All bonuses", "Where %s's power comes from. Stars count for every hero." % String(Heroes.ROSTER[Heroes.selected(Heroes.read(d))].name))
 	var v: VBoxContainer = made[1]
 	var sc := KineticScroll.new()
 	var inner := VBoxContainer.new()
@@ -491,6 +506,7 @@ func _bonus_sheet() -> void:
 	inner.add_theme_constant_override("separation", 5)
 	sc.set_content(inner)
 	v.add_child(sc)
+	inner.add_child(TabKit.ledger_view(d))   # (w2_polish 5: every source in one place, then the chart's own lines)
 	var tot := Talents.totals(d)
 	for id in Talents.ORDER:
 		var tr: Dictionary = Talents.TRACKS[id]
@@ -538,7 +554,7 @@ func _bonus_sheet() -> void:
 		ds.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		nv.add_child(ds)
 		row.add_child(nv)
-		var st := UIKit.label("Unlocked" if open else "%d stars" % int(at), 12, UIKit.GOLD if open else UIKit.SOFT, HORIZONTAL_ALIGNMENT_RIGHT)
+		var st: Control = UIKit.label("Unlocked", 12, UIKit.GOLD, HORIZONTAL_ALIGNMENT_RIGHT) if open else UIKit.locked_chip("Chart %d stars" % int(at))   # (w2_polish 3: the one locked state)
 		st.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(st)
 		var pad := MarginContainer.new()
