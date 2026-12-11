@@ -110,3 +110,16 @@ Boss Rush prize captions, the mission's prize picture).
 3. Later, small: a Horde subject for the page under the banner (for example the swarm's "wave marker", about
    448 x 160 on black) if she wants the page to have one; and the ten twist icons named in the audit.
 4. Thornwing has no bust-quality fight picture; his bust in art_src/bosses fixes that once the busts are cut.
+
+## Review (10 Dec, second look: branch review-w1_modes)
+
+Verdict: good to merge. Full notes: REVIEW-rv_w1_modes.md. Pictures: `captures_review/rv_w1_modes/`.
+- Checked: the whole diff; the locked files (untouched); every pay, prize, unlock and points table printed on main
+  and on this branch and compared (the same, line for line), and the Event's Claim pressed on the page on both
+  (pays one Keycard both times); fast taps on "All ranks", the next-up tile and the prize picture; SMOKE OK;
+  the long check MODES OK: 78 of 78.
+- Captured what the builder had not: the Mission with goals won, Ranks with ranks won, Boss Rush and Horde with
+  a best run, the Event with a prize waiting; also 864 wide, Reduce motion and an 800-tall screen.
+- Fixed: the Event read "45 / 40 points" with a prize waiting (now counts to the next prize not reached, "45 / 70");
+  the next rank's "Stage 60" chip stretched into a bar (now a chip); twist rows one size larger (14 / 13).
+- Left: bust cutting, Horde's empty lower half, the questions for Rudy (listed in REVIEW-rv_w1_modes.md).

@@ -314,6 +314,7 @@ func _initialize() -> void:
 	_check_rv_pn_home()   # (the review of pn_home)
 	# ---- W1_MODES: the Modes pages after the audit of 10 Dec (REVIEW-w1_modes.md) ----
 	await _check_w1_modes()
+	await _check_rv_w1_modes()   # (the review of w1_modes: REVIEW-rv_w1_modes.md)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -19648,3 +19649,62 @@ func _check_w1_modes() -> void:
 	DevTools.on = dev0
 	print("w1_modes: checked (%d failures)" % [fails - f0])
 # ==== END W1_MODES ====
+
+# ==== RV_W1_MODES: the review of the Modes pages (REVIEW-rv_w1_modes.md) ====
+# (1) The Weekly Event's "/ N points" is the next prize NOT YET REACHED: with a prize waiting it read "45 / 40 points".
+# (2) Twist rows read at 14 / 13 (were 13 / 12). (3) The next rank's "Stage N" chip is its own width, not a bar.
+func _check_rv_w1_modes() -> void:
+	var f0 := fails
+	var root := get_root()
+	var keep := Progress.read()
+	var dev0 := DevTools.on
+	DevTools.on = false
+	var base := {"stage_unlocked": 46, "selected_stage": 45, "hints_on": false, "unlocks_kept": [], "hero": {"selected": "rook", "owned": ["rook"]}, "energy": 50}
+	for c in [[0, 0, "/ 20 points"], [45, 1, "/ 70 points"], [45, 2, "/ 70 points"], [20, 0, "/ 40 points"], [400, 9, "points"]]:
+		var sv := base.duplicate(true)
+		sv["event"] = {"week": Events.week(), "points": int(c[0]), "claimed": int(c[1])}
+		Progress.write(sv)
+		root.set_meta("mode_page", "event")
+		var pg: Control = (load("res://mode_page.tscn") as PackedScene).instantiate()
+		root.add_child(pg)
+		await process_frame
+		await process_frame
+		var po := pg.find_child("PointsOf", true, false) as Label
+		_expect(po != null and po.text == String(c[2]), "rv_w1_modes: the Event at %d points, %d claimed reads '%s' (%s)" % [int(c[0]), int(c[1]), String(c[2]), po.text if po != null else "none"])
+		var tx := pg.find_child("TwistText", true, false) as Label
+		var tn := pg.find_child("TwistName", true, false) as Label
+		_expect(tx != null and tn != null and tx.get_theme_font_size("font_size") >= 13 and tn.get_theme_font_size("font_size") >= 14, "rv_w1_modes: a twist's name and line read at 14 and 13")
+		pg.queue_free()
+		await process_frame
+	# a claim pays what the track says, once (the rule the page's Claim button calls)
+	var sv2 := base.duplicate(true)
+	sv2["event"] = {"week": Events.week(), "points": 45, "claimed": 1}
+	Progress.write(sv2)
+	var got := Events.claim_next(sv2)
+	_expect(got == {"key_u": 1} and int(Events.state(sv2).claimed) == 2 and Events.claim_next(sv2).is_empty(), "rv_w1_modes: the Event's second prize is one Keycard, claimed once (%s)" % str(got))
+	# Ranks: the "All ranks" button, and the next rank's lock chip its own width
+	Progress.write(base)
+	root.set_meta("mode_page", "ranks")
+	var rp: Control = (load("res://mode_page.tscn") as PackedScene).instantiate()
+	root.add_child(rp)
+	await process_frame
+	await process_frame
+	var all := rp.find_child("AllRanks", true, false) as Button
+	_expect(all != null and all.custom_minimum_size.y >= 50.0 and FileAccess.get_file_as_string("res://mode_page.gd").contains("lc.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN"),
+		"rv_w1_modes: Ranks has its 'All ranks' button 50 high and the stage chip its own width")
+	if all != null:
+		all.pressed.emit()
+		await process_frame
+		await process_frame
+		var n := 0
+		for ch in rp.get_children():
+			if String(ch.name).begins_with("Page") and not ch.is_queued_for_deletion():
+				n += 1
+		var climb := rp.find_child("Climb", true, false)
+		_expect(n == 1 and rp.find_child("Play", true, false) != null and climb != null and climb.get_child_count() == Promotion.RANKS.size(), "rv_w1_modes: 'All ranks' unfolds the ten ranks on one page (%d)" % n)
+	rp.queue_free()
+	await process_frame
+	Progress.write(keep)
+	DevTools.on = dev0
+	print("rv_w1_modes: checked (%d failures)" % [fails - f0])
+# ==== END RV_W1_MODES ====

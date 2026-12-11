@@ -355,10 +355,10 @@ func _twists(mods: Array) -> VBoxContainer:
 		tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		tv.add_theme_constant_override("separation", -1)
-		var nm := UIKit.title(("+ " if good else "− ") + String(md.name), 13, col.lerp(Color.WHITE, 0.25))
+		var nm := UIKit.title(("+ " if good else "− ") + String(md.name), 14, col.lerp(Color.WHITE, 0.25))
 		nm.name = "TwistName"
 		tv.add_child(nm)
-		var tx := UIKit.label(String(md.text), 12, UIKit.TEXT)
+		var tx := UIKit.label(String(md.text), 13, UIKit.TEXT)   # (13, not 12: what is different is the page's point; Rudy on small letters)
 		tx.name = "TwistText"
 		tx.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		tv.add_child(tx)
@@ -797,14 +797,18 @@ func _event() -> void:
 	prow.alignment = BoxContainer.ALIGNMENT_CENTER
 	prow.add_theme_constant_override("separation", 6)
 	prow.add_child(UIKit.title(str(int(st.points)), 28, UIKit.TEXT))
-	var of := UIKit.title(("/ %d points" % int(nx.points)) if not nx.is_empty() else "points", 14, UIKit.SOFT)
+	# THE NUMBER TO REACH is the next prize NOT YET REACHED (review of w1_modes: with a prize waiting to be claimed the
+	# line read "45 / 40 points" over a full bar; the waiting prize is said by "Ready to claim" and the Claim button)
+	var rc := Events.reached(_save)
+	var goal := int(Events.TRACK[rc].points) if rc < Events.TRACK.size() else 0
+	var of := UIKit.title(("/ %d points" % goal) if goal > 0 else "points", 14, UIKit.SOFT)
 	of.name = "PointsOf"
 	of.size_flags_vertical = Control.SIZE_SHRINK_END
 	prow.add_child(of)
 	v.add_child(prow)
 	if not nx.is_empty():
-		var from_p := 0 if int(st.claimed) == 0 else int(Events.TRACK[int(st.claimed) - 1].points)
-		var share := clampf(float(int(st.points) - from_p) / maxf(float(int(nx.points) - from_p), 1.0), 0.0, 1.0)
+		var from_p := 0 if rc == 0 else int(Events.TRACK[rc - 1].points)
+		var share := 1.0 if goal <= 0 else clampf(float(int(st.points) - from_p) / maxf(float(goal - from_p), 1.0), 0.0, 1.0)
 		var bar := Control.new()
 		bar.custom_minimum_size = Vector2(0, 8)
 		bar.draw.connect(func() -> void:
@@ -1152,7 +1156,9 @@ func _rank_row(i: int, won: bool, is_next: bool) -> Control:
 	if is_next:
 		tv.add_child(_twists(Array(Promotion.RANK_MODS[i])))
 		if not Promotion.unlocked(_save):
-			tv.add_child(UIKit.locked_chip("Stage %d" % Promotion.open_stage(i)))
+			var lc := UIKit.locked_chip("Stage %d" % Promotion.open_stage(i))
+			lc.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN   # (a chip its own width: it stretched into a dark bar across the row; review of w1_modes)
+			tv.add_child(lc)
 	elif won:
 		tv.add_child(UIKit.label("Won", 11, UIKit.T_UPGRADE))
 	row.add_child(tv)
