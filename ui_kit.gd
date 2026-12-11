@@ -845,9 +845,14 @@ static func tabular_font(f: Font) -> Font:
 		return f
 	var id := f.get_instance_id()
 	if not _tnum.has(id):
-		var fv := FontVariation.new()
-		fv.base_font = f
-		fv.opentype_features = {TextServerManager.get_primary_interface().name_to_tag("tnum"): 1}
+		# (a FontVariation is copied with the feature added: wrapped in a second variation it lost its own weight axis,
+		# and Oxanium 800 printed the price thin)
+		var fv: FontVariation = (f as FontVariation).duplicate() if f is FontVariation else FontVariation.new()
+		if not (f is FontVariation):
+			fv.base_font = f
+		var feats: Dictionary = fv.opentype_features.duplicate()
+		feats[TextServerManager.get_primary_interface().name_to_tag("tnum")] = 1
+		fv.opentype_features = feats
 		_tnum[id] = fv
 	return _tnum[id]
 
