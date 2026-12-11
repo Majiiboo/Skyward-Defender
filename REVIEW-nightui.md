@@ -69,3 +69,25 @@ the ring, cut in two along its long middle.
 - base_deck.gd: `_draw_sockets` (SOCK_* numbers), `socket_ring_rect`, `_core_rect`; the code ring removed.
 - backdrop.gd: `_draw_standby`, `standby_k`, STANDBY_* numbers, drawn only `if az > 0.0` (fm_sleep).
 - tools/dev/nightui_run.sh, tools/dev/nightui_all.sh (the captures), tools/dev/smoke.gd (`_check_nightui`).
+
+## Round ring (11 Dec)
+Rudy held this branch: her first ring was a FLAT ellipse cut in two halves (back half behind the pad, front half in
+front), but the Base page's pads are painted seen from straight above, round, so it sat badly. Luna repainted it.
+- Her new ring, art_src/ui_night/pad_socket_ring_top.webp (498x498: a true circle from above, dark brushed-metal band,
+  cyan lights round the rim, the middle pure black), is cut by tools/cut_night_ui.gd into fx/ui/pad_socket_ring.png:
+  black keyed by luminance as before (her middle goes clear), trimmed, made square round its centre, 384 x 384. The
+  cutter measures the ring's inner edge at 0.85 of its half width (BaseDeck.SOCK_IN).
+- Her standby light v2 (core_standby_light_v2.webp, the same 400x263 canvas, a larger core and a halo about twice as
+  big) is cut the same untrimmed way into fx/ui/core_standby_light.png; nothing in the code changed for it.
+- base_deck.gd: the ring is ONE piece, centred on the empty pad, concentric: SOCK_W 1.26 (ring width / pad diameter)
+  puts its inner edge at 1.07 pad radii, just outside the pad's rim, the pad's face in its clear middle. Drawn BEFORE
+  the base, back to front (pads 2 and 3 first, so where two rings touch the nearer pad's lies on top); for pads 2 and 3
+  the dome stands in front of the bit of ring behind it, most of the ring seen. The two-halves code (SOCK_DY, the near
+  half cut at the dome's outline) is gone; _draw_sockets(ks, true) now only lays the asking pad's face light after the
+  base. Kept: the asking pad's breath (alpha, and +3% size: SOCK_BREATH_SC), its deck glow and face light, quieter rings
+  at 0.85, the fade as a building lands, Reduce motion still, the walk lighting the pad and its whole ring.
+- Smoke: the nightui and rv_nightui blocks now check a square ring with a clear middle that stays round, the inner edge
+  between 1.0 and 1.15 pad radii, each ring centred on its pad, pads 2 and 3 showing over 60% of their ring's width
+  outside the dome, the fade, and that the two-halves code is gone. SMOKE OK.
+- Pictures (480x960): captures_review/night_1211/ring_top_*.png (walk pad step, Base page with three empty pads, the
+  sleeping core on stage 1, and zooms). NOT seen on a phone.

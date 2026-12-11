@@ -229,18 +229,23 @@ func _gui_input(ev: InputEvent) -> void:
 			pod_tapped.emit(i)
 			accept_event()
 
-# (nightui, 11 Dec) THE SOCKET RING: Luna's painted ring (fx/ui/pad_socket_ring.png, tools/cut_night_ui.gd), a thin
-# dark-metal ellipse with cyan lights at a flat angle, laid on the deck round every EMPTY pad (open, nothing built), so
-# the pad reads as sitting in a socket that waits for a building. Her ring is cut in two along its long middle (crop and
-# place only): the far half is drawn BEFORE the base (the pad covers it), the near half AFTER it (it runs across the
-# pad's foot), so the pad stands inside the ring. The pad that asks for the first building (`socket`) wears it at full
-# light with a faint cyan glow under it, breathing gently (alpha and a few per cent of size, one breath in
-# SOCK_BREATH_S; inside the motion set's ambient tier); every other empty pad wears it still and quieter. Reduce motion /
-# Battery saver: still. Key, crop, scale, place, fade only: nothing of hers is redrawn.
+# (nightui, 11 Dec; round ring 11 Dec) THE SOCKET RING: Luna's painted ring (fx/ui/pad_socket_ring.png from her
+# pad_socket_ring_top.webp, tools/cut_night_ui.gd), a dark brushed-metal band with cyan lights round its rim, a true
+# circle SEEN FROM STRAIGHT ABOVE like the Base page's pads, its middle clear. ONE piece, laid on the deck CONCENTRIC
+# round every EMPTY pad (open, nothing built): the pad's round face sits in the ring's clear middle, the ring's inner
+# edge just outside the pad's rim, so the pad reads as sitting in a socket that waits for a building. It is drawn BEFORE
+# the base: the pad lies over its clear middle, and for pads 2 and 3 (beside the dome) the dome stands in front of the
+# bit of ring behind it, the rest round the pad seen. The pad that asks for the first building (`socket`) wears it at
+# full light with a faint cyan glow under it and on its face, breathing gently (alpha and a few per cent of size, one
+# breath in SOCK_BREATH_S; inside the motion set's ambient tier); every other empty pad wears it still and quieter.
+# Reduce motion / Battery saver: still. Scale, place, tint, fade only: nothing of hers is redrawn.
+# (Her first ring was a flat ellipse cut in two halves, the far half behind the pad and the near half in front: on the
+# round top-down pads it sat badly; REVIEW-nightui.md "Round ring (11 Dec)".)
 const SOCK_TEX: Texture2D = preload("res://fx/ui/pad_socket_ring.png")
-const SOCK_W := 1.24          # the ring's width / the pad's diameter
-const SOCK_DY := 0.92         # its middle below the pad's middle, in pad radii: the near arc runs on the deck under the pad's rim, its tips out at the sides (rv_nightui; 0.62 laid it across the pad's face)
+const SOCK_IN := 0.85         # her ring's inner edge as a share of its half width (measured by tools/cut_night_ui.gd)
+const SOCK_W := 1.26          # the ring's width / the pad's diameter: its inner edge at SOCK_W * SOCK_IN = 1.07 pad radii, just outside the rim
 const SOCK_BREATH_S := 2.9
+const SOCK_BREATH_SC := 0.03  # the asking ring grows this share at the top of a breath (its inner edge stays outside the rim)
 const SOCK_FACE_R := 1.1      # (rv_nightui) the asking pad's face light: its radius in pad radii ...
 const SOCK_FACE_A := 0.09     # ... and its light, from this to twice this with the breath
 const SOCK_FADE_S := 0.45     # (rv_nightui) a ring fades out over this when its pad gets its building
@@ -257,7 +262,7 @@ func _sock_on(i: int) -> bool:
 	return bool(pd.get("open", false)) and pd.get("tex") == null
 
 # (rv_nightui) a ring FADES out when its pad gets a building (over SOCK_FADE_S), not popping off; Reduce motion: at once.
-# Called once a frame from the far pass.
+# Called once a frame from the ring pass.
 func _sock_fade_step() -> void:
 	var dt: float = clampf(_t - _sock_t, 0.0, 0.1) if _sock_t >= 0.0 else 0.0
 	_sock_t = _t
@@ -268,12 +273,14 @@ func _sock_fade_step() -> void:
 		else:
 			_sock_k[i] = move_toward(float(_sock_k[i]), 0.0, dt / SOCK_FADE_S)
 
-func _draw_sockets(ks: float, near: bool) -> void:
-	var tw: float = SOCK_TEX.get_width()
-	var th: float = SOCK_TEX.get_height()
-	if not near:
+# face = false: the rings (and the asking pad's deck glow), BEFORE the base; face = true: the asking pad's face light,
+# AFTER the base (on the pad)
+func _draw_sockets(ks: float, face: bool) -> void:
+	if not face:
 		_sock_fade_step()
-	for i in pods.size():
+	var order: Array = range(pods.size())   # back to front: the pads higher on the deck (2 and 3) first, so where two rings touch the nearer pad's lies on top
+	order.sort_custom(func(p: int, q: int) -> bool: return _pod(p).y < _pod(q).y)
+	for i: int in order:
 		var kf: float = float(_sock_k.get(i, 0.0))
 		if kf <= 0.0:
 			continue
@@ -286,42 +293,18 @@ func _draw_sockets(ks: float, near: bool) -> void:
 		if i == socket:
 			br = _sock_breath()
 			a = lerpf(0.72, 1.0, br)
-			sc = lerpf(1.0, 1.04, br)
+			sc = 1.0 + SOCK_BREATH_SC * br
 		a *= kf
 		var r: float = Backdrop.POD_D * 0.5 * ks * (1.0 + 0.12 * clampf(float(pd.get("lift", 0.0)), 0.0, 1.0))
+		var c := _pod(i)
+		if face:
+			if i == socket:   # (rv_nightui) a soft cyan light on the pad's own face, so the pad that asks reads lit, not a black hole
+				Backdrop.soft_glow(self, c, r * SOCK_FACE_R, Color(0.35, 0.85, 1.0, (SOCK_FACE_A + SOCK_FACE_A * br) * kf))
+			continue
 		var w: float = r * 2.0 * SOCK_W * sc
-		var h: float = w * th / tw
-		var c := _pod(i) + Vector2(0.0, r * SOCK_DY)
-		if not near and i == socket:   # the asking pad: a faint cyan light on the deck under it, breathing with the ring
-			Backdrop.soft_glow(self, c, w * 0.42, Color(0.35, 0.85, 1.0, (0.14 + 0.12 * br) * kf))
-		if near and i == socket:   # (rv_nightui) ... and a soft cyan light on the pad's own face, so the pad that asks reads lit, not a black hole
-			Backdrop.soft_glow(self, _pod(i), r * SOCK_FACE_R, Color(0.35, 0.85, 1.0, (SOCK_FACE_A + SOCK_FACE_A * br) * kf))
-		var top := c - Vector2(w, h) * 0.5
-		# a pod beside the core (its ring reaches under the dome): its near half is cut at the dome's edge (below), so it
-		# does not run across the dome
-		var behind: bool = Rect2(top, Vector2(w, h)).intersects(_core_rect())
-		if near and not behind:
-			draw_texture_rect_region(SOCK_TEX, Rect2(top + Vector2(0.0, h * 0.5), Vector2(w, h * 0.5)), Rect2(0.0, th * 0.5, tw, th * 0.5), Color(1, 1, 1, a))
-		elif near:
-			# (rv_nightui) a pod beside the dome (pads 2 and 3): its near half drawn last, but only the part of it OUTSIDE
-			# the dome's own outline at that height (a crop of her ring, cut at the dome's edge), so the dome still stands
-			# in front of it; before, the whole ring went behind the dome and the pad and none of it was seen
-			var hr := Rect2(top + Vector2(0.0, h * 0.5), Vector2(w, h * 0.5))
-			var sp := _dome_span(hr.position.y, hr.end.y)
-			if sp.y <= sp.x:
-				draw_texture_rect_region(SOCK_TEX, hr, Rect2(0.0, th * 0.5, tw, th * 0.5), Color(1, 1, 1, a))
-			elif c.x < sp.x:   # the pod left of the dome: the ring up to the dome's left edge
-				var x1: float = minf(sp.x, hr.end.x)
-				if x1 > hr.position.x:
-					var f: float = (x1 - hr.position.x) / w
-					draw_texture_rect_region(SOCK_TEX, Rect2(hr.position, Vector2(x1 - hr.position.x, hr.size.y)), Rect2(0.0, th * 0.5, tw * f, th * 0.5), Color(1, 1, 1, a))
-			elif c.x > sp.y:   # ... right of it: from the dome's right edge on
-				var x0: float = maxf(sp.y, hr.position.x)
-				if x0 < hr.end.x:
-					var f0: float = (x0 - hr.position.x) / w
-					draw_texture_rect_region(SOCK_TEX, Rect2(Vector2(x0, hr.position.y), Vector2(hr.end.x - x0, hr.size.y)), Rect2(tw * f0, th * 0.5, tw * (1.0 - f0), th * 0.5), Color(1, 1, 1, a))
-		else:
-			draw_texture_rect_region(SOCK_TEX, Rect2(top, Vector2(w, h * 0.5)), Rect2(0.0, 0.0, tw, th * 0.5), Color(1, 1, 1, a))
+		if i == socket:   # the asking pad: a faint cyan light on the deck round it, breathing with the ring
+			Backdrop.soft_glow(self, c, w * 0.5, Color(0.35, 0.85, 1.0, (0.14 + 0.12 * br) * kf))
+		draw_texture_rect(SOCK_TEX, Rect2(c - Vector2(w, w) * 0.5, Vector2(w, w)), false, Color(1, 1, 1, a))
 
 # the core picture's rect on the deck (as Backdrop._draw_core_art places it)
 func _core_rect() -> Rect2:
@@ -383,8 +366,7 @@ func socket_ring_rect(i: int) -> Rect2:
 		return Rect2()
 	var r: float = Backdrop.POD_D * 0.5 * (size.x / 480.0) * S
 	var w: float = r * 2.0 * SOCK_W
-	var h: float = w * SOCK_TEX.get_height() / float(SOCK_TEX.get_width())
-	return Rect2(_pod(i) + Vector2(0.0, r * SOCK_DY) - Vector2(w, h) * 0.5, Vector2(w, h))
+	return Rect2(_pod(i) - Vector2(w, w) * 0.5, Vector2(w, w))   # (round ring) square, centred on the pad
 
 func _draw() -> void:
 	var k := size.x / 480.0
@@ -415,13 +397,13 @@ func _draw() -> void:
 			var u := fposmod(j / 9.0 + (_t * 0.25 if pulse == "on" else 0.0), 1.0)
 			var p := a.lerp(bow, u).lerp(bow.lerp(eye, u), u)
 			draw_circle(p, 2.0 * ks, Color(col, 0.25 + 0.55 * sin(u * PI)))
-	_draw_sockets(ks, false)   # (nightui) the far half of Luna's socket ring round every empty pad, BEFORE the base (the pad covers it)
+	_draw_sockets(ks, false)   # (nightui) Luna's round socket ring round every empty pad, BEFORE the base (the pad lies in its clear middle, the dome stands in front)
 	Backdrop.fm_sleep = _sleep
 	Backdrop.fm_dark = _dark
 	Backdrop.draw_core_base(self, size.x, _base_y(), size.y, _t, pods, 1.0, theme_tint, S)
 	Backdrop.fm_sleep = 0.0
 	Backdrop.fm_dark = 0.0
-	_draw_sockets(ks, true)   # (nightui) ... and its near half AFTER the base, across the pad's foot
+	_draw_sockets(ks, true)   # (nightui) ... and the asking pad's face light AFTER the base
 	if _wake >= 0.0 and _wake_at < pods.size():   # THE BASE WAKES: a soft ring of light runs out from the pad across the whole deck
 		var wp := _pod(_wake_at)
 		var we := 1.0 - pow(1.0 - _wake, 3.0)

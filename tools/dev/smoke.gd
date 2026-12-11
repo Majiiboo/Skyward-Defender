@@ -23458,7 +23458,7 @@ func _check_rv_w2_boss() -> void:
 	print("rv_w2_boss: checked (%d failures)" % [fails - f0])
 
 # nightui (11 Dec): Luna's socket ring round an empty pad on the Base page, her standby light on the sleeping core
-# (REVIEW-nightui.md)
+# (REVIEW-nightui.md; round ring 11 Dec: her top-down ring, one piece, concentric round the round pad)
 func _check_nightui() -> void:
 	var f0 := fails
 	var ring: Texture2D = load("res://fx/ui/pad_socket_ring.png")
@@ -23467,8 +23467,7 @@ func _check_nightui() -> void:
 	_expect(ring != null and lt != null, "nightui: both of Luna's pieces are cut and imported")
 	if ring == null or lt == null:
 		return
-	var asp := float(ring.get_height()) / float(ring.get_width())
-	_expect(asp > 0.18 and asp < 0.24, "nightui: the ring keeps her flat angle (height / width %.3f)" % asp)
+	_expect(ring.get_width() == ring.get_height() and ring.get_width() >= 256, "nightui: the ring is her round one seen from above, square (%s)" % str(ring.get_size()))
 	_expect(lt.get_size() == core.get_size(), "nightui: the standby light is on the dome's own canvas (%s vs %s)" % [str(lt.get_size()), str(core.get_size())])
 	_expect(Backdrop.STANDBY_S >= 3.0 and Backdrop.STANDBY_S <= 4.0 and Backdrop.STANDBY_LO >= 0.4, "nightui: the standby light breathes slowly and gently (%.1f s)" % Backdrop.STANDBY_S)
 	var lo := 9.0
@@ -23481,7 +23480,9 @@ func _check_nightui() -> void:
 	var bsrc := FileAccess.get_file_as_string("res://backdrop.gd")
 	_expect(bsrc.contains("if az > 0.0:   # (nightui) ASLEEP, NOT OFF") and bsrc.contains("Color(1, 1, 1, standby_k(t) * az)"),
 		"nightui: the standby light shows only while the base sleeps and fades with it (fm_sleep)")
-	# the deck: a ring under the empty pad, none under a built or a closed one; the walk lights pad and ring
+	var csrc := FileAccess.get_file_as_string("res://tools/cut_night_ui.gd")
+	_expect(csrc.contains("pad_socket_ring_top.webp") and csrc.contains("core_standby_light_v2.webp"), "nightui: the cutter reads her round ring and her standby light v2")
+	# the deck: a ring round the empty pad, none round a built or a closed one; the walk lights pad and ring
 	var deck := BaseDeck.new()
 	root.add_child(deck)
 	deck.size = Vector2(480, BaseDeck.H)
@@ -23492,48 +23493,42 @@ func _check_nightui() -> void:
 	deck.first_state(1.0, 1.0, 0, true)
 	var r0: Rect2 = deck.socket_ring_rect(0)
 	_expect(r0.size.x > Backdrop.POD_D * BaseDeck.S and r0.position.x >= 0.0, "nightui: the asking pad stands in a ring a bit wider than itself, on the page (%s)" % str(r0))
-	_expect(deck.socket_ring_rect(2) == Rect2() and deck.socket_ring_rect(3) == Rect2(), "nightui: no ring under a built pod or a closed one")
-	_expect(deck.socket_ring_rect(1) != Rect2() and deck.socket_ring_rect(1).intersects(deck._core_rect()) and not r0.intersects(deck._core_rect()),
-		"nightui: pod 2's ring reaches under the dome (drawn whole behind it); pod 1's does not")
+	_expect(deck.socket_ring_rect(2) == Rect2() and deck.socket_ring_rect(3) == Rect2(), "nightui: no ring round a built pod or a closed one")
 	var sr: Rect2 = deck.socket_rect()
 	_expect(sr.encloses(Rect2(deck.get_global_rect().position + r0.position, r0.size)), "nightui: the walk lights the pad and its whole ring")
 	var dsrc := FileAccess.get_file_as_string("res://base_deck.gd")
 	_expect(not dsrc.contains("draw_arc(sp0, sr + 3.0 * k") and dsrc.contains("_draw_sockets(ks, false)") and dsrc.contains("_draw_sockets(ks, true)"),
-		"nightui: the code-drawn socket ring is gone; her ring is drawn in two halves round the base")
+		"nightui: the code-drawn socket ring is gone; her ring drawn before the base, the asking face after")
 	deck.free()
 	print("nightui: checked (%d failures)" % [fails - f0])
 
-# THE REVIEW OF NIGHTUI (rv_nightui, 11 Dec): her ring lies UNDER the pad's rim (its near arc on the deck below the pad,
-# its tips out at the sides), not across the pad's face; a pad beside the dome shows the part of its near arc outside
-# the dome's own outline (before, pads 2 and 3 showed none of it); the quieter rings at 0.85; the asking pad's face
-# lit; a ring fades out when its pad gets a building (at once under Reduce motion); her art kept to its own shape.
+# THE REVIEW OF NIGHTUI (rv_nightui, 11 Dec), kept for the ROUND ring (11 Dec): her ring is one round piece centred on
+# the pad, CONCENTRIC: the pad's round face inside its clear middle, its inner edge just outside the pad's rim; pads 2
+# and 3 beside the dome show most of their ring outside the dome's own outline; the quieter rings at 0.85; the asking
+# pad's face lit; a ring fades out when its pad gets a building (at once under Reduce motion); her art kept round.
 func _check_rv_nightui() -> void:
 	var f0 := fails
 	var ring: Texture2D = load("res://fx/ui/pad_socket_ring.png")
-	var src := Image.load_from_file(ProjectSettings.globalize_path("res://art_src/ui_night/pad_socket_ring.png"))
-	if ring == null or src == null:
-		_expect(false, "rv_nightui: her ring and its source are there")
+	if ring == null:
+		_expect(false, "rv_nightui: her ring is there")
 		return
-	# her ring's own shape: the cut keeps the source ring's height / width within 10%
-	src.convert(Image.FORMAT_RGBA8)
-	var x0 := src.get_width()
-	var y0 := src.get_height()
-	var x1 := -1
-	var y1 := -1
-	for y in range(0, src.get_height(), 2):
-		for x in range(0, src.get_width(), 2):
-			var cc := src.get_pixel(x, y)
-			if maxf(cc.r, maxf(cc.g, cc.b)) > 0.06:
-				x0 = mini(x0, x)
-				y0 = mini(y0, y)
-				x1 = maxi(x1, x)
-				y1 = maxi(y1, y)
-	var a_src := float(y1 - y0) / float(maxi(x1 - x0, 1))
-	var a_cut := float(ring.get_height()) / float(ring.get_width())
-	_expect(absf(a_cut / a_src - 1.0) < 0.1, "rv_nightui: the cut ring keeps her shape (%.3f vs her %.3f)" % [a_cut, a_src])
-	_expect(BaseDeck.SOCK_DY >= 0.85 and BaseDeck.SOCK_DY <= 1.0, "rv_nightui: the ring's middle sits near the pad's rim (%.2f radii below its middle)" % BaseDeck.SOCK_DY)
-	var half_h := BaseDeck.SOCK_W * a_cut   # the ring's half height in pad radii
-	_expect(BaseDeck.SOCK_DY + half_h > 1.05, "rv_nightui: its near arc runs on the deck BELOW the pad (%.2f radii)" % (BaseDeck.SOCK_DY + half_h))
+	# her ring's own shape: round (the cut keeps it square, the clear middle in the middle)
+	var img := ring.get_image()
+	if img.is_compressed():
+		img.decompress()
+	var n := img.get_width()
+	var mid := img.get_pixel(n / 2, n / 2).a
+	var top := 0
+	while top < n / 2 and img.get_pixel(n / 2, top).a < 0.25:
+		top += 1
+	var left := 0
+	while left < n / 2 and img.get_pixel(left, n / 2).a < 0.25:
+		left += 1
+	_expect(mid < 0.05, "rv_nightui: her ring's middle is clear (the pad shows through it: %.2f)" % mid)
+	_expect(absi(top - left) <= maxi(4, n / 40), "rv_nightui: her ring stays round (its band starts %d px from the top, %d from the left)" % [top, left])
+	var inner_r := BaseDeck.SOCK_W * BaseDeck.SOCK_IN   # the ring's inner edge in pad radii
+	_expect(inner_r > 1.0 and inner_r < 1.15, "rv_nightui: the ring's inner edge just outside the pad's rim (%.2f pad radii)" % inner_r)
+	_expect(BaseDeck.SOCK_BREATH_SC > 0.0 and BaseDeck.SOCK_BREATH_SC <= 0.05, "rv_nightui: the breath only grows it a few per cent")
 	_expect(BaseDeck.SOCK_IDLE_A >= 0.8 and BaseDeck.SOCK_FACE_A > 0.0 and BaseDeck.SOCK_FADE_S >= 0.3 and BaseDeck.SOCK_FADE_S <= 0.8,
 		"rv_nightui: quiet rings seen (%.2f), the asking face lit, a fade of %.2f s" % [BaseDeck.SOCK_IDLE_A, BaseDeck.SOCK_FADE_S])
 	var deck := BaseDeck.new()
@@ -23543,13 +23538,19 @@ func _check_rv_nightui() -> void:
 	var pods: Array = [{"open": true, "col": UIKit.CYAN, "tex": null}, {"open": true, "col": UIKit.CYAN, "tex": null},
 		{"open": true, "col": UIKit.CYAN, "tex": null}, {"open": false, "col": UIKit.CYAN, "tex": null}]
 	deck.show_pods(pods, Color(0, 0, 0, 0), ["", "", "", ""], -1, "")
-	# pads 2 and 3 beside the dome: part of each near arc lies outside the dome's own outline
+	for i in [0, 1, 2]:
+		var rr: Rect2 = deck.socket_ring_rect(i)
+		_expect(rr.get_center().distance_to(deck._pod(i)) < 0.5 and is_equal_approx(rr.size.x, rr.size.y), "rv_nightui: pad %d's ring is round and centred on the pad" % [i + 1])
+	# pads 2 and 3 beside the dome: across the ring's middle, most of its width lies outside the dome's own outline
 	for i in [1, 2]:
 		var rr: Rect2 = deck.socket_ring_rect(i)
-		var sp: Vector2 = deck._dome_span(rr.position.y + rr.size.y * 0.5, rr.end.y)
+		var cy: float = rr.get_center().y
+		var sp: Vector2 = deck._dome_span(cy - 2.0, cy + 2.0)
 		var ccx: float = rr.get_center().x
 		var seen: float = (minf(sp.x, rr.end.x) - rr.position.x) if ccx < sp.x else (rr.end.x - maxf(sp.y, rr.position.x))
-		_expect(sp.y > sp.x and seen > rr.size.x * 0.4, "rv_nightui: pad %d's ring shows outside the dome (%.0f of %.0f px; dome %s)" % [i + 1, seen, rr.size.x, str(sp)])
+		if sp.y <= sp.x:
+			seen = rr.size.x
+		_expect(seen > rr.size.x * 0.6, "rv_nightui: pad %d's ring shows outside the dome (%.0f of %.0f px; dome %s)" % [i + 1, seen, rr.size.x, str(sp)])
 	# the fade: a pad that gets its building lets its ring go over SOCK_FADE_S, not at once
 	deck._t = 1.0
 	deck._sock_fade_step()
@@ -23569,6 +23570,7 @@ func _check_rv_nightui() -> void:
 	deck.free()
 	var dsrc := FileAccess.get_file_as_string("res://base_deck.gd")
 	_expect(dsrc.contains("a *= kf") and dsrc.contains("_sock_fade_step()"), "rv_nightui: every ring is drawn through the fade")
+	_expect(not dsrc.contains("SOCK_DY") and not dsrc.contains("th * 0.5"), "rv_nightui: the two-halves ring is gone (one round piece)")
 	print("rv_nightui: checked (%d failures)" % [fails - f0])
 
 # ==== ECTRIM: the end cards trimmed (ChatGPT 11 Dec: "too much bookkeeping at once"; REVIEW-ectrim.md) ====
