@@ -11,7 +11,8 @@ extends Control
 #   - the 12 h store bar in three parts (full speed 3 h, half 3 h, a quarter 6 h: Patrol.FULL_S / HALF_S / CAP_S),
 #     filling left to right with the time stored; a gold "Storage full" at its end (the same words as Home's Patrol card), else "7h 20m of 12h";
 #   - the loot as TEN fixed slots (dark metal tiles, the tier as light on the frame, the count in the corner), filled
-#     as loot lands, plainest first (the house order, Rewards.items), empty ones dark;
+#     as loot lands, plainest first (the house order, Rewards.items), empty ones the kit's quiet see-through alloy;
+#     with nothing whole stored yet the grid gives way to one line, "First loot in 12 min" (w1_store, 10 Dec);
 #   - the foot: gold COLLECT (free, any time; greyed while nothing whole is stored) and the dark "Claim again · 5 Fuel"
 #     (then 10) with a small "2 left today" badge, "Back tomorrow" once both are used.
 # Every rule stays in patrol.gd and energy.gd (collect free and not counted, two fills a day, no crumb COLLECT).
@@ -269,7 +270,11 @@ func _fill() -> void:
 		if i < items.size():
 			it = items[i]
 		grid.add_child(_slot(it))
-	_dyn.add_child(grid)
+	if items.is_empty():   # (w1_store, audit finding 12) nothing whole stored yet: one line says when, never a dead grid of ten boxes
+		grid.free()
+		_dyn.add_child(_first_loot(save, p))
+	else:
+		_dyn.add_child(grid)
 	# the foot: gold COLLECT (free), dark Claim again (Fuel) with its badge
 	var claim := UIKit.gold_button("COLLECT", 20)
 	claim.name = "PatrolCollect"
@@ -329,6 +334,45 @@ func _rate(icon: Texture2D, amount: String) -> HBoxContainer:
 	h.add_child(per)
 	return h
 
+# NOTHING STORED YET (w1_store, audit finding 12): one calm panel in the loot's place, "First loot in 12 min" (how long
+# until the first whole thing lands at the drone's speed now: Patrol.per_wave, the Research bonus, the store's speed),
+# or that the drone rests when today's farming is done. Reads only; no rule of patrol.gd is touched.
+static func first_loot_s(save: Dictionary, p: Dictionary) -> float:
+	var pw := Patrol.per_wave(int(p.stage))
+	var more := Patrol._more(save)
+	var speed := 1.0 if float(p.stored_s) < Patrol.FULL_S else (0.5 if float(p.stored_s) < Patrol.HALF_S else 0.25)
+	var best := -1.0
+	for k in pw:
+		var rate := float(pw[k]) * more * speed / Patrol.WAVE_S   # of this thing, a second
+		if rate <= 0.0:
+			continue
+		var t := maxf(1.0 - float(Dictionary(p.store).get(k, 0.0)), 0.0) / rate
+		if best < 0.0 or t < best:
+			best = t
+	return best
+
+func _first_loot(save: Dictionary, p: Dictionary) -> Control:
+	var box := PanelContainer.new()
+	box.name = "FirstLoot"
+	var sb := UIStates.glass(18.0)
+	sb.content_margin_left = 16
+	sb.content_margin_right = 16
+	sb.content_margin_top = 18
+	sb.content_margin_bottom = 18
+	box.add_theme_stylebox_override("panel", sb)
+	var t := first_loot_s(save, p)
+	var text := "The drone is out. Loot lands here."
+	if Patrol.day_done(p):
+		text = "Nothing stored. Back tomorrow."
+	elif t >= 0.0:
+		var mins := maxi(1, ceili(t / 60.0))
+		text = "First loot in %s" % ("%d min" % mins if mins < 90 else "%d h" % roundi(mins / 60.0))
+	var row := UIKit.iconed(Rewards.icon_of({"k": "coins"}), text, 15, UIKit.T_TEXT2, 22.0)
+	row.name = "FirstLootLine"
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_child(row)
+	return box
+
 # one slot: a dark metal tile; filled = the tier's light on its frame, the item's own picture, the count in the corner
 func _slot(it: Dictionary) -> Control:
 	var b := Button.new()
@@ -339,6 +383,11 @@ func _slot(it: Dictionary) -> Control:
 	var filled := not it.is_empty()
 	var col: Color = Rewards.rarity_col(String(it.get("rarity", "common"))) if filled else Color(1, 1, 1, 0.05)
 	var sb := UIKit.box(Color(0.05, 0.068, 0.105) if filled else Color(0.03, 0.042, 0.068), Color(col, 0.8) if filled else col, 14, 2 if filled else 1)
+	if not filled:
+		# (w1_store, audit finding 12; DESIGN-BAR rule 7) an empty slot was the page's one flat black box: it is the
+		# kit's quiet alloy now, see-through, with the 1 px light catch on its top edge (the one-material rule)
+		sb = UIKit.box(Color(UIKit.T_PANEL, 0.34), Color(UIKit.T_BORDER, 0.55), 14, 1)
+		UIKit.accented(sb, UIKit.SURF_NONE)
 	if filled:
 		sb.shadow_color = Color(col, 0.32)
 		sb.shadow_size = 6

@@ -2,6 +2,8 @@ extends Control
 # THE TROPHY WALL (TROPHY-WALL-PLAN.md, approved 4 Dec; built as a real screen 9 Dec, DESIGN-DECISIONS N1; REVIEW-trophy.md).
 # A lit room, purely for show: NOTHING here pays, grants or unlocks anything. Opened from the Home profile sheet
 # ("Trophies"); Back (and the phone's Back) return to Home.
+# Since w1_store (10 Dec) the same wall is also what Quests > Milestones shows (`embed`, below): there the ten paying
+# milestones of the Quests page wear their rewards on it; the paying itself stays in quests.gd and progress.gd.
 # Top to bottom:
 #   - the header: Back and the title (sweep1, 9 Dec: the "Wall 42%" share and its bar are gone: a museum does not grade);
 #   - THE ROOM (the page's star): the spotlight plinth under a beam with the trophy you chose (else your highest),
@@ -85,9 +87,33 @@ var _shelf_box: VBoxContainer
 var _room: PanelContainer
 var _sheet: Control = null
 
+# THE WALL INSIDE QUESTS > MILESTONES (w1_store, audit finding 3 and its "bigger idea 2"). The Milestones tab showed the
+# same achievements a second time as a grid of medals (the locked ones nearly black discs), while this room, the
+# good-looking one, hid three taps deep. The medal grid is retired: the tab IS the wall now (quests.gd _trophies adds
+# this page with `embed` set: no backdrop, no header, a fixed height, its sheets on the Quests page).
+# THE REWARDS DID NOT MOVE: the ten paying milestones are still Progress.TROPHIES, paid by the Quests page through Progress (its trophy claim),
+# Bronze / Silver / Gold = Progress.TROPHY_REWARD, the save key "trophies_claimed". Nine of them stand on these shelves
+# under the same id and the same three numbers (smoke checks it), so a trophy with crystals waiting wears a gold pill
+# on its board and a tap claims it (anything else opens its sheet, as before); the tenth, Explorer, "became the six
+# boss plaques" when the wall was built: it is one row under them in the room. Claims on a shelf that is not on show
+# wait in `_claims` (a node each, carrying the "claim" the tab's Claim all looks for), and its sub-tab wears a red dot.
+# Opened as its own page (Home > Profile > Trophies) nothing changed: for show only, nothing is paid there.
+const EMBED_ROOM := 262.0
+const EMBED_STAND := 146.0
+const EXPLORER := "t_explorer"
+var embed := false
+var sheet_host: Control = null     # where the embedded wall's sheets open (the Quests page)
+var on_claim := Callable()         # (holder: Node, id: String): the Quests page pays (its wallet, its coins flying)
+var on_go := Callable()            # (stat: String): "Go", the way to where a milestone is earned
+var many := false                  # two or more waiting: "Claim all" is the gold thing, the pills are outlines
+var _pay := {}                     # milestone id -> its Progress.trophies row
+var _claims: Node = null
+var _tabs: HBoxContainer = null
+
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
-	MenuBackdrop.add_to(self)
+	if not embed:
+		set_anchors_preset(Control.PRESET_FULL_RECT)
+		MenuBackdrop.add_to(self)
 	_save = Progress.read()
 	var first := not _save.has(Trophies.KEY) or Dictionary(Trophies.block(_save).seen).is_empty()
 	var changed := Trophies.sync(_save)
@@ -105,8 +131,111 @@ func _ready() -> void:
 	if get_tree().root.has_meta("trophy_shelf"):   # (a test or a caller may open on a shelf)
 		_shelf = clampi(int(get_tree().root.get_meta("trophy_shelf")), 0, Trophies.SHELVES.size() - 1)
 		get_tree().root.remove_meta("trophy_shelf")
+	if embed:
+		_read_pay()
+		_build_embed()
+		return
 	_build()
 	UIKit.enter(self)
+
+# ---------------------------------------------------------------- embedded: what pays, and the claims
+func _read_pay() -> void:
+	_pay = {}
+	for t in Progress.trophies(_save):
+		_pay[String(t.def.id)] = t
+
+# crystals waiting on a milestone (the tiers reached and not yet taken: what Progress pays at the claim)
+func owed(id: String) -> int:
+	if not embed or not _pay.has(id):
+		return 0
+	var n := 0
+	for tier in range(int(_pay[id].claimed), int(_pay[id].reached)):
+		n += int(Progress.TROPHY_REWARD[tier].crystals)
+	return n
+
+func _shelf_dots() -> Array:
+	var dots: Array = []
+	for i in Trophies.SHELVES.size():
+		var any := false
+		for t in Trophies.shelf_list(i):
+			any = any or owed(String(t.id)) > 0
+		dots.append(any)
+	return dots
+
+func _build_embed() -> void:
+	_claims = Node.new()
+	_claims.name = "Claims"
+	add_child(_claims)
+	for id in _pay:
+		if owed(String(id)) > 0:
+			var holder := Node.new()
+			holder.name = "Claim_" + String(id)
+			if on_claim.is_valid():
+				holder.set_meta("claim", on_claim.bind(holder, String(id)))
+			_claims.add_child(holder)
+	var page := VBoxContainer.new()
+	page.name = "Page"
+	page.set_anchors_preset(Control.PRESET_FULL_RECT)
+	page.add_theme_constant_override("separation", 12)
+	add_child(page)
+	_build_wall(page)
+	# a fixed height inside the Quests list: the room, the shelf chips, two boards
+	var wall_h := 6.0 + 10.0 + 2.0 * EMBED_STAND + 8.0
+	custom_minimum_size = Vector2(0, EMBED_ROOM + 12.0 + 44.0 + 12.0 + wall_h)
+
+# a tap on a trophy (or on the Explorer row): its crystals when some wait, else its sheet
+func _stand_tap(id: String) -> void:
+	if owed(id) > 0 and _claims != null:
+		var holder := _claims.get_node_or_null("Claim_" + id)
+		if holder != null and holder.has_meta("claim") and on_claim.is_valid():
+			on_claim.call(holder, id)
+			return
+	if id == EXPLORER:
+		_explorer_sheet()
+	else:
+		_trophy_sheet(id)
+
+# where a claim's crystals fly from: its trophy when it is on show, else its shelf's chip (or the wall)
+func claim_from(id: String) -> Control:
+	if id == EXPLORER:
+		var er: Control = null
+		if _room != null:
+			er = _room.find_child("Explorer", true, false) as Control
+		return er if er != null else self
+	var stand: Control = null
+	if _shelf_box != null:
+		stand = _shelf_box.find_child("Trophy_" + id, true, false) as Control
+	if stand != null:
+		return stand
+	var t := Trophies.def_of(id)
+	if _tabs != null and not t.is_empty():
+		var tb := UIKit.tab_button(_tabs, int(t.shelf))
+		if tb != null:
+			return tb
+	return self
+
+# a milestone was paid (by the Quests page, through Progress): its pill goes, the dots catch up
+func paid(id: String) -> void:
+	_save = Progress.read()
+	_read_pay()
+	if _claims != null:
+		var holder := _claims.get_node_or_null("Claim_" + id)
+		if holder != null:
+			holder.name = "Paid_" + id
+			holder.queue_free()
+	var stand: Stand = null
+	if _shelf_box != null:
+		stand = _shelf_box.find_child("Trophy_" + id, true, false) as Stand
+	if stand != null:
+		stand.set_owed(0)
+		UIStates.tap(stand, 1.04)
+	if id == EXPLORER:
+		_fill_room()
+	if _tabs != null:
+		UIKit.tab_dots(_tabs, _shelf_dots())
+
+func _host() -> Control:
+	return sheet_host if embed and sheet_host != null and is_instance_valid(sheet_host) else self
 
 func _back() -> void:
 	UIKit.go(self, "res://hub.tscn")
@@ -132,14 +261,20 @@ func _build() -> void:
 	page.add_theme_constant_override("separation", 12)
 	root.add_child(page)
 	page.add_child(UIKit.page_header("Trophies", _back))   # (sweep1: no "Wall NN%" and no bar: a museum does not grade)
+	_build_wall(page)
+	UIKit.reveal(_shelf_box, 0.05)
+
+# the room, the shelf chips and the shelves, into `page` (the page itself, or the Quests tab that embeds the wall)
+func _build_wall(page: VBoxContainer) -> void:
 	_room = PanelContainer.new()
 	_room.name = "Room"
 	_room.add_theme_stylebox_override("panel", UIStates.glass(18.0))
 	var vh := get_viewport_rect().size.y
-	_room.custom_minimum_size = Vector2(0, clampf(ROOM_MIN + (vh - 800.0) * 0.4, ROOM_MIN, ROOM_MAX))   # a tall phone gives the spotlight more room
+	_room.custom_minimum_size = Vector2(0, EMBED_ROOM if embed else clampf(ROOM_MIN + (vh - 800.0) * 0.4, ROOM_MIN, ROOM_MAX))   # a tall phone gives the spotlight more room
 	page.add_child(_room)
-	var tabs := UIKit.sub_tabs(Trophies.SHELVES, _shelf, _pick_shelf)
+	var tabs := UIKit.sub_tabs(Trophies.SHELVES, _shelf, _pick_shelf, _shelf_dots() if embed else [])
 	tabs.name = "Shelves"
+	_tabs = tabs
 	page.add_child(tabs)
 	_shelf_box = VBoxContainer.new()
 	_shelf_box.name = "Shelf"
@@ -158,7 +293,6 @@ func _build() -> void:
 	page.add_child(wall)
 	_fill_room()
 	_fill_shelf()
-	UIKit.reveal(_shelf_box, 0.05)
 
 # ---------------------------------------------------------------- the room: plaques, the spotlight, plaques
 func _fill_room() -> void:
@@ -171,7 +305,15 @@ func _fill_room() -> void:
 	_room.add_child(m)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
-	m.add_child(row)
+	if embed and _pay.has(EXPLORER):   # (Quests > Milestones: the Explorer milestone is one row under its plaques)
+		var col0 := VBoxContainer.new()
+		col0.add_theme_constant_override("separation", 6)
+		m.add_child(col0)
+		row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		col0.add_child(row)
+		col0.add_child(_explorer_row())
+	else:
+		m.add_child(row)
 	var bs := Trophies.bosses(_save)
 	var cols: Array = [VBoxContainer.new(), VBoxContainer.new()]
 	for i in 2:
@@ -281,7 +423,9 @@ func _stand_for(t: Dictionary) -> Stand:
 	var tier := int(s.tier)
 	var st := Stand.new()
 	st.name = "Trophy_" + id
-	st.custom_minimum_size = Vector2(0, 150)   # (no width of its own: three share a board equally, and a short row keeps the same thirds)
+	st.owed = owed(id)
+	st.owed_soft = many
+	st.custom_minimum_size = Vector2(0, EMBED_STAND if embed else 150.0)   # (no width of its own: three share a board equally, and a short row keeps the same thirds)
 	st.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	st.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	st.plinth = art(Trophies.plinth_of(t, tier))
@@ -295,8 +439,101 @@ func _stand_for(t: Dictionary) -> Stand:
 		st.tex = pic(id) if tier > 0 else outline(pic(id))
 		st.caption = String(t.name)   # (sweep1: no bar to the next tier on the shelf; the progress is in the tapped trophy's sheet)
 	st.fresh = tier > int(s.seen)
-	st.pressed.connect(_trophy_sheet.bind(id))
+	st.pressed.connect(_stand_tap.bind(id) if embed else _trophy_sheet.bind(id))
 	return st
+
+# THE EXPLORER MILESTONE (embedded only): "Reach planets", Bronze / Silver / Gold at 2 / 4 / 6 (Progress.TROPHIES). It
+# has no statue: the six boss plaques above it are its picture. One row: its name, three pips, how far, or its crystals.
+func _explorer_row() -> Button:
+	var t: Dictionary = _pay[EXPLORER]
+	var reached := int(t.reached)
+	var due := owed(EXPLORER)
+	var b := Button.new()
+	b.name = "Explorer"
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(0, 50)
+	var sb := UIKit.box(Color(UIKit.T_INSET, 0.85), Color(UIKit.T_GOLD, 0.85) if due > 0 else Color(UIKit.T_BORDER, 0.8), 14, 1)
+	for stn in ["normal", "hover", "pressed", "disabled"]:
+		b.add_theme_stylebox_override(stn, sb)
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	var h := HBoxContainer.new()
+	h.set_anchors_preset(Control.PRESET_FULL_RECT)
+	h.offset_left = 14.0
+	h.offset_right = -12.0
+	h.add_theme_constant_override("separation", 10)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var nm := UIKit.title(String(t.def.name), 14, UIKit.TEXT)
+	nm.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(nm)
+	var pips := Control.new()   # filled = a tier reached, hollow = still open (as on the shelves)
+	pips.name = "Pips"
+	pips.custom_minimum_size = Vector2(34, 10)
+	pips.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	pips.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pips.draw.connect(func() -> void:
+		for i in 3:
+			var p := Vector2(5.0 + 12.0 * i, pips.size.y * 0.5)
+			var pts := PackedVector2Array([p + Vector2(0, -4), p + Vector2(4, 0), p + Vector2(0, 4), p + Vector2(-4, 0)])
+			if i < reached:
+				pips.draw_colored_polygon(pts, TrophyWall.TIER_COLS[i])
+			else:
+				pts.append(pts[0])
+				pips.draw_polyline(pts, UIKit.T_BORDER.lightened(0.25), 1.0, true))
+	h.add_child(pips)
+	var gap := Control.new()
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(gap)
+	if due > 0:
+		var pill := Stand.owed_pill(due, many)
+		pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(pill)
+	else:
+		var next := mini(reached, 2)
+		var far := UIKit.label("All six reached" if reached >= 3 else "%d / %d planets" % [int(t.value), int(t.def.tiers[next])], 12, UIKit.SOFT)
+		far.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(far)
+	b.add_child(h)
+	b.pressed.connect(_stand_tap.bind(EXPLORER))
+	UIKit.press_fx(b)
+	return b
+
+func _explorer_sheet() -> void:
+	if not _pay.has(EXPLORER):
+		return
+	var t: Dictionary = _pay[EXPLORER]
+	var reached := int(t.reached)
+	var o := {"on_close": func() -> void: _sheet = null, "kicker": String(Trophies.TIER_NAMES[reached - 1]) if reached > 0 else "Not earned yet",
+		"title": String(t.def.name), "pic": art("boss_plaque"), "pic_px": 72}
+	var rows: Array = []
+	for i in 3:
+		var right := ""
+		if i == reached:
+			right = "%d / %d" % [int(t.value), int(t.def.tiers[i])]
+		rows.append([art(String(Trophies.PLINTHS[i + 1])), "%s  ·  Reach %d planets" % [String(Trophies.TIER_NAMES[i]), int(t.def.tiers[i])], right])
+	o["rows"] = rows
+	o["chips"] = _pay_chips(EXPLORER)
+	if reached < 3:
+		var lo := 0.0 if reached == 0 else float(t.def.tiers[reached - 1])
+		o["bar"] = [float(t.value) - lo, float(t.def.tiers[reached]) - lo, UIStates.to_go(ceili(float(t.def.tiers[reached]) - float(t.value)))]
+		if on_go.is_valid():
+			o["second"] = ["Go", on_go.bind(String(t.def.stat))]
+	_sheet = UIKit.sheet(_host(), o).layer
+
+# what each tier of a paying milestone gives, as chips: taken (green tick), ready (gold), still ahead (plain)
+func _pay_chips(id: String) -> Array:
+	var out: Array = []
+	if not _pay.has(id):
+		return out
+	var t: Dictionary = _pay[id]
+	var gem: Texture2D = UIKit.ic("ic_crystal", "ui_crystal")
+	for i in 3:
+		var n := int(Progress.TROPHY_REWARD[i].crystals)
+		if i < int(t.claimed):
+			out.append([gem, "%s  ✓" % String(Trophies.TIER_NAMES[i]), UIKit.T_UPGRADE])
+		else:
+			out.append([gem, "%s  %d" % [String(Trophies.TIER_NAMES[i]), n], UIKit.T_GOLD if i < int(t.reached) else UIKit.T_TEXT])
+	return out
 
 # ---------------------------------------------------------------- the sheets
 func _mark_seen(id: String) -> void:
@@ -352,7 +589,11 @@ func _trophy_sheet(id: String) -> void:
 			o["sub"] = "Every tier reached"
 	if tier > 0 and Trophies.spotlight(_save, _st) != id:
 		o["more"] = [["Put in the spotlight", _spot.bind(id)]]
-	var r := UIKit.sheet(self, o)
+	if embed and _pay.has(id):   # a paying milestone (Quests > Milestones): what each tier gives, and the way there
+		o["chips"] = _pay_chips(id)
+		if int(_pay[id].reached) < 3 and on_go.is_valid():
+			o["second"] = ["Go", on_go.bind(String(_pay[id].def.stat))]
+	var r := UIKit.sheet(_host(), o)
 	_sheet = r.layer
 	var head := Stand.new()   # the trophy on its plinth, large, at the head of the sheet
 	head.name = "SheetStand"
@@ -388,7 +629,7 @@ func _plaque_sheet(b: Dictionary) -> void:
 	if beaten:
 		o["pic"] = Codex.enemy_tex(String(b.id))
 		o["pic_px"] = 120
-	_sheet = UIKit.sheet(self, o).layer
+	_sheet = UIKit.sheet(_host(), o).layer
 
 func _dbg_trophy(id: String) -> void:
 	_trophy_sheet(id)
@@ -418,9 +659,35 @@ class Stand extends Button:
 	var tier := 0
 	var tier_n := 0
 	var fresh := false
+	var owed := 0            # crystals waiting on it (the wall inside Quests > Milestones): a gold pill in the pips' place
+	var owed_soft := false   # ... as an outline (two or more wait: "Claim all" is the page's gold thing)
 	var _t := 0.0
 	var _name: Label
 	var _sub: Label
+	var _pill: PanelContainer
+
+	# "+20" crystals to take: the page's gold, or a gold outline when Claim all holds the gold
+	static func owed_pill(n: int, soft: bool) -> PanelContainer:
+		var pill := PanelContainer.new()
+		pill.name = "Owed"
+		pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var sb := UIKit.pill(Color(UIKit.GOLD, 0.14) if soft else UIKit.GOLD, 11, Vector2(10, 2))
+		if soft:
+			sb.border_color = Color(UIKit.GOLD, 0.7)
+			sb.set_border_width_all(1)
+		pill.add_theme_stylebox_override("panel", sb)
+		pill.add_child(UIKit.amount(UIKit.ic("ic_crystal", "ui_crystal"), n, UIKit.GOLD if soft else UIKit.GOLD_INK, 15.0, 12))
+		return pill
+
+	func set_owed(n: int) -> void:
+		owed = n
+		if _pill != null and is_instance_valid(_pill):
+			_pill.queue_free()
+			_pill = null
+		if owed > 0 and not display and not spot:
+			_pill = owed_pill(owed, owed_soft)
+			add_child(_pill)
+		_lay()
 
 	func _ready() -> void:
 		flat = true
@@ -442,6 +709,8 @@ class Stand extends Button:
 			_sub.clip_text = true
 			add_child(_sub)
 		resized.connect(_lay)
+		if owed > 0:
+			set_owed(owed)
 		_lay()
 		refresh()
 
@@ -456,6 +725,10 @@ class Stand extends Button:
 		if _sub != null:
 			_sub.position = Vector2(0, y + 24)
 			_sub.size = Vector2(size.x, 16)
+		if _pill != null and is_instance_valid(_pill):
+			var ps := _pill.get_combined_minimum_size()
+			_pill.size = ps
+			_pill.position = Vector2((size.x - ps.x) * 0.5, y + 24.0).round()
 		_place_new()
 		queue_redraw()
 
@@ -524,7 +797,7 @@ class Stand extends Button:
 			return
 		# the tier pips: a filled diamond = a tier reached, a hollow one = still open (never colour alone)
 		var py := avail + 31.0
-		if tier_n > 0:
+		if tier_n > 0 and owed <= 0:   # (crystals waiting: their pill stands in the pips' place until taken)
 			var gap := 12.0
 			var x0 := size.x * 0.5 - gap * float(tier_n - 1) * 0.5
 			for i in tier_n:

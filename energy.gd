@@ -151,10 +151,14 @@ static func full_text(save: Dictionary) -> String:
 # THE CRYSTAL TOP-UP as a sheet's button (Rudy's 7 Dec note 13: the Fuel counter's sheet and the "not enough" sheet
 # both offer it; the Store sells it too, Supplies > Fuel): the gold "main" button when he can pay, else its price as
 # chips with the price red (the family rule) and no button. `done` runs after a refill was paid and saved.
-static func refill_offer(o: Dictionary, save: Dictionary, done: Callable) -> void:
+# (w1_store, audit finding 11) A FULL BAR DOES NOT SELL FUEL IN GOLD: gold means "the thing to do now", and at 60 / 60
+# the top-up is a waste of crystals. With the bar full (and nobody short: `wanted` false) the same button is the dark
+# second-rank one ("second"); what it does and costs is unchanged. The "not enough" sheet always asks in gold.
+static func refill_offer(o: Dictionary, save: Dictionary, done: Callable, wanted: bool = false) -> void:
 	var bolt: Texture2D = load("res://icons/ic_bolt.svg")
 	if int(save.get("crystals", 0)) >= REFILL_PRICE:
-		o["main"] = [refill_label(), func():
+		var calm: bool = not wanted and int(save.get("energy", 0)) >= MAX
+		o["second" if calm else "main"] = [refill_label(), func():
 			var s2 := Progress.read()
 			if refill(s2):
 				Progress.write(s2)
@@ -180,5 +184,5 @@ static func show_short(parent: Control, need: int) -> void:
 	var o := {"title": "Not enough %s" % WORD.to_lower(), "pic": bolt, "pic_px": 56, "pic_col": Color(0.44, 0.94, 0.72),
 		"bar": [float(have), float(need), "%d / %d  ·  next in %s" % [have, need, clock(next_in(s))]],
 		"close": "OK"}
-	refill_offer(o, s, func(): parent.propagate_call("_on_energy_changed"))
+	refill_offer(o, s, func(): parent.propagate_call("_on_energy_changed"), true)
 	UIKit.sheet(parent, o)
