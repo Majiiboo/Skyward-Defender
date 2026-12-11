@@ -17,27 +17,88 @@ extends Node
 
 signal settled(obj: Object, prop: String)
 
-# ---- the tokens (k, z); settle = within 1 % of the target ----
-const PRESS_IN := Vector2(3800, 1.0)     # 0.11 s  button squeeze, press highlight in
-const PRESS_OUT := Vector2(1400, 0.6)    # 0.20 s  button release (one soft overshoot)
+# ================================================================================================ THE ONE TOKEN SET
+# (w1_motion, 10 Dec 2026; AUDIT-au_motion.md finding 11, the reviewer's numbers in BRAINSTORM-2026-12-10.md.)
+# EVERY time, distance and size a menu motion may use is in this block. A page never writes a number of its own: it
+# calls one of the helpers further down (arrive, depart, fade_to, pop, bump, count, list_in, show_step ...), and the
+# helper takes its number from here. The springs below are tuned so that each SETTLES in its token's time, so a thing
+# on a spring and a thing on a timed curve that share a token take the same time.
+#
+#   what                         seconds   spring         curve when timed
+#   a button going down          0.06      PRESS_IN       (no bounce)
+#   a button coming back         0.10      PRESS_OUT      (no bounce: ordinary buttons never bounce)
+#   a selection, a tint, a fade  0.15      FADE           ENTER
+#   a tab changing               0.18      SNAP           ENTER
+#   a page changing              0.22      PAGE           ENTER in, EXIT out
+#   a pop-up or drawer opening   0.20      SPATIAL        ENTER
+#   ... closing                  0.15      CLOSE          EXIT
+#   an ordinary upgrade, a count 0.35      VALUE          ENTER
+#   a big moment                 0.6-1.0   (a scripted show: T_MOMENT .. T_MOMENT_MAX, it can be skipped by a tap)
+#   an achievement landing       0.27      POP            (the ONE bounce: real achievements only)
+const T_PRESS := 0.06
+const T_RELEASE := 0.10
+const T_SELECT := 0.15
+const T_TAB := 0.18
+const T_PAGE := 0.22
+const T_OPEN := 0.20          # a pop-up, a drawer: opening
+const T_CLOSE := 0.15         # ... closing (an exit is quicker than its entrance)
+const T_UPGRADE := 0.35
+const T_MOMENT := 0.6         # a big moment: at least this ...
+const T_MOMENT_MAX := 1.0     # ... and never longer than this before the player can act
+const T_REDUCED := 0.09       # Reduce motion: every entrance and exit is this fade and nothing else
+const PRESS_SCALE := 0.97     # a pressed button; no bounce on the way back
+const STAGGER := 0.025        # a list: each item this much after the one before ...
+const STAGGER_MAX := 0.12     # ... and the last one never later than this
+const RISE := 10.0            # a menu entrance moves 8-12 units; this is the one distance
+const PAGE_SHIFT := 24.0      # a whole page's sideways step (forward from the right, Back from the left)
+const POP_FROM := 0.85        # the size a popped thing starts at
+const BUMP := 1.08            # a counter or a card answering
+const HOLD_BEST := 0.15       # the breath before the best prize of a card lands
+const SHOW_STEP := 0.06       # a show (reward tiles, a moment's lines): one item after the other ...
+const SHOW_MAX := 0.5         # ... the whole run inside this
+# THE LADDER OF WEIGHT (AUDIT-au_motion.md finding 4): how much a prize weighs as it lands, by its rarity (0 common,
+# 1 uncommon, 2 rare, 3 epic, 4 legendary, 5 mythic). ONE ladder for every reward card and every pod:
+#   hold   the breath before it lands (seconds)       bump   how far it swells as it lands (1 = only the pop)
+#   dip    how far the whole card gives under it      flash  how strongly its colour lights the rays behind the card
+#   hand   the phone: "tick" a small tick, "confirm" the firm one, "heavy" the thud, "heavy2" the thud twice
+const WEIGHT := [
+	{"hold": 0.0, "bump": 1.0, "dip": 0.0, "flash": 0.0, "hand": "tick"},
+	{"hold": 0.0, "bump": 1.0, "dip": 0.0, "flash": 0.0, "hand": "tick"},
+	{"hold": HOLD_BEST, "bump": 1.06, "dip": 0.01, "flash": 0.4, "hand": "confirm"},
+	{"hold": HOLD_BEST, "bump": 1.10, "dip": 0.02, "flash": 0.7, "hand": "heavy"},
+	{"hold": HOLD_BEST * 2.0, "bump": 1.14, "dip": 0.03, "flash": 1.0, "hand": "heavy2"},
+	{"hold": HOLD_BEST * 2.0, "bump": 1.14, "dip": 0.03, "flash": 1.0, "hand": "heavy2"},
+]
+const HEAVY_GAP := 0.08       # "heavy2": the second thud this long after the first
+# the three eases: ENTER = cubic ease-out (entrances), EXIT = quadratic ease-in (exits), CONT = sine in-out (anything
+# that goes on: a loop, a sweep, a thing travelling from one resting place to another)
+enum { ENTER, EXIT, CONT }
+
+# ---- the springs (k, z); settle = within 1 % of the target. z = 1 is no bounce at all. ----
+const PRESS_IN := Vector2(12240, 1.0)    # 0.06 s  button squeeze, press highlight in
+const PRESS_OUT := Vector2(4410, 1.0)    # 0.10 s  button release (w1_motion: no overshoot any more)
 const SNAP := Vector2(1000, 0.8)         # 0.18 s  tab pill, bottom-bar notch, toggle knob
 const SPATIAL := Vector2(700, 0.9)       # 0.19 s  sheet opening, dialog scale, page slide after a tap, toast
+const CLOSE := Vector2(1960, 1.0)        # 0.15 s  a pop-up or a drawer closing after a tap (not a finger's throw: SETTLE)
 const SETTLE := Vector2(700, 1.0)        # 0.25 s  anything a finger lets go of
-const PAGE := Vector2(450, 1.0)          # 0.31 s  full-page push and pop
+const PAGE := Vector2(912, 1.0)          # 0.22 s  full-page push and pop
 const GROW := Vector2(300, 0.9)          # 0.30 s  container transform into or out of a fight
 const EDGE := Vector2(500, 1.0)          # 0.30 s  list overscroll return, scroll_to
-const FADE := Vector2(1600, 1.0)         # 0.17 s  opacity, tint, dim, blur mix
+const FADE := Vector2(1960, 1.0)         # 0.15 s  opacity, tint, dim, blur mix
 const FADE_SLOW := Vector2(800, 1.0)     # 0.23 s  scroll bar fading out, big layer fades
-const VALUE := Vector2(300, 1.0)         # 0.38 s  bars, counters, the wallet
-const POP := Vector2(800, 0.6)           # 0.27 s  reward or icon pop, NEW chip, badge, the "no" nudge
+const FADE_REDUCED := Vector2(5445, 1.0) # 0.09 s  every fade under Reduce motion
+const VALUE := Vector2(360, 1.0)         # 0.35 s  bars, counters, the wallet, an upgrade's numbers
+const POP := Vector2(800, 0.6)           # 0.27 s  an achievement landing: reward, NEW chip, badge; the "no" nudge
 const MAX_DT := 1.0 / 30.0
 # the settle times of the table (seconds to within 1 % of the target): tools/dev/motion_unit.gd checks them.
 # SNAP: the table says 0.18 s (the envelope's estimate); measured exactly, its 1.5 % overshoot comes back inside
 # 1 % at 0.20 s, so 0.20 is the number checked (k and z are the table's, unchanged).
-const SETTLE_S := {"PRESS_IN": 0.11, "PRESS_OUT": 0.20, "SNAP": 0.20, "SPATIAL": 0.19, "SETTLE": 0.25, "PAGE": 0.31,
-	"GROW": 0.30, "EDGE": 0.30, "FADE": 0.17, "FADE_SLOW": 0.23, "VALUE": 0.38, "POP": 0.27}
-const TOKENS := {"PRESS_IN": PRESS_IN, "PRESS_OUT": PRESS_OUT, "SNAP": SNAP, "SPATIAL": SPATIAL, "SETTLE": SETTLE,
-	"PAGE": PAGE, "GROW": GROW, "EDGE": EDGE, "FADE": FADE, "FADE_SLOW": FADE_SLOW, "VALUE": VALUE, "POP": POP}
+const SETTLE_S := {"PRESS_IN": T_PRESS, "PRESS_OUT": T_RELEASE, "SNAP": 0.20, "SPATIAL": 0.19, "CLOSE": T_CLOSE, "SETTLE": 0.25,
+	"PAGE": T_PAGE, "GROW": 0.30, "EDGE": 0.30, "FADE": T_SELECT, "FADE_SLOW": 0.23, "FADE_REDUCED": T_REDUCED, "VALUE": T_UPGRADE, "POP": 0.27}
+const TOKENS := {"PRESS_IN": PRESS_IN, "PRESS_OUT": PRESS_OUT, "SNAP": SNAP, "SPATIAL": SPATIAL, "CLOSE": CLOSE, "SETTLE": SETTLE,
+	"PAGE": PAGE, "GROW": GROW, "EDGE": EDGE, "FADE": FADE, "FADE_SLOW": FADE_SLOW, "FADE_REDUCED": FADE_REDUCED, "VALUE": VALUE, "POP": POP}
+# a POP spring kicked from rest with speed v peaks at v * POP_PEAK (worked out from the spring's exact solution)
+const POP_PEAK := 0.01766
 # settle thresholds (eps): position 0.1 u, scale 0.0005, rotation 0.001 rad, alpha / colour 0.003
 const EPS_POS := 0.1
 const EPS_SCALE := 0.0005
@@ -146,6 +207,8 @@ func _to(obj: Object, prop: String, target: Variant, preset: Vector2, v0: Varian
 		if done.is_valid():
 			done.call()
 		return
+	if reduced:   # (w1_motion) Reduce motion: what is left is a fade, and every fade is the one short one
+		preset = FADE_REDUCED
 	var tv := _split(target)
 	var e: Dictionary = _springs.get(key, {})
 	if e.is_empty():
@@ -223,7 +286,7 @@ func drive(owner_obj: Object, key: StringName, from: float, target: float, prese
 	# reduced motion: snap. (overnight review 2026-12-05) Callers write the finger's speed (TabPager, SheetDrag,
 	# PanZoom, the research bench) or the stretch (KineticScroll) into the spring AFTER this; s.snap makes its step
 	# land on the target anyway, so nothing glides or overshoots with "Remove animations" on.
-	s.snap = reduced and preset != FADE and preset != FADE_SLOW
+	s.snap = reduced and preset != FADE and preset != FADE_SLOW and preset != FADE_REDUCED
 	if s.snap:
 		s.x = target
 		s.v = 0.0
@@ -334,6 +397,248 @@ static func _cb(p1: float, p2: float, t: float) -> float:
 static func _cbd(p1: float, p2: float, t: float) -> float:
 	var m := 1.0 - t
 	return 3.0 * m * m * p1 + 6.0 * m * t * (p2 - p1) + 3.0 * t * t * (1.0 - p2)
+
+# ================================================================================================ THE HELPERS THAT OWN THE TOKENS
+# (w1_motion, 10 Dec.) Menu code calls these and writes no time, distance or ease of its own. Each one:
+#  - does nothing but show the end state in battery saver (Perf.lite) and without a window;
+#  - under Reduce motion is the one short fade (T_REDUCED) and no movement, no growth, no bounce;
+#  - keeps the screen at its full frame rate while it runs (hold).
+
+# nothing may move: battery saver, or no window to draw in
+func still() -> bool:
+	return Perf.lite() or DisplayServer.get_name() == "headless"
+
+# the i-th item of a list arrives this long after the first (the one stagger: 25 ms an item, 120 ms at most)
+static func stagger(i: int) -> float:
+	return minf(STAGGER * float(maxi(i, 0)), STAGGER_MAX)
+
+# the i-th of n items of a SHOW (reward tiles, the lines of a moment): 60 ms apart, the whole run inside SHOW_MAX
+static func show_step(i: int, n: int) -> float:
+	return minf(SHOW_STEP, SHOW_MAX / float(maxi(n, 1))) * float(maxi(i, 0))
+
+static func eased(pt: PropertyTweener, kind: int) -> PropertyTweener:
+	match kind:
+		EXIT:
+			return pt.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		CONT:
+			return pt.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	return pt.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+static func eased_m(mt: MethodTweener, kind: int) -> MethodTweener:
+	match kind:
+		EXIT:
+			return mt.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		CONT:
+			return mt.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	return mt.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+# the eased share (0..1) of progress u on one of the three eases: for motion a script steps by hand in its own loop
+static func ease_of(u: float, kind: int) -> float:
+	u = clampf(u, 0.0, 1.0)
+	match kind:
+		EXIT:
+			return u * u
+		CONT:
+			return 0.5 - 0.5 * cos(PI * u)
+	var m := 1.0 - u
+	return 1.0 - m * m * m
+
+# ONE timed change of a property on a token: Motion.tween(ctl, "position:y", y, Motion.T_PAGE, Motion.ENTER).
+# `secs` is one of the T_ tokens. Under Reduce motion a fade takes T_REDUCED and anything else is simply there.
+# Returns the Tween (null when it was set at once): chain a callback on it when something must follow.
+func tween(obj: Object, prop: String, target: Variant, secs: float, kind: int = ENTER, delay: float = 0.0) -> Tween:
+	if obj == null or not is_instance_valid(obj):
+		return null
+	var is_fade := prop.ends_with(":a") or prop.contains("modulate")
+	if still() or not (obj is Node) or not (obj as Node).is_inside_tree() or (reduced and not is_fade):
+		_springs.erase(_key(obj, prop))
+		obj.set_indexed(NodePath(prop), target)
+		return null
+	_springs.erase(_key(obj, prop))
+	var tw := (obj as Node).create_tween()
+	if delay > 0.0:
+		tw.tween_interval(0.0 if reduced else delay)
+	eased(tw.tween_property(obj, prop, target, minf(secs, T_REDUCED) if reduced else secs), kind)
+	hold(tw)
+	return tw
+
+# a fade to `alpha` (T_SELECT unless said)
+func fade_to(ctl: CanvasItem, alpha: float, secs: float = T_SELECT, delay: float = 0.0) -> Tween:
+	return tween(ctl, "modulate:a", alpha, secs, EXIT if alpha < 0.5 else ENTER, delay)
+
+# AN ENTRANCE: `ctl` fades in and comes `shift` units to its place (cubic ease-out, T_PAGE unless said). It is made
+# see-through NOW (no frame of it standing there first) and its place is read when the move begins, so a container
+# may lay it out in between; the place is the container's, the move rides on top of it.
+func arrive(ctl: Control, delay: float = 0.0, shift: Vector2 = Vector2(0.0, RISE), secs: float = T_PAGE) -> void:
+	if ctl == null or not is_instance_valid(ctl) or still():
+		return
+	ctl.modulate.a = 0.0
+	if not ctl.is_inside_tree():
+		ctl.modulate.a = 1.0
+		return
+	var tw := ctl.create_tween()
+	hold(tw)
+	if reduced:
+		tw.tween_property(ctl, "modulate:a", 1.0, T_REDUCED)
+		return
+	if delay > 0.0:
+		tw.tween_interval(delay)
+	tw.tween_property(ctl, "modulate:a", 1.0, minf(secs, T_SELECT))
+	if shift != Vector2.ZERO:
+		eased_m(tw.parallel().tween_method(_rider(ctl, shift), 0.0, 1.0, secs), ENTER)
+
+# the step of a slide that rides on top of a control's own place: position = its place + shift * (1 - k). Its place
+# is read on the first step, and again whenever a container has put the control back since (so the move never
+# fights a layout and never leaves the control out of place).
+func _rider(ctl: Control, shift: Vector2) -> Callable:
+	var home: Array = [Vector2.ZERO, false, Vector2.ZERO]   # [its place, read yet?, where the last step put it]
+	return func(k: float) -> void:
+		if not is_instance_valid(ctl):
+			return
+		if not bool(home[1]) or (home[2] as Vector2) != ctl.position:
+			home[0] = ctl.position
+			home[1] = true
+		ctl.position = (home[0] as Vector2) + shift * (1.0 - k)
+		home[2] = ctl.position
+
+# only the move of an entrance (no fade): `ctl` comes `shift` units to its place, from now
+func slide_from(ctl: Control, shift: Vector2, secs: float = T_PAGE) -> void:
+	if ctl == null or not is_instance_valid(ctl) or still() or reduced or shift == Vector2.ZERO or not ctl.is_inside_tree():
+		return
+	var tw := ctl.create_tween()
+	hold(tw)
+	var ride := _rider(ctl, shift)
+	ride.call(0.0)
+	eased_m(tw.tween_method(ride, 0.0, 1.0, secs), ENTER)
+
+# an ordinary thing GROWS IN (a sheet's head picture, a panel): it fades in and comes from `from` to full size on
+# SPATIAL, without the bounce of pop (that one is for achievements)
+func grow_in(ctl: Control, from: float = POP_FROM, delay: float = 0.0) -> void:
+	if ctl == null or not is_instance_valid(ctl) or still() or not ctl.is_inside_tree():
+		return
+	ctl.modulate.a = 0.0
+	ctl.scale = Vector2.ONE if reduced else Vector2(from, from)
+	var tw := ctl.create_tween()
+	hold(tw)
+	if delay > 0.0 and not reduced:
+		tw.tween_interval(delay)
+	var go := func() -> void:
+		if is_instance_valid(ctl):
+			ctl.pivot_offset = ctl.size * 0.5
+			to(ctl, "scale", Vector2.ONE, SPATIAL)
+	tw.tween_callback(go)
+	tw.tween_property(ctl, "modulate:a", 1.0, T_REDUCED if reduced else T_SELECT)
+
+# the one thing a tap changed ANSWERS: a small swell to `amount` and back with NO bounce (an ordinary answer; bump
+# is the bouncing one, for a reward). A second answer adds to the first.
+const SWELL_PEAK := 0.013904   # a SETTLE spring (k 700, z 1) kicked from rest with speed v peaks at v * SWELL_PEAK
+func answer(ctl: Control, amount: float = 1.06) -> void:
+	if ctl == null or not is_instance_valid(ctl) or still() or reduced or not ctl.is_inside_tree():
+		return
+	ctl.pivot_offset = ctl.size * 0.5
+	kick(ctl, "scale", (amount - 1.0) / SWELL_PEAK, SETTLE)
+
+# AN EXIT: `ctl` fades out and goes `shift` units away (quadratic ease-in, T_CLOSE unless said), then `then` runs.
+func depart(ctl: Control, shift: Vector2 = Vector2.ZERO, secs: float = T_CLOSE, then: Callable = Callable()) -> void:
+	if ctl == null or not is_instance_valid(ctl):
+		if then.is_valid():
+			then.call()
+		return
+	if still() or not ctl.is_inside_tree():
+		ctl.modulate.a = 0.0
+		if then.is_valid():
+			then.call()
+		return
+	var tw := ctl.create_tween().set_parallel(true)
+	hold(tw)
+	var t := minf(secs, T_REDUCED) if reduced else secs
+	eased(tw.tween_property(ctl, "modulate:a", 0.0, t), EXIT)
+	if shift != Vector2.ZERO and not reduced:
+		eased(tw.tween_property(ctl, "position", ctl.position + shift, t), EXIT)
+	if then.is_valid():
+		tw.chain().tween_callback(then)
+
+# A LIST ARRIVES: each item fades in and rises RISE units, STAGGER after the one before, the last one no later than
+# STAGGER_MAX after the first (so a long list is in as quickly as a short one).
+func list_in(items: Array, rise: float = RISE, secs: float = T_PAGE) -> void:
+	var i := 0
+	for it in items:
+		if it is Control and is_instance_valid(it):
+			arrive(it as Control, stagger(i), Vector2(0.0, rise), secs)
+			i += 1
+
+# AN ACHIEVEMENT LANDS (the one bounce in the menus: a prize, a NEW chip, a badge, an unlock's picture; never an
+# ordinary button or page). It is see-through and small NOW, and after `delay` it fades in and springs to full size
+# on POP. Its pivot is its centre. `from` = the size it starts at (POP_FROM unless said).
+func pop(ctl: Control, from: float = POP_FROM, delay: float = 0.0, then: Callable = Callable()) -> void:
+	if ctl == null or not is_instance_valid(ctl):
+		return
+	if still() or not ctl.is_inside_tree():
+		ctl.scale = Vector2.ONE
+		ctl.modulate.a = 1.0
+		if then.is_valid():
+			then.call()
+		return
+	ctl.modulate.a = 0.0
+	ctl.scale = Vector2.ONE if reduced else Vector2(from, from)
+	var tw := ctl.create_tween()
+	hold(tw)
+	ctl.set_meta("pop_tw", tw)
+	if delay > 0.0:
+		tw.tween_interval(delay)
+	var land := func() -> void:
+		if not is_instance_valid(ctl):
+			return
+		ctl.pivot_offset = ctl.size * 0.5
+		to(ctl, "scale", Vector2.ONE, POP)
+		if then.is_valid():
+			then.call()
+	tw.tween_callback(land)
+	tw.tween_property(ctl, "modulate:a", 1.0, T_REDUCED if reduced else T_PRESS)
+
+# a pop still waiting on `ctl` lands now, without its bounce (a tap that hurries a show); true when one was waiting
+func pop_now(ctl: Control) -> bool:
+	if ctl == null or not is_instance_valid(ctl):
+		return false
+	var tw: Variant = ctl.get_meta("pop_tw") if ctl.has_meta("pop_tw") else null
+	var waiting: bool = tw is Tween and (tw as Tween).is_valid() and (tw as Tween).is_running()
+	if waiting:
+		(tw as Tween).kill()
+	ctl.remove_meta("pop_tw")
+	ctl.modulate.a = 1.0
+	ctl.pivot_offset = ctl.size * 0.5
+	to(ctl, "scale", Vector2.ONE, SNAP)
+	return waiting
+
+# SOMETHING ANSWERS (a counter that caught a coin, a card whose best prize landed, the one tile that changed): a POP
+# swell to `amount` that settles by itself. A second bump adds to the first. Nothing under Reduce motion.
+func bump(ctl: Control, amount: float = BUMP) -> void:
+	if ctl == null or not is_instance_valid(ctl) or still() or reduced or not ctl.is_inside_tree():
+		return
+	ctl.pivot_offset = ctl.size * 0.5
+	kick(ctl, "scale", (amount - 1.0) / POP_PEAK, POP)
+
+# A NUMBER COUNTS to its new value (coins, a level, a price; T_UPGRADE on the VALUE spring): paint(n) is called with
+# each whole number on the way and ends on `b`. `host` = the label the number is painted into (the count dies with
+# it). A second count on the same host while it still rolls keeps rolling from the number on show. Under Reduce
+# motion and in battery saver the new number is simply there.
+func roll(host: Node, a: int, b: int, paint: Callable) -> void:
+	var rolling := host != null and is_instance_valid(host) and moving(host, "@count")
+	if host == null or not is_instance_valid(host) or not host.is_inside_tree() or (a == b and not rolling) or Perf.lite():
+		if host != null and is_instance_valid(host):
+			_springs.erase(_key(host, "@count"))
+		paint.call(b)
+		return
+	var s := drive(host, &"count", float(a), float(b), VALUE, func(x: float) -> void:
+		paint.call(roundi(x)))
+	if s != null:
+		s.eps = 0.45   # (a whole number on show: within half of the end it already reads the end)
+		if not rolling:
+			paint.call(b if s.snap else a)
+
+# was the screen touched within the last `secs`? (a change a finger made, as against one the game made by itself)
+func touched_within(secs: float) -> bool:
+	return _now - _touch_t <= secs
 
 # ================================================================================================ one-picture fades
 
@@ -715,7 +1020,7 @@ static func _key(obj: Object, prop: String) -> String:
 	return "%d:%s" % [obj.get_instance_id(), prop]
 
 static func _is_fade(prop: String, preset: Vector2) -> bool:
-	return preset == FADE or preset == FADE_SLOW or prop.ends_with(":a") or prop.contains("modulate")
+	return preset == FADE or preset == FADE_SLOW or preset == FADE_REDUCED or prop.ends_with(":a") or prop.contains("modulate")
 
 static func _eps_for(prop: String) -> float:
 	var p := prop.to_lower()

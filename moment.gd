@@ -6,8 +6,33 @@ extends RefCounted
 # is, and one gold button that takes you there (plus a quiet "Later").
 # Moment.show(host, {"title", "text", "tex", "col", "chip", "go_text", "go": Callable}) -> the layer.
 # The same look as the Ascend moment on the Heroes page (gear.gd _rarity_fx).
+#
+# (w1_motion, 10 Dec 2026; AUDIT-au_motion.md finding 5: "the unlock moment arrives slowly and softly".) IT ARRIVES ON
+# TIME AND FIRMLY NOW, every number a token of motion.gd:
+#   0.00 s  the page dims (T_RELEASE, 0.10 s)
+#   0.10 s  the picture and its rays LAND: Motion.pop (the reward bounce, from POP_FROM), one ring of light runs out
+#           from behind the picture, the phone gives its CONFIRM tick
+#   0.10 s  NEW, the name, the line, the gold button, "Later": one after the other, SHOW_STEP (60 ms) apart, each
+#           rising RISE units; the gold button is fully there 0.43 s after the moment starts (it was 1.0 s), "Later"
+#           at 0.49 s (it was 1.1 s). The whole entrance fits inside T_MOMENT (0.6 s).
+# Leaving: T_CLOSE (0.15 s) on the exit ease. Reduce motion: one 0.09 s fade, no bounce, no ring, no turning rays.
+
+# the ring of light that runs out from behind the picture as it lands (k 0 -> 1)
+class Ring extends Control:
+	var col := Color.WHITE
+	var k := 1.0:
+		set(v):
+			k = v
+			queue_redraw()
+	func _draw() -> void:
+		if k <= 0.0 or k >= 1.0:
+			return
+		var r := lerpf(92.0, 250.0, k)
+		draw_arc(Vector2.ZERO, r, 0.0, TAU, 72, Color(col.lightened(0.4), 0.7 * (1.0 - k)), lerpf(7.0, 1.5, k), true)
 
 static func show(host: Control, o: Dictionary) -> Control:
+	var mo := UIKit.mo()
+	var plain: bool = mo == null or mo.still() or mo.reduced   # nothing bounces, turns or bobs
 	var col: Color = o.get("col", UIKit.CYAN)
 	var layer := Control.new()
 	layer.name = "Moment"
@@ -21,8 +46,10 @@ static func show(host: Control, o: Dictionary) -> Control:
 	layer.get_tree().create_timer(1.5).timeout.connect(layer.remove_from_group.bind("motion"))
 	var dim := UIKit.moment_bg(col, Vector2(0.5, 0.34))   # lit in the colour of what opened, not a flat black (rule 7)
 	layer.add_child(dim)
-	layer.modulate.a = 0.0
-	layer.create_tween().tween_property(layer, "modulate:a", 1.0, 0.2)
+	if mo != null and not mo.still():
+		layer.modulate.a = 0.0
+		mo.fade_to(layer, 1.0, UIKit.MotionT.T_RELEASE)
+	var land_at: float = UIKit.MotionT.T_RELEASE   # the picture lands as the dim is in
 	var mid := Vector2(host.size.x * 0.5, host.size.y * 0.34)
 	var rays := Control.new()
 	rays.position = mid
@@ -35,11 +62,23 @@ static func show(host: Control, o: Dictionary) -> Control:
 		rays.draw_circle(Vector2.ZERO, 92.0, UIKit.CARD)
 		rays.draw_circle(Vector2.ZERO, 92.0, Color(col, 0.14))
 		rays.draw_arc(Vector2.ZERO, 92.0, 0.0, TAU, 64, Color(col, 0.8), 2.0, true))
+	var ring := Ring.new()
+	ring.col = col
+	ring.position = mid
+	ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(ring)
 	layer.add_child(rays)
-	rays.scale = Vector2(0.2, 0.2)
-	rays.create_tween().tween_property(rays, "scale", Vector2.ONE, 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	if not Perf.lite():
-		rays.create_tween().set_loops().tween_property(rays, "rotation", TAU, 24.0).from(0.0)
+	# the landing: the ring runs out, the phone confirms (once, with the picture; with the rays when there is none)
+	var landed := func() -> void:
+		Sfx.play("moment_land")   # (a named hook: silent until the sound pass makes it)
+		Haptic.confirm()
+		if is_instance_valid(ring) and not plain:
+			ring.k = 0.0
+			mo.tween(ring, "k", 1.0, UIKit.MotionT.T_UPGRADE, UIKit.MotionT.ENTER)
+	if mo != null:
+		mo.pop(rays, UIKit.MotionT.POP_FROM, land_at, landed if o.get("tex", null) == null else Callable())
+	if not plain:
+		rays.create_tween().set_loops().tween_property(rays, "rotation", TAU, 24.0).from(0.0)   # (a slow ambient turn)
 	var pic: Control = null
 	var tex: Texture2D = o.get("tex", null)
 	if tex != null:
@@ -59,13 +98,13 @@ static func show(host: Control, o: Dictionary) -> Control:
 		pic.pivot_offset = Vector2(ps, ps) * 0.5
 		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		layer.add_child(pic)
-		pic.scale = Vector2(0.4, 0.4)
-		pic.create_tween().tween_property(pic, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		if not Perf.lite():
+		if mo != null:
+			mo.pop(pic, UIKit.MotionT.POP_FROM, land_at, landed)
+		if not plain:   # (a slow ambient bob, the continuous ease)
 			var bob := pic.create_tween().set_loops()
-			bob.tween_interval(0.5)
-			bob.tween_property(pic, "position:y", mid.y - ps * 0.5 - 6.0, 1.4).set_trans(Tween.TRANS_SINE)
-			bob.tween_property(pic, "position:y", mid.y - ps * 0.5, 1.4).set_trans(Tween.TRANS_SINE)
+			bob.tween_interval(UIKit.MotionT.T_MOMENT)
+			UIKit.MotionT.eased(bob.tween_property(pic, "position:y", mid.y - ps * 0.5 - 6.0, 1.4), UIKit.MotionT.CONT)
+			UIKit.MotionT.eased(bob.tween_property(pic, "position:y", mid.y - ps * 0.5, 1.4), UIKit.MotionT.CONT)
 	var box := VBoxContainer.new()
 	box.position = Vector2(28.0, mid.y + 120.0)
 	box.size = Vector2(host.size.x - 56.0, 0.0)
@@ -98,17 +137,22 @@ static func show(host: Control, o: Dictionary) -> Control:
 			then = func(): pass
 			if not is_instance_valid(layer) or layer.is_queued_for_deletion():
 				return
-		var secs: float = 0.2 if pic_out else 0.15
+		# (w1_motion: T_CLOSE on the exit ease, both ways; it was 0.2 / 0.15 s on two different curves)
+		Sfx.play("moment_close")   # (a named hook: silent until the sound pass makes it)
 		layer.pivot_offset = layer.size * 0.5
-		var out := layer.create_tween().set_parallel(true)
-		out.tween_property(layer, "modulate:a", 0.0, secs).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 		if pic_out and pic != null:
-			out.tween_property(pic, "scale", Vector2(0.85, 0.85), secs).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+			mo.tween(pic, "scale", Vector2(UIKit.MotionT.POP_FROM, UIKit.MotionT.POP_FROM), UIKit.MotionT.T_CLOSE, UIKit.MotionT.EXIT)
 		elif not pic_out:
-			out.tween_property(layer, "scale", Vector2(0.96, 0.96), secs).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
-		out.chain().tween_callback(func():
-			layer.queue_free()
-			then.call())
+			mo.tween(layer, "scale", Vector2(UIKit.DIALOG_TO, UIKit.DIALOG_TO), UIKit.MotionT.T_CLOSE, UIKit.MotionT.EXIT)
+		var out: Tween = mo.fade_to(layer, 0.0, UIKit.MotionT.T_CLOSE)
+		var gone := func():
+			if is_instance_valid(layer):
+				layer.queue_free()
+			then.call()
+		if out != null:
+			out.tween_callback(gone)
+		else:
+			gone.call()
 	var close := func(): leave.call(func(): pass, true)
 	layer.set_meta("back", close)   # the phone's Back = "Later" / "Got it" (app_guard.gd close_top_sheet; night round 4)
 	# "say": true = the commander tells it (the unlock moments on Home): her tile beside the line
@@ -126,20 +170,13 @@ static func show(host: Control, o: Dictionary) -> Control:
 	later.custom_minimum_size = Vector2(0, 44)
 	later.pressed.connect(close)
 	items.append(later)
+	# the words and the buttons: one after the other from the landing on, SHOW_STEP apart (the empty gap is not a step)
 	var i := 0
 	for it in items:
 		box.add_child(it)
-		(it as Control).modulate.a = 0.0
-		var tw := (it as Control).create_tween()
-		tw.tween_interval(0.25 + 0.12 * i)
-		var ctl: Control = it
-		if not Perf.lite():   # it rises 10 px as it fades in (the box has laid it out by then: the delay is longer than a frame)
-			tw.tween_callback(func(): ctl.set_meta("y0", ctl.position.y))
-			tw.tween_method(func(k: float): ctl.position.y = float(ctl.get_meta("y0", ctl.position.y)) + 10.0 * (1.0 - k), 0.0, 1.0, 0.3).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-			tw.parallel().tween_property(ctl, "modulate:a", 1.0, 0.25)
-		else:
-			tw.tween_property(ctl, "modulate:a", 1.0, 0.25)
-		i += 1
+		if mo != null and it != gap:
+			mo.arrive(it as Control, land_at + UIKit.MotionT.show_step(i, items.size() - 1))
+			i += 1
 	Sfx.play("unlock")
 	return layer
 

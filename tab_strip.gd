@@ -776,6 +776,7 @@ func _sw_land() -> void:
 	_sw_from = -1
 	_sw_hold_off()
 	_sw_unhook()
+	Sfx.play("tab_settle")   # (w1_motion: a named hook, silent until the sound pass makes it)
 	Haptic.tick()
 	_paint(float(map.find(current)))
 	queue_redraw()

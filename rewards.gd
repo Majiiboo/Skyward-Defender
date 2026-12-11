@@ -1,5 +1,6 @@
 class_name Rewards
 extends RefCounted
+const MT := preload("res://motion.gd")   # the Motion autoload's script: its tokens (the node itself through UIKit.mo())
 # ONE "YOU GOT SOMETHING" FOR THE WHOLE GAME (Rudy, 2026-11-30: "I want consistency all over...
 # make them lively and more detailed... it should be fun"). Three levels, and every page uses them:
 #
@@ -361,9 +362,33 @@ static func shine(card: Control) -> void:
 	band.position = Vector2(-card.size.x * 0.6, -card.size.y * 0.3)
 	band.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	face.add_child(band)
-	var tw := band.create_tween()
-	tw.tween_property(band, "position:x", card.size.x * 1.3, 0.38).set_trans(Tween.TRANS_SINE)
+	var tw := band.create_tween()   # (w1_motion: T_UPGRADE on the continuous ease)
+	UIKit.MotionT.eased(tw.tween_property(band, "position:x", card.size.x * 1.3, UIKit.MotionT.T_UPGRADE), UIKit.MotionT.CONT)
 	tw.tween_callback(band.queue_free)
+
+# ------------------------------------------------------------------ THE LADDER OF WEIGHT (w1_motion, 10 Dec)
+# A rare prize weighs more than a coin (AUDIT-au_motion.md finding 4). The ladder itself is motion.gd's WEIGHT table,
+# one row a rarity; these two read it, and every reward card and every pod opening uses them.
+static func weight(rarity: String) -> Dictionary:
+	return UIKit.MotionT.WEIGHT[clampi(rank(rarity), 0, UIKit.MotionT.WEIGHT.size() - 1)]
+
+# the phone answers a prize landing, by the ladder: a tick for a coin, the firm confirm for Rare, the heavy thud for
+# Epic, the thud twice for Legendary and Mythic. `last` = the last plain prize of a card takes the confirm.
+static func feel(rarity: String, last: bool = false) -> void:
+	var hand := String(weight(rarity).hand)
+	if hand == "tick" and last:
+		hand = "confirm"
+	match hand:
+		"confirm":
+			Haptic.confirm()
+		"heavy", "heavy2":
+			Haptic.heavy()
+			if hand == "heavy2":
+				var tree := Engine.get_main_loop() as SceneTree
+				if tree != null:
+					tree.create_timer(UIKit.MotionT.HEAVY_GAP).timeout.connect(Haptic.heavy)
+		_:
+			Haptic.tick()
 
 class Glow extends Control:
 	var col := Color.WHITE
@@ -429,6 +454,14 @@ static func counter_pos(host: Control, k: String) -> Vector2:
 			return (c as Control).get_global_rect().get_center() - host.global_position
 	return Vector2(host.size.x - (96.0 if k == "coins" else 44.0), 30.0)
 
+# the counter itself (the control that answers when what flew to it lands: UIKit.land), or null when the page has none
+static func counter_node(host: Control, k: String) -> Control:
+	for nm in ["_coin_btn" if k == "coins" else "_crystal_btn", "_wallet"]:
+		var c = host.get(nm)
+		if c is Control and is_instance_valid(c) and (c as Control).is_visible_in_tree():
+			return c as Control
+	return null
+
 static func _from_pos(host: Control, from) -> Vector2:
 	if from is Control and is_instance_valid(from):
 		return (from as Control).get_global_rect().get_center() - host.global_position
@@ -454,7 +487,7 @@ static func fly(host: Control, from: Vector2, list: Array, on_land: Callable = C
 			if not landed[0]:
 				landed[0] = true
 				cb = on_land
-			UIKit.fly_reward(host, icon_of(it), from, counter_pos(host, k), n, cb)
+			UIKit.fly_reward(host, icon_of(it), from, counter_pos(host, k), n, cb, counter_node(host, k))   # (the counter answers as they land)
 		else:
 			others.append(it)
 	if not landed[0] and on_land.is_valid():
@@ -468,11 +501,17 @@ static func fly(host: Control, from: Vector2, list: Array, on_land: Callable = C
 		row.position = from + Vector2(-26.0 + 54.0 * (float(i) - float(mini(others.size(), 4) - 1) * 0.5), -34.0)
 		row.modulate.a = 0.0
 		host.add_child(row)
+		# (w1_motion, on the tokens: in over T_RELEASE, the drift is a deliberately long float (T_MOMENT_MAX, the
+		# entrance ease), out over T_UPGRADE; the rows the one stagger apart. Reduce motion: no drift.)
+		var calm: bool = UIKit.mo() != null and UIKit.mo().reduced
 		var tw := row.create_tween()
-		tw.tween_interval(0.07 * i)
-		tw.tween_property(row, "modulate:a", 1.0, 0.12)
-		tw.parallel().tween_property(row, "position:y", row.position.y - 26.0, 0.9).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		tw.tween_property(row, "modulate:a", 0.0, 0.3)
+		tw.tween_interval(MT.stagger(i))
+		tw.tween_property(row, "modulate:a", 1.0, MT.T_RELEASE)
+		if calm:
+			tw.tween_interval(MT.T_MOMENT_MAX)
+		else:
+			MT.eased(tw.parallel().tween_property(row, "position:y", row.position.y - 26.0, MT.T_MOMENT_MAX), MT.ENTER)
+		MT.eased(tw.tween_property(row, "modulate:a", 0.0, MT.T_UPGRADE), MT.EXIT)
 		tw.tween_callback(row.queue_free)
 
 # ------------------------------------------------------------------ SMALL
@@ -500,19 +539,51 @@ static func small(host: Control, from, reward: Dictionary, opts: Dictionary = {}
 			c1 = int(Dictionary(opts.after).get("coins", c1))
 			x1 = int(Dictionary(opts.after).get("crystals", x1))
 		var wal = host.get("_wallet")
-		var step := func(k: float):
-			var c := roundi(lerpf(c0, c1, k))
-			var x := roundi(lerpf(x0, x1, k))
-			if paint.is_valid():
-				paint.call(c, x)
-			elif wal is Control and is_instance_valid(wal):
+		# (w1_motion; AUDIT-au_motion.md findings 2 and 12.) THE TOTAL COUNTS ON THE ONE COUNT-UP. A page with a `_wallet`
+		# box: the wallet row that stands in it ROLLS to the new totals (UIKit.wallet_roll, the VALUE count) once the
+		# first coin lands. It used to be thrown away and rebuilt on every frame of 0.6 s (36 rebuilt rows while the
+		# coins flew). A page that paints its own counters ("paint") is called with each number on the way of the same
+		# count. The old totals are put on show first, so the count starts from what the player had.
+		var show := func(c: int, x: int) -> void:   # the wallet box shows exactly (c, x), as one new row
+			if wal is Control and is_instance_valid(wal):
 				for ch in (wal as Control).get_children():
+					(wal as Control).remove_child(ch)
 					ch.queue_free()
-				(wal as Control).add_child(UIKit.wallet(c, x))
-		step.call(0.0)
+				UIKit.total_plain = true   # (exactly these numbers, at once: no count of its own back to the old total)
+				var w := UIKit.wallet(c, x)
+				UIKit.total_plain = false
+				(wal as Control).add_child(w)
+		var row: Node = (wal as Control).get_child(0) if wal is Control and is_instance_valid(wal) and (wal as Control).get_child_count() > 0 else null
+		var rolls: bool = not paint.is_valid() and row != null and row.has_meta("n")
+		if paint.is_valid():
+			paint.call(c0, x0)
+		elif rolls:
+			var was: Array = row.get_meta("n")
+			if int(was[0]) != c0 or int(was[1]) != x0:   # (the page already painted the new totals: back to the old for the count)
+				show.call(c0, x0)
+		else:
+			show.call(c0, x0)
 		land = func():
-			if is_instance_valid(host) and host.is_inside_tree():
-				host.create_tween().tween_method(step, 0.0, 1.0, 0.6).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+			if not is_instance_valid(host) or not host.is_inside_tree():
+				return
+			if paint.is_valid():
+				var seen := [c0, x0]
+				var s := UIKit.mo().drive(host, &"small_claim", 0.0, 1.0, MT.VALUE, func(k: float) -> void:
+					var c := roundi(lerpf(c0, c1, clampf(k, 0.0, 1.0)))
+					var x := roundi(lerpf(x0, x1, clampf(k, 0.0, 1.0)))
+					if c != int(seen[0]) or x != int(seen[1]):
+						seen[0] = c
+						seen[1] = x
+						paint.call(c, x))
+				if s != null:
+					s.x = 0.0   # (a second claim while the first still counts starts its own count)
+					s.eps = 0.001
+				else:
+					paint.call(c1, x1)
+				return
+			var now_row: Node = (wal as Control).get_child(0) if wal is Control and is_instance_valid(wal) and (wal as Control).get_child_count() > 0 else null
+			if not UIKit.wallet_roll(now_row, c1, x1):
+				show.call(c1, x1)
 	fly(host, _from_pos(host, from), list, land)
 
 # ------------------------------------------------------------------ MEDIUM
@@ -524,7 +595,12 @@ static func small(host: Control, from, reward: Dictionary, opts: Dictionary = {}
 # (phase 4) It is a UIKit.dialog: the house dim with its frozen blur, the card's soft shadow, the dialog's open and
 # close springs. A first tap before every tile is in lands them all; the next one closes it.
 static func card(host: Control, title: String, reward: Dictionary, opts: Dictionary = {}) -> Control:
-	var list := items(reward)
+	var given := items(reward)
+	var list: Array = []   # (w1_motion) plain to best, whatever order they were given in: the best prize lands last
+	for r in RANK.size():
+		for it0 in given:
+			if rank(String(it0.get("rarity", "common"))) == r:
+				list.append(it0)
 	var save: Dictionary = opts.get("save", {})
 	if save.is_empty():
 		save = Progress.read()
@@ -583,45 +659,39 @@ static func card(host: Control, title: String, reward: Dictionary, opts: Diction
 	gc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	gc.add_child(grid)
 	v.add_child(gc)
+	# (w1_motion, 10 Dec; AUDIT-au_motion.md finding 4: "the reward card treats a rare prize like a coin".)
+	# THE TILES LAND BY WEIGHT. They are in order plain to best (sorted above). Each pops in (Motion.pop, the reward
+	# bounce) SHOW_STEP after the one before, its amount counting up as it lands, the phone ticking. The BEST prize, when
+	# it is Rare or better, is given the weight of its rarity from the one ladder (weight(), motion.gd WEIGHT): a breath
+	# before it (hold), it lands with a bigger swell (bump), its colour bursts through the rays behind the card (flash),
+	# the whole card gives under it and springs back (dip), and the phone answers by rarity (feel()). Then the line.
 	var tiles: Array = []
-	var step_s: float = 0.09 if n <= 8 else 0.05
 	for i in n:
 		var t := tile(list[i], tsz, save)
-		t.scale = Vector2(0.3, 0.3)
-		t.modulate.a = 0.0
 		grid.add_child(t)
 		tiles.append(t)
-		var tt := t.create_tween()
-		tt.tween_interval(0.12 + step_s * i)
-		tt.tween_callback(func(): Sfx.play("coin", 1.0 + 0.05 * float(mini(i, 10))))
-		tt.tween_property(t, "modulate:a", 1.0, 0.1)
-		tt.parallel().tween_property(t, "scale", Vector2.ONE, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		tt.tween_callback(func(): shine(t))
-		t.set_meta("tw", tt)
 	if String(opts.get("foot", "")) != "":
 		var fl := UIKit.label(String(opts.foot), 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
 		fl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		v.add_child(fl)
 	var tip := UIKit.title("TAP TO CONTINUE", 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
-	tip.modulate.a = 0.0
 	v.add_child(tip)
-	var all_in: float = 0.12 + step_s * n + 0.2
-	tip.create_tween().tween_property(tip, "modulate:a", 1.0, 0.25).set_delay(all_in)
+	var wt: Dictionary = weight(best)
+	var heavy: bool = rank(best) >= 2
+	var all_in: float = MT.T_RELEASE + MT.show_step(maxi(n - 1, 0), n) + (float(wt.hold) if heavy and n > 1 else 0.0) + MT.T_OPEN
 	Sfx.play("reveal" if rank(best) >= 3 else "claim")
 	var born := [Time.get_ticks_msec()]
 	var on_close: Callable = opts.get("on_close", Callable())
+	var tip_tw: Array = [null]
 	# a tap before every tile is in: they all land now (the dialog stays); the next tap closes it
 	var early := func() -> bool:
 		if Time.get_ticks_msec() - int(born[0]) >= int(all_in * 1000.0):
 			return false
 		born[0] = 0
 		for t2 in tiles:
-			var c2 := t2 as Control
-			var tw2: Variant = c2.get_meta("tw") if c2.has_meta("tw") else null
-			if tw2 is Tween and (tw2 as Tween).is_valid():
-				(tw2 as Tween).kill()
-			UIKit.mo().to(c2, "scale", Vector2.ONE, UIKit.MotionT.SNAP)
-			c2.modulate.a = 1.0
+			UIKit.mo().pop_now(t2 as Control)
+		if tip_tw[0] is Tween and (tip_tw[0] as Tween).is_valid():
+			(tip_tw[0] as Tween).kill()
 		tip.modulate.a = 1.0
 		return true
 	# closing: the coins and crystals fly from their tiles to the wallet as the card goes
@@ -660,7 +730,53 @@ static func card(host: Control, title: String, reward: Dictionary, opts: Diction
 				rays.position = panel.position + panel.size * 0.5
 		holder.resized.connect(centre)
 		centre.call()
+	# the show (the card is on screen now: the tiles can be timed). Nothing in battery saver or without a window.
+	var mo := UIKit.mo()
+	if mo == null or mo.still():
+		return layer
+	tip.modulate.a = 0.0
+	tip_tw[0] = mo.fade_to(tip, 1.0, MT.T_SELECT, all_in)
+	for i in n:
+		var t: Control = tiles[i]
+		var item: Dictionary = list[i]
+		var top: bool = heavy and i == n - 1
+		var at: float = MT.T_RELEASE + MT.show_step(i, n) + (float(wt.hold) if top and n > 1 else 0.0)
+		var landed := func() -> void:
+			if not is_instance_valid(t):
+				return
+			Sfx.play("coin", 1.0 + 0.05 * float(mini(i, 10)))
+			count_amount(t, item)
+			shine(t)
+			if not top:
+				feel(String(item.get("rarity", "common")), i == n - 1)
+				return
+			# the best prize: it weighs what its rarity weighs
+			feel(best)
+			mo.bump(t, float(wt.bump))
+			if float(wt.dip) > 0.0 and is_instance_valid(panel):
+				mo.kick(panel, "scale", -float(wt.dip) / MT.POP_PEAK, MT.POP)
+			if float(wt.flash) > 0.0 and not lite and not mo.reduced and is_instance_valid(panel):
+				var burst := Rays.new()
+				burst.col = rarity_col(best)
+				burst.count = 16
+				burst.reach = 250.0
+				burst.burst = true
+				burst.gain = 1.0 + float(wt.flash)
+				burst.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				burst.position = panel.position + panel.size * 0.5
+				(d.holder as Control).add_child(burst)
+				(d.holder as Control).move_child(burst, 1 if (d.holder as Control).get_child_count() > 1 else 0)
+		mo.pop(t, MT.POP_FROM, at, landed)
 	return layer
+
+# a tile's amount counts up from nothing as the tile lands ("x500": the one count-up, Motion.roll); a tile that
+# shows something other than a plain amount is left as it is
+static func count_amount(t: Control, item: Dictionary) -> void:
+	var al := t.find_child("Amount", true, false) as Label
+	var nn := int(item.get("n", 0))
+	if al == null or nn < 10 or al.text != "x%s" % UIKit.num(nn):   # (a handful does not count: "x0, x1, x3" reads as a glitch)
+		return
+	UIKit.count_up(al, 0, nn, func(x: int) -> void: al.text = "x%s" % UIKit.num(x))
 
 # ------------------------------------------------------------------ ONE PICTURE PER PRIZE
 # REWARDS EVERYWHERE AS ONE PICTURE (Rudy's phone notes 7 Dec, SETTLED-2026-12-07.md Modes 6: "do not list every exact
@@ -773,13 +889,13 @@ class Rays extends Control:
 
 	func _process(delta: float) -> void:
 		t += delta
-		if burst and t > 0.6:
+		if burst and t > MT.T_MOMENT:
 			queue_free()
 			return
 		queue_redraw()
 
 	func _draw() -> void:
-		var k: float = clampf(t / 0.6, 0.0, 1.0) if burst else 0.0
+		var k: float = clampf(t / MT.T_MOMENT, 0.0, 1.0) if burst else 0.0
 		var r0: float = reach * (0.3 + 0.5 * k) if burst else 24.0
 		var r1: float = reach * (0.7 + 0.6 * k) if burst else reach * (0.92 + 0.08 * sin(t * 2.0))
 		var a: float = ((1.0 - k) * 0.6 if burst else 0.2) * gain

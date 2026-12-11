@@ -163,6 +163,14 @@ func setup(k: String) -> void:
 	_lite = Perf.lite()
 	var mo := UIKit.mo()
 	_still_idle = mo != null and mo.reduced   # REDUCE MOTION (Settings, or Android "Remove animations"): no idle moves, no float
+	# (w1_motion, AUDIT-au_motion.md finding 10) THE ICON PRESSES: while a finger is down on its bar button the drawn
+	# icon is the house pressed size (UIKit.press_drawn: 0.97, down in 0.06 s, back in 0.10 s, no bounce). The bar
+	# button itself is left out of the press hook (the dock animates its own), so the icon had no press look at all.
+	var bar_btn := get_parent() as BaseButton
+	if bar_btn != null and not has_meta("press_wired"):
+		set_meta("press_wired", true)
+		bar_btn.button_down.connect(func() -> void: UIKit.press_drawn(self, "nav", true))
+		bar_btn.button_up.connect(func() -> void: UIKit.press_drawn(self, "nav", false))
 	_mat = ShaderMaterial.new()
 	_mat.shader = SHADER
 	material = _mat
@@ -207,6 +215,11 @@ func _load(p: String, path: String) -> void:
 
 # on = this tab is open; play = run its open move now
 func set_open(on: bool, play: bool = false) -> void:
+	# (w1_motion) the bar answers in the hand: one small tick as a tab is opened by a touch (not when Home is built)
+	var m := UIKit.mo()
+	if on and play and not _open and m != null and m.touched_within(0.5):
+		Sfx.play("bar_change")   # (a named hook: silent until the sound pass makes it)
+		Haptic.tick()
 	_open = on
 	if on and play:
 		_move = 0.0
@@ -346,6 +359,7 @@ func _draw() -> void:
 	elif _open and not _still_idle:
 		dy = -0.025 * (0.5 - 0.5 * cos(TAU * _time / 3.2))
 	var c := size * 0.5 + Vector2(0.0, dy * _side - lerpf(lift_closed, lift, up))   # an open icon sits higher, clear of its name under it (Rudy 2026-12-02: the letters ran over the icon)
+	s *= UIKit.pressed_scale(self, "nav")   # (w1_motion: the house press, while a finger is down on the bar button)
 	_base = Transform2D(0.0, Vector2(s * sx, s * sy), 0.0, c) * Transform2D(0.0, -Vector2(_side, _side) * 0.5)
 	match kind:
 		"store": _draw_store(m, i)
@@ -503,6 +517,7 @@ func _draw4(m: float, i: float, up: float) -> void:
 	elif _open and not _lite and not _still_idle:   # a slow float while open (none on battery saver or reduced motion)
 		dy = -0.02 * (0.5 - 0.5 * cos(TAU * _time / 3.2))
 	var c := size * 0.5 + Vector2(0.0, dy * _side - lerpf(lift_closed, lift, up))
+	s *= UIKit.pressed_scale(self, "nav")   # (w1_motion: the house press)
 	_base = Transform2D(0.0, Vector2(s, s), 0.0, c) * Transform2D(0.0, -Vector2(_side, _side) * 0.5)
 	var amp := 0.5 if _lite else 1.0   # battery saver: idles half as big
 	if _src == "nav4_whole":

@@ -239,6 +239,7 @@ func _on_pre_draw() -> void:
 	if _leaving:   # (closed before it ever showed)
 		_finish()
 		return
+	Sfx.play("sheet_open")   # (w1_motion: a named hook, silent until the sound pass makes it)
 	var s := _spring(from, 0.0, MotionT.SPATIAL)
 	if s != null and not _mo().reduced:
 		# the FIRST step is taken in this very frame (the frame of the tap that opened it: MOTION-STANDARD.md 2.3,
@@ -273,10 +274,15 @@ func leave() -> void:
 		return   # (still waiting for its height: it goes as soon as it knows it)
 	var mo := _mo()
 	var y := offset()
+	Sfx.play("sheet_close")   # (w1_motion: a named hook, silent until the sound pass makes it)
 	if mo != null and mo.moving(self, "@sheet"):
 		_spring(y, height() + LIP, MotionT.SETTLE)   # retargeted: the spring keeps its own speed (Back mid-open)
+	elif absf(v0) > 1.0:
+		_spring(y, height() + LIP, MotionT.SETTLE, v0)   # a finger threw it: its own speed, the let-go spring
 	else:
-		_spring(y, height() + LIP, MotionT.SETTLE, v0)
+		# (w1_motion) closed by a TAP (Back, a button, a tap outside) from rest: the pop-up close token, CLOSE (0.15 s,
+		# quicker than it opened in 0.20 s). It was SETTLE (0.25 s) for every close.
+		_spring(y, height() + LIP, MotionT.CLOSE)
 
 func _finish() -> void:
 	if _gone:
