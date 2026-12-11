@@ -331,6 +331,7 @@ func _initialize() -> void:
 	await _check_w1_store()
 	# ---- end W1_STORE ----
 	await _check_rv_w1_store()   # (the review of w1_store)
+	await _check_q_bar()   # (the bar names: REVIEW-q_bar.md)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -21254,3 +21255,61 @@ func _check_rv_w1_store() -> void:
 	DevTools.on = dev0
 	print("rv_w1_store: checked (%d failures)" % [fails - f0])
 # ==== END RV_W1_STORE ====
+
+# ==== Q_BAR (10 Dec; REVIEW-q_bar.md): every bottom-bar button carries its name; the open one lit as before, the other
+# four quiet, written by the dock (NavDock.NAMES_ALL) in the label row the bar always kept. ====
+func _check_q_bar() -> void:
+	var f0 := fails
+	var keep := Progress.read()
+	Progress.write({"stage_unlocked": 20, "selected_stage": 19, "coins": 500, "crystals": 50, "hints_on": false, "box_gift_day": Progress.today(), "box_patrol_day": Progress.today()})
+	var hub: Control = (load("res://hub.tscn") as PackedScene).instantiate()
+	root.add_child(hub)
+	for i in 50:
+		await process_frame
+	var dock := hub.get_node_or_null("NavDock") as NavDock
+	_expect(NavDock.NAMES_ALL and NavDock.NAME_PX >= 11, "q_bar: the switch is on, and a quiet name is no smaller than 11")
+	_expect(dock != null and dock.get_node_or_null("Names") != null and (dock.get_node("Names") as Control).mouse_filter == Control.MOUSE_FILTER_IGNORE, "q_bar: the dock holds the quiet names, and they take no touch")
+	if dock != null and dock.get_node_or_null("Names") != null:
+		var q := dock.quiet_names()
+		var words: Array = []
+		var quiet := 0
+		var lit := 0
+		var fits := true
+		var inside := true
+		var bar := NavDock.bar_rect(dock.size, dock.bump_h, dock.bottom_pad, NavDock.matte())
+		var font: Font = load("res://fonts/inter_text.tres")
+		for e in q:
+			words.append(String(e[0]))
+			quiet += 1 if float(e[2]) > 0.98 else 0
+			lit += 1 if float(e[2]) < 0.02 else 0
+			var w := font.get_string_size(String(e[0]), HORIZONTAL_ALIGNMENT_LEFT, -1.0, NavDock.NAME_PX).x
+			fits = fits and w <= NavDock.M_TILE.x
+			var at: Vector2 = e[1]
+			inside = inside and at.y - 7.0 >= bar.position.y and at.y + 7.0 <= bar.end.y and at.x - w * 0.5 >= bar.position.x and at.x + w * 0.5 <= bar.end.x
+		_expect(words == ["STORE", "HEROES", "BATTLE", "MODES", "QUESTS"], "q_bar: five names, in the bar's order (%s)" % str(words))
+		_expect(quiet == 4 and lit == 1 and q.size() == 5 and float(q[2][2]) < 0.02, "q_bar: on Home four names are quiet and Battle's is the lit one (quiet %d, lit %d)" % [quiet, lit])
+		_expect(fits and inside, "q_bar: every quiet name fits its column and stands inside the bar")
+		var small := 0
+		for tab in hub.NAV_TABS:
+			var b: Control = hub._nav_btn(tab)
+			small += 1 if b.size.x < 50.0 or b.size.y < 50.0 else 0
+			var ic := b.get_node_or_null("NavIcon") as Control
+			small += 1 if ic != null and ic.size != b.size else 0
+		_expect(small == 0, "q_bar: the bar buttons and their icons keep their size (50 or more to the touch)")
+		hub._on_nav_tap("NavStore", "res://store.tscn")
+		for i in 70:
+			await process_frame
+		q = dock.quiet_names()
+		_expect(q.size() == 5 and float(q[0][2]) < 0.02 and float(q[2][2]) > 0.98, "q_bar: a tap on Store: its name is the lit one, Battle's turns quiet (%s)" % str(q))
+		# the Store left while it was scrolling to a section: no wait on a tree that is gone (it was a script error)
+		var st: Node = hub.get("_current_view")
+		if st != null and st.has_method("_scroll_to_section"):
+			var heads: Dictionary = st.get("_supply_heads")
+			if not heads.is_empty():
+				st.call("_scroll_to_section", String(heads.keys()[0]), int(st.get("tab")))
+	hub.queue_free()
+	for i in 6:
+		await process_frame
+	Progress.write(keep)
+	print("q_bar: checked (%d failures)" % [fails - f0])
+# ==== END Q_BAR ====
