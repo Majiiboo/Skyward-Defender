@@ -171,6 +171,26 @@ layout. No check about money, rewards or rules was loosened.
 4. **Season header** (finding 1, optional): one wide painting for the season "Void Watch", about 448 x 160 shown
    size (paint at three times that), plain black background at the edges so it can fade into the page.
 
+## Review (second reviewer, 10 Dec, branch `review-w1_store`)
+
+**Verdict: good to merge.** The full check is in REVIEW-rv_w1_store.md; in short:
+
+- **Nothing that costs or pays moved.** No file that holds prices, rewards, odds or unlocks changed at all; in
+  store.gd and energy.gd only sizes and names changed. The reshaped cards were played on a test save: the wide Daily
+  Pack pays the pack once, the wide Fuel card and the dark Fuel button still cost 50 crystals for +30, a trophy,
+  the Explorer row and Claim all each pay once under a real double tap.
+- **The locked files are untouched** (battle.gd, hub.gd, base.gd, base_tab.gd, unlocks.gd).
+- **Fixed, a real bug**: a link to a Supplies section that is not open yet ("Parts" before the Forge, the Weekly
+  Pack before stage 17) left the sub-tabs stuck on one sub-tab. It lets go now (store.gd), with three quick checks.
+- **Fixed, a fit**: Quests > Milestones scrolled by 13 px at 480 x 960; the wall inside Quests is 16 px shorter and
+  the tab fits one screen (trophy_wall.gd).
+- SMOKE OK (0 failures, new checks `rv_w1_store:`); MODES OK: 78 of 78; fast taps with real touches: 0 of 66 lost,
+  0 wrong; the touch-size tool finds none of the new controls under 50.
+- Own pictures, before and after, early and rich save, 480 wide and at a phone's sharpness (864 x 1728), Reduce
+  motion on: `captures_review/rv_w1_store/`. Every changed page is clearly better than it was; the one thin page is
+  Supplies > Free for an early player (one card and one line), raised as a question.
+- Still not checked by anyone: motion, a phone, sound.
+
 ## Files
 
 store.gd (Supplies sub-tabs, Crystals, Looks, Pods), quests.gd (Milestones embeds the wall, Collection),
