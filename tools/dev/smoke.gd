@@ -333,6 +333,8 @@ func _initialize() -> void:
 	await _check_rv_w1_store()   # (the review of w1_store)
 	await _check_fmb()   # (decision 10.l: every new player ends up with a first building; REVIEW-fmb.md)
 	await _check_rv_fmb()   # (the review of it, REVIEW-rv_fmb.md)
+	await _check_q_bar()   # (the bar names: REVIEW-q_bar.md)
+	await _check_rv_q_bar()   # (the review of q_bar)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -21560,3 +21562,184 @@ func _check_rv_fmb() -> void:
 	DevTools.on = dev0
 	print("rv_fmb: checked (%d failures)" % [fails - f0])
 # ==== END RV_FMB ====
+# ==== Q_BAR (10 Dec; REVIEW-q_bar.md): every bottom-bar button carries its name; the open one lit as before, the other
+# four quiet, written by the dock (NavDock.NAMES_ALL) in the label row the bar always kept. ====
+func _check_q_bar() -> void:
+	var f0 := fails
+	var keep := Progress.read()
+	Progress.write({"stage_unlocked": 20, "selected_stage": 19, "coins": 500, "crystals": 50, "hints_on": false, "box_gift_day": Progress.today(), "box_patrol_day": Progress.today()})
+	var hub: Control = (load("res://hub.tscn") as PackedScene).instantiate()
+	root.add_child(hub)
+	for i in 50:
+		await process_frame
+	var dock := hub.get_node_or_null("NavDock") as NavDock
+	_expect(NavDock.NAMES_ALL and NavDock.NAME_PX >= 11, "q_bar: the switch is on, and a quiet name is no smaller than 11")
+	_expect(dock != null and dock.get_node_or_null("Names") != null and (dock.get_node("Names") as Control).mouse_filter == Control.MOUSE_FILTER_IGNORE, "q_bar: the dock holds the quiet names, and they take no touch")
+	if dock != null and dock.get_node_or_null("Names") != null:
+		var q := dock.quiet_names()
+		var words: Array = []
+		var quiet := 0
+		var lit := 0
+		var fits := true
+		var inside := true
+		var bar := NavDock.bar_rect(dock.size, dock.bump_h, dock.bottom_pad, NavDock.matte())
+		var font: Font = load("res://fonts/inter_text.tres")
+		for e in q:
+			words.append(String(e[0]))
+			quiet += 1 if float(e[2]) > 0.98 else 0
+			lit += 1 if float(e[2]) < 0.02 else 0
+			var w := font.get_string_size(String(e[0]), HORIZONTAL_ALIGNMENT_LEFT, -1.0, NavDock.NAME_PX).x
+			fits = fits and w <= NavDock.M_TILE.x
+			var at: Vector2 = e[1]
+			inside = inside and at.y - 7.0 >= bar.position.y and at.y + 7.0 <= bar.end.y and at.x - w * 0.5 >= bar.position.x and at.x + w * 0.5 <= bar.end.x
+		_expect(words == ["STORE", "HEROES", "BATTLE", "MODES", "QUESTS"], "q_bar: five names, in the bar's order (%s)" % str(words))
+		_expect(quiet == 4 and lit == 1 and q.size() == 5 and float(q[2][2]) < 0.02, "q_bar: on Home four names are quiet and Battle's is the lit one (quiet %d, lit %d)" % [quiet, lit])
+		_expect(fits and inside, "q_bar: every quiet name fits its column and stands inside the bar")
+		var small := 0
+		for tab in hub.NAV_TABS:
+			var b: Control = hub._nav_btn(tab)
+			small += 1 if b.size.x < 50.0 or b.size.y < 50.0 else 0
+			var ic := b.get_node_or_null("NavIcon") as Control
+			small += 1 if ic != null and ic.size != b.size else 0
+		_expect(small == 0, "q_bar: the bar buttons and their icons keep their size (50 or more to the touch)")
+		hub._on_nav_tap("NavStore", "res://store.tscn")
+		for i in 70:
+			await process_frame
+		q = dock.quiet_names()
+		_expect(q.size() == 5 and float(q[0][2]) < 0.02 and float(q[2][2]) > 0.98, "q_bar: a tap on Store: its name is the lit one, Battle's turns quiet (%s)" % str(q))
+		# the Store left while it was scrolling to a section: no wait on a tree that is gone (it was a script error)
+		var st: Node = hub.get("_current_view")
+		if st != null and st.has_method("_scroll_to_section"):
+			var heads: Dictionary = st.get("_supply_heads")
+			if not heads.is_empty():
+				st.call("_scroll_to_section", String(heads.keys()[0]), int(st.get("tab")))
+	hub.queue_free()
+	for i in 6:
+		await process_frame
+	Progress.write(keep)
+	print("q_bar: checked (%d failures)" % [fails - f0])
+# ==== END Q_BAR ====
+
+# ==== RV_Q_BAR (10 Dec; REVIEW-rv_q_bar.md): the review of q_bar. The switch off = no names layer at all; a real
+# press ON a quiet name reaches the column under it (and a double press, and two tabs in one frame) and leaves ONE lit
+# name, the open page's; Reduce motion the same; the names rest between taps; a first-run save has its five names; the
+# Store taken out of the tree while it scrolls to a section goes on living (it was a script error: tools/dev/rv_q_scroll.gd). ====
+func _rv_q_bar_state(hub: Control) -> Array:
+	var dock := hub.get_node_or_null("NavDock") as NavDock
+	var lit: Array = []
+	var half := 0
+	var q: Array = dock.quiet_names() if dock != null else []
+	for i in q.size():
+		var k := float(q[i][2])
+		if k < 0.02:
+			lit.append(hub.NAV_TABS[i])
+		elif k < 0.98:
+			half += 1
+	return [q.size(), lit, half]
+
+func _rv_q_bar_press(hub: Control, tabs: Array, why: String) -> void:
+	for tab in tabs:
+		_phone_tap(root, (hub._nav_label(tab) as Label).get_global_rect().get_center())
+	for i in 20:
+		await process_frame
+	for i in 600:
+		if not bool(hub.get("_transitioning")):
+			break
+		await process_frame
+	for i in 70:
+		await process_frame
+	var s := _rv_q_bar_state(hub)
+	var open := String(hub.get("_current_view_name"))
+	_expect(tabs.has(open) and int(s[0]) == 5 and s[1] == [open] and int(s[2]) == 0, "rv_q_bar: %s: one lit name, the open page's (open %s, lit %s, half-way %d)" % [why, open, s[1], s[2]])
+
+func _check_rv_q_bar() -> void:
+	var f0 := fails
+	var keep := Progress.read()
+	var mo: Node = root.get_node("Motion")
+	var red0: bool = bool(mo.get("user_reduced"))
+	var on0: int = NavDock._names_on
+	var rich := {"stage_unlocked": 20, "selected_stage": 19, "coins": 500, "crystals": 50, "hints_on": false, "box_gift_day": Progress.today(), "box_patrol_day": Progress.today()}
+	# 1. the switch off: exactly the old bar (no layer, nothing to draw)
+	Progress.write(rich)
+	NavDock._names_on = 0
+	var hub: Control = (load("res://hub.tscn") as PackedScene).instantiate()
+	root.add_child(hub)
+	for i in 30:
+		await process_frame
+	var dock := hub.get_node_or_null("NavDock") as NavDock
+	_expect(dock != null and dock.get_node_or_null("Names") == null and dock.quiet_names().is_empty(), "rv_q_bar: the switch off: the dock holds no names layer")
+	hub.queue_free()
+	for i in 6:
+		await process_frame
+	NavDock._names_on = 1
+	# 2. real presses on the names
+	hub = (load("res://hub.tscn") as PackedScene).instantiate()
+	root.add_child(hub)
+	for i in 50:
+		await process_frame
+	dock = hub.get_node_or_null("NavDock") as NavDock
+	_expect(dock != null and dock.get_node_or_null("Names") != null, "rv_q_bar: the switch on: the names layer is there")
+	if dock != null and dock.get_node_or_null("Names") != null:
+		await _rv_q_bar_press(hub, ["NavStore"], "a press on the quiet name STORE")
+		await _rv_q_bar_press(hub, ["NavQuests", "NavQuests"], "a double press on QUESTS")
+		await _rv_q_bar_press(hub, ["NavGear", "NavModes"], "HEROES and MODES pressed in one frame")
+		mo.call("set_user_reduced", true)
+		await _rv_q_bar_press(hub, ["NavStore"], "Reduce motion, a press on STORE")
+		await _rv_q_bar_press(hub, ["NavBattle", "NavBattle"], "Reduce motion, a double press on BATTLE")
+		mo.call("set_user_reduced", red0)
+		# 3. between taps the names are not redrawn
+		var sig: PackedFloat32Array = dock.get("_names_sig")
+		var moved := 0
+		for i in 40:
+			await process_frame
+			moved += 1 if dock.get("_names_sig") != sig else 0
+		_expect(moved == 0 and sig.size() == 15, "rv_q_bar: at rest the names stand still (changed %d times in 40 frames)" % moved)
+	hub.queue_free()
+	for i in 6:
+		await process_frame
+	# 4. a first-run save: five names, one lit
+	Progress.write({"hints_on": false})
+	hub = (load("res://hub.tscn") as PackedScene).instantiate()
+	root.add_child(hub)
+	for i in 50:
+		await process_frame
+	if hub.get_node_or_null("NavDock") != null:
+		var s := _rv_q_bar_state(hub)
+		_expect(int(s[0]) == 5 and s[1] == ["NavBattle"], "rv_q_bar: a first-run save: five names, Battle's lit (%s)" % str(s))
+	hub.queue_free()
+	for i in 6:
+		await process_frame
+	# 5. the Store leaves the tree while a link scrolls it to a section, and comes back
+	Progress.write(rich)
+	root.set_meta("store_tab", 1)
+	var st: Control = (load("res://store.tscn") as PackedScene).instantiate()
+	root.add_child(st)
+	for i in 30:
+		await process_frame
+	var heads: Dictionary = st.get("_supply_heads")
+	_expect(not heads.is_empty(), "rv_q_bar: the Store's Supplies tab has sections to scroll to")
+	for gap in [0, 3]:
+		if heads.is_empty():
+			break
+		st.call("_scroll_to_section", String(heads.keys()[heads.size() - 1]), int(st.get("tab")))
+		for i in gap:
+			await process_frame
+		root.remove_child(st)
+		for i in 5:
+			await process_frame
+		root.add_child(st)
+		for i in 10:
+			await process_frame
+	_expect(is_instance_valid(st) and st.is_inside_tree(), "rv_q_bar: the Store left the tree in mid-scroll and came back whole")
+	var ssrc := FileAccess.get_file_as_string("res://store.gd")
+	var s0 := ssrc.find("func _scroll_to_section(")
+	var sbody := ssrc.substr(s0, ssrc.find("\nfunc ", s0 + 10) - s0)
+	_expect(sbody.count("await get_tree()") == 2 and sbody.count("if not is_inside_tree():") == 2, "rv_q_bar: both waits in the Store's scroll-to-section ask first whether the Store is still on screen")
+	st.queue_free()
+	for i in 6:
+		await process_frame
+	NavDock._names_on = on0
+	mo.call("set_user_reduced", red0)
+	Progress.write(keep)
+	print("rv_q_bar: checked (%d failures)" % [fails - f0])
+# ==== END RV_Q_BAR ====
