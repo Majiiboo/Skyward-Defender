@@ -453,10 +453,12 @@ static func weapon_style(item_id: String) -> Dictionary:
 		return {}
 	return WEAPON_STYLE.get(String(SETS[ITEMS[item_id].set].weapon), {})
 
-# WEAPON EVOLUTIONS (2026-11-10): a weapon changes SHAPE twice as it levels, at FORM_LEVELS. Form I
-# is the weapon as it was; II and III each change how it fires ("mods" are laid over the weapon's
-# row in battle WEAPONS, read by battle _weapon()). Lv.10 is the Common cap, Lv.20 the Rare cap, so
-# form III also asks for merged copies.
+# WEAPON EVOLUTIONS (2026-11-10): a weapon changes SHAPE twice as it levels. Form I is the weapon as it
+# was; II and III each change how it fires ("mods" are laid over the weapon's row in battle WEAPONS, read
+# by battle _weapon()). The levels are the levels its two shape chips are earned at (Chips.OWN_LEVEL: the
+# shapes are chips, weapon_form() reads them there so this never disagrees with the fight). DESIGN-DECISIONS
+# 10.g (10 Dec 2026) puts them at Lv.6 and Lv.14 (WeaponSteps.SHAPE_LEVELS; REVIEW-c1_weapon.md); they were
+# at 10 and 20, the Common and Rare caps (FORM_LEVELS: the old list, no longer read).
 const FORM_LEVELS := [1, 10, 20]
 const FORM_NAMES := ["I", "II", "III"]
 const WEAPON_FORMS := {
@@ -482,11 +484,9 @@ const WEAPON_FORMS := {
 
 # 1, 2 or 3 by the weapon's level
 static func weapon_form(lv: int) -> int:
-	var f := 1
-	for i in FORM_LEVELS.size():
-		if lv >= int(FORM_LEVELS[i]):
-			f = i + 1
-	return f
+	if lv >= int(Chips.OWN_LEVEL.shape3):
+		return 3
+	return 2 if lv >= int(Chips.OWN_LEVEL.shape2) else 1
 
 # what form `f` changes on weapon kind `wk` ({} for form I)
 static func form_mods(wk: String, f: int) -> Dictionary:
