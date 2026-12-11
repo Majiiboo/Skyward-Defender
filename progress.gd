@@ -290,9 +290,13 @@ static func daily_kind(m: Dictionary) -> String:
 #    the chance it had (slots / pool); the other single tasks share the slots that are left.
 #  - fewer kinds than slots in a bigger pool (no such pool today): one of every kind, then the kinds dealt least.
 static func deal_daily(d: Dictionary, day: int) -> Array:
+	return deal_from(daily_pool(d), day)
+
+# the deal itself, from a list of open tasks (apart so that a check can hand it lists no save has today)
+static func deal_from(pool_in: Array, day: int) -> Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = day * 7919
-	var pool := daily_pool(d)
+	var pool := pool_in.duplicate()
 	var ids: Array = []
 	if pool.size() <= DAILY_COUNT:   # (the old draw, call for call: such a day is dealt as it always was)
 		while ids.size() < DAILY_COUNT and not pool.is_empty():
@@ -329,24 +333,32 @@ static func deal_daily(d: Dictionary, day: int) -> Array:
 				picked.append(k3)
 	else:
 		picked = kinds.duplicate()
+	var dealt := {}            # kind -> how many of its tasks are in the day
 	for k4 in picked:
 		var ms: Array = members[k4]
 		var at_i := 0
 		if ms.size() > 1 and rng.randf() >= lean:
 			at_i = 1 + rng.randi() % (ms.size() - 1)
 		ids.append(ms.pop_at(at_i).id)
+		dealt[k4] = 1
 	while ids.size() < DAILY_COUNT:   # fewer kinds than slots: repeat as little as possible
-		var most := 0
+		# (review rv_c6_quests: the next task comes from the kind dealt LEAST so far that still has a task, so the
+		# repeats spread over the kinds; it used to come from the kind with the most tasks left, which piled them
+		# on one kind: three of one and one of another where two and two were possible)
+		var least := -1
 		for k5 in kinds:
-			most = maxi(most, Array(members[k5]).size())
-		if most == 0:
+			if not Array(members[k5]).is_empty() and (least < 0 or int(dealt.get(k5, 0)) < least):
+				least = int(dealt.get(k5, 0))
+		if least < 0:
 			break
 		var cand: Array = []
 		for k6 in kinds:
-			if Array(members[k6]).size() == most:   # (the kind with the most tasks left)
+			if not Array(members[k6]).is_empty() and int(dealt.get(k6, 0)) == least:
 				cand.append(k6)
-		var ms2: Array = members[cand[rng.randi() % cand.size()]]
+		var kc: String = cand[rng.randi() % cand.size()]
+		var ms2: Array = members[kc]
 		ids.append(ms2.pop_at(rng.randi() % ms2.size()).id)
+		dealt[kc] = int(dealt.get(kc, 0)) + 1
 	_d_shuffle(ids, rng)
 	return ids
 

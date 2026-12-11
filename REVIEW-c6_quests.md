@@ -116,3 +116,24 @@ pays a quarter to a half less (coins 360 -> 180 to 270). That is Rudy's call (qu
 3. "Shoot down 10 Divers" and "Destroy 15 Spitters" count as their own kinds (each has its own counter), so a day
    can still show "Destroy 120 enemies" with "Destroy 15 Spitters". Say so if those should count as Destroy tasks
    too (then only ten kinds are left for eight quests).
+
+## Review (second look, 10 Dec; full text in REVIEW-rv_c6_quests.md, branch review-c6_quests)
+
+Verdict: **good to merge.** No effect on difficulty: no fight number changed; a full day pays the same coins and
+crystals and 1 to 2 pilot XP less (under 1%).
+
+- The whole diff against main was read: only the draw changed. The task table, every reward, the count, the bonus,
+  the Keycard step and the weekly track are as on main; no locked file was touched.
+- The builder's 1,000-day figures came out the same to the digit when run again. Two corrections from a second
+  tool (tools/dev/rv_quests_deal.gd) that works by arithmetic as well as by dealing:
+  - rich save pilot XP is -0.43% (334.29 -> 332.86), not -0.3% / -0.1%;
+  - the rich save's crystal drop is not only luck: the old draw paid about 4.59 a day over 300,000 days where its
+    arithmetic says 4.57; the new one pays 4.57. About one crystal less in fifty days.
+- One fix: in the case no save has today (more than eight tasks but fewer than eight kinds) the extra tasks piled
+  onto one kind (three and one where two and two were possible); they now spread. `Progress.deal_from` was split
+  out so this case could be run; it is no longer "only reasoned about".
+- Tried: a fresh save, stage 5, stage 7, two shapes of old save with the Forge kept open, a save file with a dealt
+  day holding twins and a claim (kept, claimable, new rule the next day), a five-quest day from before 2 Dec, a
+  day dealt with the clock ahead. All good. Heroes and weapon levels are not read by the deal.
+- SMOKE OK with "rv_c6_quests:" checks. MODES OK: 78 of 78 (run alone in save folder rv_c6_quests).
+- Measured for question 3: a Destroy quest sits beside Divers or Spitters on about nine days in ten.

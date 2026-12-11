@@ -313,6 +313,7 @@ func _initialize() -> void:
 	# ---- end PN_HOME ----
 	_check_rv_pn_home()   # (the review of pn_home)
 	_check_c6_quests()   # the daily deal: no two tasks of one kind (decision 10.j, REVIEW-c6_quests.md)
+	_check_rv_c6_quests()   # (the review of c6_quests)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -19600,3 +19601,76 @@ func _check_c6_quests() -> void:
 	DevTools.on = dev0
 	print("c6_quests: checked (%d failures); rich day %.0f coins, %.2f crystals; lean %.2f" % [fails - f0, coins / days, crystals / days, float(ch.lean)])
 # ==== END C6_QUESTS ====
+
+# ==== RV_C6_QUESTS (the review of c6_quests, REVIEW-rv_c6_quests.md) ====
+func _check_rv_c6_quests() -> void:
+	var f0 := fails
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	# the table itself did not move: fourteen tasks, their goals and every reward
+	var coins := 0
+	var xp := 0
+	var cr := 0
+	var goals := 0
+	for m in Progress.DAILY_POOL:
+		coins += int(Dictionary(m.reward).get("coins", 0))
+		xp += int(Dictionary(m.reward).get("pilot_xp", 0))
+		cr += int(Dictionary(m.reward).get("crystals", 0))
+		goals += int(m.goal)
+	_expect(Progress.DAILY_POOL.size() == 14 and coins == 825 and xp == 585 and cr == 8 and goals == 886 and Progress.DAILY_NEW.size() == 6 and Progress.DAILY_NEW_UNTIL == 6,
+		"rv_c6_quests: the daily table is as it was (14 tasks, coins 825, XP 585, crystals 8, goals 886; six new-player tasks until stage 6), got %d %d %d %d %d" % [Progress.DAILY_POOL.size(), coins, xp, cr, goals])
+	# by arithmetic, not by luck: each task's chance times its reward gives the old day's coins and crystals
+	for sv: Dictionary in [{"stage_unlocked": 40, "unlocks_kept": [], "unlocks_v": Unlocks.TABLE_V}, {"stage_unlocked": 7, "unlocks_kept": [], "unlocks_v": Unlocks.TABLE_V}]:
+		var pool := Progress.daily_pool(sv)
+		var ch := Progress.daily_chances(pool)
+		var was := float(Progress.DAILY_COUNT) / float(pool.size())
+		var c_was := 0.0
+		var c_now := 0.0
+		var x_was := 0.0
+		var x_now := 0.0
+		var k_was := 0.0
+		var k_now := 0.0
+		for m in pool:
+			var rw: Dictionary = m.reward
+			var p := float(ch.kinds[String(m.stat)])
+			if String(m.stat) == "kills" or String(m.stat) == "stages":
+				p *= float(ch.lean) if int(rw.get("coins", 0)) >= 80 else 1.0 - float(ch.lean)
+			c_was += was * float(rw.get("coins", 0))
+			c_now += p * float(rw.get("coins", 0))
+			x_was += was * float(rw.get("pilot_xp", 0))
+			x_now += p * float(rw.get("pilot_xp", 0))
+			k_was += was * float(rw.get("crystals", 0))
+			k_now += p * float(rw.get("crystals", 0))
+		_expect(absf(c_now - c_was) < 0.01 and absf(k_now - k_was) < 0.0001 and x_now <= x_was and x_now > x_was * 0.99,
+			"rv_c6_quests: stage %d, a full day by arithmetic: coins %.2f (was %.2f), crystals %.3f (was %.3f), pilot XP %.2f (was %.2f: under 1%% lower)" % [int(sv.stage_unlocked), c_now, c_was, k_now, k_was, x_now, x_was])
+		_expect(Progress.deal_from(pool, 20800) == Progress.deal_daily(sv, 20800), "rv_c6_quests: deal_from deals what deal_daily deals")
+	# a list no save has today: 11 tasks in 6 kinds (5 + 2 + four singles). Eight quests, every kind in, no kind
+	# more than twice (the repeats spread; before the review one kind came three times)
+	var odd: Array = []
+	for i in 5:
+		odd.append({"id": "a%d" % i, "stat": "A", "goal": 1, "reward": {"coins": 10 * (i + 1)}})
+	odd.append({"id": "b0", "stat": "B", "goal": 1, "reward": {"coins": 30}})
+	odd.append({"id": "b1", "stat": "B", "goal": 1, "reward": {"coins": 60}})
+	for i in 4:
+		odd.append({"id": "s%d" % i, "stat": "S%d" % i, "goal": 1, "reward": {"coins": 50}})
+	var worst := 0
+	var short := 0
+	for day in 300:
+		var ids := Progress.deal_from(odd, 20000 + day)
+		var cnt := {}
+		var seen := {}
+		for id in ids:
+			seen[id] = true
+			for m in odd:
+				if m.id == id:
+					cnt[m.stat] = int(cnt.get(m.stat, 0)) + 1
+		if ids.size() != Progress.DAILY_COUNT or seen.size() != ids.size() or cnt.size() != 6:
+			short += 1
+		for k in cnt:
+			worst = maxi(worst, int(cnt[k]))
+	_expect(short == 0 and worst == 2, "rv_c6_quests: fewer kinds than slots: eight different tasks, every kind in, at most two of a kind (most %d, bad days %d)" % [worst, short])
+	_expect(FileAccess.get_file_as_string("res://tools/dev/rv_quests_deal.gd").contains("use_custom_user_dir"),
+		"rv_c6_quests: tools/dev/rv_quests_deal.gd stops without an override.cfg of its own save folder")
+	DevTools.on = dev0
+	print("rv_c6_quests: checked (%d failures)" % [fails - f0])
+# ==== END RV_C6_QUESTS ====
