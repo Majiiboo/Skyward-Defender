@@ -53,6 +53,8 @@ func _ready() -> void:
 	MenuBackdrop.add_to(self)   # the living planet wallpaper behind the page
 	# a Quests "Go" button can ask for a tab (0 Pilot, 1 Turrets, 2 Drone, 3 Workshop)
 	_deep_page = get_tree().root.has_meta("gear_page") or get_tree().root.has_meta("gear_hero")
+	if UIKit.take_return(self, "heroes"):   # (w2_polish 1: Back from the Lab or the Star Chart: the tab it asks for, where it was left)
+		_deep_page = false
 	if get_tree().root.has_meta("gear_page"):
 		_start_page = int(get_tree().root.get_meta("gear_page"))
 		get_tree().root.remove_meta("gear_page")

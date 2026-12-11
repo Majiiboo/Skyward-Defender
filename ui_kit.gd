@@ -1747,6 +1747,25 @@ static func count_to(l: Label, to: int, fmt: String = "", from: int = -1) -> voi
 # Change to another screen through the Flow node (a veil closes, the screen swaps under it, the veil opens).
 # GO TO ONE OF HOME'S TABS (Rudy 2026-12-02: after the Forge, Back left him on a Heroes page with no bottom bar):
 # from a page inside Home the tab changes in place; from any other scene Home is opened on that tab.
+# (w2_polish 1) BACK KEEPS YOUR PLACE. A page that sends the player to a sub-page it expects him back from (Heroes >
+# Base > the Lab, Heroes > the Star Chart, Store > the Season Pass or the Recruit platform) marks the return for
+# itself: `page` = "heroes" / "store" / ... When it is built again and the mark is its own, it is a RETURN, not a
+# link: its lists come back where they were (KineticScroll.remember) instead of opening at the top of the tab the
+# link asks for. The mark is taken (removed) by the first page that asks, whoever it is, so it never lingers.
+const RETURN_META := "page_return"
+static func mark_return(from: Node, page: String) -> void:
+	var tree: SceneTree = from.get_tree() if from != null and from.is_inside_tree() else (Engine.get_main_loop() as SceneTree)
+	if tree != null:
+		tree.root.set_meta(RETURN_META, page)
+
+static func take_return(from: Node, page: String) -> bool:
+	var tree: SceneTree = from.get_tree() if from != null and from.is_inside_tree() else (Engine.get_main_loop() as SceneTree)
+	if tree == null or not tree.root.has_meta(RETURN_META):
+		return false
+	var mine := String(tree.root.get_meta(RETURN_META)) == page
+	tree.root.remove_meta(RETURN_META)
+	return mine
+
 static func to_tab(from: Node, tab: String) -> void:
 	var n: Node = from
 	while n != null:
@@ -1881,6 +1900,16 @@ const CARD_SHADOW := preload("res://ui/shadow_card.png")
 const CARD_SHADOW_A := 0.6
 const CARD_SHADOW_PAD := Vector4(38, 34, 38, 46)   # left, top, right, bottom: how far the picture reaches out of the card
 
+# (w2_polish item 4) a sheet that came up BY ITSELF (Home's daily gift box) can be made deaf for its first moment:
+# a tap that was already on its way (a bar tap in the very instant the box appears) neither closes it nor presses its
+# buttons. Set with deafen(layer); sheet_frame's tap outside / Back and sheet's buttons ask deaf().
+const DEAF_MS := 250
+static func deafen(layer: Control, ms: int = DEAF_MS) -> void:
+	layer.set_meta("deaf_until", Time.get_ticks_msec() + ms)
+
+static func deaf(layer: Control) -> bool:
+	return is_instance_valid(layer) and int(layer.get_meta("deaf_until", 0)) > Time.get_ticks_msec()
+
 # the bare frame: dim + rising sheet + scrolling body + pinned foot. -> {layer, body, foot, close}
 static func sheet_frame(host: Control, on_close: Callable = Callable(), accent: Color = SURF_NONE, o: Dictionary = {}) -> Dictionary:
 	# o (phase 4: every drawer of the game on this one frame): "name" (default "KitSheet"), "z" (20), "dim" (the dim's
@@ -1898,7 +1927,7 @@ static func sheet_frame(host: Control, on_close: Callable = Callable(), accent: 
 	# a dismissal (a tap outside, Back, a pull down): on_close runs once, when the drawer has gone (sheet_drag.gd: a
 	# drawer sent away can be caught again on its way out, and then on_close does not run)
 	var closer := func():
-		if not is_instance_valid(layer) or layer.has_meta("closing") or locked:
+		if not is_instance_valid(layer) or layer.has_meta("closing") or locked or UIKit.deaf(layer):
 			return
 		layer.set_meta("dismissed", true)
 		if on_close.is_valid():
@@ -2153,7 +2182,7 @@ static func sheet(host: Control, o: Dictionary) -> Dictionary:
 		b.custom_minimum_size = Vector2(0, 54 if gold else 44)
 		var fn: Callable = spec[1]
 		b.pressed.connect(func():
-			if not is_instance_valid(layer) or layer.has_meta("closing"):
+			if not is_instance_valid(layer) or layer.has_meta("closing") or UIKit.deaf(layer):
 				return   # the sheet is already leaving: a second tap does not run it again (a double tap paid a refill twice)
 			if not keep:
 				UIKit.close_sheet(layer)

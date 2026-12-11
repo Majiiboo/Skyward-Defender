@@ -73,6 +73,19 @@ var _lit_u := 1.0
 var _fresh: Array = []            # nodes that just opened (they fade in with _lit_u)
 var _timer: Timer
 var _back_to := "res://hub.tscn"
+var _from_heroes := false   # (w2_polish 1) opened from Heroes > Base: Back returns to that tab where it was left
+
+func _go_back() -> void:
+	if _from_heroes:
+		UIKit.mark_return(self, "heroes")
+		if not get_tree().root.has_meta("hub_tab"):
+			get_tree().root.set_meta("hub_tab", "NavGear")
+			get_tree().root.set_meta("gear_page", 1)
+	UIKit.go(self, _back_to)
+
+# the phone's Back (app_guard.gd): a sheet first (AppGuard), then the same way as the Back button
+func phone_back() -> void:
+	_go_back()
 # the top
 var _coin_l: Label
 var _chip: Button                 # the timer chip
@@ -124,6 +137,7 @@ func _ready() -> void:
 	if tr.has_meta("lab_back"):   # opened from another page (Heroes > Base): Back returns there
 		_back_to = String(tr.get_meta("lab_back"))
 		tr.remove_meta("lab_back")
+	_from_heroes = tr.has_meta("hub_tab") and String(tr.get_meta("hub_tab")) == "NavGear"
 	d = Progress.read()
 	_r = Research.read(d)
 	_font = get_theme_default_font()
@@ -215,7 +229,7 @@ func _top() -> Control:
 	v.add_child(top)
 	var back := UIKit.ghost_button("Back")
 	back.custom_minimum_size = UIKit.BACK_SIZE
-	back.pressed.connect(func(): UIKit.go(self, _back_to))
+	back.pressed.connect(_go_back)
 	top.add_child(back)
 	var ttl := UIKit.title("RESEARCH LAB", 20, UIKit.TEXT)
 	ttl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -952,11 +966,14 @@ func _bonus_sheet() -> void:
 	layer.name = "BonusSheet"
 	var v: VBoxContainer = fr.body
 	v.add_theme_constant_override("separation", 6)
-	UIKit.sheet_head(v, {"title": "All bonuses", "pic": Research.lab_pic(), "pic_px": 48, "pic_col": UIKit.CYAN, "sub": "The Lab and the Star Chart add up."})
+	UIKit.sheet_head(v, {"title": "All bonuses", "pic": Research.lab_pic(), "pic_px": 48, "pic_col": UIKit.CYAN, "sub": "Where %s's power comes from" % String(Heroes.ROSTER[Heroes.selected(Heroes.read(d))].name)})
+	v.add_child(TabKit.ledger_view(d))   # (w2_polish 5: every source in one place, then the Lab and the Chart in detail)
+	v.add_child(UIKit.title("LAB AND STAR CHART", 12, UIKit.SOFT))
 	var lab := Research.bonus(d)
 	var chart := Talents.totals(d)
 	var head := _bonus_row("", "LAB", "CHART", "TOTAL", null, true)
 	v.add_child(head)
+	var n_before := v.get_child_count()
 	for row in BONUS_ROWS:
 		var lv: float = float(lab.get(String(row[1]), 0.0)) if String(row[1]) != "" else -1.0
 		var cv: float = float(chart.get(String(row[2]), 0.0)) if String(row[2]) != "" else -1.0
@@ -971,8 +988,9 @@ func _bonus_sheet() -> void:
 			var kl := UIKit.label("%s: %s" % [Research.node_name(String(k)), Research.node_text(String(k))], 12, UIKit.TEXT)
 			kl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			v.add_child(kl)
-	if v.get_child_count() <= 2:
-		v.add_child(UIKit.label("Nothing yet: research a node.", 13, UIKit.SOFT))
+	if v.get_child_count() <= n_before:
+		head.visible = false   # (no LAB / CHART / TOTAL heads over an empty table)
+		v.add_child(UIKit.label("Nothing yet: research a node or chart a star.", 13, UIKit.SOFT))
 	var x := UIKit.ghost_button("Close", 13)
 	x.custom_minimum_size = Vector2(0, 40)
 	x.pressed.connect(func(): UIKit.close_sheet(layer))
