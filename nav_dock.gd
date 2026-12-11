@@ -127,6 +127,7 @@ func setup(bar: Control) -> void:
 			_mat.set_shader_parameter("mark", M_MARK)
 		else:
 			_mat.set_shader_parameter("bowl_style", bowl())
+	_names_setup()
 	_follow_bar()
 
 func snap_to_tab(tab: Control, _edge: int) -> void:
@@ -235,6 +236,7 @@ func _process(delta: float) -> void:
 			notch_x = x
 	if _mat != null:
 		_update_crystal(delta)
+	_names_follow()
 
 func _follow_bar() -> void:
 	if _bar == null:
@@ -265,3 +267,87 @@ func _draw() -> void:
 	var fb := Rect2(0.0, bump_h, size.x, size.y - bump_h)
 	draw_rect(fb, Color(UIKit.T_BG.lerp(UIKit.T_PANEL, 0.5), 0.98))
 	draw_line(Vector2(0.0, bump_h), Vector2(size.x, bump_h), UIKit.T_BORDER, 1.0)
+
+# ---- EVERY TAB'S NAME (q_bar, 10 Dec; PREMIUM-PLAN B row 6, Luna: "lit only on the selected one") --------------
+# Before: only the open tab showed its name (hub.gd NAV_NAME_OPEN_ONLY fades the other four labels out), so four of
+# the five bar buttons were a picture to guess at. Now the dock writes the name of every tab that is NOT open, quiet:
+# Inter 600, NAME_PX, the secondary text token at NAME_K. It reads hub.gd's own labels (their words, their place) and
+# shows each quiet name by exactly as much as hub.gd has faded its lit one out, so the two trade places on a tap and
+# nothing here moves by itself (Reduce motion: hub.gd's fade is the only motion, and it follows the house rule).
+# The names stand in the label row the bar always kept free: no icon moves or shrinks, no touch area changes.
+# NAMES_ALL false (or NAV_NAMES=0 in the environment, for captures) = as it was: the open tab's name only.
+const NAMES_ALL := true
+const NAME_PX := 11             # (the house floor for a phone: nothing under 11; the lit name is Oxanium 12)
+const NAME_K := 0.86            # the quiet strength: this much of T_TEXT2 (the lit name is T_TEXT)
+const NAME_DY := -2.0           # Inter sits lower in its line than Oxanium: the quiet and the lit names share one foot line
+const NAME_ROW := "NavVBox/NavLabelRow"
+
+static var _names_on := -1
+static var _name_font: Font = null
+
+static func names_all() -> bool:
+	if _names_on < 0:
+		if OS.has_environment("NAV_NAMES"):
+			_names_on = 0 if OS.get_environment("NAV_NAMES") == "0" else 1
+		else:
+			_names_on = 1 if NAMES_ALL else 0
+	return _names_on == 1
+
+class NameRow extends Control:
+	var dock: NavDock
+	func _draw() -> void:
+		if dock != null:
+			dock._draw_names(self)
+
+var _names: NameRow
+var _names_sig := PackedFloat32Array()
+
+func _names_setup() -> void:
+	if not UIKit.CLEAN or not names_all() or _names != null:
+		return
+	if _name_font == null:
+		_name_font = load("res://fonts/inter_text.tres")
+	_names = NameRow.new()
+	_names.name = "Names"
+	_names.dock = self
+	_names.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_names.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(_names)
+
+# the quiet names to draw now: [text, centre (in the dock's own units), strength 0..1] for each tab
+func quiet_names() -> Array:
+	var out: Array = []
+	var row: Node = _bar.get_node_or_null(NAME_ROW) if _bar != null else null
+	if row == null or _names == null:
+		return out
+	for c in row.get_children():
+		var l := c as Label
+		if l == null or l.text == "" or not l.is_visible_in_tree():
+			continue
+		out.append([l.text, l.get_global_rect().get_center() - global_position, clampf(1.0 - l.modulate.a, 0.0, 1.0)])
+	return out
+
+# redrawn only when a name's place or strength changed (Battery saver: the bar rests between taps)
+func _names_follow() -> void:
+	if _names == null:
+		return
+	var sig := PackedFloat32Array()
+	for q in quiet_names():
+		var at: Vector2 = q[1]
+		sig.append(at.x)
+		sig.append(at.y)
+		sig.append(float(q[2]))
+	if sig != _names_sig:
+		_names_sig = sig
+		_names.queue_redraw()
+
+func _draw_names(ci: CanvasItem) -> void:
+	for q in quiet_names():
+		var k: float = float(q[2]) * NAME_K
+		if k <= 0.01:
+			continue
+		var txt: String = q[0]
+		var at: Vector2 = q[1]
+		var w := _name_font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1.0, NAME_PX).x
+		var base := at.y + NAME_DY + (_name_font.get_ascent(NAME_PX) - _name_font.get_descent(NAME_PX)) * 0.5
+		ci.draw_string(_name_font, Vector2(at.x - w * 0.5, base).round(), txt, HORIZONTAL_ALIGNMENT_LEFT, -1.0, NAME_PX, Color(UIKit.T_TEXT2, k))

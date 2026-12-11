@@ -2080,6 +2080,8 @@ func _scroll_to_section(key: String, on: int = T_SUPPLIES) -> void:
 	if h == null or ks == null:
 		return
 	for i in 3:   # (the page sorts its rows first)
+		if not is_inside_tree():   # (q_bar, 10 Dec: the Store was left meanwhile; get_tree() is null then and the await was a script error)
+			return
 		await get_tree().process_frame
 	if is_instance_valid(h) and is_instance_valid(ks):
 		ks.scroll_to(maxf(h.position.y - 4.0, 0.0), false)
@@ -2091,6 +2093,8 @@ func _scroll_to_section(key: String, on: int = T_SUPPLIES) -> void:
 	var still := 0
 	var t0 := Time.get_ticks_msec()
 	for i in 240:
+		if not is_inside_tree():
+			return
 		await get_tree().process_frame
 		if not is_instance_valid(h) or not is_instance_valid(ks) or ks.is_catching() or tab != on:
 			return

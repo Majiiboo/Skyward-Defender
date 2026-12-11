@@ -48,7 +48,7 @@ func _frames(n: int) -> void:
 
 func _clear_popups() -> void:
 	for i in 3:
-		for nm in ["Moment", "WhatsNew", "Welcome"]:
+		for nm in ["Moment", "WhatsNew", "Welcome", "GiftBox", "PatrolBox"]:
 			var pop := _hub.get_node_or_null(nm)
 			if pop != null:
 				pop.free()
@@ -154,6 +154,11 @@ func _run() -> void:
 	if _want("first"):
 		await _first()
 	await _home()
+	# (q_bar, 10 Dec) HOME'S NEW-DAY GIFT BOX comes 1.5 s after Home shows (hub.gd BOX_WAIT, pn_home): exactly the frame
+	# of the first bar tap below, so that one tap closed the box instead of opening Heroes ("bar, at its centre: lost
+	# 1 of 7" in most runs; the box shows once a day, so never again in the run). The box has its turn, then it goes.
+	await _frames(45)
+	await _clear_popups()
 	if _want("bar"):
 		await _bar()
 	if _want("soon"):
@@ -219,6 +224,11 @@ func _bar() -> void:
 			n += 1
 			if String(_hub.get("_current_view_name")) != tab:
 				l += 1
+				var hov := root.gui_get_hovered_control()
+				var kids: Array = []
+				for c in _hub.get_children():
+					kids.append(c.name)
+				print("  BAR: %s at its %s: lost (open: '%s', transitioning %s, under the thumb: %s, Home holds %s)" % [tab, sp, _hub.get("_current_view_name"), _hub.get("_transitioning"), _hub.get_path_to(hov) if hov != null else NodePath("nothing"), kids])
 		lost += l
 		print("  bar, tapped at its %-10s lost %d of 7" % [sp, l])
 	_count("BAR (5 spots a button)", lost, n)
@@ -332,6 +342,20 @@ func _page_buttons() -> Array:
 			out.append(b)
 	return out
 
+var _skipped := {}
+
+# does a thumb at the button's centre land on the button itself? (the engine's own answer: the control under the pointer)
+func _on_top(b: Button) -> bool:
+	if b.mouse_filter == Control.MOUSE_FILTER_IGNORE:
+		return false
+	var m := InputEventMouseMotion.new()
+	m.position = root.get_final_transform() * b.get_global_rect().get_center()
+	m.global_position = m.position
+	Input.parse_input_event(m)
+	await process_frame
+	await process_frame
+	return is_instance_valid(b) and root.gui_get_hovered_control() == b
+
 # INPAGE: an ordinary button inside sliding pages, tapped with a thumb that slides sideways (the page is opened afresh
 # for every tap: the button may open something)
 func _inpage() -> void:
@@ -347,7 +371,25 @@ func _inpage() -> void:
 				var bs := _page_buttons()
 				if bs.is_empty():
 					break
-				var b := bs[(j * 5) % bs.size()] as Button
+				# (q_bar, 10 Dec) only a button the thumb really lands on: a day cell of the gifts card lets the tap through
+				# to its card on purpose (mouse_filter IGNORE), and a wide offer card carries its own button over its
+				# centre. The 11-15 "lost" taps of every run were those, at every slide distance: the tap went to the
+				# control on top, as it does under a thumb.
+				var b: Button = null
+				for k in bs.size():
+					var cand := bs[((j * 5) + k) % bs.size()] as Button
+					if await _on_top(cand):
+						b = cand
+						break
+					if not is_instance_valid(cand):
+						continue
+					var key := "%s %s %s" % [tab, cand.name if not String(cand.name).begins_with("@") else StringName("(unnamed)"), cand.get_global_rect().size]
+					if not _skipped.has(key):
+						_skipped[key] = true
+						var hov := root.gui_get_hovered_control()
+						print("  (not a tap target: %s: %s)" % [key, "it lets the tap through to what holds it" if cand.mouse_filter == Control.MOUSE_FILTER_IGNORE else "its centre is under %s '%s'" % [hov.get_class() if hov != null else "nothing", (hov as Button).text.left(16) if hov is Button else ""]])
+				if b == null:
+					break
 				var what := "'%s' %s" % [b.text.left(16), b.get_global_rect().size]
 				n += 1
 				if not await _tap_btn(b, sl):
