@@ -9,7 +9,7 @@ extends SceneTree
 # WC_REDUCED=1 (the game's own Reduce motion on), WC_ONLY (comma list of sequence names).
 # Output: captures_review/w1_motion/<save>_<sequence>_<tag>.png
 
-const OUT := "res://captures_review/w1_motion/"
+var OUT := "res://captures_review/w1_motion/"
 var _hub: Node = null
 var _tag := "after"
 var _sv := "rich"
@@ -20,6 +20,8 @@ func _initialize() -> void:
 		push_error("w1_motion_cap.gd: no override.cfg with a custom user dir")
 		quit(1)
 		return
+	if OS.get_environment("WC_OUT") != "":
+		OUT = "res://captures_review/%s/" % OS.get_environment("WC_OUT")   # (review: another folder)
 	_tag = OS.get_environment("WC_TAG") if OS.get_environment("WC_TAG") != "" else "after"
 	_only = OS.get_environment("WC_ONLY").split(",", false)
 	var sv := OS.get_environment("WC_SAVE")
@@ -202,6 +204,16 @@ func _run() -> void:
 		await _strip("flow_settings", func() -> void: flow.call("go", "res://settings.tscn"), [2, 5, 8, 11, 14, 18, 24, 36])
 		await _settle(40)
 		await _strip("flow_settings_back", func() -> void: flow.call("go", "res://hub.tscn"), [2, 5, 8, 11, 14, 18, 24, 36])
+		await _settle(40)
+	if _only.has("fight"):   # (review: only when asked by name) Home into a fight and back: the same Flow, the biggest change of picture
+		var flow2 := root.get_node("Flow")
+		await _strip("flow_fight", func() -> void: flow2.call("go", "res://battle.tscn"), [2, 12, 18, 24, 34, 48, 62, 80])
+		for i in 600:   # (the first fight of a run takes over a second to load: wait until Flow is done)
+			if not bool(flow2.get("busy")):
+				break
+			await process_frame
+		await _settle(40)
+		await _strip("flow_fight_back", func() -> void: flow2.call("go", "res://hub.tscn"), [2, 4, 6, 8, 10, 12, 16, 30])
 		await _settle(40)
 	print("W1 CAPTURES DONE")
 	quit(0)

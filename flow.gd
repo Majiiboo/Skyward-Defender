@@ -13,6 +13,8 @@ extends Node
 #      BACK (to Home): the old page leaves to the RIGHT, and what comes back comes from the LEFT.
 # Reduce motion: the same without the steps (the one short fade). Battery saver: the old navy veil (no snapshot to
 # read back), on the same tokens. SNAPSHOT = false brings the veil back everywhere.
+# A screen that takes longer than T_OPEN to load (the first fight of a session) gets the veil too: the still picture
+# fades to it instead of standing there like a page that stopped answering (the review of this pass, see go()).
 # Input is swallowed while the screen is being swapped, so a double tap cannot start two changes; once the new page
 # is built it takes touches at once, while the old picture is still leaving.
 # Without a window (tests, the balance player) the change is immediate.
@@ -90,8 +92,27 @@ func go(path: String) -> void:
 		var tw := create_tween()   # (a fade is cheap: the veil fades in battery saver too, it never cuts)
 		MT.eased(tw.tween_property(_veil, "color:a", 1.0, MT.T_CLOSE), MT.EXIT)
 		await tw.finished
+	# (review of w1_motion) A SLOW LOAD GETS THE CURTAIN. The still picture looks like a live page that has stopped
+	# answering; the first fight of a session takes over a second to load (1.3 s measured on the PC,
+	# tools/dev/rv_w1_motion_wait.gd; longer on a phone). When the next screen is not ready after T_OPEN, the picture
+	# fades away (T_CLOSE) to the navy veil that stands behind it, as before this pass: the tap was seen to be taken,
+	# and the new screen then opens from the veil. Quick changes (every menu page once read) never get this far.
+	var t0 := Time.get_ticks_msec()
+	var curtain := false
+	var curtain_tw: Tween = null
 	while ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		if tex != null and not curtain and Time.get_ticks_msec() - t0 > int(MT.T_OPEN * 1000.0):
+			curtain = true
+			_veil.color.a = 1.0
+			_veil.mouse_filter = Control.MOUSE_FILTER_STOP
+			_veil.visible = true
+			curtain_tw = UIKit.mo().fade_to(_shot, 0.0, MT.T_CLOSE)   # (the exit ease; null when it was simply set)
 		await tree.process_frame
+	if curtain:
+		if curtain_tw != null and curtain_tw.is_valid():
+			curtain_tw.kill()
+		_shot_off()
+		tex = null   # (from here on it is the veil's change: the page rises in as the veil opens)
 	var packed = ResourceLoader.load_threaded_get(path) if ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_LOADED else null
 	UIKit.page_dir = dir if tex != null else 0   # (the new page's UIKit.enter reads it as it is built)
 	if packed is PackedScene:

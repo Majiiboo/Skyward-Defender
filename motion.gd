@@ -457,7 +457,7 @@ func tween(obj: Object, prop: String, target: Variant, secs: float, kind: int = 
 	_springs.erase(_key(obj, prop))
 	var tw := (obj as Node).create_tween()
 	if delay > 0.0:
-		tw.tween_interval(0.0 if reduced else delay)
+		tw.tween_interval(delay)   # (review: the wait is kept under Reduce motion: it is timing, not movement; "TAP TO CONTINUE" was there before the prizes)
 	eased(tw.tween_property(obj, prop, target, minf(secs, T_REDUCED) if reduced else secs), kind)
 	hold(tw)
 	return tw

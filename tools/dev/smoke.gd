@@ -313,6 +313,7 @@ func _initialize() -> void:
 	# ---- end PN_HOME ----
 	_check_rv_pn_home()   # (the review of pn_home)
 	_check_w1_motion()   # (w1_motion: the one motion token set and the reward moments, REVIEW-w1_motion.md)
+	_check_rv_w1_motion()   # (the review of w1_motion: REVIEW-rv_w1_motion.md)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -19647,3 +19648,68 @@ func _check_w1_motion() -> void:
 		"w1_motion: the menu probe checks Home's FIGHT press, the Heroes strips and the pop-ups, and says when a row has gone stale")
 	print("w1_motion: checked (%d failures)" % [fails - f0])
 # ==== END W1_MOTION ====
+
+# ==== RV_W1_MOTION (the review of w1_motion, REVIEW-rv_w1_motion.md) ====
+func _check_rv_w1_motion() -> void:
+	var f0 := fails
+	# the named hooks make no sound: nothing new is heard until the sound pass makes them
+	var heard: Array = []
+	for nm in ["page_back", "page_open", "toggle", "coin_land", "toast", "collect", "moment_land", "moment_close", "bar_change", "sheet_open", "sheet_close", "tab_settle"]:
+		if Sfx.DEFS.has(nm) or Sfx.ALIAS.has(nm):
+			heard.append(nm)
+	_expect(heard.is_empty(), "rv_w1_motion: the named sound hooks of the motion pass are silent (no new sound: %s)" % str(heard))
+	# a wait is kept under Reduce motion (it is timing, not movement)
+	var msrc := FileAccess.get_file_as_string("res://motion.gd")
+	_expect(not msrc.contains("0.0 if reduced else delay"), "rv_w1_motion: Motion.tween keeps its wait under Reduce motion (TAP TO CONTINUE comes after the prizes)")
+	# the reward card shows every prize it was given, each once, with its own amount (the sort loses and doubles nothing)
+	var host := Control.new()
+	host.size = Vector2(480, 960)
+	root.add_child(host)
+	var given := {"items": [{"k": "herocore", "n": 1, "rarity": "epic"}, {"k": "coins", "n": 500, "rarity": "common"}, {"k": "crystals", "n": 20, "rarity": "rare"},
+		{"k": "alloy", "n": 3, "rarity": "common"}, {"k": "cell", "n": 2, "rarity": "uncommon"}]}
+	var closed := [0]
+	var card := Rewards.card(host, "TEST", given, {"save": {"coins": 1}, "on_close": func() -> void: closed[0] += 1})
+	var amounts: Array = []
+	for l in card.find_children("Amount", "Label", true, false):
+		amounts.append(String((l as Label).text))
+	var want := ["x500", "x3", "x2", "x20", "x1"]
+	var all_there := amounts.size() == want.size()
+	for w in want:
+		if amounts.count(w) != 1:
+			all_there = false
+	_expect(all_there, "rv_w1_motion: the reward card shows each prize once with its amount (%s)" % str(amounts))
+	card.free()
+	_expect(closed[0] == 0, "rv_w1_motion: a reward card that is thrown away runs no claim of its own")
+	# a pod's COLLECT is taken once, however often it is pressed
+	var pod: Node = ChestReveal.show(host, "u", {"coins": 100, "alloy": 2}, Callable(), {"paid": "free"})
+	var opening: Node = pod if pod.has_method("_close") else null
+	if opening == null:
+		for ch in pod.find_children("*", "", true, false):
+			if ch.has_method("_close"):
+				opening = ch
+	_expect(opening != null, "rv_w1_motion: the pod opening is there to be closed")
+	if opening != null:
+		opening.call("_close", false)
+		opening.call("_close", false)
+		_expect(bool(opening.get("closing")), "rv_w1_motion: COLLECT pressed twice closes the pod once (the second press is refused)")
+	if is_instance_valid(pod):
+		pod.free()
+	host.free()
+	# a screen that is slow to load gets the veil, not a still picture that looks like a page that stopped answering
+	var fsrc := FileAccess.get_file_as_string("res://flow.gd")
+	_expect(fsrc.contains("Time.get_ticks_msec() - t0 > int(MT.T_OPEN * 1000.0)") and fsrc.contains("tex = null   # (from here on it is the veil's change"),
+		"rv_w1_motion: Flow fades the still picture to the veil when the next screen takes longer than T_OPEN to load (the first fight)")
+	var ksrc := FileAccess.get_file_as_string("res://ui_kit.gd")
+	_expect(ksrc.contains("if b.has_meta(\"sheen\") or Perf.lite() or (mo() != null and mo().reduced)"), "rv_w1_motion: no sweeping band on a gold button under Reduce motion")
+	# ui_kit.gd: the helpers other pages call are all still there under their names
+	var names: Array = []
+	for m in (load("res://ui_kit.gd") as GDScript).get_script_method_list():
+		names.append(String(m.name))
+	var gone: Array = []
+	for nm in ["press_depth", "reveal", "reveal_under", "fade_rows", "slide_in", "slide_under", "swap_in", "pulse", "cross_fade", "enter", "leave", "count_up", "fly_reward",
+		"wallet", "wallet_roll", "amount", "pop_new", "toast", "close_sheet", "glide_bar", "back_out", "sheet_head", "dialog_close", "go"]:
+		if not names.has(nm):
+			gone.append(nm)
+	_expect(gone.is_empty(), "rv_w1_motion: no shared helper of ui_kit.gd was renamed or removed (%s)" % str(gone))
+	print("rv_w1_motion: checked (%d failures)" % [fails - f0])
+# ==== END RV_W1_MOTION ====

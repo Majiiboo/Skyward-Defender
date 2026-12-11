@@ -752,7 +752,7 @@ static func clear(box: Node) -> void:
 # A light sweep across a gold button every few seconds (dev145): a thin bright band
 # slides over it, clipped to the button, so the main action catches the eye.
 static func sheen(b: Button) -> void:
-	if b.has_meta("sheen") or Perf.lite():
+	if b.has_meta("sheen") or Perf.lite() or (mo() != null and mo().reduced):   # (review of w1_motion: no sweeping band under Reduce motion either)
 		return
 	b.set_meta("sheen", true)
 	b.clip_contents = true

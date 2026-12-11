@@ -324,3 +324,30 @@ is that old and new lose the same taps:
 
 None. Nothing here needs a new painting. (The ring of light behind the unlock picture and the colour burst behind
 the reward card are drawn light, like the rays they sit with, not art.)
+
+## Review (independent, 10 Dec; branch review-w1_motion; the full write-up is REVIEW-rv_w1_motion.md)
+
+Verdict: good to merge.
+
+- Read the whole diff against main. The locked files (battle.gd, hub.gd, base.gd, base_tab.gd, unlocks.gd) are
+  untouched; no data table is touched; no helper of ui_kit.gd was renamed or removed (141 on main, the same 141
+  here plus 9 new).
+- Paid and granted, old code against new code on a test save in a real window (tools/dev/rv_w1_motion_pay.gd:
+  quest claims one by one and CLAIM ALL, the daily gift, a level bought with coins; rich save, early save, Reduce
+  motion): identical line for line. A pod's COLLECT, a reward card and an unlock moment's gold button, each
+  pressed twice: each ran its callback once.
+- Frame times (menu_probe) and lost taps (tap_storm) run again, old and new back to back: the same. tap_storm
+  loses 15 of 219 on main and the same 15 here; I did not see the extra bar tap or the hub.gd error the builder
+  saw once.
+- My own before / after strips of every changed motion (rich and early save, 480 and 864 wide, Reduce motion) are
+  in captures_review/rv_w1_motion/; each was looked at. Card, moment, page change, COLLECT, the counted coin total
+  and the small claim are each clearly better; drawer, toast and the bottom bar look as before.
+- One real fault fixed: going into the first fight of a session, the still picture of Home stood frozen for the
+  whole load (1.3 s on the PC). Flow now fades it to the navy veil when the next screen is not ready after 0.2 s,
+  as main did; quick page changes keep the cross-over.
+- Also fixed: under Reduce motion "TAP TO CONTINUE" stood on a reward card before its prizes (the shared helper
+  dropped every wait; it keeps it now), and the bright band still swept over gold buttons (off under Reduce motion).
+- Added: 9 `rv_w1_motion:` smoke checks; two small tools (rv_w1_motion_pay.gd, rv_w1_motion_wait.gd); the capture
+  tool takes an output folder and a "fight" strip.
+- Still open, as the builder says: a phone (above all the cost of the still picture at a page change, and the
+  haptics), sound by ear, and the 15 taps that main itself loses.
