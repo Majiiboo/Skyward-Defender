@@ -53,9 +53,11 @@ Pictures of everything below are in `captures_review/night_1211/` (numbered in t
 
 ## 3. Held back (not in dev487)
 
-- **Luna's pad ring.** My brief asked for a flat angle, but the pads are seen from above, so it sat under the pad like
-  a pedestal. The old glowing ring read better. She is painting a round one; it goes in with her **standby light**
-  for the sleeping base (built and reviewed, waiting on the same branch).
+- **Luna's pad ring: now IN on main (after dev487, so not in the Desktop APK yet).** My first brief asked for a flat
+  angle, but the pads are seen from above. At 5 a.m. she sent a round one, seen from above; it now circles each empty
+  pad on the Base page and in the guided walk, with her bigger **standby light** on the sleeping base. Built, checked
+  by a second reviewer, SMOKE OK, MODES OK 78/78. Picture: captures_review/night_1211/ring_top_zoom_empty3.png.
+  Taste: if the rings of pads 3 and 4 look too big where they touch, one number (SOCK_W 1.26 to 1.2) brings them in.
 - **Her light pointing hand and pulse icon** went back for a repaint: they were flat stickers in a rendered game.
   ChatGPT broke the tie with a brief: rendered pale steel, a bold simple shape, a thin cyan rim.
 
@@ -116,6 +118,6 @@ A phone (frame rate, touch, how the motion feels), sound, a full playthrough by 
   - the crystal pack, the standby light, the pad ring;
   - a first hand and pulse icon.
 
-  Her open list: the round ring, the hand pair and pulse icon in rendered style, softer olive gas puffs, clean drops.
+  Her open list: (round ring done, 5 a.m.) the hand pair and pulse icon in rendered style, softer olive gas puffs, clean drops.
 - **Usage:** about 52% of the weekly limit on Opus at the last check; Fable is at 95% until the reset on the night of
   16 December.
