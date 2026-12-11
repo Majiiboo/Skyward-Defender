@@ -331,6 +331,7 @@ func _initialize() -> void:
 	await _check_w1_store()
 	# ---- end W1_STORE ----
 	await _check_rv_w1_store()   # (the review of w1_store)
+	_check_gas()   # (decision 10.d: the Thornwing's poison is gas; REVIEW-gas.md)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -21254,3 +21255,117 @@ func _check_rv_w1_store() -> void:
 	DevTools.on = dev0
 	print("rv_w1_store: checked (%d failures)" % [fails - f0])
 # ==== END RV_W1_STORE ====
+
+# ==== GAS (decision 10.d, REVIEW-gas.md): the Thornwing's poison is Luna's gas. Looks only: the wall hurts where and
+# what it did; the gas ends on the lane's edges and on the line that hurts; the vine wall is still there behind the
+# switch; the gas never rolls the fight's dice. ====
+func _check_gas() -> void:
+	var f0 := fails
+	var B = load("res://battle.gd")
+	var src := FileAccess.get_file_as_string("res://battle.gd")
+	var bn = B.new()
+	bn._bfx_load()
+	bn._thorn_reset()
+	var pics := ResourceLoader.exists(String(B.THORN_GAS_FRONT_PIC))
+	for n in range(1, 6):
+		pics = pics and ResourceLoader.exists(String(B.THORN_GAS_PUFF_PIC) % n)
+	_expect(pics and bool(B.THORN_GAS) and bn._thorn_gas_ok() and bn._thorn_gas_puffs.size() == 5 and bn._thorn_gas_front != null, "gas: Luna's front piece and her five puffs are cut, imported and loaded; the wall is gas")
+	_expect(bn._thorn_gas_drips.size() == 3, "gas: her three small drops are cut and loaded (drawn small)")
+	# the fallback: the vine wall, whole, behind the switch
+	B.THORN3_OFF = "gas"
+	var bo = B.new()
+	bo._bfx_load()
+	bo._thorn_reset()
+	_expect(not bo._thorn_gas_ok() and bo._thorn_strand != null and bo._thorn_mist != null and bo._thorn_cap != null, "gas: the test dial plays the vine wall as it was (strand, mist, knots all there)")
+	B.THORN3_OFF = ""
+	var dw_at := src.find("func _thorn_draw_walls(")
+	var dw := src.substr(dw_at, src.find("\nfunc ", dw_at + 10) - dw_at)
+	_expect(dw.find("if _thorn_gas_ok():") > 0 and dw.find("_thorn_gas_wall(w)") < dw.find("_thorn_draw_art_wall(") and dw.contains("_thorn_wall_marks(") and src.contains("func _thorn_gas_ok() -> bool:\n\treturn _thorn_gas_front != null and _thorn_gas_puffs.size() == 5"),
+		"gas: with her pictures the wall is the gas; with one missing (or THORN_GAS false) the vine wall is drawn as before")
+	# what hurts has not moved: the numbers, the rule itself, and nothing of the gas inside it
+	var tk_at := src.find("func _thorn_tick(")
+	var tk := src.substr(tk_at, src.find("\nfunc ", tk_at + 10) - tk_at)
+	var th_at := src.find("func _thorn_threat(")
+	var th := src.substr(th_at, src.find("\nfunc ", th_at + 10) - th_at)
+	_expect(is_equal_approx(float(B.THORN_GAP), 96.0) and is_equal_approx(float(B.THORN_WALL_H), 28.0) and is_equal_approx(float(B.THORN_WALL_SPEED), 72.0) and is_equal_approx(float(B.THORN_WALL_DMG), 0.5) and is_equal_approx(float(B.THORN_WALL_RAGE), 1.2)
+		and B.THORN_GAP_NEAR == Vector2(70.0, 190.0) and is_equal_approx(float(B.THORN_GAP_EDGE), 100.0) and is_equal_approx(float(B.THORN_WALL_REAR), 0.95),
+		"gas: the gap's width and place, the wall's thickness, speed and hit are the numbers they were")
+	_expect(tk.contains("absf(soldier_pos.y - float(w.y)) < THORN_WALL_H * 0.5 + 8.0 and absf(soldier_pos.x - float(w.gap)) > THORN_GAP * 0.5 - 10.0") and not tk.to_lower().contains("gas") and not th.to_lower().contains("gas"),
+		"gas: the rule that hurts and the autopilot's reading of the wall are untouched and read nothing of the gas")
+	var g_at := src.find("THE POISON IS GAS")
+	var gsrc := src.substr(g_at, dw_at - g_at)
+	_expect(g_at > 0 and not gsrc.contains("rng.") and not gsrc.contains("randf") and not gsrc.contains("randi") and not gsrc.contains("draw_line(") and not gsrc.contains("draw_arc(") and not gsrc.contains("draw_circle(") and not gsrc.contains("_w_line(") and not gsrc.contains("_w_dash(") and not gsrc.contains("Backdrop."),
+		"gas: the gas rolls no dice (a seeded fight plays the same) and draws no code line, ring or dot: only Luna's pictures")
+	var td_at := src.find("func _thorn_draw(")
+	var td := src.substr(td_at, src.find("\nfunc ", td_at + 10) - td_at)
+	_expect(td.find("if _thorn_gas_ok():") > 0 and td.find("_thorn_gas_warn(tip, y, gl, gr, k)") < td.find("_w_dash(dots") and td.find("\t\treturn\n", td.find("_thorn_gas_warn(")) < td.find("_w_dash(dots"),
+		"gas: the warning before the wall is gas too (a wisp, a column at each side of the lane): the dotted line and its two posts are not drawn")
+	# the same wall, the same hit, gas or vines
+	var hp: Array = []
+	for inst in [bn, bo]:
+		var e2 := {"type": "thornwing", "pos": Vector2(240.0, 220.0), "mini": true, "ph": 0.0, "r": 50.0, "hp": 100.0}
+		inst.enemies.append(e2)
+		inst.rng.seed = 5
+		inst.soldier_pos = Vector2(240.0, 600.0)
+		inst._thorn_start(e2, "wall", false)
+		var gap: float = float(e2.sig.gap)
+		e2.sig.t = 0.0
+		inst._thorn_sig(e2, e2.sig)
+		inst.soldier_pos.x = gap + B.THORN_GAP * 0.5 - 9.0   # one px past where it starts to hurt
+		inst.inv_t = 0.0
+		var steps := 0
+		var hp0: float = inst.pilot_hp
+		while is_equal_approx(inst.pilot_hp, hp0) and steps < 600:
+			inst._thorn_tick(1.0 / 60.0)
+			steps += 1
+		hp.append([gap, steps, inst.pilot_hp, inst.rng.state, float(inst._thorn_walls[0].y) if not inst._thorn_walls.is_empty() else -1.0])
+	_expect(is_equal_approx(float(hp[0][0]), float(hp[1][0])) and int(hp[0][1]) == int(hp[1][1]) and int(hp[0][1]) < 600 and is_equal_approx(float(hp[0][2]), float(hp[1][2])) and int(hp[0][3]) == int(hp[1][3]),
+		"gas: the same wall hits the same hero at the same step for the same health, and the dice stand where they stood, gas or vines (gap %.0f, step %d against %d)" % [float(hp[0][0]), int(hp[0][1]), int(hp[1][1])])
+	# what you see is what hurts: the rim on the line that hurts, the lane's edge where the gas is gone
+	_expect(is_equal_approx(float(B.THORN_GAS_RIM_Y), float(B.THORN_WALL_H) * 0.5 + 8.0), "gas: the cloud's bright rim lies on the line that hurts (%.0f px under the wall's middle)" % float(B.THORN_GAS_RIM_Y))
+	var gl := 200.0
+	_expect(is_zero_approx(bn._thorn_ramp([[gl, gl - float(B.THORN_GAS_EDGE)]], gl)) and is_zero_approx(bn._thorn_ramp([[gl, gl - float(B.THORN_GAS_EDGE)]], gl + 20.0)) and is_equal_approx(bn._thorn_ramp([[gl, gl - float(B.THORN_GAS_EDGE)]], gl - float(B.THORN_GAS_EDGE)), 1.0)
+		and float(B.THORN_GAS_EDGE) <= 30.0 and float(B.THORN_GAS_FIRST) - float(B.THORN_GAS_PUFF.y) * 0.5 >= -6.0 and float(B.THORN_GAS_COL_IN) - float(B.THORN_GAS_COL) * 0.5 >= -9.0,
+		"gas: every piece thins to nothing over %.0f px and is gone on the lane's edge; no puff and no column reaches into the lane" % float(B.THORN_GAS_EDGE))
+	# the pictures: smoke with soft edges (no hard matte), the rim where the fight thinks it is
+	var fr: Image = (bn._thorn_gas_front as Texture2D).get_image()
+	var edge := 0.0
+	for y in fr.get_height():
+		edge = maxf(edge, maxf(fr.get_pixel(0, y).a, fr.get_pixel(fr.get_width() - 1, y).a))
+	for x in fr.get_width():
+		edge = maxf(edge, fr.get_pixel(x, 0).a)
+	var best := 0
+	var best_v := 0.0
+	var part := 0
+	var total := 0
+	for y in fr.get_height():
+		var sum := 0.0
+		for x in range(fr.get_width() / 5, fr.get_width() * 4 / 5):
+			var c := fr.get_pixel(x, y)
+			sum += c.a * (c.r + c.g + c.b)
+			total += 1
+			if c.a > 0.04 and c.a < 0.96:
+				part += 1
+		if sum > best_v:
+			best_v = sum
+			best = y
+	var cut := FileAccess.get_file_as_string("res://tools/cut_thorn_gas.gd")
+	_expect(edge < 0.02 and absf((float(best) + 0.5) / fr.get_height() - float(B.THORN_GAS_RIM)) < 0.02 and float(part) / total > 0.35 and cut.contains("const FRONT_END := 0.2\n") and is_equal_approx(float(B.THORN_GAS_STEP), 0.8),
+		"gas: the front piece thins to nothing at its ends and its top, its rim sits %.3f down (the fight: %.3f), %.0f%% of it is see-through smoke; copies lie 0.8 of a copy apart over each other's faded ends" % [(float(best) + 0.5) / fr.get_height(), float(B.THORN_GAS_RIM), float(part) / total * 100.0])
+	var rim := 0.0
+	for n in 5:
+		var pf: Image = (bn._thorn_gas_puffs[n] as Texture2D).get_image()
+		for i in pf.get_width():
+			rim = maxf(rim, maxf(maxf(pf.get_pixel(i, 0).a, pf.get_pixel(i, pf.get_height() - 1).a), maxf(pf.get_pixel(0, i).a, pf.get_pixel(pf.get_width() - 1, i).a)))
+	_expect(rim < 0.02, "gas: no puff is cut off by its picture's edge (strongest edge pixel %.3f)" % rim)
+	# Reduce motion and Battery saver are read; the hash is steady
+	var gw_at := src.find("func _thorn_gas_wall(")
+	var gw := src.substr(gw_at, src.find("\nfunc ", gw_at + 10) - gw_at)
+	_expect(gw.contains("var still: bool = _c1b_still()") and gw.contains("var t: float = 0.0 if still else time_alive") and gw.contains("var lite: bool = Perf.lite()") and gw.contains("if not lite:") and gw.contains("if not lite and not _thorn_gas_drips.is_empty():")
+		and src.contains("var slot: float = THORN_GAS_SLOT * (2.0 if (layer == 1 or Perf.lite()) else 1.0)"),
+		"gas: Reduce motion stills the drift; Battery saver draws every second puff, no second front, no thin row, no drops")
+	_expect(is_equal_approx(bn._thorn_hash(12.5), bn._thorn_hash(12.5)) and bn._thorn_hash(3.0) >= 0.0 and bn._thorn_hash(3.0) < 1.0 and not is_equal_approx(bn._thorn_hash(3.0), bn._thorn_hash(4.0)), "gas: a puff's own numbers come from its place, the same every frame")
+	bn.free()
+	bo.free()
+	print("gas: checked (%d failures)" % [fails - f0])
+# ==== END GAS ====

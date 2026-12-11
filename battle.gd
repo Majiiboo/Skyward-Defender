@@ -13830,6 +13830,8 @@ func _boss_sig(e: Dictionary, delta: float, shot: String) -> bool:
 #   WALL    it rears for THORN_WALL_REAR s while a dotted line shows where the wall will be and two
 #           posts show its ONE gap; then a wall of poison mist drifts down the whole sky at
 #           THORN_WALL_SPEED. Touching it outside the gap: a light hit and the Hive Mother's poison.
+#           (10 Dec, decision 10.d: the wall is Luna's GAS and its warning a wisp of gas, no dotted line, no
+#           posts: the gas block above _thorn_draw_walls. The rule is unchanged.)
 # The gap is never at the edge of the screen and always a short slide from where the hero was. After each
 # attack it hangs open for THORN_SPENT s. While it rears and hangs open its weak point is open (WEAK_MULT).
 # Poison and spines hurt the hero only: a spine that misses him fizzles on the force field like every boss
@@ -13863,6 +13865,7 @@ func _thorn_reset() -> void:
 		_thorn_cap = load(THORN_CAP_PIC)
 	if _thorn_strand == null and ResourceLoader.exists(THORN_STRAND_PIC) and not THORN3_OFF.contains("strand"):   # strand: her clean vine strand on the mist (looks only; without it her 5 Dec band)
 		_thorn_strand = load(THORN_STRAND_PIC)
+	_thorn_gas_load()   # decision 10.d: Luna's gas (looks only; without it the vine wall)
 
 # 0 -> 1 while it rears back, 1 -> 0 while it hangs open after the attack
 func _thorn_rear(e: Dictionary) -> float:
@@ -13913,7 +13916,7 @@ func _thorn_sig(e: Dictionary, sg: Dictionary) -> bool:
 		stat_thorn.fans = int(stat_thorn.get("fans", 0)) + 1
 		Sfx.play("spit", 0.85)
 	else:
-		_thorn_walls.append({"y": tip.y + 34.0, "gap": float(sg.gap), "v": THORN_WALL_SPEED * (THORN_WALL_RAGE if bool(sg.fast) else 1.0), "hit": false, "fade": 1.0, "born": 0.0, "ox": tip.x})   # (ox: where it is breathed out from; only the drawing reads it)
+		_thorn_walls.append({"y": tip.y + 34.0, "gap": float(sg.gap), "v": THORN_WALL_SPEED * (THORN_WALL_RAGE if bool(sg.fast) else 1.0), "hit": false, "fade": 1.0, "born": 0.0, "ox": tip.x, "oy": tip.y})   # (ox, oy: where it is breathed out from; only the drawing reads them)
 		_burst(tip + Vector2(0.0, 20.0), 30.0, Color(0.5, 1.0, 0.35), 16)
 		stat_thorn.walls = int(stat_thorn.get("walls", 0)) + 1
 		Sfx.play("spit", 0.5)
@@ -13997,6 +14000,9 @@ func _thorn_draw(e: Dictionary, size: float, a: float, bright: float) -> void:
 	var y: float = tip.y + 34.0
 	var gl: float = float(sg.gap) - THORN_GAP * 0.5
 	var gr: float = float(sg.gap) + THORN_GAP * 0.5
+	if _thorn_gas_ok():   # decision 10.d: the warning in the gas's own language (no dotted line, no posts)
+		_thorn_gas_warn(tip, y, gl, gr, k)
+		return
 	var x: float = 6.0
 	var dots := PackedVector2Array()   # (c1warn review: the Thornwing's tells are warnings too: on the warning sheet, with the pen)
 	while x < FIELD_W - 6.0:
@@ -14282,8 +14288,270 @@ func _thorn_draw_art_wall(y: float, gl: float, gr: float, a: float, xl: float, x
 			draw_texture_rect(tip, Rect2(-we, -he * 0.5, we, he), false, Color(THORN_CAP_GREEN.r, THORN_CAP_GREEN.g, THORN_CAP_GREEN.b, ca))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
+# ------------------------------------------------------------------ THE POISON IS GAS (10 Dec 2026, decision 10.d; REVIEW-gas.md)
+# Rudy on the phone: the vine wall is static, its joints show, he dislikes code lines; "maybe smoke". The wall is now
+# Luna's GAS (art_src/thornwing_gas, tools/cut_thorn_gas.gd -> fx/boss/thorn_gas_*): LOOKS ONLY. _thorn_tick and
+# _thorn_threat read none of what follows: where the gap is, how wide, how fast the wall falls, what it hurts and how
+# much are as before. Nothing here rolls the fight's dice (every "random" number is worked out from the wall's own
+# gap and a puff's place), so a seeded fight plays the same with the gas as without.
+#  - WARNING (while it rears): gas gathers at its mouth (her round burst, growing), a thin wisp of gas (the bright
+#    rim of her front piece, cropped) lies where the cloud will fall, open at the lane, and a small column of gas
+#    stands at each side of the lane. No dotted line, no posts.
+#  - BIRTH: the burst swells out of its mouth (THORN_GAS_HOLD), then the cloud spreads to both sides over
+#    THORN_GAS_EXHALE while it falls and thickens; the wisp still shows where it has not come yet.
+#  - THE CLOUD: her front piece rides the wall, its bright rim on the wall's lower edge (THORN_GAS_RIM_Y under its
+#    middle: the line that reaches the hero's middle the moment the wall hurts); a second copy behind it, mirrored,
+#    drifts the other way; behind both, her puffs every THORN_GAS_SLOT px, each drifting, turning, breathing in
+#    size and strength on its own clock; small drops fall from the rim. All of it within a few px of what hurts.
+#  - THE LANE: every piece thins to nothing over THORN_GAS_EDGE px and is gone exactly at the lane's edge (the gap's
+#    middle -+ THORN_GAP / 2, where the vine knots stood); her tall column stands at each edge, the brightest part.
+#  - THE END: past the hero (or once the Thornwing is gone) the gas swells, lifts and thins away.
+# Reduce motion: the gas is there, nothing drifts (it fades in, it does not spread). Battery saver: half the puffs,
+# no second front, no drops. THORN_GAS false (or a picture missing, or SIM_THORN3_OFF holding "gas"): the vine wall.
+const THORN_GAS := true
+const THORN_GAS_FRONT_PIC := "res://fx/boss/thorn_gas_front.png"
+const THORN_GAS_PUFF_PIC := "res://fx/boss/thorn_gas_puff_%d.png"   # 1, 2, 4 cloud shapes; 3 the tall column; 5 the round burst
+const THORN_GAS_DRIP_PIC := "res://fx/boss/thorn_gas_drip_%d.png"   # (small display copies: drawn small; without them no drops)
+const THORN_GAS_RIM := 0.828            # how far down her front piece the bright rim sits (printed by tools/cut_thorn_gas.gd)
+const THORN_GAS_RIM_Y := 22.0           # the rim lies this far under the wall's middle: what hurts (THORN_WALL_H / 2 + the hero's 8)
+const THORN_GAS_FRONT := Vector2(256.0, 58.0)   # a copy of the front on screen (the cloud above the rim about 46 tall)
+const THORN_GAS_STEP := 0.8             # copies lie this much of a copy apart (1 - the faded end the cutter bakes in, FRONT_END)
+const THORN_GAS_DRIFT := Vector2(18.0, -12.0)    # px a second along the wall: the front, the copy behind it
+const THORN_GAS_BACK := Vector2(1.16, 0.5)      # the copy behind: this much taller, this strong
+const THORN_GAS_SLOT := 46.0            # a puff every this many px, counted from the lane's edge outward (battery saver: twice that)
+const THORN_GAS_PUFF := Vector2(48.0, 76.0)     # a puff's size on screen, least and most
+const THORN_GAS_PUFF_Y := -7.0           # their middles this far from the wall's middle (above it: the cloud trails upward)
+const THORN_GAS_FIRST := 34.0           # the first puff's middle this far outside the lane's edge
+const THORN_GAS_EDGE := 26.0            # the gas thins to nothing over this many px before the lane's edge
+const THORN_GAS_COL := 58.0             # her column at each side of the lane: its size on screen
+const THORN_GAS_COL_IN := 21.0          # ... and its middle this far outside the lane's edge (its lit side then ends on the edge)
+const THORN_GAS_HOLD := 0.12            # s the burst swells at its mouth before the cloud spreads
+const THORN_GAS_EXHALE := 0.6           # s the cloud takes to spread from the Thornwing to both edges
+const THORN_GAS_BURST := Vector2(22.0, 86.0)    # the burst at its mouth: its size at birth and full grown
+const THORN_GAS_BURST_T := 0.9          # ... and it is gone after this long
+const THORN_GAS_WISP := Vector2(256.0, 7.0)     # the wisp of the warning: a copy's size on screen
+const THORN_GAS_DRIPS := 7              # drops under a wall (fewer where the lane is)
+var _thorn_gas_front: Texture2D
+var _thorn_gas_puffs: Array = []        # five textures, or none
+var _thorn_gas_drips: Array = []
+const _THORN_UV := [Vector2(0.0, 0.0), Vector2(1.0, 0.0), Vector2(1.0, 1.0), Vector2(0.0, 1.0)]
+
+func _thorn_gas_load() -> void:
+	if not THORN_GAS or THORN3_OFF.contains("gas") or _thorn_gas_front != null or not ResourceLoader.exists(THORN_GAS_FRONT_PIC):
+		return
+	var puffs: Array = []
+	for n in range(1, 6):
+		if not ResourceLoader.exists(THORN_GAS_PUFF_PIC % n):
+			return
+		puffs.append(load(THORN_GAS_PUFF_PIC % n))
+	_thorn_gas_puffs = puffs
+	_thorn_gas_front = load(THORN_GAS_FRONT_PIC)
+	for n in range(1, 4):
+		if ResourceLoader.exists(THORN_GAS_DRIP_PIC % n) and not THORN3_OFF.contains("drip"):
+			_thorn_gas_drips.append(load(THORN_GAS_DRIP_PIC % n))
+
+func _thorn_gas_ok() -> bool:
+	return _thorn_gas_front != null and _thorn_gas_puffs.size() == 5
+
+# a number from 0 to 1 that is always the same for the same v (the gas never rolls the fight's dice)
+func _thorn_hash(v: float) -> float:
+	return fposmod(sin(v * 12.9898) * 43758.5453, 1.0)
+
+# her picture (the rows v0 to v1 of it) laid from x0 to x1 in copies w wide, THORN_GAS_STEP of a copy apart, `off` px
+# along, h tall from `top`; mirror = left to right. As _thorn_mist_run: where a ramp is under way a piece is cut
+# there and thins smoothly; soft and mirrored pieces are noted in `soft` and drawn after the whole ones
+func _thorn_gas_run(tex: Texture2D, top: float, h: float, v0: float, v1: float, w: float, x0: float, x1: float, off: float, mod: Color, ramps: Array, soft: Array, mirror: bool = false) -> void:
+	if x1 <= x0 or mod.a <= 0.004:
+		return
+	var step: float = w * THORN_GAS_STEP
+	var n: int = floori((x0 - off - w) / step) + 1   # the first copy that reaches x0
+	var x: float = off + float(n) * step
+	var tw: float = tex.get_width()
+	var th: float = tex.get_height()
+	while x < x1:
+		var s: float = maxf(x, x0)
+		var xb: float = minf(x + w, x1)
+		while s < xb - 0.01:
+			var e: float = xb
+			for rp: Array in ramps:
+				for cut: float in rp:
+					if cut > s + 0.01 and cut < e:
+						e = cut
+			var a0: float = _thorn_ramp(ramps, s)
+			var a1: float = _thorn_ramp(ramps, e)
+			var u0: float = (s - x) / w
+			var u1: float = (e - x) / w
+			if a0 >= 0.999 and a1 >= 0.999 and not mirror:
+				draw_texture_rect_region(tex, Rect2(s, top, e - s, h), Rect2(u0 * tw, v0 * th, (u1 - u0) * tw, (v1 - v0) * th), mod)
+			elif a0 > 0.004 or a1 > 0.004:
+				if mirror:
+					u0 = 1.0 - u0
+					u1 = 1.0 - u1
+				soft.append([PackedVector2Array([Vector2(s, top), Vector2(e, top), Vector2(e, top + h), Vector2(s, top + h)]),
+					PackedColorArray([Color(mod, mod.a * a0), Color(mod, mod.a * a1), Color(mod, mod.a * a1), Color(mod, mod.a * a0)]),
+					PackedVector2Array([Vector2(u0, v0), Vector2(u1, v0), Vector2(u1, v1), Vector2(u0, v1)])])
+			s = e
+		x += step
+
+# one puff: her picture `size` across about c, turned by rot (size.x < 0 = mirrored); each corner as strong as the
+# ramps allow where it stands, so a puff by the lane (or at the breath's front) thins toward it
+func _thorn_gas_puff(tex: Texture2D, c: Vector2, size: Vector2, rot: float, col: Color, ramps: Array) -> void:
+	if col.a <= 0.004:
+		return
+	var hx: Vector2 = Vector2(cos(rot), sin(rot)) * size.x * 0.5
+	var hy: Vector2 = Vector2(-sin(rot), cos(rot)) * size.y * 0.5
+	var pts := PackedVector2Array([c - hx - hy, c + hx - hy, c + hx + hy, c - hx + hy])
+	var cols := PackedColorArray()
+	var any := false
+	for p in pts:
+		var k: float = 1.0 if ramps.is_empty() else _thorn_ramp(ramps, p.x)
+		any = any or k > 0.004
+		cols.append(Color(col, col.a * k))
+	if any:
+		draw_primitive(pts, cols, PackedVector2Array(_THORN_UV), tex)
+
+# the thin wisp of gas where the cloud will fall (the warning, and while the cloud is still spreading): the bright
+# rim of her front piece, a strip of it, open at the lane
+func _thorn_gas_wisp(y: float, gl: float, gr: float, alpha: float, t: float) -> void:
+	if alpha <= 0.01:
+		return
+	var soft: Array = []
+	var mod := Color(1.0, 1.0, 1.0, alpha)
+	var top: float = y - THORN_GAS_WISP.y * 0.5
+	_thorn_gas_run(_thorn_gas_front, top, THORN_GAS_WISP.y, THORN_GAS_RIM - 0.11, THORN_GAS_RIM + 0.05, THORN_GAS_WISP.x, -THORN_SIDE, gl, t * 16.0, mod, [[gl, gl - THORN_GAS_EDGE]], soft)
+	_thorn_gas_run(_thorn_gas_front, top, THORN_GAS_WISP.y, THORN_GAS_RIM - 0.11, THORN_GAS_RIM + 0.05, THORN_GAS_WISP.x, gr, FIELD_W + THORN_SIDE, t * 16.0, mod, [[gr, gr + THORN_GAS_EDGE]], soft)
+	for q: Array in soft:
+		draw_primitive(q[0], q[1], q[2], _thorn_gas_front)
+
+# her column of gas at one side of the lane (side 0 = the left one), its lit side ending on the lane's edge
+func _thorn_gas_column(gx: float, y: float, side: int, size: float, alpha: float, t: float, seed_v: float, ramps: Array) -> void:
+	var out: float = -1.0 if side == 0 else 1.0
+	var breathe: float = 1.0 + 0.06 * sin(t * 1.7 + seed_v + float(side) * 2.1)
+	var c := Vector2(gx + out * THORN_GAS_COL_IN * size / THORN_GAS_COL, y - 1.0 + 1.5 * sin(t * 1.1 + seed_v * 3.0 + float(side)))
+	_thorn_gas_puff(_thorn_gas_puffs[2], c, Vector2(-out * size, size * breathe), 0.07 * sin(t * 0.9 + seed_v + float(side) * 1.3), Color(1.15, 1.15, 1.15, alpha), ramps)
+
+# the warning while it rears (k 0 -> 1): gas gathering at its mouth, the wisp where the cloud will fall, a small
+# column at each side of the lane
+func _thorn_gas_warn(tip: Vector2, y: float, gl: float, gr: float, k: float) -> void:
+	var t: float = 0.0 if _c1b_still() else time_alive
+	_thorn_gas_wisp(y, gl, gr, 0.3 + 0.65 * k, t)
+	for side in 2:
+		_thorn_gas_column(gl if side == 0 else gr, y, side, 24.0 + 14.0 * k, 0.25 + 0.6 * k, t, gl * 0.37, [])
+	var g: float = lerpf(14.0, THORN_GAS_BURST.x + 10.0, k)
+	_thorn_gas_puff(_thorn_gas_puffs[4], tip + Vector2(0.0, 2.0), Vector2(g, g), t * 1.4, Color(1.0, 1.0, 1.0, 0.3 + 0.65 * k), [])
+
+# a row of her puffs along the wall, one every slot from the lane's edge outward, each on its own clock (drawn
+# picture by picture, so each picture goes to the screen in one go). layer 0 = the row behind the front (battery
+# saver: every second one); layer 1 = the thin row over it: fewer, smaller, fainter, half a slot along
+func _thorn_gas_row(layer: int, y: float, gl: float, gr: float, xl: float, xr: float, a: float, t: float, swell: float, seed_v: float, ramps: Array) -> void:
+	var slot: float = THORN_GAS_SLOT * (2.0 if (layer == 1 or Perf.lite()) else 1.0)
+	var first: float = THORN_GAS_FIRST + (THORN_GAS_SLOT if layer == 1 else 0.0)
+	for pic in 3:
+		var tex: Texture2D = _thorn_gas_puffs[[0, 1, 3][pic]]
+		for side in 2:
+			var out: float = -1.0 if side == 0 else 1.0
+			var i := 0
+			while true:
+				var bx: float = (gl if side == 0 else gr) + out * (first + float(i) * slot)
+				if bx < -44.0 or bx > FIELD_W + 44.0:
+					break
+				var id: float = seed_v + float(i) * 7.31 + float(side) * 113.7 + float(layer) * 41.3
+				i += 1
+				if int(_thorn_hash(id) * 2.999) != pic or bx < xl - 40.0 or bx > xr + 40.0:
+					continue
+				var h1: float = _thorn_hash(id + 1.7)
+				var h2: float = _thorn_hash(id + 5.3)
+				var h3: float = _thorn_hash(id + 9.1)
+				var sz: float = lerpf(THORN_GAS_PUFF.x, THORN_GAS_PUFF.y, h1) * (0.8 if layer == 1 else 1.0) * swell * (1.0 + 0.13 * sin(t * (1.3 + h2 * 1.1) + h3 * TAU))
+				var c := Vector2(bx + 10.0 * sin(t * (0.8 + h3 * 0.7) + h1 * TAU), y + (-2.0 if layer == 1 else (THORN_GAS_PUFF_Y + (h2 - 0.5) * 8.0 - (h1 - 0.5) * 8.0) * swell) + 4.0 * sin(t * (1.1 + h1 * 0.8) + h2 * TAU))
+				var rot: float = (h2 - 0.5) * 1.2 + 0.45 * sin(t * (0.6 + h1 * 0.5) + h3 * TAU) + t * (h3 - 0.5) * 0.4
+				var al: float = a * ((0.36 + 0.14 * sin(t * (0.8 + h2 * 0.7) + h1 * TAU)) if layer == 1 else (lerpf(0.86, 0.6, h1) + 0.14 * sin(t * (0.8 + h2 * 0.7) + h1 * TAU)))
+				_thorn_gas_puff(tex, c, Vector2(sz if h3 < 0.5 else -sz, sz), rot, Color(1.0, 1.0, 1.0, al), ramps[side])
+
+# one wall of gas
+func _thorn_gas_wall(w: Dictionary) -> void:
+	var still: bool = _c1b_still()
+	var lite: bool = Perf.lite()
+	var fade: float = clampf(float(w.fade), 0.0, 1.0)
+	var born: float = float(w.born)
+	var gl: float = float(w.gap) - THORN_GAP * 0.5
+	var gr: float = float(w.gap) + THORN_GAP * 0.5
+	var ox: float = float(w.get("ox", FIELD_W * 0.5))
+	var seed_v: float = float(w.gap) * 0.37
+	var t: float = 0.0 if still else time_alive
+	var u: float = 1.0 if still else clampf((born - THORN_GAS_HOLD) / THORN_GAS_EXHALE, 0.0, 1.0)
+	var a: float = fade * (smoothstep(0.0, 0.3, born) if still else 1.0)
+	var gone: float = 0.0 if still else 1.0 - fade   # thinning away: it swells and lifts
+	var y: float = float(w.y) - gone * 10.0
+	var swell: float = lerpf(0.55, 1.0, smoothstep(0.0, 1.0, u)) * (1.0 + 0.3 * gone)
+	var xl: float = -99999.0
+	var xr: float = 99999.0
+	if u < 1.0:
+		var reach: float = (maxf(ox, FIELD_W - ox) + 24.0) * (1.0 - (1.0 - u) * (1.0 - u))   # fast out of its mouth, slowing toward the edges
+		xl = ox - reach - THORN_FRONT * 0.5
+		xr = ox + reach + THORN_FRONT * 0.5
+		_thorn_gas_wisp(float(w.y), gl, gr, 0.85 * (1.0 - u) * fade, t)   # where the cloud has not come yet
+	elif still and fade - a > 0.02:
+		_thorn_gas_wisp(float(w.y), gl, gr, 0.85 * (fade - a), t)
+	var ramps: Array = [[[gl, gl - THORN_GAS_EDGE]], [[gr, gr + THORN_GAS_EDGE]]]
+	if u < 1.0:   # the breath's two fronts
+		for side in 2:
+			(ramps[side] as Array).append([xl, xl + THORN_FRONT])
+			(ramps[side] as Array).append([xr, xr - THORN_FRONT])
+	var x0: Array = [maxf(xl, -THORN_SIDE), maxf(xl, gr)]
+	var x1: Array = [minf(xr, gl), minf(xr, FIELD_W + THORN_SIDE)]
+	var front: Texture2D = _thorn_gas_front
+	var soft: Array = []
+	# the copy of the front behind: mirrored, taller, drifting the other way (not on battery saver)
+	if not lite:
+		var bh: float = THORN_GAS_FRONT.y * THORN_GAS_BACK.x * swell
+		for side in 2:
+			_thorn_gas_run(front, y + THORN_GAS_RIM_Y - 3.0 - THORN_GAS_RIM * bh, bh, 0.0, 1.0, THORN_GAS_FRONT.x, float(x0[side]), float(x1[side]), t * THORN_GAS_DRIFT.y + seed_v * 7.0 + 97.0, Color(0.9, 1.0, 0.9, THORN_GAS_BACK.y * a), ramps[side], soft, true)
+		for q: Array in soft:
+			draw_primitive(q[0], q[1], q[2], front)
+		soft.clear()
+	# her puffs behind the front: their tops are the cloud's uneven upper edge
+	_thorn_gas_row(0, y, gl, gr, xl, xr, a, t, swell, seed_v, ramps)
+	# the front itself: its bright rim on the wall's lower edge, breathing a little upward from the rim
+	var fh: float = THORN_GAS_FRONT.y * swell * (1.0 + 0.05 * sin(t * 1.3 + seed_v))
+	for side in 2:
+		_thorn_gas_run(front, y + THORN_GAS_RIM_Y - THORN_GAS_RIM * fh, fh, 0.0, 1.0, THORN_GAS_FRONT.x, float(x0[side]), float(x1[side]), t * THORN_GAS_DRIFT.x + seed_v * 3.0, Color(1.0, 1.0, 1.0, a), ramps[side], soft)
+	for q: Array in soft:
+		draw_primitive(q[0], q[1], q[2], front)
+	if not lite:   # a few thin puffs over the front, so it is never one flat sheet
+		_thorn_gas_row(1, y, gl, gr, xl, xr, a, t, swell, seed_v, ramps)
+	# her column at each side of the lane, once the breath reaches it
+	for side in 2:
+		var gx: float = gl if side == 0 else gr
+		var mid: float = gx + (-THORN_GAS_COL_IN if side == 0 else THORN_GAS_COL_IN)
+		var ca: float = a * 0.95 * clampf(minf(mid - xl, xr - mid) / THORN_FRONT, 0.0, 1.0)
+		_thorn_gas_column(gx, y, side, THORN_GAS_COL * lerpf(0.7, 1.0, swell), ca, t, seed_v, [])
+	# small drops falling from the rim (not on battery saver; Reduce motion: they hang still)
+	if not lite and not _thorn_gas_drips.is_empty():
+		for i in THORN_GAS_DRIPS:
+			var id: float = seed_v + float(i) * 3.77
+			var dx: float = 14.0 + _thorn_hash(id) * (FIELD_W - 28.0)
+			if (dx > gl - 12.0 and dx < gr + 12.0) or dx < xl + THORN_FRONT or dx > xr - THORN_FRONT:
+				continue
+			var p: float = (_thorn_hash(id + 2.2) * 0.6 + 0.2) if still else fposmod(t / (1.1 + _thorn_hash(id + 4.4) * 0.9) + _thorn_hash(id + 2.2), 1.0)
+			var dt: Texture2D = _thorn_gas_drips[i % _thorn_gas_drips.size()]
+			var dw: float = 8.0
+			var dh: float = dw * dt.get_height() / dt.get_width()
+			draw_texture_rect(dt, Rect2(dx - dw * 0.5, y + THORN_GAS_RIM_Y - dh + 4.0 + 12.0 * p * p, dw, dh), false, Color(1.0, 1.0, 1.0, 0.9 * a * sin(p * PI)))
+	# the burst it was born from: swelling out of its mouth, then thinning into the cloud
+	if not still and born < THORN_GAS_BURST_T:
+		var p: float = born / THORN_GAS_BURST_T
+		var grow: float = clampf(p / 0.4, 0.0, 1.0)
+		var g: float = lerpf(THORN_GAS_BURST.x + 10.0, THORN_GAS_BURST.y, 1.0 - (1.0 - grow) * (1.0 - grow))
+		var oy: float = float(w.get("oy", float(w.y) - 34.0))
+		_thorn_gas_puff(_thorn_gas_puffs[4], Vector2(ox, lerpf(oy + 2.0, float(w.y), smoothstep(0.0, 0.45, p))), Vector2(g, g), time_alive * 1.4, Color(1.0, 1.0, 1.0, fade * (1.0 - smoothstep(0.3, 1.0, p))), [])
+
 func _thorn_draw_walls() -> void:
 	if _thorn_walls.is_empty():
+		return
+	if _thorn_gas_ok():   # the poison is gas (decision 10.d); the vine wall below is the fallback
+		for w in _thorn_walls:
+			_thorn_gas_wall(w)
 		return
 	var art: bool = _bfx.has("thorn_wall_seg") and _bfx.has("thorn_wall_end")
 	var still: bool = _c1b_still()
