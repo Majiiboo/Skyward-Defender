@@ -203,6 +203,7 @@ func _loadout(data: Dictionary, fresh: bool) -> void:
 	# THE FIRST MINUTES: asleep until the first building stands, the core's light out until the fight's lesson, the
 	# socket ring on the pad while the choice is open (it keeps breathing when the guided walk was skipped)
 	_deck.first_state(FM.sleep_of(data), 1.0 if FM.core_dark(data) else 0.0, 0 if choosing else -1, fresh)
+	_cover_pips(data, b, choosing)
 	var old_id := String(_card_slot.get_meta("id", "-"))
 	var old_lv := int(_card_slot.get_meta("lv", 0))
 	TabKit.clear(_card_slot)
@@ -218,6 +219,102 @@ func _loadout(data: Dictionary, fresh: bool) -> void:
 	if not fresh and old_id != id_now:
 		UIKit.swap_in(card, 0, 6.0)
 	_lab_tile(data)   # the Research Lab at the foot (2026-12-04: it was on the Core tab)
+
+# THE COVERAGE PIPS (w2_base, 10 Dec; PREMIUM-PLAN B5, AUDIT-au_depth.md finding 4): three small pips at the foot of the
+# deck, Base / Hero / Attack, lit by what the fielded buildings cover (Base.covers, from each building's own job). An
+# unlit pip is the quiet warning ("nothing here guards the hero"); no sentence on the page. Lit = a filled dot and
+# white word, unlit = a hollow ring and a dim word (never by colour alone). A pip that lights answers once. A tap: one
+# short line naming what covers it. Shown once two pods are open (with one pod two of three are always dark) and never
+# during the first building's choice. Display only.
+const COVER_FROM := {"base": "shield_gen", "hero": "medbay", "attack": "armory"}   # each pip wears the colour of that building
+func _cover_pips(data: Dictionary, b: Dictionary, choosing: bool) -> void:
+	var old := _deck.get_node_or_null("Cover") as Control
+	var open_n := 0
+	for i in Base.SLOTS:
+		if _open(i):
+			open_n += 1
+	if choosing or open_n < 2 or FM.sleep_of(data) > 0.0:
+		if old != null:
+			old.queue_free()
+		return
+	var on_now: Array = _on_for(b.slots)
+	if has_meta("landing"):   # a new building still in the air counts once it has landed (its pip lights then)
+		on_now.erase(String(get_meta("landing")))
+	var cov: Dictionary = Base.covers(on_now)
+	var was: String = String(old.get_meta("sig", "")) if old != null else ""
+	var sig := ""
+	for r in Base.ROLE_ORDER:
+		sig += "1" if not (cov[r] as Array).is_empty() else "0"
+	if old != null and was == sig:
+		return
+	if old != null:
+		_deck.remove_child(old)
+		old.queue_free()
+	var row := HBoxContainer.new()
+	row.name = "Cover"
+	row.set_meta("sig", sig)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 6)
+	row.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	row.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	row.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	row.offset_bottom = -6.0
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var k := 0
+	for r in Base.ROLE_ORDER:
+		var role := String(r)
+		var ids: Array = cov[role]
+		var lit: bool = not ids.is_empty()
+		var col: Color = Color(Base.BUILDINGS[String(COVER_FROM[role])].col)
+		var pip := Button.new()
+		pip.name = "Cover_" + role
+		pip.set_meta("lit", lit)
+		pip.custom_minimum_size = Vector2(0, 26)
+		var sb := UIKit.pill(Color(0.03, 0.05, 0.09, 0.82), 13, Vector2(10, 2))
+		sb.border_color = Color(col, 0.55) if lit else Color(1, 1, 1, 0.1)
+		sb.set_border_width_all(1)
+		for st in ["normal", "hover", "pressed", "disabled"]:
+			pip.add_theme_stylebox_override(st, sb)
+		pip.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 6)
+		h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var dot := Control.new()
+		dot.custom_minimum_size = Vector2(10, 10)
+		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		dot.draw.connect(func() -> void:
+			if lit:
+				dot.draw_circle(dot.size * 0.5, 4.5, col)
+				dot.draw_circle(dot.size * 0.5, 1.8, Color(1, 1, 1, 0.75))
+			else:
+				dot.draw_arc(dot.size * 0.5, 4.0, 0.0, TAU, 20, Color(UIKit.SOFT, 0.7), 1.3, true))
+		h.add_child(dot)
+		var w := UIKit.title(String(Base.ROLE_WORD[role]), 12, UIKit.TEXT if lit else Color(UIKit.SOFT, 0.75))
+		w.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		h.add_child(w)
+		var m := MarginContainer.new()
+		m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		m.add_theme_constant_override("margin_left", 10)
+		m.add_theme_constant_override("margin_right", 10)
+		m.set_anchors_preset(Control.PRESET_FULL_RECT)
+		m.add_child(h)
+		pip.add_child(m)
+		pip.custom_minimum_size.x = h.get_combined_minimum_size().x + 20.0
+		var names: Array = []
+		for id in ids:
+			names.append(String(Base.BUILDINGS[String(id)].name))
+		var say: String = ("%s: %s" % [String(Base.ROLE_WORD[role]), ", ".join(names)]) if lit else String({"base": "Nothing fielded guards the base", "hero": "Nothing fielded guards the hero", "attack": "Nothing fielded adds attack"}[role])
+		pip.pressed.connect(func() -> void:
+			Sfx.play("tap")
+			UIKit.toast(host, say, null, col if lit else UIKit.TEXT))
+		UIKit.press_fx(pip)
+		TouchPad.pad(pip)
+		row.add_child(pip)
+		if lit and was != "" and was.substr(k, 1) == "0":   # it just lit (a building placed): it answers once
+			pip.ready.connect(func() -> void: UIKit.pulse(pip, 1.12), CONNECT_ONE_SHOT)
+		k += 1
+	_deck.add_child(row)
 
 func _on_pod(i: int) -> void:
 	var b := Base.read(_data())
@@ -339,13 +436,15 @@ func _pod_card(data: Dictionary, b: Dictionary, from_lv: int) -> PanelContainer:
 		TabKit.upgrade_value(now, "%s %s" % [Base.stat_name(id), Base.gain(id, from_lv)], now.text)
 	# 3. the parts this level asks for, as chips (owned / needed; a tap: where to find it). The coins stay in the button.
 	var parts: Dictionary = Base.level_parts(lv) if lv < Base.MAX_LEVEL else {}
-	var chips: HBoxContainer = TabKit.need_chips(data, parts, 0, DevTools.on) if not parts.is_empty() else null
-	# 5. the one gold button
+	# (w2_base: the one price pattern, tab_kit.gd "price": pills with a tick when met, red have/need only when short)
+	var chips: HBoxContainer = TabKit.price_pills(data, parts, DevTools.on) if not parts.is_empty() else null
+	# 5. the one gold button = LEVEL UP + the coin + the number (TabKit.price_btn, as the Drone card and the Lab bench)
 	var up: Button = null
 	if lv < Base.MAX_LEVEL:
 		var why := Base.why_not_level(data, b, id)
-		up = host._level_up_btn("LEVEL UP", Base.level_cost(lv), {})   # the hero page's LEVEL UP (phone note 7); its parts are the chips above it
-		up.disabled = why != ""
+		var short_c: bool = _coins() < Base.level_cost(lv) and not DevTools.on
+		up = TabKit.price_btn("LEVEL UP", Base.level_cost(lv), why != "", short_c)   # its parts are the pills above it
+		up.name = "LevelUp"
 		up.pressed.connect(func(): _level_up(id))
 		Sources.tap_needs(up, parts, Base.level_cost(lv))   # short of a part: a tap on the dark button says where to find it
 		# (no breathing: the hero page's LEVEL UP stands still; the bar growing and shrinking read as a glitch)
@@ -508,10 +607,17 @@ func _buildings(data: Dictionary, fresh: bool) -> void:
 		else:
 			o["dim"] = true
 			o["new"] = fresh_ids.has(id)
-			var bc := Base.cost_of(data, id)   # (this save's own price: THE FIRST MINUTES, Base.cost_of)
-			o["price"] = UIKit.price(UIKit.ic("ic_coin", "ui_coin"), bc, _coins() >= bc or DevTools.on, 13) if bc > 0 else UIKit.label("Free", 13, UIKit.TEXT)
+			# (w2_base, AUDIT-au_base.md finding 12) what it does, in three or four words, where the price stood; the
+			# price moves to a small chip in the top right corner (where a fielded building wears its pod number)
+			var tiny := UIKit.label(Base.line_tiny(id), 11, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+			tiny.name = "Does"
+			tiny.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			tiny.custom_minimum_size = Vector2(118, 0)
+			o["price"] = tiny
 		var card := TabKit.pick_card(o)
 		_edge(card, def.col, 0.55 if own else 0.25)
+		if not own:
+			card.add_child(_price_corner(Base.cost_of(data, id)))
 		var sig := "%s|%d|%s|%s" % [own, lv, o.get("badge", ""), o.get("lock", "")]
 		card.set_meta("id", id)
 		card.set_meta("sig", sig)
@@ -520,8 +626,28 @@ func _buildings(data: Dictionary, fresh: bool) -> void:
 		if not fresh and old.has(id) and String(old[id]) != sig:
 			UIKit.pulse(card, 1.06)   # only the card that changed answers
 	_next_under(_body, data)
+	_lab_tile(data)   # (w2_base: the Lab | Star Chart row at the foot of every sub-tab)
 	if fresh:
 		UIKit.fade_rows(_grid)
+
+# an unbuilt building's price as a small chip in its card's top right corner: the coin and the number (warning red
+# when short), "Free" when it costs nothing
+func _price_corner(bc: int) -> PanelContainer:
+	var pc := PanelContainer.new()
+	pc.name = "PriceCorner"
+	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pc.add_theme_stylebox_override("panel", UIKit.pill(Color(0.03, 0.05, 0.09, 0.85), 9, Vector2(6, 1)))
+	var ok: bool = _coins() >= bc or DevTools.on
+	var inner: Control = UIKit.iconed(UIKit.ic("ic_coin", "ui_coin"), UIKit.num(bc), 11, UIKit.TEXT if ok else TabKit.PG_SHORT, 13.0) if bc > 0 else UIKit.title("Free", 11, UIKit.GOLD)
+	inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for c in inner.get_children():
+		(c as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pc.add_child(inner)
+	pc.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	pc.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	pc.offset_right = -7.0
+	pc.offset_top = 7.0
+	return pc
 
 # ------------------------------------------------------------------ SETS (Base.THEMES; called Themes on screen until 2026-12-05)
 # One card a set: its symbol, name and how many of its four stand (2 / 3 / 4 lights it); the four
@@ -534,11 +660,102 @@ func _themes(data: Dictionary, fresh: bool) -> void:
 	var on: Array = _on_for(b.slots)
 	var live: Dictionary = Base.themes_for(on)
 	var rows := VBoxContainer.new()
+	rows.name = "SetRows"
 	rows.add_theme_constant_override("separation", 10)
 	_body.add_child(rows)
+	# (w2_base, 10 Dec; AUDIT-au_base.md finding 11: five big cards were a long scroll) THE SETS IN ONE SCREEN: a set with
+	# two or more of its four fielded stays open, first; the others fold to one line (its symbol, name, the four small
+	# pictures, "1/4") and open on a tap (a second tap folds it again). The order stays the same as the sets' own order
+	# within each group, so a set does not jump about as it is tapped.
+	var order: Array = []
 	for th in Base.THEME_ORDER:
-		rows.add_child(_theme_card(String(th), b, on, int(live.get(th, 0)), Base.pulse_open(data)))
+		if int(live.get(th, 0)) > 0:
+			order.append(String(th))
+	for th in Base.THEME_ORDER:
+		if not order.has(String(th)):
+			order.append(String(th))
+	for th in order:
+		rows.add_child(_set_row(th, b, on, int(live.get(th, 0)), Base.pulse_open(data)))
 	UIKit.fade_rows(rows)
+	_lab_tile(data)   # (w2_base: the Lab | Star Chart row at the foot of every sub-tab)
+
+static var _sets_open := {}   # the folded sets opened by a tap (kept while the game runs)
+var _set_tap_ms := -100000
+const SET_DEAF_MS := 300
+func _set_row(th: String, b: Dictionary, on: Array, step: int, p_open: bool) -> Button:
+	var row: Button = _theme_card(th, b, on, step, p_open) if step > 0 or _sets_open.has(th) else _set_line(th, b, on)
+	row.name = "Set_" + th
+	if step == 0:   # a folded set opens, an opened one folds: the row is swapped in place
+		row.pressed.connect(func() -> void:
+			if Time.get_ticks_msec() - _set_tap_ms < SET_DEAF_MS:
+				return   # (the tail of a double tap: the row just swapped under the finger; it is not toggled back)
+			_set_tap_ms = Time.get_ticks_msec()
+			if _sets_open.has(th):
+				_sets_open.erase(th)
+			else:
+				_sets_open[th] = true
+			Sfx.play("tap")
+			var holder := row.get_parent()
+			if holder == null:
+				return
+			var at := row.get_index()
+			var d := _data()
+			var b2 := Base.read(d)
+			var nr := _set_row(th, b2, _on_for(b2.slots), 0, Base.pulse_open(d))
+			holder.remove_child(row)
+			row.queue_free()
+			holder.add_child(nr)
+			holder.move_child(nr, at)
+			UIKit.swap_in(nr, 0, 6.0))
+	return row
+
+# ONE FOLDED SET: its symbol, its name, the four buildings small (fielded lit, owned half, not built dark), "n/4", a
+# chevron. 60 px: all five sets fit a phone screen.
+func _set_line(th: String, b: Dictionary, on: Array) -> Button:
+	var d: Dictionary = Base.THEMES[th]
+	var tcol: Color = Base.theme_col(th)
+	var n := Base.theme_count(th, on)
+	var row := Button.new()
+	row.custom_minimum_size = Vector2(0, 60)
+	var sb := UIStates.glass(16.0, Color(0, 0, 0, 0))
+	for st in ["normal", "hover", "pressed", "disabled"]:
+		row.add_theme_stylebox_override(st, sb)
+	row.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.set_anchors_preset(Control.PRESET_FULL_RECT)
+	h.offset_left = 12.0
+	h.offset_right = -10.0
+	var ic := TabKit.pic(Base.theme_icon(th), 26.0, true)
+	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(ic)
+	var nm := UIKit.title(String(d.name), 15, UIKit.TEXT)
+	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	nm.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UIKit.fit(nm, 12)
+	h.add_child(nm)
+	for bid in Array(d.bld):
+		var id := String(bid)
+		var own: bool = b.levels.has(id) or DevTools.on
+		var pp := TabKit.pic(Base.pic(id, Base.level(b, id)), 26.0, not own)
+		pp.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		if own and not on.has(id):
+			pp.modulate = Color(1, 1, 1, 0.5)
+		h.add_child(pp)
+	var cnt := UIKit.chip("%d/4" % n, UIKit.SOFT)
+	cnt.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	cnt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(cnt)
+	var chev := TabKit.arrow(-1, Color(UIKit.SOFT, 0.8), 8.0)   # (a small down-pointing mark: it opens)
+	chev.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	chev.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(chev)
+	row.add_child(h)
+	row.set_meta("folded", true)
+	UIKit.press_fx(row)
+	return row
 
 func _theme_card(th: String, b: Dictionary, on: Array, step: int, p_open: bool) -> Button:
 	var d: Dictionary = Base.THEMES[th]
@@ -639,7 +856,8 @@ func _theme_card(th: String, b: Dictionary, on: Array, step: int, p_open: bool) 
 	pl.add_child(pchip)
 	v.add_child(pl)
 	var say: String = String(d.pulse_short) if full else ("Field all four for its pulse." if n >= 2 else "Field two or more to light it.")
-	row.pressed.connect(func(): UIKit.toast(host, say, Base.theme_icon(th), tcol if full else UIKit.TEXT))
+	if step > 0:   # (w2_base: a set opened from its folded line folds again on a tap, _set_row; no toast over it)
+		row.pressed.connect(func(): UIKit.toast(host, say, Base.theme_icon(th), tcol if full else UIKit.TEXT))
 	UIKit.press_fx(row)
 	# a Button does not grow with its content: size it to the margin box once laid out
 	row.custom_minimum_size = Vector2(0, 0)
@@ -700,26 +918,118 @@ func _pulse_row(data: Dictionary, b: Dictionary) -> PanelContainer:
 	h.add_child(cd)
 	return p
 
-# THE RESEARCH LAB tile (2026-12-04: from the Core tab to the foot of Loadout; it is on Home too)
+# THE RESEARCH LAB AND THE STAR CHART at the foot (2026-12-04: the Lab tile from the Core tab to the foot of Loadout).
+# (w2_base, 10 Dec; PREMIUM-PLAN B5, AUDIT-au_base.md finding 7) now a row of two half tiles, "Research Lab | Star
+# Chart", at the foot of EVERY Base sub-tab (each tile only once its page is open; one alone takes the whole row). Both
+# reuse the ways in that exist: the Lab as before (its Back returns here), the Star Chart as the Hero rail's button does
+# (its Back returns to the Heroes page on this tab). BaseTab.links_row(host, data, page) is the same row for any other
+# preparation tab (the Drone tab: one line, see REVIEW-w2_base.md).
 func _lab_tile(data: Dictionary) -> void:
-	var old := _body.get_node_or_null("LabTile")
-	if not Research.open(data):
-		if old != null:
-			_body.remove_child(old)
-			old.queue_free()
+	var old := _body.get_node_or_null("PrepLinks")
+	var sig := "%s|%s|%d" % [Research.open(data), Unlocks.open(data, "talents"), Talents.count(data)]
+	if old != null and String(old.get_meta("sig", "")) == sig:   # (kept: no new disk read for the lab's badge on every refresh)
+		_body.move_child(old, -1)
+		var lb := old.find_child("LabBadge", true, false) as ResearchBadge
+		if lb != null:
+			lb.refresh()
 		return
 	if old != null:
-		_body.move_child(old, -1)
-		(old.get_node("LabBadge") as ResearchBadge).refresh()
-		return
-	var lab: Button = ResearchBadge.tile(func():
-		get_tree().root.set_meta("lab_back", "res://hub.tscn")
-		get_tree().root.set_meta("hub_tab", "NavGear")   # Back returns to Home on the Heroes tab (with its bar)
-		get_tree().root.set_meta("gear_page", 1)
-		UIKit.go(host, "res://research_page.tscn"))
-	lab.name = "LabTile"
-	_body.add_child(lab)
-	(lab.get_node("LabBadge") as ResearchBadge).refresh()
+		_body.remove_child(old)
+		old.queue_free()
+	var row := BaseTab.links_row(host, data, 1)
+	if row != null:
+		row.set_meta("sig", sig)
+		_body.add_child(row)
+
+static func links_row(from: Control, data: Dictionary, page: int) -> HBoxContainer:
+	var lab_on: bool = Research.open(data)
+	var star_on: bool = Unlocks.open(data, "talents")
+	if not lab_on and not star_on:
+		return null
+	var row := HBoxContainer.new()
+	row.name = "PrepLinks"
+	row.add_theme_constant_override("separation", 10)
+	if lab_on:
+		var line := UIKit.label("", 11, UIKit.SOFT)
+		var lab := _link_tile("LabTile", "Research Lab", Research.lab_pic(), line, func() -> void:
+			var tr := from.get_tree().root
+			tr.set_meta("lab_back", "res://hub.tscn")
+			tr.set_meta("hub_tab", "NavGear")   # Back returns to Home on the Heroes tab (with its bar)
+			tr.set_meta("gear_page", page)
+			UIKit.go(from, "res://research_page.tscn"))
+		var badge := ResearchBadge.new()   # the lab's state: its ring round the picture, its line, its red dot (research_badge.gd)
+		badge.name = "LabBadge"
+		badge.round_btn = false
+		badge.set_anchors_preset(Control.PRESET_FULL_RECT)
+		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		badge._pic_at = Rect2(10, 10, 44, 44)
+		badge._line = line
+		lab.add_child(badge)
+		lab.move_child(badge, 0)
+		badge._watch()
+		row.add_child(lab)
+	if star_on:
+		var line2 := UIKit.label("%d / %d stars" % [Talents.count(data), Talents.SIZE], 11, UIKit.SOFT)
+		var star := _link_tile("StarTile", "Star Chart", Unlocks.pic("talents"), line2, func() -> void:
+			var tr := from.get_tree().root
+			tr.set_meta("hub_tab", "NavGear")   # (as the Hero rail's Star Chart: Back returns to Home on the Heroes tab ...)
+			tr.set_meta("gear_page", page)      # ... on this tab
+			UIKit.go(from, "res://star_chart.tscn"))
+		row.add_child(star)
+	return row
+
+# one half tile of the link row: the picture in a faint ring, the name, one line of state, a chevron
+static func _link_tile(nm: String, title: String, tex: Texture2D, line: Label, on_press: Callable) -> Button:
+	var t := Button.new()
+	t.name = nm
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	t.custom_minimum_size = Vector2(0, 64)
+	t.clip_contents = true
+	var nb := UIKit.box(Color(UIKit.CARD, 0.9), Color(UIKit.CYAN, 0.18), 20, 1)
+	for st in ["normal", "hover", "pressed", "disabled"]:
+		t.add_theme_stylebox_override(st, nb)
+	t.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	t.pressed.connect(func() -> void:
+		Sfx.play("tap")
+		on_press.call())
+	UIKit.press_fx(t)
+	var ring := Control.new()
+	ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ring.position = Vector2(10, 10)
+	ring.size = Vector2(44, 44)
+	ring.draw.connect(func() -> void:   # (the Lab's own badge draws its ring and progress over this one, at the same place)
+		ring.draw_circle(ring.size * 0.5, 22.0, Color(UIKit.CYAN, 0.05))
+		if nm != "LabTile":
+			ring.draw_arc(ring.size * 0.5, 22.0 - 1.5, 0.0, TAU, 40, Color(1, 1, 1, 0.09), 3.0, true))
+	t.add_child(ring)
+	var pic := TabKit.pic(tex, 30.0)
+	pic.position = Vector2(17, 17)
+	pic.size = Vector2(30, 30)
+	t.add_child(pic)
+	var v := VBoxContainer.new()
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.set_anchors_preset(Control.PRESET_FULL_RECT)
+	v.offset_left = 62.0
+	v.offset_right = -24.0
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 1)
+	var tl := UIKit.title(title, 14, UIKit.TEXT)
+	tl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UIKit.fit(tl, 12)
+	v.add_child(tl)
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	line.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	line.clip_text = true
+	v.add_child(line)
+	t.add_child(v)
+	var chev := UIKit.title("›", 18, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+	chev.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
+	chev.offset_left = -24.0
+	chev.offset_right = -6.0
+	chev.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	chev.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	t.add_child(chev)
+	return t
 
 # ------------------------------------------------------------------ sheets
 func _open_sheet() -> Dictionary:
@@ -992,23 +1302,38 @@ func _fill_building(r: Dictionary, id: String, from_lv: int) -> void:
 			foot.add_child(UIKit.locked_chip_row("Stage %d" % Base.from_of(data, id)))
 		else:
 			var cost := Base.cost_of(data, id)   # (this save's own price: THE FIRST MINUTES)
-			var bb: Button = host._level_up_btn("BUILD", cost, {})
-			bb.disabled = _coins() < cost and not DevTools.on
+			var short_b: bool = _coins() < cost and not DevTools.on
+			var bb: Button = TabKit.price_btn("BUILD", cost, short_b, short_b)   # (w2_base: the one price pattern, tab_kit.gd "price")
+			bb.name = "BuildBtn"
 			bb.pressed.connect(func():
-				if _build(id):
-					_fill_building(r, id, 0))
+				if r.layer.has_meta("closing") or has_meta("landing"):
+					return   # (a double tap: the second press finds the sheet already stepping away)
+				var head_pic: Control = _sheet_pic(r.body, id)
+				var from_pt: Vector2 = head_pic.get_global_rect().get_center() if head_pic != null else Vector2.ZERO
+				var at := _build(id)
+				if at >= 0:   # it stands on a pod: the sheet steps away and the building lands there
+					UIKit.close_sheet(r.layer)
+					_build_moment(id, at, from_pt)
+				elif at == -1:   # built, every open pod taken: the sheet stays (Place on a pod), its picture answers
+					_built_ms = Time.get_ticks_msec()   # (the tail of a double tap on BUILD must not press what now stands there)
+					refresh()
+					_fill_building(r, id, 0)
+					_ring_on(_sheet_pic(r.body, id), Color(Base.BUILDINGS[id].col))
+					Haptic.confirm())
 			Sources.tap_needs(bb, {}, cost)
 			foot.add_child(bb)
 	else:
 		if lv < Base.MAX_LEVEL:
-			if not Base.level_parts(lv).is_empty():   # (pgcard) the parts as chips over the button: owned / needed, a tap says where to find it
-				var sheet_chips := TabKit.need_chips(data, Base.level_parts(lv), 0, DevTools.on)
+			if not Base.level_parts(lv).is_empty():   # (w2_base: the one price pattern) the parts as pills over the button: a tick when met, red have/need when short; a tap says where to find it
+				var sheet_chips := TabKit.price_pills(data, Base.level_parts(lv), DevTools.on)
 				for sc in sheet_chips.get_children():   # (the gold button sits right under them here: their finger area leans up)
 					sc.set_meta("pad_shift", Vector2(0, -4))
-				foot.add_child(TabKit.gives_row("", sheet_chips))
-			var up: Button = host._level_up_btn("LEVEL UP", Base.level_cost(lv), {})   # the hero page's LEVEL UP (phone note 7)
-			up.disabled = Base.why_not_level(data, b, id) != ""
+				foot.add_child(sheet_chips)
+			var short_u: bool = _coins() < Base.level_cost(lv) and not DevTools.on
+			var up: Button = TabKit.price_btn("LEVEL UP", Base.level_cost(lv), Base.why_not_level(data, b, id) != "", short_u)   # (w2_base: tab_kit.gd "price")
 			up.pressed.connect(func():
+				if _just_built():
+					return
 				var was := Base.level(Base.read(_data()), id)
 				if _level_up(id, true):
 					if Base.level(Base.read(_data()), id) >= Base.EVO_LEVEL:
@@ -1021,6 +1346,8 @@ func _fill_building(r: Dictionary, id: String, from_lv: int) -> void:
 			var pl := UIKit.teal_button("Place on a pod", 14)
 			pl.custom_minimum_size = Vector2(0, 46)
 			pl.pressed.connect(func():
+				if _just_built():
+					return
 				UIKit.close_sheet(r.layer)
 				_pod_sheet(id))
 			foot.add_child(pl)
@@ -1053,6 +1380,21 @@ func _looks_row(id: String, lv: int, col: Color) -> HBoxContainer:
 			h.add_child(ar)
 	return h
 
+# a card's name on two lines when it does not fit one (in four narrow cards "Shield Generator" was cut to "Genera...")
+func _wrap_name(card: Button, nm: String) -> void:
+	for n in card.find_children("*", "Label", true, false):
+		var l := n as Label
+		if l.text == nm:
+			for cn in l.resized.get_connections():   # (UIKit.fit's step-down reads the name as one line: on two lines it keeps its size)
+				l.resized.disconnect(cn.callable)
+			l.clip_text = false
+			l.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			l.max_lines_visible = 2
+			l.add_theme_font_size_override("font_size", 12)
+			l.add_theme_constant_override("line_spacing", -2)
+			return
+
 # WHICH POD for a building picked on the Buildings tab: the four pods with what stands on each
 func _pod_sheet(id: String) -> void:
 	var b := Base.read(_data())
@@ -1064,12 +1406,13 @@ func _pod_sheet(id: String) -> void:
 	var pod_tex: Texture2D = load("res://base/pod_1.png") if ResourceLoader.exists("res://base/pod_1.png") else UIKit.ic("ic_base")
 	for i in Base.SLOTS:
 		var cur := String(b.slots[i])
-		var o := {"h": 112.0, "badge": str(i + 1), "col": Base.BUILDINGS[cur].col if cur != "" else UIKit.CYAN,
+		var o := {"h": 124.0, "badge": str(i + 1), "col": Base.BUILDINGS[cur].col if cur != "" else UIKit.CYAN,
 			"tex": Base.pic(cur, Base.level(b, cur)) if cur != "" else pod_tex, "name": String(Base.BUILDINGS[cur].name) if cur != "" else "Empty"}
 		if not _open(i):
 			o["lock"] = "Stage %d" % int(Base.SLOT_OPENS_AFTER[i])
 			o["name"] = "Pod %d" % (i + 1)
 		var card := TabKit.pick_card(o)
+		_wrap_name(card, String(o.name))   # (w2_base, AUDIT-au_base.md finding 15: "Shield Genera..." was cut; a long name takes two lines)
 		card.disabled = not _open(i)
 		card.pressed.connect(func():
 			var d2 := _data()
@@ -1368,22 +1711,99 @@ func first_build(forced: bool = false, on_back: Callable = Callable()) -> void:
 			n += 1
 
 # ------------------------------------------------------------------ build and level (the rules are Base's)
-func _build(id: String) -> bool:
+# (w2_base: no "<name> built" toast any more: the building's own moment answers, _build_moment)
+# returns the pod it went onto (-1 = built, no free pod; -2 = not built)
+func _build(id: String) -> int:
 	var data := _data()
 	var b := Base.read(data)
 	var why := Base.build(data, b, id)
 	if why != "":
 		host._toast(why)
-		return false
+		return -2
 	for i in Base.SLOTS:   # a new building goes straight onto the first free open pod
 		if not b.slots.has(id) and String(b.slots[i]) == "" and _open(i):
 			Base.place(b, i, id)
 	_write(data, b)
 	Sfx.play("buy")
 	Progress.bump("turret_upgrades")
-	host._toast("%s built" % String(Base.BUILDINGS[id].name))
-	refresh()
-	return true
+	var at: int = b.slots.find(id)
+	return at if at >= 0 and _open(at) else -1
+
+# A NEW BUILDING IS AN EVENT (w2_base, 10 Dec; PREMIUM-PLAN B5, AUDIT-au_base.md finding 2). BUILD in its sheet: the
+# sheet steps away, the page turns to the Loadout with that pod picked and still bare, the building's picture flies
+# from the sheet down onto its pod, and as it touches down the pod lands it (BaseDeck.land: a shaft of light, the pad
+# lit in its colour, one ring, the big sparks), the card under the deck comes in, one firm haptic. Once per building
+# (a building is built once). Reduce motion / Battery saver / Perf lite: no flight and no light; the page simply shows
+# the building on its pod. No free pod: the sheet stays and its picture answers with one ring (_ring_on).
+func _build_moment(id: String, at: int, from_pt: Vector2) -> void:
+	slot = at
+	var fresh := sub != 0 or not is_instance_valid(_deck)
+	sub = 0
+	var still: bool = not BaseDeck.moving_ok() or Perf.lite() or DisplayServer.get_name() == "headless" or from_pt == Vector2.ZERO
+	if not still:
+		set_meta("landing", id)   # (the coverage pip it lights waits for it to land: _cover_pips)
+	refresh(fresh)
+	if still or not is_instance_valid(_deck):
+		remove_meta("landing")
+		if is_instance_valid(_deck) and at < _deck.pods.size():
+			Dictionary(_deck.pods[at])["flash"] = 1.0 if BaseDeck.moving_ok() else 0.0
+		Haptic.confirm()
+		return
+	# the pod stays bare until the building is there (the deck already holds it: show it empty for the flight)
+	var keep: Dictionary = _deck.pods[at]
+	_deck.pods[at] = {"open": true, "level": 0, "flash": 0.0, "id": "", "lift": float(keep.get("lift", 1.0)), "dim": float(keep.get("dim", 0.0))}
+	_deck.queue_redraw()
+	var deck := _deck
+	if fresh:   # a deck built just now has no size yet: where its pod stands is known after the layout
+		await get_tree().process_frame
+		await get_tree().process_frame
+		if not is_instance_valid(deck) or deck != _deck or not is_inside_tree():
+			remove_meta("landing")
+			return
+	var land := func() -> void:
+		remove_meta("landing")
+		if not is_instance_valid(deck) or deck != _deck:
+			return
+		refresh()   # the building is on its pod now (its pod flashes: show_pods sees a new id)
+		deck.land(at)
+		Sfx.play("unlock")
+		Haptic.confirm()
+	TabKit.fly(host, Base.pic(id, 1), from_pt - host.get_global_rect().position, _deck.pod_screen(at) - host.get_global_rect().position, 92.0, 46.0, land)
+
+# a building built with no free pod: for half a second the buttons that take BUILD's place in its sheet take no tap
+var _built_ms := -100000
+func _just_built() -> bool:
+	return Time.get_ticks_msec() - _built_ms < FIRST_DEAF_MS
+
+# the building's picture at the head of its sheet (null when there is none)
+func _sheet_pic(body: Control, id: String) -> Control:
+	var looks: Array = [Base.pic(id, 0), Base.pic(id, 1), Base.pic(id, Base.PERK_LEVEL), Base.pic(id, Base.EVO_LEVEL)]
+	for n in body.find_children("*", "TextureRect", true, false):
+		if looks.has((n as TextureRect).texture):
+			return n as Control
+	return null
+
+# one ring of light runs out round a control (a building built with no free pod: its picture in the sheet answers)
+func _ring_on(ctl: Control, col: Color) -> void:
+	if ctl == null or not is_instance_valid(ctl) or not BaseDeck.moving_ok() or Perf.lite():
+		return
+	var ring := Control.new()
+	ring.name = "BuiltRing"
+	ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ring.set_anchors_preset(Control.PRESET_FULL_RECT)
+	ctl.add_child(ring)
+	var c2 := col.lerp(Color.WHITE, 0.35)
+	ring.draw.connect(func() -> void:
+		var r0: float = minf(ring.size.x, ring.size.y) * 0.42
+		ring.draw_arc(ring.size * 0.5, r0, 0.0, TAU, 56, Color(c2, 0.85), 2.0, true))
+	ring.resized.connect(func() -> void: ring.pivot_offset = ring.size * 0.5)
+	# on the Motion autoload (a big moment's time, T_MOMENT): the ring grows out and fades, then goes
+	UIKit.mo().timed(ring, "scale", Vector2(1.9, 1.9), UIKit.MotionT.T_MOMENT, UIKit.MotionT.EMPH_DECEL)
+	UIKit.mo().timed(ring, "modulate:a", 0.0, UIKit.MotionT.T_MOMENT, UIKit.MotionT.STANDARD)
+	get_tree().create_timer(UIKit.MotionT.T_MOMENT + 0.05).timeout.connect(func() -> void:
+		if is_instance_valid(ring):
+			ring.queue_free())
+	UIKit.pulse(ctl, 1.08)
 
 func _level_up(id: String, _in_sheet: bool = false) -> bool:
 	var data := _data()
@@ -1575,6 +1995,14 @@ func dbg(what: String, arg: String = "") -> void:
 					var fg := _first.find_child("FirstBuildGo", true, false) as Button if is_instance_valid(_first) else null
 					if fg != null:
 						fg.pressed.emit()
+		"build":   # (w2_base) "id": that building's sheet from the Buildings tab, then its BUILD pressed (the build moment)
+			sub = 1
+			refresh(true)
+			building_sheet(arg if Base.BUILDINGS.has(arg) else "hangar")
+			await get_tree().create_timer(0.6).timeout
+			var bb := _sheet.find_child("BuildBtn", true, false) as Button if is_instance_valid(_sheet) else null
+			if bb != null:
+				bb.pressed.emit()
 		"place":   # "pod,id": place it and watch it fly
 			sub = 0
 			slot = int(arg.get_slice(",", 0))

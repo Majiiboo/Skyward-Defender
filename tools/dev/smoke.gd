@@ -341,6 +341,7 @@ func _initialize() -> void:
 	await _check_rv_q_aim()   # (the review of q_aim)
 	_check_q_boss()   # (q_boss: bosses out from under their health bar, the Salvage Queen's sweep warning; REVIEW-q_boss.md)
 	_check_rv_q_boss()   # (the review of q_boss; REVIEW-rv_q_boss.md)
+	await _check_w2_base()   # (w2_base: the Base page premium pass; REVIEW-w2_base.md)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -12414,7 +12415,9 @@ func _check_pn7_base_level_btn() -> void:
 		if (n as Button).get_node_or_null("LevelCost") != null:
 			pod_btn = n
 	var pod := _pn7_shape(pod_btn)
-	_expect(not hero.is_empty() and not pod.is_empty() and hero.h == pod.h and hero.fill == pod.fill and hero.align == pod.align and hero.word_px == pod.word_px and bool(pod.word_font) and hero.price_px == pod.price_px,
+	# (w2_base: the Base card is on the one price pattern, TabKit.price_btn: the hero page's height, fill and centring,
+	# the pattern's own type size, as the Drone card and the Lab bench)
+	_expect(not hero.is_empty() and not pod.is_empty() and hero.h == pod.h and hero.fill == pod.fill and hero.align == pod.align and pod.word_px == TabKit.PRICE_BTN_PX and bool(pod.word_font) and pod.price_px == TabKit.PRICE_BTN_PX,
 		"note 7: the pod card's LEVEL UP has the hero page's size, title font, price line and centring (hero %s, pod %s)" % [str(hero), str(pod)])
 	# the building sheet's LEVEL UP too
 	bt.call("building_sheet", "shield_gen")
@@ -12424,7 +12427,7 @@ func _check_pn7_base_level_btn() -> void:
 		if n != pod_btn and n != hb and (n as Button).get_node_or_null("LevelCost") != null:
 			sheet_btn = n
 	var sh := _pn7_shape(sheet_btn)
-	_expect(not sh.is_empty() and not hero.is_empty() and sh.h == hero.h and sh.word_px == hero.word_px and sh.price_px == hero.price_px and sh.align == hero.align,
+	_expect(not sh.is_empty() and not hero.is_empty() and sh.h == hero.h and sh.word_px == TabKit.PRICE_BTN_PX and sh.price_px == TabKit.PRICE_BTN_PX and sh.align == hero.align,
 		"note 7: the building sheet's LEVEL UP matches the hero page's (%s)" % str(sh))
 	# nothing breathes (headless never starts the tween, so the source says it): the hero page's button stands still too
 	var src := FileAccess.get_file_as_string("res://base_tab.gd")
@@ -17332,8 +17335,9 @@ func _check_pgcard() -> void:
 	var bt: Node = gp.get("_base_tab")
 	var bc := _bt7_card(bt)
 	var need: Dictionary = Base.level_parts(6)
-	var a_chip: Node = bc.find_child("Need_alloy", true, false) if bc != null else null
-	_expect(a_chip != null and _pgcard_labels(a_chip).has("15/%d" % int(need.get("alloy", 0))) and not bool(a_chip.get_meta("need_ok")) and bc.find_child("NeedsWord", true, false) != null,
+	# (w2_base: the Base card is on the one price pattern now: the parts are TabKit.price_pills, "Price_<part>")
+	var a_chip: Node = bc.find_child("Price_alloy", true, false) if bc != null else null
+	_expect(a_chip != null and _pgcard_labels(a_chip).has("15/%d" % int(need.get("alloy", 0))) and not bool(a_chip.get_meta("need_ok")),
 		"pgcard base: a Lv.6 building's parts are chips with owned/needed (%s)" % str(_pgcard_labels(a_chip)))
 	var up_b: Button = null
 	for n in bc.find_children("*", "Button", true, false):
@@ -22353,3 +22357,170 @@ func _check_rv_q_boss() -> void:
 	bn.free()
 	print("rv_q_boss: checked (%d failures)" % [fails - f0])
 # ==== END RV_Q_BOSS ====
+
+# ==== W2_BASE (10 Dec: the Base page premium pass; PREMIUM-PLAN B5, AUDIT-au_base.md; REVIEW-w2_base.md) ====
+# A new building is an event (the build moment, no toast), the coverage pips Base / Hero / Attack, an unbuilt
+# building's three words and its price in the corner, the Lab | Star Chart row on every Base sub-tab, the one price
+# pattern on the Base card and sheet, "Which pod?" names on two lines, Sets folded to one screen, the deck as tall as
+# it is wide on a wide page. Driven through the real buttons' pressed signals, double taps included. Display only.
+func _w2b_page(s: Dictionary) -> Control:
+	Progress.write(s)
+	BaseTab.sub = 0
+	var gp: Control = load("res://gear.tscn").instantiate()
+	root.add_child(gp)
+	await process_frame
+	await process_frame
+	return gp
+
+func _check_w2_base() -> void:
+	var keep := Progress.read()
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	var f0 := fails
+	# 1. the words and the roles (display only)
+	for id in Base.ORDER:
+		var w := Base.line_tiny(String(id))
+		_expect(w != "" and w.split(" ").size() <= 4, "w2_base: %s says what it does in four words at most (%s)" % [String(id), w])
+		_expect(String(id) == "refinery" or Base.ROLE.has(String(id)), "w2_base: %s covers Base, Hero or Attack" % String(id))
+	var cv := Base.covers(["shield_gen", "medbay", "armory", "refinery"])
+	_expect((cv.base as Array) == ["shield_gen"] and (cv.hero as Array) == ["medbay"] and (cv.attack as Array) == ["armory"], "w2_base: Base.covers splits the fielded four by their own jobs (%s)" % str(cv))
+	# 2. the Loadout of a rich save: pips, the price pattern, the link row
+	var rich := {"hints_on": false, "stage_unlocked": 27, "selected_stage": 25, "coins": 12500, "crystals": 0, "pilot_xp": 0,
+		"parts": {"alloy": 46, "cell": 3}, "hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 3}, "tiers": {"rook": 1}},
+		"base": {"slots": ["shield_gen", "plating", "repair_bay", ""], "levels": {"shield_gen": 6, "plating": 9, "repair_bay": 10, "armory": 3, "medbay": 1}}}
+	var gp: Control = await _w2b_page(rich)
+	gp.call("_dbg_base", "pod", "0")
+	await process_frame
+	var bt: BaseTab = gp.get("_base_tab")
+	var deck: BaseDeck = bt.get("_deck")
+	var cover := deck.get_node_or_null("Cover") if deck != null else null
+	_expect(cover != null and cover.get_child_count() == 3 and bool(cover.get_node("Cover_base").get_meta("lit")) and not bool(cover.get_node("Cover_hero").get_meta("lit")) and not bool(cover.get_node("Cover_attack").get_meta("lit")),
+		"w2_base: Shield / Plating / Repair fielded: the Base pip lit, Hero and Attack dark")
+	var card := _bt7_card(bt)
+	var lu := card.find_child("LevelUp", true, false) as Button if card != null else null
+	_expect(lu != null and lu.has_meta("cost") and lu.has_meta("verb") and card.find_child("Price_alloy", true, false) != null and card.find_child("Need_alloy", true, false) == null,
+		"w2_base: the Base card's LEVEL UP is the shared price button and its parts are price pills")
+	var body: Control = bt.get("_body")
+	var links := body.get_node_or_null("PrepLinks")
+	_expect(links != null and links.get_index() == body.get_child_count() - 1 and links.find_child("LabTile", false, false) != null and links.find_child("StarTile", false, false) != null,
+		"w2_base: Loadout ends with the Research Lab | Star Chart row")
+	# 3. Buildings: three words and a price corner on an unbuilt one; the link row there too
+	gp.call("_dbg_base", "sub", "1")
+	await process_frame
+	var grid: GridContainer = bt.get("_grid")
+	var hangar: Control = null
+	for c in grid.get_children():
+		if String(c.get_meta("id", "")) == "hangar":
+			hangar = c
+	var does := hangar.find_child("Does", true, false) as Label if hangar != null else null
+	_expect(does != null and does.text == Base.line_tiny("hangar") and hangar.find_child("PriceCorner", false, false) != null, "w2_base: an unbuilt building says what it does and wears its price in the corner")
+	_expect(body.get_node_or_null("PrepLinks") != null, "w2_base: the link row is on Buildings too")
+	# 4. Sets: the live sets open, the others fold; a tap opens, the tail of a double tap does not close it again
+	gp.call("_dbg_base", "sub", "2")
+	await process_frame
+	var rows := body.find_child("SetRows", false, false)
+	var folded := 0
+	for c in rows.get_children():
+		if c.has_meta("folded"):
+			folded += 1
+	var live: Dictionary = Base.themes_live(Progress.read())
+	_expect(rows.get_child_count() == Base.THEME_ORDER.size() and folded == Base.THEME_ORDER.size() - live.size() and body.get_node_or_null("PrepLinks") != null,
+		"w2_base: Sets shows every set, the %d without two fielded folded to one line (%d), the link row under them" % [Base.THEME_ORDER.size() - live.size(), folded])
+	var fold_one: Button = null
+	for c in rows.get_children():
+		if c.has_meta("folded"):
+			fold_one = c
+			break
+	if fold_one != null:
+		var at := fold_one.get_index()
+		fold_one.pressed.emit()
+		await process_frame
+		(rows.get_child(at) as Button).pressed.emit()   # (the second tap of a double tap, at once)
+		await process_frame
+		_expect(not rows.get_child(at).has_meta("folded"), "w2_base: a tap opens a folded set and the tail of a double tap leaves it open")
+		await create_timer(float(BaseTab.SET_DEAF_MS) / 1000.0 + 0.05).timeout
+		(rows.get_child(at) as Button).pressed.emit()
+		await process_frame
+		_expect(rows.get_child(at).has_meta("folded"), "w2_base: a later tap folds it again")
+	else:
+		_fail("w2_base: no folded set on a save with two live sets")
+	BaseTab._sets_open.clear()
+	# 5. BUILD with a free pod: paid once on a double tap, straight onto pod 4, the page on the Loadout, no toast
+	gp.call("_dbg_base", "sub", "1")
+	await process_frame
+	bt.building_sheet("hangar")
+	await process_frame
+	var sh: Control = bt.get("_sheet")
+	var bb := sh.find_child("BuildBtn", true, false) as Button
+	_expect(bb != null and bb.has_meta("cost"), "w2_base: BUILD is the shared price button")
+	if bb != null:
+		bb.pressed.emit()
+		bb.pressed.emit()
+	await process_frame
+	var b1 := Base.read(Progress.read())
+	_expect(int(Progress.read().get("coins", 0)) == 12500 - Base.cost_of(rich, "hangar") and String(b1.slots[3]) == "hangar" and BaseTab.sub == 0 and int(bt.get("slot")) == 3 and not bt.has_meta("landing"),
+		"w2_base: BUILD (a double tap) pays once, the Hangar lands on pod 4 and the Loadout shows it picked (coins %d)" % int(Progress.read().get("coins", 0)))
+	var bsrc := FileAccess.get_file_as_string("res://base_tab.gd")
+	_expect(not bsrc.contains("host._toast(\"%s built\""), "w2_base: no '<name> built' toast: the build moment answers")
+	gp.queue_free()
+	await process_frame
+	# 6. BUILD with every open pod taken: the sheet stays; the tail of the double tap does not press what stands there now
+	var full := rich.duplicate(true)
+	full["base"] = {"slots": ["shield_gen", "plating", "repair_bay", "armory"], "levels": {"shield_gen": 6, "plating": 9, "repair_bay": 10, "armory": 3, "medbay": 1}}
+	gp = await _w2b_page(full)
+	gp.call("_dbg_base", "sub", "1")
+	await process_frame
+	bt = gp.get("_base_tab")
+	bt.building_sheet("hangar")
+	await process_frame
+	sh = bt.get("_sheet")
+	(sh.find_child("BuildBtn", true, false) as Button).pressed.emit()
+	await process_frame
+	var coins_after := int(Progress.read().get("coins", 0))
+	var tails := 0
+	for n in sh.find_children("*", "Button", true, false):   # every button that now stands in the sheet where BUILD was, pressed at once
+		if (n as Button).text == "Place on a pod" or n.name == "PriceBtn":
+			(n as Button).pressed.emit()
+			tails += 1
+	await process_frame
+	_expect(tails == 2 and is_instance_valid(sh) and bt.get("_sheet") == sh and int(Progress.read().get("coins", 0)) == coins_after and Base.level(Base.read(Progress.read()), "hangar") == 1,
+		"w2_base: built with no free pod: the sheet stays, and nothing that took BUILD's place answers the double tap's tail (%d pressed)" % tails)
+	# 7. "Which pod?": a long name on two lines, not cut
+	bt.call("_pod_sheet", "shield_gen")
+	await process_frame
+	var wrapped := false
+	for l in (bt.get("_sheet") as Node).find_children("*", "Label", true, false):
+		if (l as Label).text == "Shield Generator" and (l as Label).autowrap_mode != TextServer.AUTOWRAP_OFF and not (l as Label).clip_text:
+			wrapped = true
+	_expect(wrapped, "w2_base: 'Which pod?' shows Shield Generator on two lines, not cut")
+	gp.queue_free()
+	await process_frame
+	# 8. a save of the first minutes after its walk: no pips (one pod), no link row (Lab and Star Chart not open yet)
+	var fm_s := {"fm": 1, "hints_on": false, "stage_unlocked": 2, "coins": 120, "crystals": 0, "pilot_xp": 0,
+		"hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 1}, "tiers": {"rook": 1}}, "base": {"slots": ["armory", "", "", ""], "levels": {"armory": 1}}, "fm_pick": "armory", "core_taught": true}
+	gp = await _w2b_page(fm_s)
+	gp.call("_dbg_base", "pod", "0")
+	await process_frame
+	bt = gp.get("_base_tab")
+	deck = bt.get("_deck")
+	_expect(deck != null and deck.get_node_or_null("Cover") == null and (bt.get("_body") as Node).get_node_or_null("PrepLinks") == null, "w2_base: one pod open: no pips; Lab and Star Chart not open: no link row")
+	gp.queue_free()
+	await process_frame
+	# 9. the deck on a wide page grows with it; on 480 as before; the landing runs only where motion is allowed
+	var dk := BaseDeck.new()
+	root.add_child(dk)
+	dk.size = Vector2(864, 300)
+	await process_frame
+	var tall_w := dk.custom_minimum_size.y
+	dk.size = Vector2(480, 300)
+	await process_frame
+	_expect(is_equal_approx(tall_w, BaseDeck.H * 1.8) and is_equal_approx(dk.custom_minimum_size.y, BaseDeck.H), "w2_base: the deck is %.0f tall at 864 wide, %.0f at 480" % [tall_w, dk.custom_minimum_size.y])
+	dk.show_pods([{"open": true, "level": 1, "id": "armory", "col": Color.ORANGE}], Color(0, 0, 0, 0), [""], 0, "")
+	dk.land(0)
+	_expect(dk.landing() == BaseDeck.moving_ok(), "w2_base: the landing runs only where motion is allowed (Reduce motion / Battery saver: none)")
+	dk.free()
+	DevTools.on = dev0
+	BaseTab.sub = 0
+	Progress.write(keep)
+	print("w2_base: checked (%d failures)" % [fails - f0])
+# ==== END W2_BASE ====
