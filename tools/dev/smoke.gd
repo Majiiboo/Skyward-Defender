@@ -342,6 +342,7 @@ func _initialize() -> void:
 	_check_q_boss()   # (q_boss: bosses out from under their health bar, the Salvage Queen's sweep warning; REVIEW-q_boss.md)
 	_check_rv_q_boss()   # (the review of q_boss; REVIEW-rv_q_boss.md)
 	await _check_w2_polish()   # (w2_polish: Back keeps your place, steady numbers, one locked state, the gift box's first moment, the power ledger; REVIEW-w2_polish.md)
+	_check_rv_w2_polish()   # (the review of w2_polish; REVIEW-rv_w2_polish.md)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -22471,3 +22472,39 @@ func _check_w2_polish() -> void:
 	DevTools.on = dev0
 	print("w2_polish: checked (%d failures)" % [fails - f0])
 # ==== END W2_POLISH ====
+
+# ==== RV_W2_POLISH: the review of the menu polish sweep (REVIEW-rv_w2_polish.md) ====
+func _check_rv_w2_polish() -> void:
+	var f0 := fails
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	# the ledger's numbers read as the Lab and Chart table under them: +4.5% (not +4%), the Chart's hero health its own +N%
+	_expect(TabKit.ledger_pct(1.045) == "+4.5%" and TabKit.ledger_pct(1.06) == "+6%" and TabKit.ledger_pct(1.414) == "+41%" and TabKit.ledger_pct(1.002) == "–",
+		"rv_w2_polish: ledger percents %s %s %s" % [TabKit.ledger_pct(1.045), TabKit.ledger_pct(1.06), TabKit.ledger_pct(1.414)])
+	var s := {"hints_on": false, "stage_unlocked": 34, "coins": 0, "pilot_xp": Turrets.xp_for_level(25), "promotion": 3,
+		"talent_tracks": {"rifle": 6, "dome": 5, "watcher": 3, "hive": 2}, "talents": 16,
+		"hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 30}, "tiers": {"rook": 3}},
+		"base": {"slots": ["armory", "medbay", "plating", "shield_gen"], "levels": {"armory": 6, "medbay": 6, "plating": 6, "shield_gen": 4}}}
+	var led: Array = TabKit.power_ledger(s)
+	var chart_hp := -1.0
+	var bad := ""
+	for blk in led:
+		var prod := 1.0
+		for row in blk.rows:
+			prod *= float(row[1])
+			if String(blk.name) == "Hero health" and String(row[0]) == "Star Chart":
+				chart_hp = float(row[1])
+		if absf(prod - float(blk.total)) > 0.001 * float(blk.total):
+			bad += " %s" % String(blk.name)
+	var want := 1.0 + float(Talents.totals(s).get("hp_mult", 0.0))
+	_expect(chart_hp > 1.0 and is_equal_approx(chart_hp, want), "rv_w2_polish: the Star Chart's hero health row is the Chart's own bonus (%.3f, want %.3f)" % [chart_hp, want])
+	_expect(bad == "", "rv_w2_polish: with the Chart, buildings and a rank, every block's rows still multiply to its total" + bad)
+	# a return mark left by a page nobody came back from never makes a later LINK keep the old place
+	UIKit.mark_return(root, "store")
+	_expect(not UIKit.take_return(root, "heroes") and not UIKit.take_return(root, "store"), "rv_w2_polish: a stale Store mark is gone after the next page asked")
+	# only Home's daily gift box is deafened (the Patrol box and every other sheet hear at once)
+	var hub_src := FileAccess.get_file_as_string("res://hub.gd")
+	_expect(hub_src.count("UIKit.deafen(") == 1, "rv_w2_polish: one deafened sheet in hub.gd (%d)" % hub_src.count("UIKit.deafen("))
+	DevTools.on = dev0
+	print("rv_w2_polish: checked (%d failures)" % [fails - f0])
+# ==== END RV_W2_POLISH ====

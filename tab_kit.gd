@@ -729,7 +729,6 @@ static func power_ledger(save: Dictionary) -> Array:
 	var b_dmg := 1.0 + float(bs.damage) * bld
 	var b_hp := 1.0 + float(bs.hp) * bld
 	var b_hull := 1.0 + float(bs.hull) * bld
-	var hpm := float(gs.hp_mult)
 	var chart_hp := float(tt.get("hp_mult", 0.0))
 	var out: Array = []
 	var atk := [["Hero level", 1.0 + float(Heroes.PER_LEVEL.atk) * steps], ["Hero stars", star_f * edge_f],
@@ -738,7 +737,7 @@ static func power_ledger(save: Dictionary) -> Array:
 	out.append(_ledger_block("Attack", "st_atk", atk, float(gs.damage) * (1.0 + float(rb.damage)) * b_dmg))
 	var tough := float(Dictionary(Dictionary(Heroes.ROSTER[id]).build).tough)
 	var hp := [["Hero level", 1.0 + Heroes.HP_PER_LEVEL * steps], ["Hero stars", star_f * edge_f],
-		["Star Chart", hpm / maxf(hpm - chart_hp, 0.01)], ["Research Lab", 1.0 + float(rb.hp)], ["Buildings", b_hp]]
+		["Star Chart", 1.0 + chart_hp], ["Research Lab", 1.0 + float(rb.hp)], ["Buildings", b_hp]]
 	out.append(_ledger_block("Hero health", "st_hp", hp, float(gs.hp) / (Heroes.BASE_HP * tough) * (1.0 + float(rb.hp)) * b_hp))
 	var fort := [["Hero stars", star_f], ["Star Chart", float(tb.fortress)], ["Pilot rank", rank],
 		["Research Lab", 1.0 + float(rb.hull)], ["Buildings", b_hull]]
@@ -759,6 +758,9 @@ static func ledger_pct(f: float) -> String:
 	var p := (f - 1.0) * 100.0
 	if absf(p) < 0.5:
 		return "–"
+	# (rv_w2_polish: under 10% a half step shows, "+4.5%", as the Lab and Chart table under it prints it; it read "+4%")
+	if absf(p) < 10.0 and absf(p - roundf(p)) >= 0.05:
+		return ("+%.1f%%" % p) if p > 0.0 else ("%.1f%%" % p)
 	return ("+%d%%" % roundi(p)) if p > 0.0 else ("%d%%" % roundi(p))
 
 # the blocks as one column: each a head (icon, name, the total "x2.41" in gold) and its sources, each with a thin bar
