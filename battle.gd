@@ -14714,6 +14714,7 @@ const W2B_CHARGE := 0.1       # her painting brightens this much at the top of a
 const W2B_HIT_GAP := 0.25     # s: at most one hit pulse this often
 const W2B_HIT_SHRINK := 0.03  # (was 0.16 on every hit)
 const W2B_HIT_BRIGHT := 0.22  # (was 1.8: 2.8 times her brightness)
+const W2B_HIT_BRIGHT_STILL := 0.08   # rv_w2_boss: Reduce motion / Battery saver: under the 10% a flash is counted at (a pulse up to 4 a second)
 const W2B_RIM_A := 0.16       # the soft light round her on a hit pulse
 const W2B_PEN_RING := 2.5     # px: the least a boss warning ring is drawn at (was 1.4-2.0)
 const W2B_PEN_LINE := 2.0     # px: the least a boss warning line is drawn at (was 1.0-1.6)
@@ -14799,7 +14800,7 @@ func _w2b_hit(e: Dictionary, size: float) -> Vector2:
 	var still: bool = _c2b_cheap()
 	if not still:
 		Backdrop.soft_glow(self, Vector2(e.pos), size * (0.62 if e.get("mini", false) else 0.8), Color(_boss_col(String(e.type)).lerp(Color.WHITE, 0.6), W2B_RIM_A * fk))
-	return Vector2(size * (1.0 if still else 1.0 - W2B_HIT_SHRINK * fk), 1.0 + W2B_HIT_BRIGHT * fk)
+	return Vector2(size * (1.0 if still else 1.0 - W2B_HIT_SHRINK * fk), 1.0 + (W2B_HIT_BRIGHT_STILL if still else W2B_HIT_BRIGHT) * fk)   # (rv: under Reduce motion no flash past 8%)
 
 # her warning marks, with the thicker, brighter pen: the strokes _draw_boss_warn put on the warning sheet
 func _w2b_warn(e: Dictionary, size: float) -> void:

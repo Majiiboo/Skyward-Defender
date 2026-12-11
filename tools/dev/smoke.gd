@@ -342,6 +342,7 @@ func _initialize() -> void:
 	_check_q_boss()   # (q_boss: bosses out from under their health bar, the Salvage Queen's sweep warning; REVIEW-q_boss.md)
 	_check_rv_q_boss()   # (the review of q_boss; REVIEW-rv_q_boss.md)
 	_check_w2_boss()   # (w2_boss: bosses speak before they strike; REVIEW-w2_boss.md)
+	_check_rv_w2_boss()   # (the review of w2_boss; REVIEW-rv_w2_boss.md)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -22437,3 +22438,37 @@ func _check_w2_boss() -> void:
 	bn.free()
 	print("w2_boss: checked (%d failures)" % [fails - f0])
 # ==== END W2_BOSS ====
+
+# rv_w2_boss: the review of w2_boss (REVIEW-rv_w2_boss.md)
+func _check_rv_w2_boss() -> void:
+	var f0 := fails
+	var B = load("res://battle.gd")
+	var src := FileAccess.get_file_as_string("res://battle.gd")
+	_expect(float(B.W2B_HIT_BRIGHT_STILL) < 0.1 and float(B.W2B_HIT_BRIGHT_STILL) > 0.0 and src.contains("(W2B_HIT_BRIGHT_STILL if still else W2B_HIT_BRIGHT) * fk"),
+		"rv_w2_boss: under Reduce motion / Battery saver a boss's hit pulse stays under a 10% flash")
+	_expect(float(B.W2B_HIT_GAP) >= 0.25 and float(B.W2B_RELEASE) <= 0.1 and float(B.W2B_RISE) >= 0.15, "rv_w2_boss: pulse gap, rise and release match the motion set")
+	var bn = B.new()
+	var on0: bool = B.W2B
+	B.W2B = true
+	# a boss under steady fire: hit_t never drops to 0, yet she pulses at most 4 times a second
+	var h := {"type": "prime", "hit_t": 0.12}
+	var starts := 0
+	var was := 0.0
+	for i in 120:   # 2 s at 60 frames a second
+		bn.time_alive = 30.0 + float(i) / 60.0
+		var k: float = bn._w2b_hit_k(h)
+		if k > 0.0 and was <= 0.0:
+			starts += 1
+		was = k
+	_expect(starts >= 6 and starts <= 8, "rv_w2_boss: steady fire gives a pulse every quarter second, no more (%d in 2 s)" % starts)
+	# the pen leaves strokes queued before hers alone, and never thins a thick one
+	bn._wq.clear()
+	bn._wq.append([2, PackedVector2Array([Vector2.ZERO, Vector2(5, 5)]), Color(0.4, 1.0, 0.5, 0.6), 4.0])
+	bn._w2b_pen({"type": "caldera"}, 1)
+	_expect(is_equal_approx(float(bn._wq[0][3]), 4.0), "rv_w2_boss: strokes queued before hers are not touched")
+	bn._w2b_pen({"type": "caldera"}, 0)
+	_expect(float(bn._wq[0][3]) >= 4.0, "rv_w2_boss: a thick stroke is never thinned")
+	bn._wq.clear()
+	B.W2B = on0
+	bn.free()
+	print("rv_w2_boss: checked (%d failures)" % [fails - f0])
