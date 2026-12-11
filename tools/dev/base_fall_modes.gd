@@ -250,7 +250,7 @@ func _process(d: float) -> bool:
 				return false
 			var took: float = wall - fall_wall
 			var title := _first_label(b._end_panel)
-			var want: Array = {"normal": ["BASE LOST"], "daily": ["MISSION FAILED"], "bossrush": ["RUSH OVER", "NEW BEST!"], "horde": ["HORDE OVER", "NEW BEST!"], "event": ["EVENT LOST"],
+			var want: Array = {"normal": ["BASE LOST"], "daily": ["MISSION FAILED"], "bossrush": ["ROUND %d" % (int(b.wave_index) + 1)], "horde": ["WAVE %d" % (int(b.wave_index) + 1)], "event": ["EVENT LOST"],   # (w2_end: the endless modes end on their result)
 				"promo": ["TRIAL FAILED"], "etrial": ["TRIAL FAILED"], "bounty": ["BOUNTY FAILED"], "run": ["LIFE LOST", "EXPEDITION OVER"]}.get(c, [])
 			_expect(took >= 1.0 and took <= 1.5, "the fall took %.2f s" % took)
 			_expect(is_equal_approx(b._end_panel.modulate.a, 1.0) and b._c1b_cover == null and b.position == Vector2(0, b._safe_top), "after the fall the card is not shown plainly")

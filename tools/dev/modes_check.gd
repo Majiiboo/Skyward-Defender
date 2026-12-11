@@ -896,7 +896,7 @@ func _fight_over() -> void:
 				if reached < HORDE_TO:
 					notes.append("the hero fell by himself in wave %d (the driver ends it at %d)" % [reached, HORDE_TO])
 				_expect(int(after.get("best_horde", 0)) == reached, "Horde ended in wave %d, best_horde saved as %d" % [reached, int(after.get("best_horde", 0))])
-				_expect(_end_title() == "NEW BEST!", "the Horde end screen says '%s' after a first run" % _end_title())
+				_expect(_end_title() == "WAVE %d" % reached and _end_has("NEW BEST"), "the Horde end screen says '%s' (no NEW BEST?) after a first run" % _end_title())   # (w2_end: an endless run ends on its result)
 				_expect(_press(b, "Retry"), "no Retry button on the Horde end screen")
 				c["best"] = reached
 				phase = 1
@@ -904,7 +904,7 @@ func _fight_over() -> void:
 			else:   # a second, shorter run must not lower the best
 				_expect(reached < int(c.best), "the second Horde run went as far as the first (driver)")
 				_expect(int(after.get("best_horde", 0)) == int(c.best), "a second Horde run to wave %d overwrote the best of %d with %d" % [reached, int(c.best), int(after.get("best_horde", 0))])
-				_expect(_end_title() == "HORDE OVER", "a shorter second Horde run shows '%s'" % _end_title())
+				_expect(_end_title() == "WAVE %d" % reached and not _end_has("NEW BEST"), "a shorter second Horde run shows '%s' (or a NEW BEST)" % _end_title())
 		"event":
 			_special(after, su0, su1, kind)
 			var ev: Dictionary = after.get("event", {}) if after.get("event") is Dictionary else {}
@@ -1267,6 +1267,20 @@ func _press(n: Node, text: String) -> bool:   # a tap on the button that starts 
 		return false
 	btn.pressed.emit()
 	return true
+
+# w2_end: a label on the end card reads exactly `text`
+func _end_has(text: String) -> bool:
+	return b != null and b._end_panel != null and _has_label(b._end_panel, text)
+
+func _has_label(n: Node, text: String) -> bool:
+	if n.is_queued_for_deletion():   # (the card of the run before is still there until the frame ends)
+		return false
+	if n is Label and String((n as Label).text) == text:
+		return true
+	for ch in n.get_children():
+		if _has_label(ch, text):
+			return true
+	return false
 
 func _first_label(n: Node) -> String:
 	if n.is_queued_for_deletion():

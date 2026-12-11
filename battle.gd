@@ -285,6 +285,7 @@ var stat_pilot_dmg := 0.0
 var stat_special_dmg := 0.0   # the share of it the Specialty weapon did (for the sim)
 var stat_turret_dmg := 0.0
 var _dmg_by := {}                 # damage by source this run: "hero", "drone", each turret type (the pause + clear stats, dev199)
+var _rcpt := FightReceipt.new()   # w2_end: what each building did this fight (counts only; fight_receipt.gd)
 var _coin_refreshes := 0          # card refreshes bought with CRYSTALS in this fight, after the free ones (run coins until 2026-11-27)
 var _ad_refreshes := 0            # and those paid by watching an ad
 const REFRESH_CRYSTALS := [5, 10, 20, 40]   # the 1st, 2nd, 3rd paid refresh of a fight; the last holds
@@ -824,6 +825,7 @@ func _start_stage() -> void:
 	stat_special_dmg = 0.0
 	stat_turret_dmg = 0.0
 	_dmg_by = {}
+	_rcpt.reset()
 	_coin_refreshes = 0
 	_ad_refreshes = 0
 	_runner_due.clear()
@@ -5122,6 +5124,7 @@ func _hurt_base(amount: float, soft: bool = false) -> void:   # soft = a small s
 			return
 		amount *= (1.0 - _base_dr) * _base_hit() * ((1.0 - _shield_dr) if shield > 0.0 else 1.0)
 		_took_damage = true
+		_rcpt.hit(amount, _base_dr); _rcpt.shield_took(minf(amount, shield))   # w2_end receipt (counts only)
 		if shield > amount:
 			shield -= amount
 		elif shield > 0.0:   # the nibble that breaks the shield: the break has its own moments. (It went the hard way, where the cuts
@@ -5150,8 +5153,10 @@ func _hurt_base(amount: float, soft: bool = false) -> void:   # soft = a small s
 	_c1b_base_hit(shield <= 0.0)   # c1base: the hit answers at the BOTTOM (edge pulse, a rate-limited buzz; the buzz was one a hit)
 	if shield > 0.0 and _shield_dr > 0.0:
 		amount *= 1.0 - _shield_dr
+	_rcpt.hit(amount / maxf(1.0 - (_shield_dr if shield > 0.0 else 0.0), 0.01), _base_dr)   # w2_end receipt (counts only)
 	if shield > 0.0:
 		Sfx.play("shield")
+		_rcpt.shield_took(minf(amount, shield))
 		shield = maxf(shield - amount, 0.0)
 		if shield <= 0.0:
 			_shield_broke()
@@ -5772,6 +5777,7 @@ func _end_run(won: bool) -> void:
 			"maxed": hq_max, "evolve": hq_evo, "held": hull >= hull_max * 0.5, "mine": _hq_n})
 		_write_save({"hero_q": d.get("hero_q", {})})
 	var tw_abil := _abilities_used   # (the Trophy Wall reads it with the run: TrophyWall.note_run)
+	_rcpt.abil = _abilities_used   # (w2_end: the end card's receipt reads it after this reset)
 	_abilities_used = 0
 	# season XP for every fight (Season): more for a win, a little on top for the special modes
 	_season_xp = 0
@@ -5945,8 +5951,10 @@ func _end_run(won: bool) -> void:
 	_c2a_loss_fuel(won, was, d, patch)   # c2a: a LOST Standard stage not cleared before gives Energy.LOSS_BACK of its Fuel back (Rudy 8 Dec)
 	if won and not _is_trial() and not elite:   # the goal line after a loss names what helps most (Goals.next): a win clears it
 		patch["last_lost"] = 0
+		patch["last_cause"] = {}
 	elif not won and not _is_trial() and not elite and not horde and not boss_rush:
 		patch["last_lost"] = stage
+		patch["last_cause"] = _loss_cause()   # (w2_end: Home's goal line gives the loss card's own advice: LossAdvice.goal)
 	_write_save(patch)
 	var ncards := 0
 	for k in card_levels:
@@ -6329,6 +6337,9 @@ func _fill_pause() -> void:
 		if st == "fail":   # the star itself says how it stands; only a missed one is spelled out
 			row.add_child(mark)
 		v.add_child(row)
+	var p_rc := _receipt_view(false, false)   # THE BASE RECEIPT so far (w2_end): what each building has done in this fight
+	if p_rc != null:
+		v.add_child(p_rc)
 	# (YOUR CARDS left the pause menu in dev167: the HUD has the cards button)
 	# sound and music (placeholders, saved for when sound arrives)
 	var d := _read_save()
@@ -7714,12 +7725,12 @@ func _show_end(won: bool) -> void:
 	v.add_theme_constant_override("separation", 9)
 	var area_done: bool = won and StageData.boss_kind(stage) == "boss" and not elite and not _is_trial() and not horde
 	var title := "AREA COMPLETE" if area_done else ("STAGE CLEARED" if won else ("HERO DOWN" if pilot_hp <= 0.0 else "BASE LOST"))   # (it said BASE LOST when it was the hero who fell)
-	if horde:
-		title = "NEW BEST!" if _horde_new_best else "HORDE OVER"
+	if horde:   # w2_end: an endless mode ends on its result, never on a red OVER (AUDIT-au_modes.md finding 9)
+		title = "WAVE %d" % (wave_index + 1)
 	if not etrial.is_empty():   # an element trial (Promotion)
 		title = "STEP CLEARED" if won else "TRIAL FAILED"
 	if boss_rush:
-		title = "NEW BEST!" if bool(_rush.get("new_best", false)) else "RUSH OVER"
+		title = "ROUND %d" % (wave_index + 1)   # (the round reached; the line under it says how many went down)
 	if daily:
 		title = "MISSION CLEARED" if won else "MISSION FAILED"
 	if bounty != "":
@@ -7730,58 +7741,108 @@ func _show_end(won: bool) -> void:
 		title = ("EXPEDITION WON" if bool(_run.get("won", false)) else ("STAGE CLEARED" if _run_node0 == "boss" else "STOP CLEARED")) if won else ("EXPEDITION OVER" if Runs.over(_run) else "LIFE LOST")   # (a lost fight costs a life; the run ends with the last one)
 	if promo >= 0:   # a promotion trial (Promotion)
 		title = "PROMOTED!" if _promoted else ("TRIAL CLEARED" if won else "TRIAL FAILED")
-	var t := UIKit.label(title, 24, UIKit.GOLD if won or (horde and _horde_new_best) or (boss_rush and bool(_rush.get("new_best", false))) else Color(1.0, 0.4, 0.45), HORIZONTAL_ALIGNMENT_CENTER)   # (a new best in an endless mode is good news, not red)
+	var endless_best: bool = (horde and _horde_new_best) or (boss_rush and bool(_rush.get("new_best", false)))
+	var t := UIKit.label(title, 24, UIKit.GOLD if won or endless_best else (UIKit.TEXT if horde or boss_rush else END_LOSS_COL), HORIZONTAL_ALIGNMENT_CENTER)   # (a new best in an endless mode is good news; its plain end is neutral, a loss a soft warm tone, not a heavy red: w2_end)
 	t.add_theme_font_override("font", title_font)
+	EndCard.role(t, "title")
 	v.add_child(t)
-	if _season_xp > 0:
-		v.add_child(UIKit.label(("SEASON TIER %d!   " % Season.tier(_read_save()) if _season_up else "") + "+%d season XP" % _season_xp, 12, UIKit.GOLD if _season_up else UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+	if endless_best:   # (the big number is the result; NEW BEST is its badge)
+		v.add_child(EndCard.role(UIKit.label("NEW BEST", 13, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER), "title"))
+	var ec_boss := _end_bust_id(won)   # w2_end: the boss defeated (a win), or the one that won (a loss): Luna's bust, large
+	if ec_boss != "":
+		var ba := EndCard.boss_art(ec_boss, 150.0 if not won else 120.0, Color(0.45, 0.55, 0.75, 0.55) if not won else Color(1.0, 0.82, 0.45, 0.5))
+		EndCard.role(ba, "art")
+		v.add_child(ba)
+		if won:
+			v.add_child(EndCard.role(UIKit.label("%s defeated" % String(StageData.ENEMIES.get(ec_boss, {}).get("name", "Boss")), 13, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER), "art"))
+	if _promoted:   # a promotion is one of ten in the game: the rank's insignia lands, large (AUDIT-au_modes.md finding 5)
+		var ins := TextureRect.new()
+		ins.texture = Promotion.insignia(promo)
+		ins.custom_minimum_size = Vector2(0, 110)
+		ins.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ins.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ins.set_meta("ec_star", true)
+		var insb := CenterContainer.new()
+		insb.custom_minimum_size = Vector2(0, 110)
+		ins.custom_minimum_size = Vector2(110, 110)
+		insb.add_child(ins)
+		v.add_child(EndCard.role(insb, "art"))
+	if _season_up:   # (the plain "+45 season XP" line is gone from the card: a season TIER is the event worth a line)
+		v.add_child(EndCard.role(UIKit.label("SEASON TIER %d!" % Season.tier(_read_save()), 12, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER), "prizes"))
+	# THE MODE'S OWN PRIZE AS PICTURES and ITS LADDER MOVING (w2_end; AUDIT-au_modes.md findings 1 and 9): the prize rows
+	# go in here, the ladder rows are kept for their place under the stage's own rewards (ec_ladders)
+	var ec_ladders: Array = []
+	var ec_sv := _read_save()
 	if event_run:
-		v.add_child(UIKit.label("%s  ·  +%d event points  (%d)" % [String(Events.theme().name).to_upper(), _event_points, int(Events.state(_read_save()).points)], 13, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
+		v.add_child(EndCard.role(UIKit.label("%s  ·  +%d event points" % [String(Events.theme().name).to_upper(), _event_points], 13, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER), "title"))
+		var ev_pts := int(Events.state(ec_sv).points)
+		var ev_next := Events.next_step(ec_sv)
+		if not ev_next.is_empty():   # the points bar moving toward the next prize of the week's track
+			var ev_to := maxi(int(ev_next.points), 1)
+			ec_ladders.append(EndCard.bar(float(ev_pts - _event_points) / ev_to, float(ev_pts) / ev_to, UIKit.GOLD, "%d / %d points" % [ev_pts, ev_to], "next prize"))
 	if boss_rush and not _rush.is_empty():
-		v.add_child(UIKit.label("%d %s cleared  ·  %s  ·  best %d" % [wave_index, "round" if wave_index == 1 else "rounds", BossRush.time_text(time_alive), int(BossRush.best(_read_save()).n)], 13, UIKit.GOLD if bool(_rush.new_best) else UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
-		if Progress.reward_text(_rush.reward) != "":   # (no rounds cleared: no reward line, it left an empty gap)
-			v.add_child(UIKit.label(("MILESTONE:  " if bool(_rush.first) else "") + Progress.reward_text(_rush.reward), 12, UIKit.GOLD if bool(_rush.first) else UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+		v.add_child(EndCard.role(UIKit.label("%d %s down  ·  %s  ·  best %d" % [wave_index, "round" if wave_index == 1 else "rounds", BossRush.time_text(time_alive), int(BossRush.best(ec_sv).n)], 13, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER), "title"))
+		if Progress.reward_text(_rush.reward) != "":   # (no rounds cleared: no reward row, it left an empty gap)
+			if bool(_rush.first):
+				v.add_child(EndCard.role(EndCard.caption("MILESTONE", UIKit.GOLD), "prizes"))
+			v.add_child(EndCard.role(EndCard.prize_row(_rush.reward, ec_sv), "prizes"))
+		var rush_ids: Array = []   # the bosses this run met, in order: the beaten ones light up (Luna's busts)
+		var rush_from := maxi(maxi(_fz_from, 0), wave_index - 5)   # (the last six at most, ending on the one that stopped the run)
+		for k in range(rush_from, wave_index + 1):
+			rush_ids.append(String(BossRush.round_bosses(k)[0][0]))
+		if wave_index > rush_from:   # (none beaten: the one that stopped it is already the big picture)
+			ec_ladders.append(EndCard.bust_row(rush_ids, wave_index - rush_from))
 	if daily:
 		var dgot := int(_daily_res.get("steps", 0))
-		v.add_child(UIKit.label("%s  ·  %s" % [String(Promotion.daily_scenario().name).to_upper(), ("step %d of 3" % dgot) if won else "no step today yet" if Promotion.daily_steps_taken(_read_save()) == 0 else "your steps are kept"], 13, UIKit.GOLD if won else UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+		v.add_child(EndCard.role(UIKit.label("%s  ·  %s" % [String(Promotion.daily_scenario().name).to_upper(), ("step %d of 3" % dgot) if won else "no step today yet" if Promotion.daily_steps_taken(ec_sv) == 0 else "your steps are kept"], 13, UIKit.GOLD if won else UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER), "title"))
+		var d_now := Promotion.daily_steps_taken(ec_sv)
+		ec_ladders.append(EndCard.pips(3, maxi(d_now - int(_daily_res.get("new", 0)), 0), d_now, UIKit.GOLD))   # the Mission's three steps filling
 		if not _daily_reward.is_empty():
-			var drp := Progress.reward_text(_daily_reward).split(" + ")   # up to three rewards: a second line keeps the card on the screen
-			v.add_child(UIKit.label("TODAY'S REWARD:  " + " + ".join(drp.slice(0, 2)) + ("\n+ " + " + ".join(drp.slice(2)) if drp.size() > 2 else ""), 12, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
+			v.add_child(EndCard.role(EndCard.caption("TODAY'S REWARD", UIKit.GOLD), "prizes"))
+			v.add_child(EndCard.role(EndCard.prize_row(_daily_reward, ec_sv), "prizes"))
 		elif won:
-			v.add_child(UIKit.label("Already claimed today", 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+			v.add_child(EndCard.role(UIKit.label("Already claimed today", 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER), "prizes"))
 		if won and dgot < 3:
-			v.add_child(UIKit.label("Still open today:  " + Promotion.daily_step(dgot), 11, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+			v.add_child(EndCard.role(UIKit.label("Still open today:  " + Promotion.daily_step(dgot), 11, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER), "prizes"))
 		if bool(_daily_res.get("streak_up", false)):
-			v.add_child(UIKit.label("STREAK  ·  day %d" % int(_daily_res.streak), 12, UIKit.CYAN, HORIZONTAL_ALIGNMENT_CENTER))
+			v.add_child(EndCard.role(UIKit.label("STREAK  ·  day %d" % int(_daily_res.streak), 12, UIKit.CYAN, HORIZONTAL_ALIGNMENT_CENTER), "ladder"))
 	if bounty != "":
-		v.add_child(UIKit.label("BOUNTY  ·  %s" % Bounties.name_of(stage).to_upper(), 13, UIKit.CYAN, HORIZONTAL_ALIGNMENT_CENTER))
-		if bool(_bounty.get("paid", false)):
-			var brp := Progress.reward_text(_bounty.reward).split(" + ")   # three to five rewards: a second line keeps the card on the screen
-			v.add_child(UIKit.label("REWARD:  " + " + ".join(brp.slice(0, 2)) + ("\n+ " + " + ".join(brp.slice(2)) if brp.size() > 2 else ""), 12, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER))   # (the title and the line above already say BOUNTY; the second line starts with + like Today's Mission)
+		v.add_child(EndCard.role(UIKit.label("BOUNTY  ·  %s" % Bounties.name_of(stage).to_upper(), 13, UIKit.CYAN, HORIZONTAL_ALIGNMENT_CENTER), "title"))
+		if bool(_bounty.get("paid", false)):   # (w2_end: the bounty's prize as pictures, not a line of text)
+			v.add_child(EndCard.role(EndCard.prize_row(_bounty.reward, ec_sv), "prizes"))
 		elif String(_bounty.get("why", "")) != "":   # a win already paid, or a loss: "Your N power is back" (it was written and never shown)
 			v.add_child(UIKit.label(String(_bounty.get("why", "")), 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
 	if promo >= 0:
-		v.add_child(UIKit.label("RANK TRIAL  ·  %s" % String(Promotion.RANKS[promo].name).to_upper(), 13, UIKit.CYAN, HORIZONTAL_ALIGNMENT_CENTER))
+		v.add_child(EndCard.role(UIKit.label("RANK TRIAL  ·  %s" % String(Promotion.RANKS[promo].name).to_upper(), 13, UIKit.CYAN, HORIZONTAL_ALIGNMENT_CENTER), "title"))
 	else:
-		if horde:
-			v.add_child(UIKit.label("HORDE  ·  WAVE %d REACHED  ·  BEST %d" % [wave_index + 1, (wave_index + 1) if _horde_new_best else _horde_best], 13, Color(1.0, 0.6, 0.3), HORIZONTAL_ALIGNMENT_CENTER))   # (the best the save keeps: a run that fell in the wave it started at is no best)
+		if horde:   # (w2_end: the wave reached is the title; here the best, the milestone as pictures, the bar to the next prize)
+			v.add_child(EndCard.role(UIKit.label("HORDE" if _horde_new_best else "HORDE  ·  BEST %d" % _horde_best, 13, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER), "title"))   # (the best the save keeps: a run that fell in the wave it started at is no best; a new best is the title itself)
 			if int(_horde_pay.get("miles", 0)) > 0:
-				v.add_child(UIKit.label("MILESTONE:  " + Progress.reward_text(_horde_pay.reward), 12, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
-			else:
-				v.add_child(UIKit.label("Next prize: clear wave %d" % Horde.next_mile(_read_save()), 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+				v.add_child(EndCard.role(EndCard.caption("MILESTONE", UIKit.GOLD), "prizes"))
+				v.add_child(EndCard.role(EndCard.prize_row(_horde_pay.reward, ec_sv), "prizes"))
+			var h_next := Horde.next_mile(ec_sv)
+			var h_from := float(h_next - Horde.MILE)
+			ec_ladders.append(EndCard.bar(clampf((float(_fz_from) - h_from) / Horde.MILE, 0.0, 1.0), clampf((float(wave_index) - h_from) / Horde.MILE, 0.0, 1.0), UIKit.GOLD, "Next prize: wave %d" % h_next, "%d / %d" % [mini(wave_index, h_next), h_next]))
 		else:
-			v.add_child(UIKit.label(("%s  ·  STAGE %d OF %d" % [Runs.exp_name(int(_run.get("exp", 1))).to_upper(), _run_stage0 + 1, int(_run.get("stages", 1))]) if run_mode else "%s %d  ·  %s" % ["ELITE" if elite else "STAGE", stage, ("HEAT %d" % heat) if heat > 0 else StageData.stage_name(stage).to_upper()], 13, UIKit.CYAN, HORIZONTAL_ALIGNMENT_CENTER))
+			v.add_child(EndCard.role(UIKit.label(("%s  ·  STAGE %d OF %d" % [Runs.exp_name(int(_run.get("exp", 1))).to_upper(), _run_stage0 + 1, int(_run.get("stages", 1))]) if run_mode else "%s %d  ·  %s" % ["ELITE" if elite else "STAGE", stage, ("HEAT %d" % heat) if heat > 0 else StageData.stage_name(stage).to_upper()], 13, UIKit.CYAN, HORIZONTAL_ALIGNMENT_CENTER), "title"))
 			if run_mode and not won and not Runs.over(_run):   # LIFE LOST: how many are left (the Leave pop-up says "It costs a life", the card never said what remains)
 				var lv_left: int = Runs.lives_left(_run)
 				v.add_child(UIKit.label("%d %s left" % [lv_left, "life" if lv_left == 1 else "lives"], 12, Color(1.0, 0.6, 0.6), HORIZONTAL_ALIGNMENT_CENTER))
+			if run_mode:   # the Expedition's stops filling (w2_end)
+				ec_ladders.append(EndCard.pips(int(_run.get("stages", 1)), _run_stage0, _run_stage0 + (1 if won else 0), UIKit.GOLD))
+			elif _ec_first_clear(won):   # a FIRST clear: the planet's ten stages, this one lighting
+				ec_ladders.append(EndCard.pips(10, StageData.area_stage(stage) - 1, StageData.area_stage(stage), UIKit.GOLD))
 	if _promoted:
 		var pr := Promotion.rank(_read_save())
-		v.add_child(UIKit.label("RANK: %s" % String(Promotion.RANKS[promo].name).to_upper(), 16, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
-		v.add_child(UIKit.label("For good: %s" % Promotion.bonus_text(pr), 12, Color(0.85, 0.92, 1.0), HORIZONTAL_ALIGNMENT_CENTER))
+		v.add_child(EndCard.role(UIKit.label("RANK: %s" % String(Promotion.RANKS[promo].name).to_upper(), 16, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER), "art"))
+		v.add_child(EndCard.role(UIKit.label("For good: %s" % Promotion.bonus_text(pr), 12, Color(0.85, 0.92, 1.0), HORIZONTAL_ALIGNMENT_CENTER), "art"))
 	elif not etrial.is_empty():
-		v.add_child(UIKit.label("%s TRIAL  ·  STEP %d / %d" % [Heroes.element_name(String(etrial.el)).to_upper(), int(etrial.step) + 1, Promotion.ETRIAL_STEPS], 13, Heroes.element_color(String(etrial.el)), HORIZONTAL_ALIGNMENT_CENTER))
-		if won:
-			v.add_child(UIKit.label(("FIRST CLEAR:  " if _etrial_first else "REPLAY:  ") + Progress.reward_text(_etrial_reward), 12, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
+		v.add_child(EndCard.role(UIKit.label("%s TRIAL  ·  STEP %d / %d" % [Heroes.element_name(String(etrial.el)).to_upper(), int(etrial.step) + 1, Promotion.ETRIAL_STEPS], 13, Heroes.element_color(String(etrial.el)), HORIZONTAL_ALIGNMENT_CENTER), "title"))
+		var et_now := Promotion.etrial_steps(ec_sv, String(etrial.el))
+		ec_ladders.append(EndCard.pips(Promotion.ETRIAL_STEPS, et_now - (1 if _etrial_first else 0), et_now, Heroes.element_color(String(etrial.el))))
+		if won:   # (w2_end: the step's prize as pictures)
+			v.add_child(EndCard.role(EndCard.caption("FIRST CLEAR" if _etrial_first else "REPLAY", UIKit.GOLD if _etrial_first else UIKit.SOFT), "prizes"))
+			v.add_child(EndCard.role(EndCard.prize_row(_etrial_reward, ec_sv), "prizes"))
 		else:
 			v.add_child(UIKit.label("Enemies are x%.1f tougher here. Level up and come back." % Promotion.etrial_hp(int(etrial.step)), 11, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
 	elif promo >= 0 and not won:
@@ -7805,12 +7866,9 @@ func _show_end(won: bool) -> void:
 			var closed := pts.duplicate()
 			closed.append(pts[0])
 			s.draw_polyline(closed, Color(1, 0.95, 0.7) if on else Color(0.4, 0.45, 0.6), 1.4, true))
-		s.scale = Vector2.ZERO
-		var tw := s.create_tween()
-		tw.tween_interval(0.25 + 0.3 * i)
-		tw.tween_property(s, "scale", Vector2(1.25, 1.25) if on else Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		tw.tween_property(s, "scale", Vector2.ONE, 0.12)
+		s.set_meta("ec_star", true)   # (w2_end: EndCard pops them one after another inside the stars' window)
 		srow.add_child(s)
+	EndCard.role(srow, "stars")
 	var obj_rows: Array = []   # the first thing to go when the card would not fit a short phone
 	var show_stars: bool = won and not elite and not horde and not boss_rush and (daily or not _is_trial())
 	if not show_stars:   # never shown: freed here, or it stayed an orphan with its three tweens (night round 6)
@@ -7826,13 +7884,13 @@ func _show_end(won: bool) -> void:
 			var tl := UIKit.label(String(o.text), 13, Color.WHITE if ok and won else UIKit.MUTED)
 			tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			row.add_child(tl)
-			v.add_child(row)
+			v.add_child(EndCard.role(row, "stars"))
 			obj_rows.append(row)
 	if area_done:
 		var nxt_area := StageData.area_index(stage) + 1
-		v.add_child(UIKit.label("%s cleared!" % StageData.area(stage).name, 14, UIKit.CYAN, HORIZONTAL_ALIGNMENT_CENTER))
+		v.add_child(EndCard.role(UIKit.label("%s cleared!" % StageData.area(stage).name, 14, UIKit.CYAN, HORIZONTAL_ALIGNMENT_CENTER), "art"))
 		if nxt_area < StageData.AREAS.size():
-			v.add_child(UIKit.label("Next planet: %s" % StageData.AREAS[nxt_area].name, 12, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
+			v.add_child(EndCard.role(UIKit.label("Next planet: %s" % StageData.AREAS[nxt_area].name, 12, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER), "art"))
 		# the Area 1 boss earns the Commander suit (PilotRig.COMMANDER_STAGE), said once
 		if stage == PilotRig.COMMANDER_STAGE and not _is_trial() and not bool(_read_save().get("commander_seen", false)):
 			_write_save({"commander_seen": true})
@@ -7844,9 +7902,9 @@ func _show_end(won: bool) -> void:
 				v.add_child(suit_l)
 				v.add_child(UIKit.label("Wear it from the Heroes page", 11, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
 	if not _boss_trophy.is_empty():   # the first clear of a planet boss: its trophy, a gold line of its own
-		v.add_child(_boss_trophy_row())
+		v.add_child(EndCard.role(_boss_trophy_row(), "prizes"))
 	if not _heat_got.is_empty():   # HEAT: a step cleared the first time
-		v.add_child(_heat_row())
+		v.add_child(EndCard.role(_heat_row(), "prizes"))
 	# rewards on glass tiles
 	var rw := HBoxContainer.new()
 	rw.add_theme_constant_override("separation", 8)
@@ -7860,9 +7918,11 @@ func _show_end(won: bool) -> void:
 	var loot_n := 0
 	for it in Rewards.items(loot_r):
 		loot_n += int(Dictionary(it).get("n", 0))
-	for spec in [["ic_coin", "+" + _grp(coin_all), UIKit.GOLD], ["q_xp", "+" + _grp(_xp_gain), Color(0.85, 0.75, 1.0)], ["pod" if loot_n > 0 else "ic_kills", _grp(kills), Color.WHITE]]:
+	for spec in [["ic_coin", "+" + _grp(coin_all), UIKit.GOLD, coin_all], ["q_xp", "+" + _grp(_xp_gain), Color(0.85, 0.75, 1.0), _xp_gain], ["pod" if loot_n > 0 else "ic_kills", _grp(kills), Color.WHITE, kills]]:
 		if String(spec[0]) == "pod":
 			rw.add_child(_loot_pod(loot_r, loot_n))
+			continue
+		if int(spec[3]) <= 0 and (horde or boss_rush or not won):   # (w2_end: a tile that says "+0" says nothing: AUDIT-au_modes.md finding 9)
 			continue
 		var tile := UIKit.panel(12)
 		tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -7881,18 +7941,22 @@ func _show_end(won: bool) -> void:
 			tv.add_child(UIKit.label(String(spec[0]), 10, UIKit.MUTED))
 		var tnum := UIKit.label(spec[1], 16, spec[2], HORIZONTAL_ALIGNMENT_CENTER)
 		tnum.add_theme_font_override("font", title_font)
+		EndCard.counts(tnum, int(spec[3]), "+%s" if String(spec[1]).begins_with("+") else "%s")   # (w2_end: it counts up as the row lands)
 		tv.add_child(tnum)
 		tile.add_child(_padded(tv, 4, 0, 4))
 		rw.add_child(tile)
 		_tip_on(tile, {"ic_coin": "Coins", "q_xp": "Pilot XP" + (" (first clear +%d)" % _xp_bonus if _xp_bonus > 0 else ""), "ic_kills": "Enemies destroyed"}.get(String(spec[0]), ""))
-	v.add_child(rw)
+	if rw.get_child_count() > 0:
+		v.add_child(EndCard.role(rw, "prizes"))
+	else:
+		rw.free()
 	# THE ONE HEADLINE beside the pod: the hero the first boss gave, his face and his name (the loot is in the pod)
 	if _gift_got != "":
 		var loot := Control.new()   # (only gathers the tile; _loot_rows lays it out)
 		var gp := "res://heroes/%s/portrait.png" % Heroes.art_id(_gift_got)
 		loot.add_child(_loot_tile(load(gp) if ResourceLoader.exists(gp) else UIKit.ic("ic_rank"), "HERO", UIKit.GOLD, String(Heroes.ROSTER[_gift_got].name)))
-		v.add_child(UIKit.label("%s JOINS YOU" % String(Heroes.ROSTER[_gift_got].name).to_upper(), 14, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
-		v.add_child(_loot_rows(loot))
+		v.add_child(EndCard.role(UIKit.label("%s JOINS YOU" % String(Heroes.ROSTER[_gift_got].name).to_upper(), 14, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER), "prizes"))
+		v.add_child(EndCard.role(_loot_rows(loot), "prizes"))
 		loot.queue_free()
 	# who did the damage, best first (moved here from the pause menu)
 	# (not on the first win of a save, nor when the hero alone did it all: "100%" says nothing; first-hour audit)
@@ -7900,20 +7964,31 @@ func _show_end(won: bool) -> void:
 	if not _first_win and _dmg_sources() > 1:
 		dmg_block = _dmg_rows(true)
 		v.add_child(dmg_block)
+	# THE BASE RECEIPT (w2_end, PREMIUM-PLAN B1): what each building did this fight, a picture and one number each
+	if not _first_win:
+		var rcv := _receipt_view(true, not won)
+		if rcv != null:
+			v.add_child(rcv)
 	if _level_after > _level_before:   # (+30 Fuel with it once Fuel is in use: Energy.LEVEL_FUEL, _end_run)
-		v.add_child(UIKit.label("PILOT LEVEL %d!" % _level_after + ("   +%d %s" % [_fuel_got, Energy.WORD.to_upper()] if _fuel_got > 0 else ""), 15, Color(0.85, 0.75, 1.0), HORIZONTAL_ALIGNMENT_CENTER))
-	var loss_fix := {}   # (a lost campaign stage: the hero upgrade he can pay for now; its line, and the gold button below)
+		v.add_child(EndCard.role(UIKit.label("PILOT LEVEL %d!" % _level_after + ("   +%d %s" % [_fuel_got, Energy.WORD.to_upper()] if _fuel_got > 0 else ""), 15, Color(0.85, 0.75, 1.0), HORIZONTAL_ALIGNMENT_CENTER), "prizes"))
+	for ld in ec_ladders:   # the mode's own ladder, moving (the Mission's steps, the planet's stages, the bar to the next prize ...)
+		v.add_child(EndCard.role(ld, "ladder"))
+	var loss_fix := {}   # (a lost campaign stage: ONE recommendation from what lost it, LossAdvice; its line, and the gold button below)
 	if not won and not horde and not boss_rush:   # (those two already say the wave they reached)
 		v.add_child(UIKit.label("Reached wave %d of %d" % [mini(wave_index + 1, waves.size()), waves.size()], 12, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
 		if _c2a_fuel_back > 0:   # c2a: the Fuel a lost stage gave back, the bolt and its number
 			v.add_child(_c2a_fuel_row())
 		if not _is_trial() and not elite:   # ONE line on what to do about it (first-30-minutes review: a loss gave no advice)
-			loss_fix = _loss_fix()
-			# (no wrap of its own: a wrapping label with no width yet measured one letter a line, and the loss card stood
-			# about 500 px taller than its contents; _end_place wraps a line that is wider than the card)
-			# (with an upgrade to pay for, the gold button under it says "Ascend Rook": the line said the same words again,
-			# so it gives the fight tip instead: what went wrong. Visual check v_fight, 2026-12-03)
-			v.add_child(UIKit.label(_loss_tip(not loss_fix.is_empty()), 12, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
+			# (w2_end, AUDIT-au_depth.md finding 2: it used to say "Level up Rook" whatever lost the fight; now it reads the
+			# cause, and only names what he can pay for now. "So close" / "Try again" keep Retry as the gold button.)
+			var adv := LossAdvice.pick(_read_save(), _hero_id, _loss_cause())
+			_ec_advice = adv
+			if not bool(adv.retry):
+				loss_fix = adv
+			# (no wrap of its own: a wrapping label with no width yet measured one letter a line; _end_place wraps it)
+			var adl := UIKit.label(String(adv.text), 13, UIKit.GOLD if not bool(adv.retry) else UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+			adl.name = "LossAdvice"
+			v.add_child(EndCard.role(adl, "advice"))
 	var sp := Control.new(); sp.custom_minimum_size = Vector2(0, 4)
 	v.add_child(sp)
 	# THE FIRST WIN OF A NEW SAVE (THE FIRST MINUTES, 10.a): ONE button, and the card names the detour as a reward,
@@ -8020,12 +8095,15 @@ func _show_end(won: bool) -> void:
 				start_count.call()
 		else:
 			tick_row.free()
-	if not loss_fix.is_empty():   # THE LOSS POINTS AT THE FIX: the gold button opens the Heroes page on the hero on duty (Retry turns dark)
-		var up := UIKit.gold_button(String(loss_fix.button), 17)
+	if not loss_fix.is_empty():   # THE LOSS POINTS AT THE FIX: the gold button opens that very page (the hero, his weapon, the pod), Retry turns dark
+		# (w2_end: its price on the button, the coin beside the number: the house price button, TabKit.price_btn; rv_w2_end:
+		# the coin had sat alone at the button's far right edge)
+		var up: Button = TabKit.price_btn(String(loss_fix.button), int(loss_fix.get("price", 0))) if int(loss_fix.get("price", 0)) > 0 else UIKit.gold_button(String(loss_fix.button), 17)
+		up.name = "LossFixButton"
 		up.custom_minimum_size = Vector2(0, 46)
 		var fix_hero := String(loss_fix.hero)
-		var fix_page := int(loss_fix.get("page", 0))   # (1 = the Base tab: an empty slot to build on)
-		var fix_slot := int(loss_fix.get("slot", -1))   # (that empty pod, picked on arrival: base_tab.gd)
+		var fix_page := int(loss_fix.get("page", 0))   # (1 = the Base tab: an empty slot to build on, or the building to level)
+		var fix_slot := int(loss_fix.get("slot", -1))   # (that pod, picked on arrival: base_tab.gd)
 		up.pressed.connect(func():
 			if not _end_panel.visible:
 				return
@@ -8083,6 +8161,111 @@ func _leave_fight() -> void:
 	else:
 		UIKit.go(self, "res://hub.tscn")
 
+# ------------------------------------------------------------------ THE RESULT MOMENT'S PIECES (w2_end, 10 Dec 2026)
+# EndCard (end_card.gd) presents the card; FightReceipt (fight_receipt.gd) counts what the base did; LossAdvice
+# (loss_advice.gd) picks the one recommendation. These read the fight as it ended and change nothing in it.
+const END_LOSS_COL := Color(0.96, 0.7, 0.62)   # a loss title: a soft warm tone, not a heavy red (ChatGPT: "no heavy red")
+var _ec_show: EndCard = null   # the show on the card now (tests: _ec_show.finish(), _ec_show.done)
+var _ec_advice := {}           # the loss advice on the card now ({} = none)
+
+# capture / test hook (tools/dev/w2_end_cap.gd): end this fight as `what`: "win", "boss" (the stage's boss counted as
+# brought down), "loss" (the hull falls), "hero" (the hero falls), "pause" (the pause sheet, the receipt so far)
+func _dbg_ec(what: String = "win") -> void:
+	match what:
+		"boss":
+			_kills_by[StageData.boss_id(stage, StageData.boss_kind(stage) == "mini")] = 1
+			_end_run(true)
+		"loss":
+			shield = 0.0
+			hull = 0.0
+			_end_run(false)
+		"hero":
+			pilot_hp = 0.0
+			_end_run(false)
+		"pause":
+			_toggle_pause()
+		_:
+			_end_run(true)
+
+func _ec_first_clear(won: bool) -> bool:   # a Standard stage cleared for the first time (its first-clear XP is the sign)
+	return won and not elite and not _is_trial() and not horde and not boss_rush and not run_mode and heat <= 0 and _xp_bonus > 0
+
+# the show's kind: its timings (EndCard.WIN / LOSS x SCALE)
+func _ec_kind(won: bool) -> String:
+	if horde or boss_rush:   # an endless run always ends by falling: its result, calm (a new best gets the win's)
+		return "win" if (_horde_new_best if horde else bool(_rush.get("new_best", false))) else "loss"
+	if not won:
+		return "loss"
+	if StageData.boss_kind(stage) == "boss" and not elite and not _is_trial() and _ec_boss_down() != "":
+		return "boss"
+	if _ec_first_clear(won):
+		return "first"
+	var mode_prize: bool = _promoted or not _daily_reward.is_empty() or bool(_bounty.get("paid", false)) or _etrial_first or event_run or not _boss_trophy.is_empty() or not _heat_got.is_empty() or run_mode or _level_after > _level_before or _gift_got != ""
+	return "win" if mode_prize or _is_trial() else "repeat"   # (farming a cleared stage again: the short one)
+
+# the boss this fight brought down (from the kills it counted), the planet's big one first; "" = none
+func _ec_boss_down() -> String:
+	var best := ""
+	for id in _kills_by:
+		if not StageData.is_boss(String(id)):
+			continue
+		var big := false
+		for fb in StageData.FAMILY_BOSS:
+			big = big or String(fb[1]) == String(id)
+		if best == "" or big:
+			best = String(id)
+	return best
+
+# the boss the card shows: on a win the one defeated (a boss or mini-boss stage), on a loss the one that won (a boss
+# still out), else the planet's own leader; Horde shows none (a crowd won); "" = no picture
+func _end_bust_id(won: bool) -> String:
+	if _preview or _first_win:
+		return ""
+	if won:
+		return _ec_boss_down() if StageData.boss_kind(stage) != "" or _promoted else ""
+	var alive := ""
+	var share := -1.0
+	for e in enemies:
+		if _is_boss(e) and float(e.hp) > 0.0 and float(e.hp) / maxf(float(e.hp_max), 1.0) > share:
+			share = float(e.hp) / maxf(float(e.hp_max), 1.0)
+			alive = String(e.type)
+	if alive != "":
+		return alive
+	if horde:
+		return ""
+	if boss_rush:
+		return String(BossRush.round_bosses(wave_index)[0][0])
+	return StageData.boss_id(stage, false)   # the planet's leader: his family took the base
+
+# what lost the fight, for LossAdvice: the hero or the hull, the boss's health left, how worn down the hero was
+func _loss_cause() -> Dictionary:
+	var share := -1.0
+	for e in enemies:
+		if _is_boss(e) and float(e.hp) > 0.0:
+			share = maxf(share, float(e.hp) / maxf(float(e.hp_max), 1.0))
+	return {"kind": "hero" if pilot_hp <= 0.0 else "hull", "boss_left": share, "waves_hurt": _rcpt.waves_hurt}
+
+# the base receipt's rows for this fight (FightReceipt.rows)
+func _receipt_rows() -> Array:
+	return _rcpt.rows(_base_slots, {"shield_max": shield_max, "dmg_hero": float(_dmg_by.get("hero", 0.0)), "dmg_drone": float(_dmg_by.get("drone", 0.0)),
+		"coins": coins_earned, "abilities": _rcpt.abil if _rcpt.abil >= 0 else _abilities_used, "runners": _runners_caught})
+
+# the receipt as one row of pod pictures (null when no building stood on the base); `loss` dims the one that did least
+func _receipt_view(compact: bool, loss: bool) -> Control:
+	var rows := _receipt_rows()
+	if rows.is_empty():
+		return null
+	var lv := {}
+	for i in Base.SLOTS:
+		if String(_base_slots[i]) != "":
+			lv[String(_base_slots[i])] = int(_base_levels[i])
+	var box := VBoxContainer.new()
+	box.name = "BaseReceipt"
+	box.add_theme_constant_override("separation", 2)
+	box.add_child(UIKit.label("YOUR BASE", 10 if compact else 11, UIKit.MUTED))
+	box.add_child(FightReceipt.view(rows, lv, compact, FightReceipt.least(rows) if loss else -1))
+	return EndCard.role(box, "results") as Control
+
 # The end card goes on the screen: long lines wrap inside it, and on a short phone it gives up what it
 # can spare (the star reasons, then the damage list) so the buttons are always on the screen without
 # scrolling; a card that is still too tall scrolls above its buttons. Centred, it slides up into place.
@@ -8105,6 +8288,10 @@ func _end_place(p: PanelContainer, v: VBoxContainer, dim: ColorRect, obj_rows: A
 	if p.get_combined_minimum_size().y > room and is_instance_valid(dmg_block) and dmg_block.get_parent() == v:
 		v.remove_child(dmg_block)
 		dmg_block.queue_free()
+	var rcv := v.get_node_or_null("BaseReceipt")   # (w2_end: the base receipt goes after the damage list)
+	if p.get_combined_minimum_size().y > room and rcv != null:
+		v.remove_child(rcv)
+		rcv.queue_free()
 	var h: float = p.get_combined_minimum_size().y
 	if h > room:   # the last resort: everything above the buttons scrolls
 		var n := v.get_child_count()
@@ -8149,20 +8336,12 @@ func _end_place(p: PanelContainer, v: VBoxContainer, dim: ColorRect, obj_rows: A
 	p.position = Vector2(FIELD_W * 0.5 - p.size.x * 0.5, top)   # (centred on its real width)
 	if pose_room > 0.0:
 		_win_pose_show(p, top, pose_room)
-	# the fight dims and the card slides up into place
-	dim.modulate.a = 0.0
-	dim.create_tween().tween_property(dim, "modulate:a", 1.0, 0.2)
-	p.modulate.a = 0.0
-	p.position.y += 30.0
-	var pt := p.create_tween().set_parallel(true)
-	pt.tween_property(p, "modulate:a", 1.0, 0.25)
-	pt.tween_property(p, "position:y", p.position.y - 30.0, 0.35).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	# ... and what is on it arrives row by row (loot, objectives, damage, buttons) instead of all at once
-	# (motion pass 2026-12-02; a fade only, safe inside the container and the scroller)
-	var rows_box: Node = v
-	if v.get_child_count() > 0 and v.get_child(0) is KineticScroll and (v.get_child(0) as KineticScroll).content != null:
-		UIKit.fade_rows((v.get_child(0) as KineticScroll).content, 0.05)
-	UIKit.fade_rows(rows_box, 0.05)
+	# THE RESULT MOMENT (w2_end, EndCard): the fight dims, the card comes up, its rows arrive in a fixed order on the
+	# kind's timings (a win, a first clear, a boss, a repeat, a loss), numbers count, the ladder moves, the buttons come
+	# last. A tap finishes it at once and presses nothing. Everything on it was paid and saved before it was built.
+	# It waits while the base fall holds the card back (c1b).
+	_ec_show = EndCard.present(p, v, dim, _end_panel, Vector2(0, -_safe_top), get_viewport_rect().size, _ec_kind(won),
+		func() -> bool: return _c1b_fall < 0.0 or _c1b_fall_over)
 
 # ------------------------------------------------------------------ THE WIN POSE (2026-12-04)
 # On a win his showcase pose (Luna's, PilotRig.pose_path: the look he wears, his t3 pose once evolved, a
@@ -10117,16 +10296,20 @@ func _wave_patch() -> void:
 			gems.append({"pos": from + Vector2(rng.randf_range(-40, 40), rng.randf_range(-10, 10)), "tier": 0, "coin": true, "life": 16.0,
 				"value": (6.0 + 0.5 * stage) / 5.0, "vel": Vector2(rng.randf_range(-90, 90), rng.randf_range(-160, -70))})
 	# the Repair Bay mends the hull too, the Med Bay the hero (Base)
+	_rcpt.wave_end(pilot_hp / maxf(pilot_hp_max, 1.0))   # w2_end receipt (counts only, as everything _rcpt below)
+	var rc_was := Vector3(hull, pilot_hp, shield)
 	if _base_repair > 0.0 and hull < hull_max:
 		hull = minf(hull + hull_max * _base_repair * (2.0 if low else 1.0), hull_max)
 	if _base_heal > 0.0 and pilot_hp < pilot_hp_max:   # the Med Bay mends the hero after a wave; nothing else does (Rudy 2026-11-17: his health not coming back IS the challenge; the Field Medic card is the way to earn it)
 		pilot_hp = minf(pilot_hp + pilot_hp_max * _base_heal, pilot_hp_max)
+	_rcpt.mended += hull - rc_was.x; _rcpt.healed += pilot_hp - rc_was.y
 	if shield >= shield_max or shield_max <= 0.0:
 		return
 	var add: float = shield_max * (WAVE_PATCH + _base_repair * (2.0 if low else 1.0))
 	if add <= 0.0:
 		return
 	shield = minf(shield + add, shield_max)
+	_rcpt.mended += (shield - rc_was.z) * (_base_repair * (2.0 if low else 1.0)) / maxf(WAVE_PATCH + _base_repair * (2.0 if low else 1.0), 0.0001)
 	_float_text(Vector2(FIELD_W * 0.5, BASE_Y - DOME_RY - 16.0), "SHIELD +%d" % roundi(add), Color(0.4, 0.9, 1.0))
 
 # ------------------------------------------------------------------ HERO ABILITIES (2026-11-10)
@@ -11952,6 +12135,7 @@ func _bld_apply(id: String, mult: float) -> void:
 			_warn_mult *= 1.0 + a
 		"coins":
 			_coin_mult *= 1.0 + a
+	_rcpt.note(id, a, g)   # w2_end receipt
 	# COOLDOWNS FROM LEVELLING: the Reactor's levels also cut the Core Pulse wait (Base.pulse_cut)
 	_pulse_cd_mult *= 1.0 - clampf(Base.pulse_cut(id, int(_bld_menu.get(id, 1))) * mult, 0.0, Heroes.CD_NEW_CAP)
 
@@ -11975,7 +12159,9 @@ func _bld_perk(id: String) -> void:
 	match id:
 		"armory": _crit_rate += 0.05
 		"medbay": _second_wind = maxi(_second_wind, 1)
-		"hangar": _drone_mult *= 1.2
+		"hangar":
+			_drone_mult *= 1.2
+			_rcpt.more("hangar", 1.2)   # w2_end receipt
 		"reactor": _ult_t = 0.0
 
 # THEMES (Base.THEMES, 2026-12-02; they replace the seven pair links): 2, 3 or 4 of a theme's buildings
@@ -12101,6 +12287,7 @@ func _evo_tick(delta: float) -> void:
 		_evo_mend_t += delta
 		if _evo_mend_t >= 4.0:
 			_evo_mend_t = 0.0
+			_rcpt.mended += minf(shield_max * 0.01, shield_max - shield)   # w2_end receipt
 			shield = minf(shield + shield_max * 0.01, shield_max)
 			_pod_ping("repair_bay")
 	else:
@@ -12109,6 +12296,7 @@ func _evo_tick(delta: float) -> void:
 	if _bld_evo.has("medbay") and _evo_ward_wave != wave_index and pilot_hp > 0.0 and pilot_hp < pilot_hp_max * 0.3:
 		_evo_ward_wave = wave_index
 		var back: float = roundf(pilot_hp_max * 0.15)
+		_rcpt.healed += minf(back, pilot_hp_max - pilot_hp)   # w2_end receipt
 		pilot_hp = minf(pilot_hp + back, pilot_hp_max)
 		_pod_ping("medbay")
 		_fx_add("nova", soldier_pos, 70.0, 0.4, 0.0, 1.6, Color(1.0, 0.45, 0.5))
@@ -12419,6 +12607,7 @@ func _bc_tick(delta: float) -> void:
 			if _bc_heal_t >= 2.0:
 				_bc_heal_t = 0.0
 				if pilot_hp < pilot_hp_max:
+					_rcpt.healed += minf(pilot_hp_max * 0.01, pilot_hp_max - pilot_hp)   # w2_end receipt
 					pilot_hp = minf(pilot_hp + pilot_hp_max * 0.01, pilot_hp_max)
 					_float_text(soldier_pos + Vector2(0, -44), "+%d" % maxi(1, roundi(pilot_hp_max * 0.01)), Color(0.5, 1.0, 0.6))
 					_pod_ping("medbay")

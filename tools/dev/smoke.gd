@@ -349,6 +349,8 @@ func _initialize() -> void:
 	await _check_rv_w2_campaign()   # (the review of w2_campaign; REVIEW-rv_w2_campaign.md)
 	await _check_w2_base()   # (w2_base: the Base page premium pass; REVIEW-w2_base.md)
 	await _check_rv_w2_base()   # (the review of w2_base; REVIEW-rv_w2_base.md)
+	await _check_w2_end()   # (w2_end: the result moment, the base receipt, the loss advice; REVIEW-w2_end.md)
+	await _check_rv_w2_end()   # (the review of w2_end; REVIEW-rv_w2_end.md)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -12055,7 +12057,7 @@ func _check_overnight_modes() -> void:
 	_expect(not Horde.record(h, 11, 100, 10) and Horde.best(h) == 0 and int(Horde.finish(h, 10, 3, 10).miles) == 0 and Horde.paid(h) == 0, "overnight modes 5: Horde from wave 11, fell in it: no best, no prize")
 	_expect(Horde.record(h, 12, 300, 10) and Horde.best(h) == 12 and int(Horde.finish(h, 11, 9, 10).miles) > 0, "overnight modes 5: one wave cleared from wave 11 = the best and the skipped prizes")
 	_expect(Horde.record({}, 1, 10, 0), "overnight modes 5: from wave 1 the old rule stands")
-	_expect(bsrc.contains("Horde.finish(d, wave_index, kills, _fz_from)") and bsrc.contains("(wave_index + 1) if _horde_new_best else _horde_best"), "overnight modes 5: the fight passes its start wave, and the end card's BEST is the saved one")
+	_expect(bsrc.contains("Horde.finish(d, wave_index, kills, _fz_from)") and bsrc.contains("\"HORDE\" if _horde_new_best else \"HORDE  ·  BEST %d\" % _horde_best"), "overnight modes 5: the fight passes its start wave, and the end card's BEST is the saved one")
 	# 6. the landed map's mist drifts by the time drawn, not the clock (no jump after a rest)
 	var rsrc := FileAccess.get_file_as_string("res://run_map.gd")
 	var lp := rsrc.substr(rsrc.find("func _ld_process("))
@@ -23062,3 +23064,249 @@ func _check_rv_w2_base() -> void:
 	Progress.write(keep)
 	print("rv_w2_base: checked (%d failures)" % [fails - f0])
 # ==== END RV_W2_BASE ====
+# ==== W2_END: the result moment, the base receipt, the loss advice (REVIEW-w2_end.md) ====
+func _check_w2_end() -> void:
+	var f0 := fails
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	# 1. THE RECEIPT counts what happened, a building's share of it
+	var r := FightReceipt.new()
+	r.note("shield_gen", 0.4, 100.0)
+	r.note("plating", 0.5, 50.0)
+	r.note("armory", 0.25, 0.0)
+	r.note("repair_bay", 0.05, 0.0)
+	r.note("hangar", 0.2, 0.0)
+	r.more("hangar", 1.5)
+	r.shield_took(300.0)
+	r.hit(90.0, 0.25)   # Hull Plating's own cut: min(0.5 x 0.2, 0.25) = 0.1 of what came in (90 / 0.75 = 120): 12
+	r.mended = 40.0
+	r.wave_end(0.5)
+	r.wave_end(0.9)
+	var rows := r.rows(["shield_gen", "plating", "armory", "repair_bay", "hangar"], {"shield_max": 400.0, "dmg_hero": 1250.0, "dmg_drone": 180.0})
+	var n_of := {}
+	for row in rows:
+		n_of[String(row.id)] = int(row.n)
+	_expect(n_of == {"shield_gen": 75, "plating": 12, "armory": 250, "repair_bay": 40, "hangar": 80}, "w2_end: the receipt's numbers are the building's share of what the fight did (%s)" % str(n_of))
+	_expect(FightReceipt.least(rows) == 1 and r.waves_hurt == 1 and is_equal_approx(r.hp_left, 0.9), "w2_end: the least row is found; a wave that ended under 70% is counted")
+	r.reset()
+	_expect(r.gain.is_empty() and r.soak == 0.0 and r.abil == -1 and r.rows(["shield_gen"], {}).is_empty(), "w2_end: a new fight starts the receipt empty")
+	# 2. THE LOSS ADVICE: from what lost, only what he can pay for
+	var cls := Arsenal.first("rook")
+	var base_s := {"stage_unlocked": 20, "coins": 999999, "hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 3}, "tiers": {"rook": 1}, "shards": {}},
+		"arsenal": {"rook": {"equipped": cls, "owned": [cls], "levels": {cls: 3}}},
+		"base": {"slots": ["shield_gen", "plating", "medbay", "armory"], "levels": {"shield_gen": 5, "plating": 2, "medbay": 2, "armory": 3}}}
+	var a := LossAdvice.pick(base_s, "rook", {"kind": "hull", "boss_left": 0.1})
+	_expect(String(a.kind) == "close" and bool(a.retry) and String(a.text) == "So close. Try again.", "w2_end: a boss nearly beaten: So close (%s)" % a.text)
+	a = LossAdvice.pick(base_s, "rook", {"kind": "hull", "boss_left": 0.9})
+	_expect(String(a.kind) == "weapon" and int(a.price) == Heroes.weapon_price(Heroes.read(base_s), "rook", 3) and int(a.page) == 0 and String(a.text) == "Boss too tough · Weapon Lv.4", "w2_end: a boss still nearly full: the weapon, its price (%s)" % a.text)
+	a = LossAdvice.pick(base_s, "rook", {"kind": "hull", "boss_left": -1.0})
+	_expect(String(a.kind) == "defence" and String(a.text) == "Base fell · Hull Plating Lv.3" and int(a.price) == Base.level_cost(2) and int(a.page) == 1 and int(a.slot) == 1, "w2_end: the hull fell: the cheapest defence level, its pod (%s)" % a.text)
+	a = LossAdvice.pick(base_s, "rook", {"kind": "hero", "waves_hurt": 2})
+	_expect(String(a.kind) == "medbay" and int(a.slot) == 2 and String(a.text) == "Worn down · Med Bay Lv.3", "w2_end: the hero fell worn down over waves: the Med Bay (%s)" % a.text)
+	a = LossAdvice.pick(base_s, "rook", {"kind": "hero", "waves_hurt": 0})
+	_expect(String(a.kind) == "hero_level" and String(a.text) == "Hero fell · Rook Lv.4", "w2_end: the hero fell inside one wave: not the Med Bay, his level (%s)" % a.text)
+	var free_s: Dictionary = base_s.duplicate(true)
+	free_s.base = {"slots": ["shield_gen", "", "", ""], "levels": {"shield_gen": 5}}
+	a = LossAdvice.pick(free_s, "rook", {"kind": "hull"})
+	_expect(String(a.kind) == "build" and int(a.slot) == Goals.free_slot(free_s) and String(a.text) == "Base fell · build a Hull Plating", "w2_end: the hull fell and a pad stands empty: build a defence on it (%s)" % a.text)
+	var poor: Dictionary = base_s.duplicate(true)
+	poor.coins = 0
+	a = LossAdvice.pick(poor, "rook", {"kind": "hull"})
+	_expect(bool(a.retry) and String(a.text) == "Try again.", "w2_end: nothing he can pay for and no other choice: Try again (%s)" % a.text)
+	poor.base.levels["repair_bay"] = 3
+	a = LossAdvice.pick(poor, "rook", {"kind": "hull"})
+	_expect(String(a.kind) == "swap_base" and int(a.price) == 0 and not bool(a.retry), "w2_end: nothing to buy but a Repair Bay he owns stands unused: field it (%s)" % a.text)
+	poor.hero.owned = ["rook", "sparks"]
+	a = LossAdvice.pick(poor, "rook", {"kind": "hero"})
+	_expect(String(a.kind) == "swap_hero", "w2_end: the hero fell, nothing to buy, another hero owned: try him (%s)" % a.text)
+	var adv_ok := true
+	for s in [base_s, free_s, poor]:
+		for c in [{"kind": "hull"}, {"kind": "hero", "waves_hurt": 1}, {"kind": "hull", "boss_left": 0.95}]:
+			var x := LossAdvice.pick(s, "rook", c)
+			adv_ok = adv_ok and String(x.text).split(" ").size() <= 7 and (int(x.price) <= int(s.coins))
+	_expect(adv_ok, "w2_end: every advice is short (at most about six words) and never names what he cannot pay for")
+	# Home's goal line gives the same advice after a loss (goals.gd's after-a-loss branch)
+	var home_s: Dictionary = base_s.duplicate(true)
+	home_s["last_lost"] = 12
+	home_s["last_cause"] = {"kind": "hull", "boss_left": -1.0, "waves_hurt": 0}
+	var g := Goals.next(home_s)
+	_expect(String(g.text) == "Hull Plating Lv.3" and Array(g.go) == ["NavGear", "gear_page", 1] and int(g.get("base_slot", -1)) == 1, "w2_end: Home's goal line echoes the loss card (%s)" % str(g))
+	home_s["last_cause"] = {"kind": "hull", "boss_left": 0.1}
+	_expect(String(Goals.next(home_s).text) != "So close. Try again.", "w2_end: 'So close' is not a goal: the line goes on as before")
+	# 3. A REAL END CARD: the show presses no button; a tap finishes it and presses nothing; paid once
+	var keep := Progress.read()
+	Progress.write({"version": 8, "selected_stage": 12, "stage_unlocked": 12, "coins": 1000, "energy": 60, "energy_t": 4102444800, "auto_play": true, "auto_hinted": true,
+		"hints_on": false, "sound_on": false, "music_on": false, "areas_briefed": [0, 1, 2, 3, 4, 5], "pilot_xp": 40000, "fm_base": "shield_gen",
+		"hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 18}, "def": {"rook": 1}, "tiers": {"rook": 2}, "shards": {}},
+		"base": {"slots": ["shield_gen", "repair_bay", "armory", ""], "levels": {"shield_gen": 4, "repair_bay": 3, "armory": 3}}})
+	var bt := Node2D.new()
+	bt.set_script(load("res://battle.gd"))
+	root.add_child(bt)
+	for i in 6:
+		await process_frame
+	bt.score = 5000
+	bt.coins_earned = 450
+	bt._dbg_ec("win")
+	var coins_paid := int(Progress.read().coins)
+	var ec = bt._ec_show
+	var cat: Control = bt._end_panel.get_node_or_null("EndCardCatcher") as Control
+	_expect(ec != null and not ec.done and cat != null and int(Progress.read().stage_unlocked) == 13, "w2_end: the card is built, its show runs, the catcher lies over it; the win was paid when the fight ended (%d coins)" % coins_paid)
+	ec.set_process(false)   # (the test steps the show by hand: a slow frame here must not end it by itself)
+	await process_frame   # (the card is laid out)
+	ec._process(0.45)   # (the prizes count up now)
+	var mid := ""
+	for c in ec._counts:
+		if (c.label as Label).text != String(c.text):
+			mid = (c.label as Label).text
+	_expect(mid != "", "w2_end: a number is counting up while the prizes arrive")
+	var nxt: Button = null
+	for n in bt._end_panel.find_children("*", "Button", true, false):
+		if (n as Button).text.begins_with("Next stage"):
+			nxt = n
+	var stage0: int = int(bt.stage)
+	var at: Vector2 = nxt.get_global_rect().get_center() if nxt != null else Vector2(240, 700)
+	_phone_tap(root, at)   # a real tap (the mouse press, then the touch, as a phone sends them) on the Next stage button, mid-show
+	await process_frame
+	var all_final := true
+	for c in ec._counts:
+		all_final = all_final and (c.label as Label).text == String(c.text)
+	_expect(nxt != null and ec.done and int(ec._finished_by_tap) >= 1 and all_final and int(bt.stage) == stage0, "w2_end: a tap mid-show finishes it at once (every number at its end) and does NOT press Next stage (button %s at %s, done %s, taps %d, final %s, stage %d)" % [nxt != null, str(at), ec.done, int(ec._finished_by_tap), all_final, int(bt.stage)])
+	_expect(int(Progress.read().coins) == coins_paid, "w2_end: the tap paid nothing again")
+	_phone_tap(root, at)   # a second tap now reaches the button, once
+	await process_frame
+	_expect(int(bt.stage) == stage0 + 1, "w2_end: once the show is over a tap on Next stage starts the next stage (stage %d -> %d)" % [stage0, int(bt.stage)])
+	if nxt != null and is_instance_valid(nxt):
+		nxt.pressed.emit()   # a double tap: the button's own guard keeps it to one step
+	_expect(int(bt.stage) == stage0 + 1 and int(Progress.read().coins) == coins_paid, "w2_end: a double tap is still one step and pays nothing")
+	bt.queue_free()
+	await process_frame
+	# 4. Reduce motion: the whole show is one short fade
+	var mo := UIKit.mo()
+	if mo != null:
+		var red0: bool = mo.reduced
+		mo.reduced = true
+		var card := PanelContainer.new()
+		var vb := VBoxContainer.new()
+		vb.add_child(UIKit.label("X"))
+		card.add_child(vb)
+		var host := Control.new()
+		root.add_child(host)
+		host.add_child(card)
+		var dim := ColorRect.new()
+		host.add_child(dim)
+		var ec2 := EndCard.present(card, vb, dim, host, Vector2.ZERO, Vector2(480, 960), "boss")
+		_expect(is_equal_approx(ec2.total, EndCard.REDUCED_S), "w2_end: under Reduce motion the result moment is one %.2f s fade" % EndCard.REDUCED_S)
+		mo.reduced = red0
+		host.queue_free()
+	# 5. the timings are ChatGPT's
+	_expect(int(EndCard.WIN.button[1]) == 900 and int(EndCard.LOSS.button[1]) == 700 and absf(900.0 * float(EndCard.SCALE.repeat) - 400.0) <= 50.0 and 900.0 * float(EndCard.SCALE.boss) >= 1000.0 and 900.0 * float(EndCard.SCALE.boss) <= 1200.0,
+		"w2_end: win 900 ms to the button, loss 700, a repeat about 400, a boss win 1000-1200")
+	# 6. the busts are cut, and the result moment writes nothing on the fight screen, never pays, never saves
+	var busts_ok := true
+	for id in ["thornwing", "hive_mother", "wrecker", "queen", "smelter", "caldera", "refractor", "monolith", "tempest", "stormheart", "overseer", "prime"]:
+		busts_ok = busts_ok and EndCard.has_bust(id)
+	_expect(busts_ok, "w2_end: all twelve boss busts are cut into icons/")
+	var src := FileAccess.get_file_as_string("res://end_card.gd") + FileAccess.get_file_as_string("res://fight_receipt.gd") + FileAccess.get_file_as_string("res://loss_advice.gd")
+	_expect(not src.contains("draw_string(") and not src.contains("_float_text(") and not src.contains("Progress.grant") and not src.contains("SaveIO.write"), "w2_end: the result moment draws no fight text and never pays or saves")
+	Progress.write(keep)
+	DevTools.on = dev0
+	print("w2_end: checked (%d failures)" % [fails - f0])
+# ==== END W2_END ====
+
+# ==== RV_W2_END: the review of w2_end (REVIEW-rv_w2_end.md) ====
+# A real LOSS card with the base falling, driven by phone-order taps on its gold button: the first tap only skips the
+# fall, the second only finishes the show, nothing is pressed or paid; then Retry spends its Fuel once, however fast
+# the taps come. The priced advice wears the house price button (the coin beside the number). Reduce motion on a real
+# card; the pause sheet carries the receipt; no endless mode ends on OVER.
+func _rv_w2_end_save(coins: int) -> Dictionary:
+	return {"version": 8, "selected_stage": 12, "stage_unlocked": 13, "coins": coins, "energy": 60, "energy_t": 4102444800, "auto_play": true, "auto_hinted": true,
+		"hints_on": false, "sound_on": false, "music_on": false, "areas_briefed": [0, 1, 2, 3, 4, 5], "pilot_xp": 40000, "fm_base": "shield_gen", "fm_walked": true,
+		"hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 18}, "def": {"rook": 1}, "tiers": {"rook": 2}, "shards": {}},
+		"base": {"slots": ["shield_gen", "repair_bay", "armory", ""], "levels": {"shield_gen": 4, "repair_bay": 3, "armory": 3}}}
+
+func _check_rv_w2_end() -> void:
+	var f0 := fails
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	var keep := Progress.read()
+	Progress.write(_rv_w2_end_save(6000))
+	var bt := Node2D.new()
+	bt.set_script(load("res://battle.gd"))
+	root.add_child(bt)
+	for i in 6:
+		await process_frame
+	bt._dbg_ec("loss")
+	var paid := Progress.read()
+	var ec = bt._ec_show
+	var fix: Button = bt._end_panel.find_child("LossFixButton", true, false) as Button
+	_expect(ec != null and fix != null and float(bt._c1b_fall) >= 0.0 and not bool(bt._c1b_fall_over), "rv_w2_end: a lost stage: the base falls, the card waits, its gold button is the advice (%s)" % str(bt._ec_advice.get("text", "")))
+	if fix != null:
+		_expect(int(bt._ec_advice.get("price", 0)) <= 0 or (fix.has_meta("cost") and (fix.get_meta("cost") as Label).text == UIKit.num(int(bt._ec_advice.price))), "rv_w2_end: a priced advice wears the house price button: the coin beside its number")
+	if ec == null:
+		bt.queue_free()
+		Progress.write(keep)
+		DevTools.on = dev0
+		return
+	ec.set_process(false)   # (stepped by hand below: a slow frame must not end it)
+	await process_frame
+	var at: Vector2 = fix.get_global_rect().get_center() if fix != null else Vector2(240, 680)
+	_phone_tap(root, at)   # 1. during the fall: it skips the fall, nothing else
+	await process_frame
+	_expect(bool(bt._c1b_fall_over) and not ec.done and bt.is_inside_tree() and not root.has_meta("gear_page"), "rv_w2_end: the first tap only skips the base fall (the gold button under it is not pressed)")
+	ec._process(0.05)   # (the show begins once the fall is over)
+	ec._process(0.2)
+	_phone_tap(root, at)   # 2. mid-show: it finishes the show, nothing else
+	await process_frame
+	_expect(ec.done and int(ec._finished_by_tap) >= 1 and not root.has_meta("gear_page") and bt.is_inside_tree(), "rv_w2_end: the second tap finishes the show and presses nothing (done %s, tap events %d, gear_page %s)" % [ec.done, int(ec._finished_by_tap), root.has_meta("gear_page")])
+	var now := Progress.read()
+	_expect(int(now.coins) == int(paid.coins) and int(now.energy) == int(paid.energy) and int(now.stage_unlocked) == int(paid.stage_unlocked), "rv_w2_end: the taps paid and spent nothing (coins %d, Fuel %d)" % [int(now.coins), int(now.energy)])
+	var retry: Button = null
+	for n in bt._end_panel.find_children("*", "Button", true, false):
+		if (n as Button).text == "Retry":
+			retry = n
+	if retry != null:
+		var s0 := Progress.read()
+		var e0 := int(s0.energy)
+		var want: int = Energy.cost(false, 12) if Energy.in_use(s0) else 0
+		var rat: Vector2 = retry.get_global_rect().get_center()
+		_phone_tap(root, rat)   # 3. Retry, then two more fast taps on the same spot
+		_phone_tap(root, rat)
+		await process_frame
+		_phone_tap(root, rat)
+		await process_frame
+		var e1 := int(Progress.read().energy)
+		_expect(not bool(bt.game_over) and not bt._end_panel.visible and e0 - e1 == want, "rv_w2_end: Retry starts the stage again and a fast triple tap spends its Fuel once (%d -> %d, cost %d)" % [e0, e1, want])
+	else:
+		_expect(false, "rv_w2_end: the loss card has a Retry button")
+	# the pause sheet carries the receipt so far
+	bt._toggle_pause()
+	await process_frame
+	_expect(bt.find_child("BaseReceipt", true, false) != null, "rv_w2_end: the pause sheet shows the base receipt")
+	bt.queue_free()
+	await process_frame
+	# Reduce motion on a real card: one short fade, then everything at its end
+	var mo := UIKit.mo()
+	if mo != null:
+		var red0: bool = mo.reduced
+		mo.reduced = true
+		Progress.write(_rv_w2_end_save(0))
+		var b2 := Node2D.new()
+		b2.set_script(load("res://battle.gd"))
+		root.add_child(b2)
+		for i in 6:
+			await process_frame
+		b2._dbg_ec("hero")
+		var ec2 = b2._ec_show
+		var t0 := Time.get_ticks_msec()
+		while ec2 != null and not ec2.done and Time.get_ticks_msec() - t0 < 3000:
+			await process_frame
+		_expect(ec2 != null and ec2.done and is_equal_approx(float(ec2.total), EndCard.REDUCED_S) and String(b2._ec_advice.get("text", "")) == "Try again.", "rv_w2_end: Reduce motion: the real loss card is one short fade (done in %d ms); no coins: %s" % [Time.get_ticks_msec() - t0, String(b2._ec_advice.get("text", ""))])
+		mo.reduced = red0
+		b2.queue_free()
+		await process_frame
+	var bsrc := FileAccess.get_file_as_string("res://battle.gd")
+	_expect(not bsrc.contains("\"HORDE OVER\"") and not bsrc.contains("\"RUSH OVER\""), "rv_w2_end: no endless mode ends on a red OVER")
+	Progress.write(keep)
+	DevTools.on = dev0
+	print("rv_w2_end: checked (%d failures)" % [fails - f0])
+# ==== END RV_W2_END ====
