@@ -5,7 +5,7 @@ detail, word for word) are in HISTORY.md: do not read it whole, Grep it for a na
 need how something was built. The long-term plan is in ROADMAP.md. Findings of measured
 reviews are in the REVIEW-*.md files.
 
-## NEWEST (2026-12-11, overnight): dev487 PUSHED. READ MORNING-REPORT.md (what landed, questions for Rudy)
+## NEWEST (2026-12-11, overnight): dev488 PUSHED (= dev487 + Luna's round pad ring/standby light v2 + fresh-save polish, REVIEW-fresh.md, REVIEW-rv_fresh.md, REVIEW-rv_nightui2.md). READ MORNING-REPORT.md (what landed, questions for Rudy)
 - In dev487 (each built + second-reviewed; SMOKE OK, MODES OK 78/78; seeded traces identical where looks-only; NOTHING
   seen on a phone): first minutes (first_minutes.gd FM, guide_walk.gd "must" steps, forced first building 10.l;
   REVIEW-fm/rv_fm1/rv_fm2/fmb/rv_fmb.md), premium wave 1 (REVIEW-w1_*.md: motion.gd tokens, TabKit price_* pattern,
@@ -262,7 +262,7 @@ of each REVIEW file. Decided 2026-12-01: healing from a building, drone or card 
 
 ## Rules that matter
 - Build number: export_presets.cfg version/code and version/name ("1.0-devNN") must go UP
-  every package. Current: dev487 (code 487). Commit every finished item locally; push ONLY when Rudy
+  every package. Current: dev488 (code 488). Commit every finished item locally; push ONLY when Rudy
   asks, then `bash tools/dev/bump_build.sh N` (N = updates since the last push), one
   README-RUDY.md block in plain English, WhatsNew.NOTES (at most 8 lines).
 - Never commit `a.tmp` (`git add -A . ':!a.tmp'`). Never leave `override.cfg` behind.

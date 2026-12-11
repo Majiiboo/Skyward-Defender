@@ -1,7 +1,7 @@
 # Skybound Defender — source package for Rudy
 
 This is the full Godot project for the game you have been playtesting.
-Build 1.0-dev487 (version/code=487 and version/name="1.0-dev487" in export_presets.cfg). The phone installs over an existing app only if the version code is HIGHER than the installed one and the APK is signed with the same key. Each push raises the build by the number of updates it carries (dev167 + 4 updates = dev171).
+Build 1.0-dev488 (version/code=488 and version/name="1.0-dev488" in export_presets.cfg). The phone installs over an existing app only if the version code is HIGHER than the installed one and the APK is signed with the same key. Each push raises the build by the number of updates it carries (dev167 + 4 updates = dev171).
 Package name: com.skybound.defender. Main scene: hub.tscn (the Home screen).
 
 ## What you need to open it
@@ -2188,6 +2188,22 @@ Other useful files:
 - menu_style.gd / menu_anim.gd — shared button look and press animation.
 - export_presets.cfg — the Android export settings. Do not change the
   version code to a lower number; the next build must be 54 or higher.
+
+## dev488: Luna's round socket ring, a bigger standby light, and a fresh-save polish of the first minutes (1 update since dev487)
+
+- **The empty building spots on the Base page** now sit in Luna's round socket ring (seen from above, cyan lights round
+  a dark metal band). The sleeping core's standby light is bigger, so you can find it in the dark.
+- **The first minutes, walked as a brand-new player and tidied (looks only, nothing about rules or rewards changed):**
+  - the lit bottom-bar button now takes in its name (the ring used to cut "HEROES" in half);
+  - the walk's words stand beside the hand, clear of the stage card and the FIGHT bar;
+  - no more hard seam across the dimmed Base page;
+  - the Commander's "Your base" tip sits under the building card, not over the base, with a clear OK button;
+  - "All pods" to the Store: the free pod's FREE button lights up for a moment;
+  - the hero's LEVEL UP looks like the Base page's when you are short of coins (dark, red price);
+  - Home does not talk about "slot 2" before you have built anything; threat chips join the Enemies row;
+  - the first-building choice keeps the base in view on short phones; the build moment no longer leaves an empty half;
+  - gold corners on main buttons follow the rounded corners.
+- Checked: SMOKE OK, MODES OK 78 of 78, fight traces identical (looks only). NOT checked: a phone.
 
 ## dev487: the new first minutes, premium waves 1 and 2, five rule changes you approved (1 update since dev486)
 

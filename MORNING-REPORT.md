@@ -4,7 +4,9 @@ Your brief: keep building through the night as a team, same rules (looks, motion
 rewards and difficulty wait for you), pause before the usage runs out. It went well: no stalls this time.
 (The 9 Dec report is now MORNING-REPORT-2026-12-09.md.)
 
-**The headline:** **dev487** is built, on GitHub, and on your Desktop (`skybound-test-dev487.apk`). Everything in it was
+**The headline:** **dev488** is built, on GitHub, and on your Desktop (`skybound-test-dev488.apk`; install THIS one, not
+dev487). dev488 = dev487 + Luna's round pad ring and bigger standby light + a fresh-save polish of the first minutes
+(section 1b; pictures in `captures_review/fresh_1211/`). Everything in it was
 built, then checked by a second reviewer; the quick check and the long check (78 of 78) pass, and seeded fights prove
 the fight plays exactly the same wherever only the look changed. **Nothing has been seen on a phone yet.**
 
@@ -51,6 +53,18 @@ Pictures of everything below are in `captures_review/night_1211/` (numbered in t
    have chests as stops on the route and a place for story strips. On the phone: Settings > Dev > Campaign route. The
    reviewer and ChatGPT both pick A ("keeps the planet as the star, readable chunks, no endless scroll").
 
+## 1b. Added before dawn (dev488)
+
+One agent played the game as a brand-new player from the title screen to Home after stage 3, at a normal and a short
+phone size, and listed 15 things a first-timer would notice. A second fixed 14 of them (looks only), a third checked
+them: SMOKE OK, MODES OK 78/78, stage 1 and 2 fights identical. The worst one: the gold ring of the walk's very first
+step cut the word "HEROES" in half. The rest: a seam across the dimmed Base page, the Commander tip covering the base,
+the walk's words over the stage card, the FREE pod not shown after "All pods", two different LEVEL UP looks when short
+of coins, "slot 2" talk before slot 1 is built, an empty half-screen during the build moment. The one left is art: the
+menu hand (dark steel) and the fight hand (white glove) do not match; that is Luna's open repaint.
+Before/after: `c_04_walk_lit.png` -> `rv_960_base.png`, `c_06_next.png` -> `after_c06_pad.png`,
+`h_02_base.png` -> `after_h02_base.png`.
+
 ## 3. Held back (not in dev487)
 
 - **Luna's pad ring: now IN on main (after dev487, so not in the Desktop APK yet).** My first brief asked for a flat
@@ -95,6 +109,18 @@ Pictures of everything below are in `captures_review/night_1211/` (numbered in t
     simple tasks to his list (for example "Collect 80 gems", "Fight for 10 minutes")?
 16. Rare heroes now start with two hero chip slots (they arrive at 2 stars). Something else special for Epic and
     Legendary in the balance pass?
+
+**From the fresh-save walk (dev488)**
+17. The stage 2 base-power lesson came at the very end both times (wave 5 of 5, no bugs near the base), so the first
+    core tap hits nothing (same as question 6). Move the lesson to a moment with bugs near the base?
+18. Third visit to Home: the Supply Pod moment, then on the next visit the Daily gift sheet opens by itself. Two
+    pop-ups back to back in the first five minutes. Space them out, or show the daily gift only in the Store?
+19. Modes at stage 3 shows only Campaign and a locked Today's Mission. Fine (your "hide locked things" rule), or one
+    more teaser?
+20. Stage 1's end card star says "Keep the base hull above half", but the base sleeps in stage 1. Change that star's
+    rule for stage 1?
+21. The Commander's "Your base" tip still shows after the walk has just taught the same thing. Drop it for players who
+    did the walk?
 
 **For the balance pass (no action needed now)**
 - Tusk and Solstice cannot win stage 20 or 50 with the regular kit, before or after tonight's changes.

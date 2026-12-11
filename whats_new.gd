@@ -19,7 +19,7 @@ const NOTES := [
 	["Upgrades", "One clear price on every upgrade page."],
 	["Aim for this", "Mark the evolution you want in the card book."],
 	["Chips", "A chip socket from weapon level 5."],
-	["Menus", "Names on the bottom bar; Back keeps your place."],
+	["Base", "A lit socket ring shows where to build."],
 ]
 
 # a NEW player has never seen any build: he is not shown a list of changes (the first-hour review found
