@@ -268,6 +268,7 @@ var _pierce_every := 5
 var _chill_bonus := 0.0            # Frost's passive on the higher steps: extra slow
 var _shot_n := 0
 var _stars_got := 0
+var _ec_stars_was := 0   # (ectrim: the stars this stage had BEFORE this fight; 3 = a repeat, the short end card)
 var _hq_counted := false   # HERO QUESTS (hero_quests.gd): this fight has been added to the hero on duty
 var _hq_boss := false      # HERO QUESTS: a real boss (not a mini-boss) was killed in this fight, whatever the mode or stage number
 var _hq_k := 0             # HERO QUESTS: which spot counts the hero on duty's own kind (HeroQuests.CODE_*; 0 = none, the Try window)
@@ -1011,6 +1012,7 @@ func _start_stage() -> void:
 	_hp_lost = 0.0
 	_parts_got = {}
 	_stars_got = 0
+	_ec_stars_was = 0
 	_hq_counted = false   # HERO QUESTS: this fight is counted once, at its end
 	_hq_boss = false
 	_hq_n = 0
@@ -5860,6 +5862,7 @@ func _end_run(won: bool) -> void:
 		var st = d.get("stars", {})
 		if typeof(st) != TYPE_DICTIONARY:
 			st = {}
+		_ec_stars_was = int(st.get(str(stage), 0))   # (ectrim: only read, for the end card's kind)
 		st[str(stage)] = maxi(int(st.get(str(stage), 0)), got)
 		patch["stars"] = st
 		_stars_got = got
@@ -7748,7 +7751,9 @@ func _show_end(won: bool) -> void:
 	v.add_child(t)
 	if endless_best:   # (the big number is the result; NEW BEST is its badge)
 		v.add_child(EndCard.role(UIKit.label("NEW BEST", 13, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER), "title"))
-	var ec_boss := _end_bust_id(won)   # w2_end: the boss defeated (a win), or the one that won (a loss): Luna's bust, large
+	var ec_short := _ec_repeat(won)   # ectrim: a repeat win: title, stars, prizes, buttons; nothing else
+	var ec_fold: bool = won and not ec_short and not _ec_full(won)   # ectrim: an ordinary win: the fight's details folded
+	var ec_boss := "" if ec_short else _end_bust_id(won)   # w2_end: the boss defeated (a win), or the one that won (a loss): Luna's bust, large
 	if ec_boss != "":
 		var ba := EndCard.boss_art(ec_boss, 150.0 if not won else 120.0, Color(0.45, 0.55, 0.75, 0.55) if not won else Color(1.0, 0.82, 0.45, 0.5))
 		EndCard.role(ba, "art")
@@ -7875,8 +7880,8 @@ func _show_end(won: bool) -> void:
 		srow.free()
 	if show_stars:   # only where stars are earned (Today s Mission shows its three steps as the stars)
 		v.add_child(srow)
-		# why each star was earned or missed
-		for o in _objectives(won):
+		# why each star was earned or missed (not on a repeat: all three are long earned; ectrim)
+		for o in ([] if ec_short else _objectives(won)):
 			var row := HBoxContainer.new()
 			row.add_theme_constant_override("separation", 8)
 			var ok: bool = o.state == "done" or o.state == "ok"
@@ -7888,8 +7893,9 @@ func _show_end(won: bool) -> void:
 			obj_rows.append(row)
 	if area_done:
 		var nxt_area := StageData.area_index(stage) + 1
-		v.add_child(EndCard.role(UIKit.label("%s cleared!" % StageData.area(stage).name, 14, UIKit.CYAN, HORIZONTAL_ALIGNMENT_CENTER), "art"))
-		if nxt_area < StageData.AREAS.size():
+		if not ec_short:   # (ectrim: a planet beaten again says so in its title alone)
+			v.add_child(EndCard.role(UIKit.label("%s cleared!" % StageData.area(stage).name, 14, UIKit.CYAN, HORIZONTAL_ALIGNMENT_CENTER), "art"))
+		if nxt_area < StageData.AREAS.size() and not ec_short:
 			v.add_child(EndCard.role(UIKit.label("Next planet: %s" % StageData.AREAS[nxt_area].name, 12, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER), "art"))
 		# the Area 1 boss earns the Commander suit (PilotRig.COMMANDER_STAGE), said once
 		if stage == PilotRig.COMMANDER_STAGE and not _is_trial() and not bool(_read_save().get("commander_seen", false)):
@@ -7961,12 +7967,19 @@ func _show_end(won: bool) -> void:
 	# who did the damage, best first (moved here from the pause menu)
 	# (not on the first win of a save, nor when the hero alone did it all: "100%" says nothing; first-hour audit)
 	var dmg_block: Control = null
-	if not _first_win and _dmg_sources() > 1:
+	if not _first_win and _dmg_sources() > 1 and not ec_short:   # (ectrim: no damage split on a repeat)
 		dmg_block = _dmg_rows(true)
-		v.add_child(dmg_block)
 	# THE BASE RECEIPT (w2_end, PREMIUM-PLAN B1): what each building did this fight, a picture and one number each
-	if not _first_win:
-		var rcv := _receipt_view(true, not won)
+	# (ectrim: only the buildings that did something; none: no section)
+	var rcv: Control = null
+	if not _first_win and not ec_short:
+		rcv = _receipt_view(true, not won, true)
+	if ec_fold and (dmg_block != null or rcv != null):   # ectrim: an ordinary win folds both behind one quiet row
+		v.add_child(_ec_details([dmg_block, rcv]))
+		dmg_block = null   # (inside the fold: _end_place has nothing of it to give up)
+	else:
+		if dmg_block != null:
+			v.add_child(dmg_block)
 		if rcv != null:
 			v.add_child(rcv)
 	if _level_after > _level_before:   # (+30 Fuel with it once Fuel is in use: Energy.LEVEL_FUEL, _end_run)
@@ -8196,12 +8209,30 @@ func _ec_kind(won: bool) -> String:
 		return "win" if (_horde_new_best if horde else bool(_rush.get("new_best", false))) else "loss"
 	if not won:
 		return "loss"
-	if StageData.boss_kind(stage) == "boss" and not elite and not _is_trial() and _ec_boss_down() != "":
+	if _ec_repeat(won):   # (ectrim: a stage farmed at three stars, a boss stage too: the short card, the short show)
+		return "repeat"
+	if _ec_boss_clear(won):
 		return "boss"
 	if _ec_first_clear(won):
 		return "first"
-	var mode_prize: bool = _promoted or not _daily_reward.is_empty() or bool(_bounty.get("paid", false)) or _etrial_first or event_run or not _boss_trophy.is_empty() or not _heat_got.is_empty() or run_mode or _level_after > _level_before or _gift_got != ""
-	return "win" if mode_prize or _is_trial() else "repeat"   # (farming a cleared stage again: the short one)
+	return "win" if _ec_mode_prize() or _is_trial() else "repeat"   # (farming a cleared stage again: the short one)
+
+func _ec_mode_prize() -> bool:   # something on this card beyond the stage's usual pay (a mode's prize, a trophy, a level ...)
+	return _promoted or not _daily_reward.is_empty() or bool(_bounty.get("paid", false)) or _etrial_first or event_run or not _boss_trophy.is_empty() or not _heat_got.is_empty() or run_mode or _level_after > _level_before or _gift_got != ""
+
+func _ec_boss_clear(won: bool) -> bool:   # a planet boss brought down on a Standard stage
+	return won and StageData.boss_kind(stage) == "boss" and not elite and not _is_trial() and _ec_boss_down() != ""
+
+# ectrim (ChatGPT, 11 Dec: "expose too much bookkeeping at once"): THREE SIZES OF WIN CARD.
+#   REPEAT: a Standard stage that already had three stars, won again with nothing new: title, stars, prizes, buttons.
+#   FULL: a first clear or a planet boss: goals, damage and the base receipt shown.
+#   ORDINARY: every other win: the damage and the receipt fold behind one quiet "Fight details" row.
+func _ec_repeat(won: bool) -> bool:
+	return won and not elite and not _is_trial() and not horde and not boss_rush and not run_mode and heat <= 0 and not _first_win \
+		and not _ec_first_clear(won) and _ec_stars_was >= 3 and not _ec_mode_prize()
+
+func _ec_full(won: bool) -> bool:
+	return won and (_ec_first_clear(won) or _ec_boss_clear(won))
 
 # the boss this fight brought down (from the kills it counted), the planet's big one first; "" = none
 func _ec_boss_down() -> String:
@@ -8251,8 +8282,10 @@ func _receipt_rows() -> Array:
 		"coins": coins_earned, "abilities": _rcpt.abil if _rcpt.abil >= 0 else _abilities_used, "runners": _runners_caught})
 
 # the receipt as one row of pod pictures (null when no building stood on the base); `loss` dims the one that did least
-func _receipt_view(compact: bool, loss: bool) -> Control:
+func _receipt_view(compact: bool, loss: bool, busy_only: bool = false) -> Control:
 	var rows := _receipt_rows()
+	if busy_only:   # (ectrim, the end card: a building that did nothing this fight is not listed; "0 soaked" says nothing)
+		rows = rows.filter(func(r: Dictionary) -> bool: return int(r.n) > 0)
 	if rows.is_empty():
 		return null
 	var lv := {}
@@ -8265,6 +8298,122 @@ func _receipt_view(compact: bool, loss: bool) -> Control:
 	box.add_child(UIKit.label("YOUR BASE", 10 if compact else 11, UIKit.MUTED))
 	box.add_child(FightReceipt.view(rows, lv, compact, FightReceipt.least(rows) if loss else -1))
 	return EndCard.role(box, "results") as Control
+
+# FIGHT DETAILS (ectrim): an ordinary win keeps the damage split and the base receipt behind ONE quiet row, closed;
+# a tap opens them in place (the card grows down, or up when the phone has no room under it), a second tap closes.
+var _ec_card: PanelContainer = null   # the end card on the screen now, its top as placed, the win pose's clip over it
+var _ec_top0 := 0.0
+var _ec_pose_clip: Control = null
+var _ec_pose_y0 := 0.0
+var _ec_fold_tw: Array = []   # (rv_ectrim) the slides of the last open / close, stopped by the next one
+
+func _ec_details(parts: Array) -> Control:
+	var box := VBoxContainer.new()
+	box.name = "FightDetailsBox"
+	box.add_theme_constant_override("separation", 4)
+	var btn := Button.new()
+	btn.name = "FightDetails"
+	btn.flat = true
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.custom_minimum_size = Vector2(0, 44)   # (a finger's height; quiet to the eye: small muted words and a chevron)
+	var none := StyleBoxEmpty.new()
+	for st in ["normal", "hover", "pressed", "focus", "hover_pressed", "disabled"]:
+		btn.add_theme_stylebox_override(st, none)
+	btn.text = ""
+	var body := VBoxContainer.new()
+	body.name = "FightDetailsBody"
+	body.add_theme_constant_override("separation", 9)
+	body.visible = false
+	for c in parts:
+		if c != null:
+			body.add_child(c)
+	# (rv_ectrim: the rows sit in a list of their own, as tall as they are; on a phone too short for the opened card it
+	# is cut to what fits and scrolls, so the buttons under it never leave the screen)
+	var ks := KineticScroll.new()
+	ks.name = "FightDetailsScroll"
+	ks.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ks.visible = false
+	ks.set_content(body)
+	body.set_meta("ec_fold_ks", ks)
+	var lab := UIKit.label("Fight details", 12, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER)
+	lab.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lab.set_anchors_preset(Control.PRESET_FULL_RECT)
+	lab.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	btn.add_child(lab)
+	btn.draw.connect(func() -> void:   # a hairline each side of the words and a small chevron after them (down closed, up open)
+		var cy: float = btn.size.y * 0.5
+		var tw: float = lab.get_minimum_size().x
+		var cx: float = btn.size.x * 0.5
+		var line := Color(1, 1, 1, 0.08)
+		btn.draw_line(Vector2(14.0, cy), Vector2(cx - tw * 0.5 - 12.0, cy), line, 1.0)
+		btn.draw_line(Vector2(cx + tw * 0.5 + 26.0, cy), Vector2(btn.size.x - 14.0, cy), line, 1.0)
+		var ax: float = cx + tw * 0.5 + 12.0
+		var d: float = -1.0 if body.visible else 1.0
+		btn.draw_polyline(PackedVector2Array([Vector2(ax - 4.0, cy - 2.0 * d), Vector2(ax, cy + 2.0 * d), Vector2(ax + 4.0, cy - 2.0 * d)]), Color(UIKit.MUTED, 0.9), 1.4, true))
+	btn.pressed.connect(func() -> void:
+		if not _end_panel.visible or (_ec_show != null and not _ec_show.done):
+			return
+		body.visible = not body.visible
+		ks.visible = body.visible
+		btn.queue_redraw()
+		Sfx.play("tap")
+		_ec_refit(body))
+	box.add_child(btn)
+	box.add_child(ks)
+	return EndCard.role(box, "results") as Control
+
+# the card after "Fight details" opened or closed: its new height, kept on the screen (it rises only as far as it must;
+# the win pose over it rises with it, and steps aside when it would meet the HUD). A card that already scrolls: nothing.
+func _ec_refit(body: Control) -> void:
+	var p := _ec_card
+	if p == null or not is_instance_valid(p):
+		return
+	var ks := body.get_meta("ec_fold_ks", null) as KineticScroll
+	var natural: float = body.get_combined_minimum_size().y if body.visible else 0.0
+	if ks != null:   # (rv_ectrim) the fold's list: as tall as its rows to begin with
+		ks.custom_minimum_size = Vector2(0.0, natural)
+		ks.scroll_to(0.0, false)
+	for ft in _ec_fold_tw:   # (rv_ectrim: a quick second tap: the last tap's slides stop where they are, the new ones take over)
+		if ft != null and (ft as Tween).is_valid():
+			(ft as Tween).kill()
+	_ec_fold_tw.clear()
+	var up: Node = (ks if ks != null else body).get_parent()
+	while up != null and up != p:
+		if up is KineticScroll:   # (the card already scrolls: the list just grew)
+			return
+		up = up.get_parent()
+	var h: float = p.get_combined_minimum_size().y
+	var room: float = FIELD_H - _safe_bot - 24.0   # (as _end_place: 12 px clear above and below)
+	if ks != null and body.visible and h > room:   # (rv_ectrim) too tall for this phone: the rows are cut to fit and scroll
+		ks.custom_minimum_size = Vector2(0.0, maxf(natural - (h - room), minf(natural, 56.0)))
+		h = p.get_combined_minimum_size().y
+	p.size = Vector2(p.size.x, h)
+	var low: float = FIELD_H - _safe_bot - 12.0 - h
+	var top: float = maxf(12.0, minf(_ec_top0, low))
+	var mo := UIKit.mo()
+	var still: bool = mo == null or mo.reduced or Perf.lite()
+	if body.visible and not still:   # the rows fade in where they open (Motion: a short select fade)
+		body.modulate.a = 0.0
+		_ec_fold_tw.append(create_tween())
+		_ec_fold_tw[-1].tween_property(body, "modulate:a", 1.0, 0.15)
+	else:
+		body.modulate.a = 1.0
+	if still:
+		p.position.y = top
+	else:
+		_ec_fold_tw.append(create_tween())
+		_ec_fold_tw[-1].tween_property(p, "position:y", top, 0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	if _ec_pose_clip != null and is_instance_valid(_ec_pose_clip):   # the win pose rides up with the card while his head
+		var cy: float = _ec_pose_y0 + (top - _ec_top0)                # stays under the HUD; further, he fades out (back on close)
+		var a: float = 1.0 if cy >= HUD_H else 0.0
+		if still:
+			_ec_pose_clip.modulate.a = a
+			_ec_pose_clip.position.y = cy
+		else:
+			var tw := create_tween().set_parallel(true)
+			_ec_fold_tw.append(tw)
+			tw.tween_property(_ec_pose_clip, "modulate:a", a, 0.15)
+			tw.tween_property(_ec_pose_clip, "position:y", cy, 0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 # The end card goes on the screen: long lines wrap inside it, and on a short phone it gives up what it
 # can spare (the star reasons, then the damage list) so the buttons are always on the screen without
@@ -8334,6 +8483,9 @@ func _end_place(p: PanelContainer, v: VBoxContainer, dim: ColorRect, obj_rows: A
 			top = t2
 			pose_room = minf(t2 - lim, WIN_POSE_ROOM)
 	p.position = Vector2(FIELD_W * 0.5 - p.size.x * 0.5, top)   # (centred on its real width)
+	_ec_card = p   # (ectrim: "Fight details" re-fits the card from here)
+	_ec_top0 = top
+	_ec_pose_clip = null
 	if pose_room > 0.0:
 		_win_pose_show(p, top, pose_room)
 	# THE RESULT MOMENT (w2_end, EndCard): the fight dims, the card comes up, its rows arrive in a fixed order on the
@@ -8389,6 +8541,8 @@ func _win_pose_show(card: Control, card_top: float, room: float) -> void:
 	tr.modulate = Color(PilotRig.LIFT, 0.0)   # lit as on the Heroes page
 	clip.add_child(tr)
 	_end_panel.add_child(clip)
+	_ec_pose_clip = clip
+	_ec_pose_y0 = clip.position.y   # (ectrim: it fades aside when "Fight details" lifts the card into his place)
 	_end_panel.move_child(clip, card.get_index())   # over the dim, behind the card (the old card, freed at the frame end, may still be a child)
 	get_tree().create_timer(WIN_POSE_WAIT).timeout.connect(func() -> void:
 		if not is_instance_valid(tr) or not _end_panel.visible:
