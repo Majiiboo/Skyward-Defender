@@ -840,6 +840,9 @@ func _start_stage() -> void:
 	_runners_caught = 0
 	_ult_live = 0.0
 	var sv := _read_save()
+	if not _preview and FM.touch(sv):   # THE FIRST MINUTES: the first fight of a save marks it new or older, for good (first_minutes.gd)
+		_write_save({FM.KEY: int(sv[FM.KEY])})
+	_fm_setup(sv)
 	_kit_on = event_run and not _preview and Events.has_loadout()
 	if _kit_on:   # an ANOMALY week (Events): the kit is read from a COPY with the week s loadout in it; `sv` is never written back
 		sv = Events.kit_save(sv, stage)
@@ -1330,6 +1333,7 @@ func _process(delta: float) -> void:
 	if _c2a_held(delta):   # c2a, THE SAFE RETURN: half a second after a stop the world stands still (nothing starts, nothing lands); the hero already follows the thumb
 		return
 	_hud_bars_step(delta)
+	_fm_step(delta)   # THE FIRST MINUTES: the core blooming alight after the lesson's tap (real time)
 	delta *= game_speed
 	if _lesson > 0 and _lesson < 4:
 		delta = _lesson_step(delta)   # the ability lesson on stage 1: the world slows while it waits for the tap
@@ -7895,6 +7899,24 @@ func _show_end(won: bool) -> void:
 			v.add_child(UIKit.label(_loss_tip(not loss_fix.is_empty()), 12, UIKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
 	var sp := Control.new(); sp.custom_minimum_size = Vector2(0, 4)
 	v.add_child(sp)
+	# THE FIRST WIN OF A NEW SAVE (THE FIRST MINUTES, 10.a): ONE button, and the card names the detour as a reward,
+	# "Your base awaits" + a gold BUILD. No Next stage, no Play again on this one card. It leads Home, where the
+	# walk to the Base page starts (hub.gd, guide_walk.gd "base1"). Only this once: with a building placed, or the walk
+	# skipped, stage 1's card is the usual one.
+	if won and not elite and not _is_trial() and not run_mode and not _preview and FM.win_detour(_read_save(), stage):
+		var fm_l := UIKit.label("Your base awaits", 17, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+		fm_l.name = "FmAwaits"
+		fm_l.add_theme_font_override("font", title_font)
+		v.add_child(fm_l)
+		var fm_b := UIKit.gold_button("BUILD", 18)
+		fm_b.name = "FmBuild"
+		fm_b.custom_minimum_size = Vector2(0, 54)
+		fm_b.pressed.connect(func():
+			if _end_panel.visible:
+				UIKit.go(self, "res://hub.tscn"))
+		v.add_child(fm_b)
+		_end_place(p, v, dim, obj_rows, dmg_block, won)
+		return
 	var has_next: bool = won and stage < StageData.MAX_STAGE and not _is_trial() and (not elite or stage < StageData.elite_top(_read_save()))   # (Elite never runs past its ladder: it used to start one stage beyond)
 	if has_next:
 		var nxt := UIKit.gold_button("Next stage", 17)
@@ -8240,8 +8262,9 @@ func _draw() -> void:
 	_c2b_draw_hush()   # c2b: a boss phase starts: the sky alone dims for a second, UNDER everything that can hurt
 	_c2b_draw_pops()   # pn_fight review: the burst of light at a health mark, in the sky behind everything live as well
 	Backdrop.draw_base_shade(self, Vector2(FIELD_W * 0.5, BASE_Y), DOME_RX, DOME_RY)
-	Backdrop.draw_force_field(self, Vector2(FIELD_W * 0.5, BASE_Y), DOME_RX, DOME_RY, clampf(shield / shield_max, 0.0, 1.0), clampf(hull / hull_max, 0.0, 1.0), time_alive, elite, hit_t, _p2.get("dome_shell"), _theme_col)   # a whole theme fielded: the shield in its colour (Base.THEMES)
-	_mx.draw_crack(self, Vector2(FIELD_W * 0.5, BASE_Y), DOME_RX, DOME_RY, clampf(shield / shield_max, 0.0, 1.0), hit_t)   # the shell cracks as the shield goes
+	if _fm_sleep < 0.5:   # (THE FIRST MINUTES: a base asleep shows no shield arc; its shield and hull still take the hits, by the same rules)
+		Backdrop.draw_force_field(self, Vector2(FIELD_W * 0.5, BASE_Y), DOME_RX, DOME_RY, clampf(shield / shield_max, 0.0, 1.0), clampf(hull / hull_max, 0.0, 1.0), time_alive, elite, hit_t, _p2.get("dome_shell"), _theme_col)   # a whole theme fielded: the shield in its colour (Base.THEMES)
+		_mx.draw_crack(self, Vector2(FIELD_W * 0.5, BASE_Y), DOME_RX, DOME_RY, clampf(shield / shield_max, 0.0, 1.0), hit_t)   # the shell cracks as the shield goes
 	_draw_core_base()
 	_draw_pulse()
 	_draw_lava_pools()   # (the burning ground lies under the lanes, hazard circles, gems and every shot: 2026-12-03)
@@ -10101,7 +10124,7 @@ var _ult_flash := 0.0     # the moment he fires: a ring breaks off the core's in
 var _runners_caught := 0
 
 func _ability_open() -> bool:
-	return (stage_unlocked > ABILITY_FROM or DevTools.on) and bounty != "no_ability"
+	return (stage_unlocked > ABILITY_FROM or DevTools.on) and bounty != "no_ability" and not _fm_off   # (_fm_off: a new save's core is asleep until its lesson, THE FIRST MINUTES)
 
 # THE MEASURE FOR A HERO S OWN MOVES (2026-11-30): his ability, his signature ring, a wingmate s assist. One pistol shot of his
 # damage, whatever weapon he carries: each hero has ONE weapon now, and measured in its own shots a launcher hero s ability
@@ -12191,6 +12214,8 @@ func _loss_tip(fight_only: bool = false) -> String:   # fight_only: skip the upg
 	if StageData.boss_kind(stage) != "" and wave_index >= waves.size() - 1:
 		return ["Hit her weak point while it glows.", "Save your ability for the boss."].pick_random()
 	if pilot_hp <= 0.0:
+		if _fm_off:   # (a new save before its core lesson: he has no ability to save yet)
+			return ["Keep moving: dodge their shots.", "Stay out of their line of fire."].pick_random()
 		return ["Keep moving: dodge their shots.", "Save your ability for a crowd.", "Stay out of their line of fire."].pick_random()
 	var base_tips: Array = ["Catch the low enemies first.", "Stop runners before they reach the base.", "Tap the core when the base is in trouble."] if Base.pulse_open(d) else ["Catch the low enemies first.", "Stop runners before they reach the base."]
 	if Unlocks.open(d, "turrets"):
@@ -12237,6 +12262,8 @@ func _draw_core_base() -> void:
 	for i in Base.SLOTS:
 		var id: String = _base_slots[i]
 		var pd := {"open": _base_open[i], "level": _base_levels[i], "flash": 1.0 - (time_alive - float(_pod_ping_t[i])) / 0.7}
+		if _fm_sleep > 0.5:
+			pd["bare"] = true   # THE FIRST MINUTES: the pads bare while the base sleeps (no plus)
 		pd["gold"] = id != "" and _bc_of.has(id)
 		pd["evo"] = id != "" and _bld_evo.has(id)
 		if id != "":
@@ -12244,8 +12271,12 @@ func _draw_core_base() -> void:
 			pd["tex"] = _tex.get("bld_" + id)
 		pods.append(pd)
 	Backdrop.wound = _c1b_wound()   # c1base: the base shows its wounds (cracks, smoke, lights going out; Backdrop "THE BASE'S WOUNDS")
+	Backdrop.fm_sleep = _fm_sleep   # THE FIRST MINUTES: a new save's base asleep (stage 1), its core's light out until the lesson
+	Backdrop.fm_dark = _fm_dark
 	Backdrop.draw_core_base(self, FIELD_W, BASE_Y, FIELD_H, time_alive, pods, shield / maxf(shield_max, 1.0), _theme_col)
 	Backdrop.wound = {}
+	Backdrop.fm_sleep = 0.0
+	Backdrop.fm_dark = 0.0
 	_c1b_draw_hit()   # c1base: a base hit answers along the bottom edge and round the installation
 	if _bcards.has("arc_tether") and _near_base():   # Arc Tether: a thin gold line from the core to the hero while it is live
 		draw_line(Vector2(FIELD_W * 0.5, BASE_Y - 34.0), soldier_pos, Color(1.0, 0.85, 0.4, 0.3 + 0.15 * sin(time_alive * 9.0)), 1.5, true)
@@ -12605,6 +12636,8 @@ func _core_tap() -> bool:
 		fired = true
 	if fired:
 		_core_taps += 1
+		if _fm_lesson and _lesson == 3:
+			_fm_done()   # THE FIRST MINUTES: the lesson's tap (the wave is thrown back, the core blooms alight)
 	return fired
 
 # read from _input (after its pause / pick guard): a touch that starts on the core and lifts there, nearly still
@@ -12688,7 +12721,9 @@ func _core_star_taste(k: float) -> float:
 # THE TWO RINGS round the core (drawn in _draw_pulse, under the wall): inner = the hero's move, outer = the base layer
 func _draw_core_rings() -> void:
 	var hero_on := _ability_open()
-	var base_on := _pulse_open()
+	var base_on := _pulse_open() and not _fm_gift   # (the lesson's one gifted pulse draws its wall, not a ring that would vanish again)
+	if _fm_dark > 0.0:
+		return   # THE FIRST MINUTES: the core's light comes first; the ring appears when it is alight, and stays
 	if not hero_on and not base_on:
 		return
 	var eye := _core_eye()
@@ -13000,7 +13035,9 @@ func _nova_clear() -> void:
 	shake = maxf(shake, 0.6)
 
 func _pulse_open() -> bool:
-	return (stage_unlocked > PULSE_FROM or DevTools.on) and not _mods.has("no_turrets") and bounty != "no_pulse"
+	if _fm_gift:
+		return true   # THE FIRST MINUTES: the one pulse the lesson gives, pre-charged (it opens for good after stage PULSE_FROM, as before)
+	return (stage_unlocked > PULSE_FROM or DevTools.on) and not _mods.has("no_turrets") and bounty != "no_pulse" and not _fm_off
 
 func _pulse_wait() -> float:
 	return PULSE_CD * _pulse_cd_mult * (NOVA_WAIT_K if _pulse_theme == "starfall" else 1.0)
@@ -18229,11 +18266,15 @@ const LESSON_SLOW := 0.06
 const LESSON_RETEACH_BUGS := 4
 
 func _lesson_due() -> bool:
+	_fm_lesson = false
 	if elite or horde or boss_rush or run_mode or daily or event_run or bounty != "" or _is_trial() or _preview:
 		return false
+	var sv: Dictionary = _read_save()
+	if FM.is_new(sv):   # THE FIRST MINUTES (10 Dec): a new save is taught in its first fight WITH a building (stage 2), never on stage 1
+		_fm_lesson = FM.lesson_due(sv) and bounty != "no_ability" and not DevTools.on
+		return _fm_lesson
 	if not _ability_open():
 		return false
-	var sv: Dictionary = _read_save()
 	if bool(sv.get("core_taught", false)):
 		return false
 	return stage == 1 or bool(sv.get("ability_taught", false))
@@ -18241,7 +18282,12 @@ func _lesson_due() -> bool:
 func _lesson_step(delta: float) -> float:
 	if _outro_t >= 0.0 or stage_cleared or game_over or ((_lesson == 2 or _lesson == 3) and enemies.is_empty()):
 		_lesson = 4   # it can no longer be finished: never leave the world slowed (review 2026-12-02); not marked taught, so it comes again
+		if _fm_lesson and _fm_bloom < 0.0:   # (the first-minutes lesson not taken: the core sleeps on, the lesson comes in the next fight)
+			_fm_off = true
+			_fm_gift = false
 		return delta
+	if _fm_lesson:
+		return _fm_lesson_step(delta)
 	match _lesson:
 		1:
 			if stage != 1:   # the re-teach for an old save (no rush): his move ready and bugs in the sky
@@ -18307,6 +18353,146 @@ func _dbg_lesson() -> void:   # captures: CAP_CALL="_dbg_lesson": the lesson's s
 		_spawn("scout", Vector2(FIELD_W * (0.12 + 0.76 * float(i) / float(LESSON_RUSH - 1)), 140.0 + 30.0 * float(i % 3)))
 	_ult_t = 0.0
 	_lesson = 3
+
+# ==== THE FIRST MINUTES IN THE FIGHT (first_minutes.gd; DESIGN-DECISIONS.md 0.10 row 10.a; Rudy's notes 9 and 26) ====
+# "I can fight. I can build. My base fights with me." For a save born on this build (FM.is_new; an older save sees
+# none of this):
+#   STAGE 1, no building yet: the base is ASLEEP. Luna's core and pods dimmed (Backdrop.fm_sleep), no glow, no ring, no
+#     shield arc, pads bare. No core tap: his move and the Core Pulse wait (_fm_off). The base's shield and hull take
+#     hits by the same rules as ever (a base without a building always had them): nothing is protected, nothing invented.
+#   THE FIRST FIGHT WITH A BUILDING (stage 2 in the normal order): the base stands (its pod lit, the arc up) but the
+#     core's own light is still out (Backdrop.fm_dark). The first time FM_NEED bugs are inside the Core Pulse's reach
+#     (PULSE_REACH), or on the last wave as soon as FM_NEED are on the screen, THE LESSON: the world slows (LESSON_SLOW), the rings and Luna's
+#     hand point at the core (_draw_lesson, no words), his move is ready and ONE Core Pulse is given, pre-charged
+#     (_fm_gift). The tap fires both: the bugs in reach are thrown back up (FM_SHOVE), stunned and hurt by the pulse's
+#     own rules, his move does what it does; the core BLOOMS alight in FM_BLOOM s (light first, then his ring appears
+#     and stays). Save "core_taught": from then on the core is lit in every fight and his move charges by its normal
+#     rules. The Core Pulse itself still joins the tap after stage PULSE_FROM (7), as before: no easier stages 3-7.
+#   AUTO (a later fight): the lesson fires by itself after FM_AUTO_S; nobody is there to tap.
+# No text is added to the fight. Reduce motion / Battery saver: the light comes on at once.
+const FM_BLOOM := 0.3
+const FM_NEED := 3
+const FM_SHOVE := PULSE_SHOVE * 2.0
+const FM_AUTO_S := 1.2
+var _fm_sleep := 0.0      # 1 = the base asleep (no building yet)
+var _fm_dark := 0.0       # 1 = the core's own light out; falls to 0 as it blooms
+var _fm_off := false      # no core tap yet
+var _fm_lesson := false   # this fight's lesson is the first-minutes one
+var _fm_gift := false     # the one Core Pulse the lesson gives
+var _fm_bloom := -1.0     # seconds since the lesson's tap (-1 = not blooming)
+var _fm_hello := -1.0     # the lesson fight: the building's pod shows itself once, at this fight time
+
+func _fm_setup(sv: Dictionary) -> void:
+	var live: bool = not _preview and not DevTools.on
+	_fm_sleep = FM.sleep_of(sv) if live else 0.0
+	_fm_off = live and FM.core_dark(sv)
+	_fm_dark = 1.0 if _fm_off else 0.0
+	_fm_gift = false
+	_fm_bloom = -1.0
+	_fm_lesson = false
+	_fm_hello = 1.2 if _fm_off and _fm_sleep <= 0.0 else -1.0
+
+func _fm_quick() -> bool:
+	return Perf.lite() or _c1b_still()
+
+# bugs inside the Core Pulse's reach (no boss, no crate)
+func _fm_in_reach() -> int:
+	var n := 0
+	for e in enemies:
+		if float(e.pos.y) >= BASE_Y - PULSE_REACH and not _is_boss(e) and e.type != "crate" and _can_hurt(e):
+			n += 1
+	return n
+
+func _fm_lesson_step(delta: float) -> float:
+	match _lesson:
+		1:
+			if picking or paused:
+				return delta
+			# WHEN: FM_NEED bugs inside the pulse's reach. A player who lets nothing come that near (measured: the test
+			# player never did on stage 2) still gets his lesson in this fight: on the LAST wave it comes as soon as
+			# FM_NEED bugs are on the screen, wherever they are, or one once the whole wave is out (his move reaches them
+			# there; the gifted pulse then only raises its wall). No extra enemies are sent for it.
+			var n := _fm_in_reach()
+			var last_wave: bool = wave_index >= waves.size() - 1
+			var seen := 0
+			if last_wave:
+				for e in enemies:
+					if float(e.pos.y) > 90.0 and not _is_boss(e) and e.type != "crate" and _can_hurt(e):
+						seen += 1
+			if n >= FM_NEED or (last_wave and (seen >= FM_NEED or (seen >= 1 and wave_queue.is_empty()))):
+				_lesson = 3
+				_lesson_t = 0.0
+				_fm_off = false     # the core answers a tap now
+				_fm_gift = true     # ... with one Core Pulse, pre-charged for this once
+				_ult_t = 0.0
+				_pulse_t = 0.0
+				Sfx.play("unlock")
+		3:
+			if _fm_bloom >= 0.0:
+				_lesson = 4
+				return delta
+			_lesson_t += delta   # (real time: `delta` is not slowed yet)
+			if auto_on:   # AUTO flies: nobody is there to tap. The world runs on and the lesson fires by itself.
+				if _lesson_t >= FM_AUTO_S:
+					_core_tap()
+				return delta
+			return delta * LESSON_SLOW
+	return delta
+
+# the lesson's tap has fired: the wave in reach is thrown back, the core blooms alight, the save remembers
+func _fm_done() -> void:
+	if _fm_bloom >= 0.0:
+		return
+	_lesson = 4
+	_fm_bloom = 0.0
+	for e in enemies:
+		if float(e.pos.y) < BASE_Y - PULSE_REACH or _is_boss(e) or e.type == "crate" or not _can_hurt(e):
+			continue
+		if e.has("pick_at"):   # (as Hull Plating's Ram: a picker on the shield is knocked off it)
+			e.erase("pick_at")
+			e.erase("picker")
+		e.pos = Vector2(e.pos) + Vector2(0.0, -FM_SHOVE)
+	_write_save({"core_taught": true})
+	if _fm_quick():
+		_fm_dark = 0.0
+
+func _fm_step(delta: float) -> void:
+	if _fm_hello >= 0.0 and time_alive >= _fm_hello and not picking:   # the first building shows itself: its pod flashes and sparks once (no words)
+		_fm_hello = -1.0
+		for i in Base.SLOTS:
+			if String(_base_slots[i]) != "":
+				_pod_ping(String(_base_slots[i]))
+	if _fm_bloom < 0.0:
+		return
+	var was: float = _fm_bloom
+	_fm_bloom += delta
+	_fm_dark = 0.0 if _fm_quick() else clampf(1.0 - _fm_bloom / FM_BLOOM, 0.0, 1.0)
+	if was < FM_BLOOM and _fm_bloom >= FM_BLOOM and not _fm_quick():
+		_ult_pop = CORE_POP_T   # light first, then the ring appears (with its pop) and stays
+	if _fm_bloom > FM_BLOOM and _pulse_live <= 0.0:   # the gifted wall has stood its time: the pulse sleeps again until its stage
+		_fm_gift = false
+		_fm_bloom = -1.0
+		_fm_dark = 0.0
+
+# captures (CAP_CALL="_dbg_fm|lesson" / "|tap" / "|sleep"): the lesson's slowed moment, its tap, the base asleep
+func _dbg_fm(what: String = "lesson") -> void:
+	match what:
+		"sleep":
+			_fm_sleep = 1.0
+			_fm_dark = 1.0
+			_fm_off = true
+		"lesson", "tap":
+			_fm_sleep = 0.0
+			_fm_dark = 1.0
+			_fm_off = true
+			_fm_lesson = true
+			_lesson = 1
+			wave_spawn_t = 999.0
+			for i in 6:
+				_spawn("scout", Vector2(FIELD_W * (0.15 + 0.7 * float(i) / 5.0), BASE_Y - 150.0 - 34.0 * float(i % 3)))
+			if what == "tap":
+				get_tree().create_timer(0.8).timeout.connect(func(): _core_tap())
+# ==== END THE FIRST MINUTES ====
 
 # capture hook (tools/dev/capture.gd CAP_CALL="_dbg_mx|all" or "_dbg_mx|shatter"): Luna s motion extras at once.
 # all = a low shield (its cracks) with three ripples on it, sparks on a row of hits, the evolve burst on the hero,

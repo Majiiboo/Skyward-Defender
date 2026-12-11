@@ -2347,6 +2347,8 @@ func _page_tips(i: int) -> void:
 			if _wing_btn != null and is_instance_valid(_wing_btn) and _wing_btn.visible:
 				hl.append("wingmate")
 		1:
+			if FM.walk_due(sv) or FM.choosing(sv):
+				return   # THE FIRST MINUTES: the first building is being chosen; nothing else speaks (the hint comes on a later visit)
 			hl.append("base")
 			if Research.open(sv):
 				hl.append("research")
@@ -7056,6 +7058,16 @@ func _refresh_base(arrive: bool = false) -> void:
 		_turret_box.add_child(_base_tab)
 		arrive = true
 	_base_tab.refresh(arrive)
+
+# THE GUIDED WALK TO THE FIRST BUILDING (guide_walk.gd "base1", hub.gd walk_target / walk_done): what Home asks this page
+func walk_tab(i: int) -> Control:          # the tab button of page i (1 = Base)
+	return UIKit.tab_button(_tabs_row, i) if _tabs_row != null and is_instance_valid(_tabs_row) else null
+func walk_page() -> int:                   # the page on show
+	return (_tabs_row as TabStrip).current if _tabs_row != null and is_instance_valid(_tabs_row) else -1
+func walk_socket() -> Rect2:               # the pad that asks for the first building, on the screen (Rect2() = not on show)
+	return _base_tab.socket_rect() if walk_page() == 1 and is_instance_valid(_base_tab) else Rect2()
+func walk_choice_open() -> bool:           # the choice of three is up
+	return is_instance_valid(_base_tab) and _base_tab.first_open()
 
 # capture hooks (CAP_CALL="_dbg_base|sub|1", "_dbg_base|picker|0,armory", "_dbg_base|sheet|armory",
 # "_dbg_base|podsheet|medbay", "_dbg_base|core|repair_bay,-,-,-" (Loadout + its Core Pulse row), "_dbg_base|sets|shield_gen,plating,repair_bay,-","_dbg_base|level|2", "_dbg_base|place|1,medbay")

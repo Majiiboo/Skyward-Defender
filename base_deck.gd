@@ -23,6 +23,19 @@ var theme_tint := Color(0, 0, 0, 0)   # the colour of a theme fielded whole (alp
 var sel := 0                # the slot picked
 var locked: Array = []      # per slot: "" or the words under a closed pod ("Stage 10")
 var pulse := ""             # "" = no mark; "on" = slot 1 shapes the pulse; "off" = the pulse is not open yet
+# THE FIRST MINUTES (first_minutes.gd, 10 Dec): before a new save's first building the deck is ASLEEP (Luna's base
+# dimmed, the pool of light low) and its first pad wears a soft SOCKET ring that breathes ("something goes here"); when
+# the building lands the base WAKES: a soft ring of light runs outward across the deck and the light rises (wake).
+# The core's own light stays out until the fight's lesson (dark). Battery saver / Reduce motion: the ring stands
+# still, the light is simply where it ends.
+var sleep_to := 0.0         # 1 = asleep (set by the page: first_state)
+var dark_to := 0.0          # 1 = the core's light out
+var socket := -1            # the pad that asks for the first building (-1 = none)
+var _sleep := 0.0
+var _dark := 0.0
+var _wake := -1.0           # 0..1 through the wake ring (-1 = none)
+var _wake_at := 0
+const WAKE_S := 0.9
 var _t := 0.0
 var _lock_tex: Texture2D
 var _sparks: Array = []     # {"i": pod, "a": angle, "v": speed, "age": s, "life": s, "col": Color, "r": px}
@@ -64,6 +77,30 @@ func show_pods(p: Array, theme_col: Color, lock_words: Array, picked: int, pulse
 			pd["flash"] = 0.0
 	queue_redraw()
 
+# THE FIRST MINUTES: how the deck stands (asleep 0..1, the core's light out 0..1, the pad that asks for a building).
+# `now`: no easing (the page has just been built).
+func first_state(sleep_k: float, dark_k: float, socket_pod: int, now: bool = false) -> void:
+	sleep_to = sleep_k
+	dark_to = dark_k
+	socket = socket_pod
+	if now or not BaseDeck.moving_ok():
+		_sleep = sleep_to
+		_dark = dark_to
+	queue_redraw()
+
+# the first building has landed on pad i: the ring of light runs out across the deck, the light rises
+func wake(i: int) -> void:
+	_wake_at = i
+	_wake = 0.0 if BaseDeck.moving_ok() else -1.0
+	queue_redraw()
+
+# where the socket pad is on the screen, as a square a finger can hit (the guided walk lights it)
+func socket_rect() -> Rect2:
+	if socket < 0 or socket >= pods.size():
+		return Rect2()
+	var r: float = maxf(Backdrop.POD_D * 0.5 * (size.x / 480.0) * S + 8.0, 30.0)
+	return Rect2(pod_screen(socket) - Vector2(r, r), Vector2(r, r) * 2.0)
+
 func _lift_to(i: int) -> float:
 	return 1.0 if i == sel and i < pods.size() and bool(Dictionary(pods[i]).get("open", false)) else 0.0
 
@@ -91,6 +128,13 @@ func _run(dt: float) -> void:
 			pd["flash"] = maxf(0.0, float(pd.flash) - dt * 2.4)
 		pd["lift"] = lerpf(float(pd.get("lift", 0.0)), _lift_to(i), f)
 		pd["dim"] = lerpf(float(pd.get("dim", 0.0)), _dim_to(i), f)
+	var fs := 1.0 - exp(-dt * 3.0)   # (the base wakes over about a second)
+	_sleep = lerpf(_sleep, sleep_to, fs)
+	_dark = lerpf(_dark, dark_to, fs)
+	if _wake >= 0.0:
+		_wake += dt / WAKE_S
+		if _wake >= 1.0:
+			_wake = -1.0
 	var j := 0
 	while j < _sparks.size():
 		var sp: Dictionary = _sparks[j]
@@ -109,6 +153,9 @@ func _park() -> void:
 		pd["lift"] = _lift_to(i)
 		pd["dim"] = _dim_to(i)
 	_sparks.clear()
+	_sleep = sleep_to
+	_dark = dark_to
+	_wake = -1.0
 	queue_redraw()
 
 func _pod(i: int) -> Vector2:
@@ -156,15 +203,16 @@ func _draw() -> void:
 	var pool_col := Color(theme_tint, 1.0) if theme_tint.a > 0.0 else Color(0.38, 0.62, 1.0)
 	var pc := Vector2(size.x * 0.5, BASE_Y - 8.0 * ks)
 	draw_set_transform(pc, 0.0, Vector2(1.0, 0.3))
+	var lit: float = lerpf(1.0, 0.3, _sleep) * lerpf(1.0, 0.8, _dark)   # THE FIRST MINUTES: the page's light (asleep: low; it rises a notch as the base wakes)
 	for g in 10:
 		var u := float(g) / 10.0
-		draw_circle(Vector2.ZERO, lerpf(size.x * 0.5, size.x * 0.08, u), Color(pool_col, 0.03 + 0.016 * u))
+		draw_circle(Vector2.ZERO, lerpf(size.x * 0.5, size.x * 0.08, u), Color(pool_col, (0.03 + 0.016 * u) * lit))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	var rim := PackedVector2Array()
 	for q in 73:
 		var qa := TAU * q / 72.0
 		rim.append(pc + Vector2(cos(qa) * size.x * 0.45, sin(qa) * size.x * 0.45 * 0.3))
-	draw_polyline(rim, Color(pool_col, 0.2), 1.5, true)
+	draw_polyline(rim, Color(pool_col, 0.2 * lit), 1.5, true)
 	# slot 1's conduit to the core: a row of gold beads running pod -> core, behind everything
 	if pulse != "" and pods.size() > 0:
 		var a := _pod(0)
@@ -174,7 +222,28 @@ func _draw() -> void:
 			var u := fposmod(j / 9.0 + (_t * 0.25 if pulse == "on" else 0.0), 1.0)
 			var p := a.lerp(bow, u).lerp(bow.lerp(eye, u), u)
 			draw_circle(p, 2.0 * ks, Color(col, 0.25 + 0.55 * sin(u * PI)))
+	Backdrop.fm_sleep = _sleep
+	Backdrop.fm_dark = _dark
 	Backdrop.draw_core_base(self, size.x, BASE_Y, size.y, _t, pods, 1.0, theme_tint, S)
+	Backdrop.fm_sleep = 0.0
+	Backdrop.fm_dark = 0.0
+	if socket >= 0 and socket < pods.size():   # THE SOCKET: a soft ring that breathes round the pad that asks for the first building
+		var sp0 := _pod(socket)
+		var sr := Backdrop.POD_D * 0.5 * ks
+		var breath: float = 0.5 + 0.5 * sin(_t * 2.2) if BaseDeck.moving_ok() else 0.6
+		var scol := Color(0.72, 0.88, 1.0)
+		Backdrop.soft_glow(self, sp0, sr * 1.5, Color(scol, 0.16 + 0.14 * breath))
+		draw_arc(sp0, sr + 3.0 * k, 0.0, TAU, 56, Color(scol, 0.45 + 0.4 * breath), 2.0, true)
+		if BaseDeck.moving_ok():   # ... and one that swells out of it, slowly
+			var su := fposmod(_t * 0.5, 1.0)
+			draw_arc(sp0, sr + (3.0 + 16.0 * su) * k, 0.0, TAU, 56, Color(scol, 0.5 * (1.0 - su)), 1.5, true)
+	if _wake >= 0.0 and _wake_at < pods.size():   # THE BASE WAKES: a soft ring of light runs out from the pad across the whole deck
+		var wp := _pod(_wake_at)
+		var we := 1.0 - pow(1.0 - _wake, 3.0)
+		var wr := lerpf(Backdrop.POD_D * 0.5 * ks, size.x * 0.95, we)
+		var wa := (1.0 - _wake) * (1.0 - _wake)
+		draw_arc(wp, wr, 0.0, TAU, 96, Color(0.85, 0.95, 1.0, 0.75 * wa), 5.0, true)
+		draw_arc(wp, wr - 6.0 * k, 0.0, TAU, 96, Color(0.6, 0.8, 1.0, 0.3 * wa), 12.0, true)
 	for i in pods.size():
 		var p := _pod(i)
 		var pd: Dictionary = pods[i]
