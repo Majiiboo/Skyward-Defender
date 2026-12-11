@@ -46,6 +46,18 @@ func _initialize() -> void:
 		"one_weapon": true, "fm_base": "shield_gen", "fm_walked": true,
 		"base": {"slots": ["shield_gen", "repair_bay", "armory", "medbay"], "levels": {"shield_gen": 4, "repair_bay": 3, "armory": 3, "medbay": 2}},
 		"drone": {"body": "striker", "pod": "beam", "level": 3}}
+	# (ectrim: an ORDINARY win = a stage cleared before with fewer than three stars; a REPEAT = already three stars;
+	# boss10r = a planet boss beaten again, two stars before)
+	if case == "normal8":
+		d.selected_stage = 8
+		d.stage_unlocked = 20
+		d["stars"] = {"8": 1}
+	elif case == "repeat8":
+		d["stars"] = {"8": 3}
+	elif case == "boss10r":
+		d.selected_stage = 10
+		d.stage_unlocked = 20
+		d["stars"] = {"10": 2}
 	if case == "fresh1" or case == "early4":   # (rv_w2_end: a fresh save's first win; an early loss, one pad built, one free)
 		d.selected_stage = 1 if case == "fresh1" else 4
 		d.stage_unlocked = 1 if case == "fresh1" else 4
@@ -84,6 +96,13 @@ func _process(_d: float) -> bool:
 			_ended += 80
 	if _ended >= 0:
 		var k := _f - _ended
+		if _env("EC_OPEN", "") != "" and k == int(_env("EC_OPEN", "0")):   # (ectrim: open "Fight details" in place, as a tap would)
+			var fd: Button = _b._end_panel.find_child("FightDetails", true, false) as Button
+			if fd != null:
+				if _b._ec_show != null:
+					_b._ec_show.finish()
+				fd.pressed.emit()
+			print("EC open details: ", fd != null)
 		if _shots.has(k):
 			var img := root.get_texture().get_image()
 			var p := "%s_%03d.png" % [_env("EC_OUT", "captures_review/w2_end/cap"), k]

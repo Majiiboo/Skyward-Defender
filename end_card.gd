@@ -269,9 +269,12 @@ static func pips(n: int, was: int, now: int, col: Color, ring_next: bool = true)
 	var c := Control.new()
 	c.name = "LadderPips"
 	n = maxi(n, 1)
-	var gap := 6.0
-	var d: float = clampf((300.0 - gap * (n - 1)) / n, 10.0, 22.0)
-	c.custom_minimum_size = Vector2(0, d + 6.0)
+	# (ectrim: VISUALLY QUIET, ChatGPT 11 Dec: small dots, a faint track, the lit ones a soft tone of `col`, one thin ring
+	# on the one just won; the card's news is the title and the prizes, the ladder only says where you are)
+	var gap := 7.0
+	var d: float = clampf((220.0 - gap * (n - 1)) / n, 7.0, 11.0)
+	col = Color(col.lerp(Color(0.7, 0.72, 0.78), 0.3), 1.0)
+	c.custom_minimum_size = Vector2(0, d + 8.0)
 	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var st := {"k": 1.0}
 	c.set_meta("ec_ladder", func(k: float) -> void:
@@ -285,16 +288,15 @@ static func pips(n: int, was: int, now: int, col: Color, ring_next: bool = true)
 		var lit: float = float(was) + float(now - was) * float(st.k)
 		for i in n:
 			var p := Vector2(x0 + i * (d + gap) + d * 0.5, y)
-			c.draw_circle(p, d * 0.5, Color(0.08, 0.1, 0.16, 0.95))
-			c.draw_arc(p, d * 0.5, 0.0, TAU, 24, Color(1, 1, 1, 0.16), 1.2, true)
+			c.draw_circle(p, d * 0.5, Color(1, 1, 1, 0.07))
 			var f: float = clampf(lit - i, 0.0, 1.0)
 			if f > 0.0:
 				var newly: bool = i >= was and i < now
-				c.draw_circle(p, d * 0.5 * (0.55 + 0.45 * f), Color(col, 0.35 + 0.65 * f))
+				c.draw_circle(p, d * 0.5 * (0.55 + 0.45 * f), Color(col, (0.3 + 0.4 * f) if not newly else (0.3 + 0.6 * f)))
 				if newly and f >= 1.0:
-					c.draw_arc(p, d * 0.5 + 2.5, 0.0, TAU, 24, Color(col.lerp(Color.WHITE, 0.4), 0.9), 1.6, true)
+					c.draw_arc(p, d * 0.5 + 2.0, 0.0, TAU, 20, Color(col, 0.45), 1.0, true)
 			elif ring_next and i == now:
-				c.draw_arc(p, d * 0.5 - 1.0, 0.0, TAU, 24, Color(col, 0.55), 1.4, true))
+				c.draw_arc(p, d * 0.5 - 0.5, 0.0, TAU, 20, Color(col, 0.3), 1.0, true))
 	return c
 
 # A BAR that fills from share `a` to share `b`, with a small line under it (Horde: toward the next prize; the Event:
