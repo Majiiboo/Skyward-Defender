@@ -1,7 +1,7 @@
 # Skybound Defender — source package for Rudy
 
 This is the full Godot project for the game you have been playtesting.
-Build 1.0-dev486 (version/code=486 and version/name="1.0-dev486" in export_presets.cfg). The phone installs over an existing app only if the version code is HIGHER than the installed one and the APK is signed with the same key. Each push raises the build by the number of updates it carries (dev167 + 4 updates = dev171).
+Build 1.0-dev487 (version/code=487 and version/name="1.0-dev487" in export_presets.cfg). The phone installs over an existing app only if the version code is HIGHER than the installed one and the APK is signed with the same key. Each push raises the build by the number of updates it carries (dev167 + 4 updates = dev171).
 Package name: com.skybound.defender. Main scene: hub.tscn (the Home screen).
 
 ## What you need to open it
@@ -2188,6 +2188,34 @@ Other useful files:
 - menu_style.gd / menu_anim.gd — shared button look and press animation.
 - export_presets.cfg — the Android export settings. Do not change the
   version code to a lower number; the next build must be 54 or higher.
+
+## dev487: the new first minutes, premium waves 1 and 2, five rule changes you approved (1 update since dev486)
+
+Built 10-11 Dec (day and night), each part built and then checked by a second reviewer; quick check and long check
+(78 of 78) passed on the PC, and seeded fights prove the fight plays the same where only looks changed. Not yet seen
+on a phone. Start a FRESH save to see the first minutes (an older save skips them).
+
+- First minutes: stage 1 is your hero alone (the base asleep). After the win, a guided walk takes you to the Base,
+  where you choose your first building from three (Shield Generator, Armory, Repair Bay; the other two come back after
+  stages 5 and 8). You cannot start a fight without one. Stage 2 teaches the base power. Home shortcuts no longer
+  leave a gap.
+- Bosses: they open up and wind up before their big attacks; hits no longer flash them white; warning marks are
+  bolder. Big bosses hover lower, clear of their health bar; the Salvage Queen's sweep warns for 0.6 s.
+- Thornwing: his poison is gas now, falling from his mouth, with one safe lane (Luna's painting).
+- End cards: one family for every mode. A repeat win is a short card; first clears and boss wins show more; a loss
+  shows the boss that beat you, what your base did, and ONE named upgrade with its price (the button goes to it,
+  it never buys). "Level up Rook" every time is gone.
+- Upgrade pages: one price pattern (what you gain, the parts as small pills, a gold button with the price) on Weapon,
+  Star Chart, Research, Drone and Forge; the Forge has two tabs (Refine, Craft); the drone shows damage a second.
+- Base page: building something is a moment; each building says what it does; Base/Hero/Attack marks on the
+  loadout; Sets fit one screen; Lab and Star Chart links.
+- Menus: names under all five bottom-bar icons; Back keeps your place; numbers no longer make a page jump; every
+  locked thing says how to unlock it; mode banners fade at the top; one set of motion everywhere.
+- Your approved rule changes: no two daily quests of the same kind; a chip socket at weapon level 5 and a second
+  hero chip slot at 2 stars; "Aim for this" in the card book (the marked evolution's cards come up a little more
+  often, never guaranteed).
+- In the code but SWITCHED OFF, waiting for you: the weapon's new shapes at levels 6 and 14 (it makes stages 45-60
+  very easy for some heroes); the two Campaign route mock-ups (Settings > Dev > Campaign route to look).
 
 ## dev486: your 10 Dec play notes, first batch (1 update since dev485)
 

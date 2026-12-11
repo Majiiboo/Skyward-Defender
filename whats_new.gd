@@ -12,14 +12,14 @@ extends RefCounted
 const TITLE := "What's New"
 
 const NOTES := [
-	["Rook", "His jetpack and jet fire now show."],
-	["Bosses", "Half and quarter health: a moment you can see."],
-	["Thornwing", "No more lines at the gap."],
-	["Menus", "Taps no longer get lost."],
-	["Rewards", "Boxes show only what you got."],
-	["Welcome back", "A box for the day's gift and a full Patrol."],
-	["Recruit", "A big banner in the Store."],
-	["Card picks", "Fewer stops: two or three cards together."],
+	["First minutes", "Build your base yourself: pick one of three."],
+	["Bosses", "They wind up before they strike."],
+	["Thornwing", "His poison is gas now. Find the gap."],
+	["End cards", "What you won, what your base did, what next."],
+	["Upgrades", "One clear price on every upgrade page."],
+	["Aim for this", "Mark the evolution you want in the card book."],
+	["Chips", "A chip socket from weapon level 5."],
+	["Menus", "Names on the bottom bar; Back keeps your place."],
 ]
 
 # a NEW player has never seen any build: he is not shown a list of changes (the first-hour review found
