@@ -86,7 +86,14 @@ func _cmp(name: String, a: Dictionary, b: Dictionary, how: String) -> void:
 		if b.has(p) and String(a[p][1]) != String(b[p][1]):
 			changed[p] = true
 	var moved: Array = []
+	for p in b:
+		if OS.get_environment("JUMP_ALL") == "1" and not a.has(p):
+			print("JUMP   new %s h %.0f (%s)" % [String(p).replace(str(current_scene.get_path()), ""), (b[p][0] as Rect2).size.y, String(b[p][1])])
 	for p in a:
+		if OS.get_environment("JUMP_ALL") == "1" and not b.has(p):
+			print("JUMP   gone %s" % String(p).replace(str(current_scene.get_path()), ""))
+		if OS.get_environment("JUMP_ALL") == "1" and b.has(p) and changed.has(p) and absf((a[p][0] as Rect2).size.y - (b[p][0] as Rect2).size.y) > 0.5:
+			print("JUMP   height (its text changed) %s %.0f -> %.0f" % [String(p).replace(str(current_scene.get_path()), ""), (a[p][0] as Rect2).size.y, (b[p][0] as Rect2).size.y])
 		if not b.has(p) or changed.has(p):
 			continue
 		var ra: Rect2 = a[p][0]
