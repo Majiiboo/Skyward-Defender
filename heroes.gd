@@ -1032,7 +1032,7 @@ static func stats(save: Dictionary) -> Dictionary:
 	var wlv := GearData.level(gear, wpn)
 	st.damage *= 1.0 + float(GearData.SLOT_STAT["Weapon"].per) * wlv
 	st.weapon = GearData.SETS[GearData.ITEMS[wpn].set].weapon
-	st["weapon_form"] = GearData.weapon_form(wlv)   # its shape: II from Lv.10, III from Lv.20
+	st["weapon_form"] = GearData.weapon_form(wlv)   # its shape: II and III from the levels its shape chips are earned at (Lv.6 and Lv.14 by decision 10.g)
 	st["weapon_level"] = wlv
 	# COOLDOWNS FROM LEVELLING: the hero s level and the weapon s Lv.15 milestone cut the ability wait
 	st["cd_cut_hero"] = cd_cut_hero(lv)

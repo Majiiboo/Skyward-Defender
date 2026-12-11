@@ -1,7 +1,7 @@
 class_name WeaponSteps
 extends RefCounted
 # WEAPON LEVEL MILESTONES (Rudy, 2026-11-14, weapons step 5). Every 5 levels a weapon earns a
-# milestone that is ITS OWN, by class:
+# milestone that is ITS OWN, by class (the levels as they WERE; "THE SHAPES COME SOONER" below is the rule now):
 #   Lv.5, 15, 25 = small ones that sharpen what the class is good at
 #   Lv.10, 20    = the two SHAPE changes (GearData.WEAPON_FORMS: they change how it fires)
 #   Lv.30        = a CAPSTONE that comes from the hero's ELEMENT (CAPSTONE; PEAK until an
@@ -11,9 +11,34 @@ extends RefCounted
 # This replaced the same "Crit rate +3%" every 5 levels on every weapon.
 # battle reads bonus(); the Weapons screen reads step() / count() / next_level().
 
-const LEVELS := [5, 10, 15, 20, 25, 30]
-# by class, the five before the capstone; {"form": n} = that shape of the weapon (name and text
-# come from GearData.form_info, its changes are laid over the weapon by battle _weapon())
+#
+# THE SHAPES COME SOONER (DESIGN-DECISIONS 0.10 row 10.g, Rudy 10 Dec 2026; REVIEW-c1_weapon.md). The weapon changes
+# how it fires at Lv.6 and Lv.14 (SHAPE_LEVELS; it was 10 and 20: the regular player's weapon is Lv.8 at stage 20, 11
+# at 30 and 18 at 60, so he saw one change in sixty stages and never the second). The capstone stays at 30 and the
+# small perks take the freed levels:
+#   Lv.6, 14     = the two SHAPE changes
+#   Lv.10, 20, 25 = the three small ones (they were at 5, 15, 25)
+#   Lv.30        = the capstone
+# The level a shape is EARNED at in the fight is the level of its chip (Chips.OWN_LEVEL / SLOT_LEVELS: the shapes are
+# chips, battle.gd reads Chips.live). So this file FOLLOWS chips.gd: `moved()` is true once chips.gd says 6 and 14,
+# and until then everything here is as it was (LEVELS_WAS), so the page, the perks and the fight never disagree.
+const LEVELS_WAS := [5, 10, 15, 20, 25, 30]   # perk, shape II, perk, shape III, perk, capstone
+const LEVELS_NOW := [6, 10, 14, 20, 25, 30]   # shape II, perk, shape III, perk, perk, capstone
+const SHAPE_LEVELS := [6, 14]
+# which row of STEPS (written in the old order) milestone i is
+const ROWS_WAS := [0, 1, 2, 3, 4]
+const ROWS_NOW := [1, 0, 3, 2, 4]
+# where an old ladder row went (the NEW chips of a save that saw the old rows: news())
+const ROW_MOVED := {10: 6, 20: 14}
+
+# true once the shapes are earned at Lv.6 and Lv.14 in the fight (chips.gd)
+static func moved() -> bool:
+	return int(Chips.OWN_LEVEL.shape2) == int(SHAPE_LEVELS[0]) and int(Chips.OWN_LEVEL.shape3) == int(SHAPE_LEVELS[1])
+
+static var LEVELS: Array = LEVELS_NOW if moved() else LEVELS_WAS
+
+# by class, the five before the capstone IN THE OLD ORDER (ROWS_NOW says which comes when); {"form": n} = that shape
+# of the weapon (name and text come from GearData.form_info, its changes are laid over the weapon by battle _weapon())
 const STEPS := {
 	"sidearm": [
 		{"name": "Sharp sights", "text": "Crit chance +3%", "fx": {"crit": 0.03}},
@@ -98,11 +123,13 @@ const STEPS_BY_HERO := {
 	]},
 }
 
-# the five steps before the capstone, for this class and hero key
+# the five steps before the capstone, for this class and hero key, in the order they are reached
 static func _rows(cls: String, element: String) -> Array:
-	if STEPS_BY_HERO.has(element) and STEPS_BY_HERO[element].has(cls):
-		return STEPS_BY_HERO[element][cls]
-	return STEPS[cls]
+	var src: Array = STEPS_BY_HERO[element][cls] if STEPS_BY_HERO.has(element) and STEPS_BY_HERO[element].has(cls) else STEPS[cls]
+	var out: Array = []
+	for i in (ROWS_NOW if moved() else ROWS_WAS):
+		out.append(src[int(i)])
+	return out
 
 # the Lv.30 capstone, by the hero's element and the class
 const CAPSTONE := {
@@ -469,4 +496,64 @@ static func reached(save: Dictionary) -> Array:
 static func news(save: Dictionary) -> Array:
 	if DevTools.on:
 		return []
+	_carry_seen(save)
 	return Unlocks.news(save, NEW_CAT, reached(save))
+
+# A save that had SEEN the old rows (shape II at Lv.10, shape III at Lv.20) has seen those shapes: their rows are now
+# at Lv.6 and Lv.14 (ROW_MOVED), so they are taken as seen too. A weapon at Lv.6-9 or Lv.14-19 has a shape it never
+# had: its row is new, and wears the NEW chip once.
+static func _carry_seen(save: Dictionary) -> void:
+	if not moved():
+		return
+	var all = save.get("new_seen", {})
+	if not (all is Dictionary) or not (all.get(NEW_CAT, null) is Array):
+		return
+	var seen: Array = all[NEW_CAT]
+	for k in seen.duplicate():
+		var parts := String(k).split(":")
+		if parts.size() == 2 and ROW_MOVED.has(int(parts[1])):
+			var to := "%s:%d" % [parts[0], int(ROW_MOVED[int(parts[1])])]
+			if not seen.has(to):
+				seen.append(to)
+
+# ------------------------------------------------------------------ AN OLD SAVE'S HAND-FILLED SLOTS (review of c1_weapon)
+# A weapon nobody touched wears its newest shape by itself (Chips.defaults). But a player who once put ANY chip into
+# a slot by hand (a bought chip into the round socket at Lv.10 is the usual case) has a written row, and that row
+# holds "shape2": at Lv.14-19 he would keep the second shape until he found FIT on the Lv.14 step. He never chose
+# shape II over shape III (III did not exist for him below Lv.20), so ONCE, when the shapes have moved, a written row
+# of a weapon at Lv.14-19 has its "shape2" turned into "shape3". Nothing else in the row changes; a weapon at Lv.20
+# or more is left alone (there he did have the choice); after this one time his choice is his again.
+# Called by SaveIO._migrate on every read; does nothing until chips.gd says 6 and 14 (moved()), then once ("c1w_fit").
+const FIT_FLAG := "c1w_fit"
+const FIT_OLD_TOP := 20   # the level shape III was earned at before the move: from here he had the choice already
+
+static func settle_fit(save: Dictionary) -> int:
+	if save.is_empty() or not moved() or save.has(FIT_FLAG):
+		return 0
+	var ch = save.get("chips", null)
+	if not (ch is Dictionary) or not (ch.get("fit", null) is Dictionary) or Dictionary(ch["fit"]).is_empty():
+		return 0   # (no written row: nothing to settle; the mark is set when the save is next written, mark_fit)
+	save[FIT_FLAG] = 1
+	var fit: Dictionary = ch["fit"]
+	var a := Arsenal.read(save)
+	var n := 0
+	for k in fit:
+		var parts := String(k).split(":")
+		if parts.size() != 2 or not a.has(parts[0]) or not (fit[k] is Array):
+			continue
+		var lv := Arsenal.level(a, parts[0], parts[1])
+		if lv < int(SHAPE_LEVELS[1]) or lv >= FIT_OLD_TOP:
+			continue
+		var row: Array = fit[k]
+		for i in row.size():
+			if String(row[i]) == "shape2":
+				row[i] = "shape3"
+				n += 1
+	return n
+
+# the one-time mark on a save that is being WRITTEN (SaveIO.write): whatever rows he makes from now on are his choice.
+# (A save with written rows was settled and marked when it was read; one without rows has nothing to settle and is
+# not changed by a mere read, so an unchanged save is still never written again.)
+static func mark_fit(save: Dictionary) -> void:
+	if moved() and not save.is_empty() and not save.has(FIT_FLAG):
+		save[FIT_FLAG] = 1

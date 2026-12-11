@@ -2,7 +2,7 @@ class_name Arsenal
 extends RefCounted
 # ONE WEAPON PER HERO (Rudy, 2026-11-30). Every hero carries the ONE weapon he was designed with; there
 # is no switching between a pistol, twins, a rifle and a cannon any more. What grows is the weapon
-# itself: its level, its three evolutions (WeaponSteps: Lv.10 / 20 / 30), its chips, its mastery.
+# itself: its level, its three evolutions (WeaponSteps: Lv.6 / 14 / 30 by decision 10.g, 10 Dec 2026; they were 10 / 20 / 30), its chips, its mastery.
 # - UNDERNEATH the weapon still has a CLASS (sidearm / twin / main / heavy): the class decides the
 #   shot's shape, its level steps, its chip pace and its mastery key ("<hero>:<class>"), so the fight
 #   and old saves keep working. A hero only ever has the one class in SETS.

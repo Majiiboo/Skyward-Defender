@@ -314,6 +314,8 @@ func _initialize() -> void:
 	_check_rv_pn_home()   # (the review of pn_home)
 	_check_c6_quests()   # the daily deal: no two tasks of one kind (decision 10.j, REVIEW-c6_quests.md)
 	_check_rv_c6_quests()   # (the review of c6_quests)
+	_check_c1_weapon()   # (decision 10.g: the weapon's shapes at Lv.6 and Lv.14; REVIEW-c1_weapon.md)
+	_check_rv_c1_weapon()   # (the review of c1_weapon)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -3928,7 +3930,9 @@ func _check_weapons() -> void:
 		_expect(B.WEAPONS.has(wk) and B.WEAPONS[wk].has(tricks.get(wk, "?")), "%s carries its trick (%s)" % [wk, tricks.get(wk, "?")])
 	_expect(GearData.weapon_style("ion_helmet").is_empty(), "armour has no weapon style")
 	# weapon evolutions: two more shapes each, by level
-	_expect(GearData.weapon_form(1) == 1 and GearData.weapon_form(9) == 1 and GearData.weapon_form(10) == 2 and GearData.weapon_form(19) == 2 and GearData.weapon_form(20) == 3 and GearData.weapon_form(30) == 3, "weapon shapes change at Lv.10 and Lv.20")
+	var f2 := int(Chips.OWN_LEVEL.shape2)   # (10 and 20; 6 and 14 once decision 10.g is in chips.gd: _check_c1_weapon)
+	var f3 := int(Chips.OWN_LEVEL.shape3)
+	_expect(GearData.weapon_form(1) == 1 and GearData.weapon_form(f2 - 1) == 1 and GearData.weapon_form(f2) == 2 and GearData.weapon_form(f3 - 1) == 2 and GearData.weapon_form(f3) == 3 and GearData.weapon_form(30) == 3, "weapon shapes change at the two levels their chips are earned at (%d, %d)" % [f2, f3])
 	for set_id in GearData.SET_ORDER:
 		var wk2 := String(GearData.SETS[set_id].weapon)
 		_expect(GearData.form_mods(wk2, 1).is_empty(), "%s form I changes nothing" % wk2)
@@ -5160,8 +5164,9 @@ func _check_four_weapons() -> void:
 
 # weapon level milestones (WeaponSteps): six per class, named, the capstone by element
 func _check_weapon_steps() -> void:
-	_expect(WeaponSteps.count(4) == 0 and WeaponSteps.count(5) == 1 and WeaponSteps.count(29) == 5 and WeaponSteps.count(30) == 6, "a milestone every 5 weapon levels")
-	_expect(WeaponSteps.next_level(12) == 15 and WeaponSteps.next_level(30) == 0, "the next milestone level")
+	var mv := WeaponSteps.moved()   # (c1_weapon, decision 10.g: shapes at Lv.6 / 14 once chips.gd says so; _check_c1_weapon)
+	_expect(WeaponSteps.count(4) == 0 and WeaponSteps.count(5) == (0 if mv else 1) and WeaponSteps.count(6) == 1 and WeaponSteps.count(29) == 5 and WeaponSteps.count(30) == 6, "the six weapon milestones by level")
+	_expect(WeaponSteps.next_level(12) == (14 if mv else 15) and WeaponSteps.next_level(30) == 0, "the next milestone level")
 	for cls in GearData.CLASS_ITEM:
 		var item := String(GearData.CLASS_ITEM[cls])
 		for i in 6:
@@ -5170,7 +5175,7 @@ func _check_weapon_steps() -> void:
 				_expect(String(st.get("name", "")) != "" and String(st.get("text", "")) != "", "%s milestone %d (%s) has a name and a line" % [cls, i + 1, el])
 		var b0: Dictionary = WeaponSteps.bonus(String(cls), "frost", 1)
 		_expect(is_zero_approx(float(b0.atk)) and is_zero_approx(float(b0.crit)) and is_equal_approx(float(b0.range_x), 1.0), "%s Lv.1 has no milestone bonus" % cls)
-	_expect(is_equal_approx(float(WeaponSteps.bonus("main", "frost", 15).range_x), 1.21), "the rifle reaches 21% further at Lv.15")
+	_expect(is_equal_approx(float(WeaponSteps.bonus("main", "frost", 20 if mv else 15).range_x), 1.21), "the rifle reaches 21% further with its second small step")
 	_expect(float(WeaponSteps.bonus("main", "frost", 30).chill_dmg) > 0.0 and is_zero_approx(float(WeaponSteps.bonus("main", "ion", 30).chill_dmg)), "Frostbite is the frost capstone only")
 	_expect(is_equal_approx(float(WeaponSteps.bonus("heavy", "none", 30).atk), 0.22), "an element without a capstone gets Peak")
 	for el2 in ["ion", "scavenger", "void", "nightmare", "solar", "frost"]:
@@ -5202,7 +5207,8 @@ func _check_specials() -> void:
 
 # weapon chips: slots by level, own chips by default, buying by rarity, fitting rules
 func _check_chips() -> void:
-	_expect(Chips.slots(9) == 0 and Chips.slots(10) == 1 and Chips.slots(20) == 2 and Chips.slots(30) == 3, "chip slots open at Lv.10 / 20 / 30")
+	var sl: Array = Chips.SLOT_LEVELS   # (10 / 20 / 30; 6 / 14 / 30 once decision 10.g is in chips.gd)
+	_expect(Chips.slots(int(sl[0]) - 1) == 0 and Chips.slots(int(sl[0])) == 1 and Chips.slots(int(sl[1]) - 1) == 1 and Chips.slots(int(sl[1])) == 2 and Chips.slots(29) == 2 and Chips.slots(30) == 3, "chip slots open at their three levels, the last at Lv.30 (%s)" % str(sl))
 	for id in Chips.ORDER:
 		var c: Dictionary = Chips.def(id)
 		_expect(String(c.get("name", "")) != "" and Chips.RARITY.has(String(c.get("rarity", ""))) and int(c.get("every", 0)) >= 2, "chip %s has a name, a rarity and a count" % id)
@@ -7141,15 +7147,18 @@ func _check_sweep_heroes() -> void:
 		_expect(not HeroCards.news(cs, "rook").has(nw[0]), "card book: a NEW card tapped is NEW no more")
 	_expect(HeroCards.news(cs, "sparks").is_empty() and not Dictionary(cs.new_seen).has(HeroCards.NEW_CAT + "sparks"), "card book: no NEW cards for a hero he does not have")
 	# the weapon's ladder: rows at Lv.10, 15, 20, 30; a row the weapon reaches is NEW until seen
-	_expect(WeaponSteps.row_levels() == [10, Heroes.CD_WEAPON_LV, 20, 30], "weapon ladder: its rows (%s)" % str(WeaponSteps.row_levels()))
+	var want_rows: Array = [14, Heroes.CD_WEAPON_LV, 6, 30] if WeaponSteps.moved() else [10, Heroes.CD_WEAPON_LV, 20, 30]   # (c1_weapon, decision 10.g)
+	want_rows.sort()
+	_expect(WeaponSteps.row_levels() == want_rows, "weapon ladder: its rows (%s)" % str(WeaponSteps.row_levels()))
 	var cls := Arsenal.first("rook")
-	var ws := {"hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 30}}, "arsenal": {"rook": {"owned": [cls], "equipped": cls, "levels": {cls: 9}}}}
+	var ws := {"hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 30}}, "arsenal": {"rook": {"owned": [cls], "equipped": cls, "levels": {cls: 5}}}}
 	_expect(WeaponSteps.news(ws).is_empty() and Dictionary(ws.get("new_seen", {})).has(WeaponSteps.NEW_CAT), "weapon ladder: the first look takes what is reached as seen")
 	ws.arsenal.rook.levels[cls] = 16
 	var wn := WeaponSteps.news(ws)
-	_expect(wn.size() == 2 and wn.has("rook:10") and wn.has("rook:15"), "weapon ladder: the rows a weapon reaches are NEW (%s)" % str(wn))
-	Unlocks._add_seen(ws, WeaponSteps.NEW_CAT, "rook:10")
-	_expect(WeaponSteps.news(ws) == ["rook:15"], "weapon ladder: a row seen is NEW no more")
+	var row1 := "rook:%d" % int(want_rows[0])
+	_expect(wn.has(row1) and wn.has("rook:15") and wn.size() == (3 if WeaponSteps.moved() else 2), "weapon ladder: the rows a weapon reaches are NEW (%s)" % str(wn))
+	Unlocks._add_seen(ws, WeaponSteps.NEW_CAT, row1)
+	_expect(not WeaponSteps.news(ws).has(row1) and WeaponSteps.news(ws).has("rook:15"), "weapon ladder: a row seen is NEW no more")
 
 # HOME TIDY (2026-12-05, Luna's dev478 review, Rudy "Yes, tidy it"; REVIEW-home-tidy.md): Home's top from six rows to
 # four. NEXT is a quiet sub-line under the big stage name (one block); "Rook is ready to ASCEND" left Home: the Heroes
@@ -7297,13 +7306,14 @@ func _check_heroes_page() -> void:
 	# 5. NEW on the Weapon tile when his weapon reaches a ladder row; its page shows the row and clears the tile
 	var tile: Control = gp._slot_tiles["Weapon"]
 	_expect(tile.get_node_or_null("NewChip") == null, "Weapon tile: no NEW at the first look")
-	gp.gear.levels[wid] = 10
+	var row_lv := 14 if WeaponSteps.moved() else 10   # (c1_weapon, decision 10.g: a row his weapon has not reached yet)
+	gp.gear.levels[wid] = row_lv
 	gp._save()
 	gp._select("Weapon")
-	_expect(tile.get_node_or_null("NewChip") != null, "Weapon tile: NEW once his weapon reaches Lv.10")
+	_expect(tile.get_node_or_null("NewChip") != null, "Weapon tile: NEW once his weapon reaches Lv.%d" % row_lv)
 	gp._weapons_screen()
 	var wl2: Control = gp.get_child(gp.get_child_count() - 1)
-	_expect(wl2.find_child("NewOver", true, false) != null and tile.get_node_or_null("NewChip") == null and not Unlocks.is_new(Progress.read(), WeaponSteps.NEW_CAT, "rook:10"), "Weapons page: the Lv.10 row wears NEW, the tile's chip goes, the row counts as seen")
+	_expect(wl2.find_child("NewOver", true, false) != null and tile.get_node_or_null("NewChip") == null and not Unlocks.is_new(Progress.read(), WeaponSteps.NEW_CAT, "rook:%d" % row_lv), "Weapons page: the Lv.%d row wears NEW, the tile's chip goes, the row counts as seen" % row_lv)
 	_drop_children(gp, gp.get_child_count() - 1)
 	gp._select("Weapon")
 	_expect(tile.get_node_or_null("NewChip") == null, "Weapon tile: NEW no more once its page was opened")
@@ -7383,9 +7393,12 @@ func _check_weapon_page() -> void:
 	if tr != null:
 		for nd in tr.nodes:
 			states[int(nd.at)] = String(nd.state)
-	_expect(tr != null and states.size() == WeaponSteps.LEVELS.size() + 1 and states.get(5) == "done" and states.get(10) == "live" and states.get(15) == "done" and states.get(20) == "next" and states.get(25) == "locked" and states.get(0) == "locked", "weapon track: Lv.5..30 and the Specialty in the state language (%s)" % str(states))
+	if WeaponSteps.moved():   # (c1_weapon, decision 10.g: at Lv.17 the weapon wears its third shape, earned at 14)
+		_expect(tr != null and states.size() == WeaponSteps.LEVELS.size() + 1 and states.get(6) == "done" and states.get(10) == "done" and states.get(14) == "live" and states.get(20) == "next" and states.get(25) == "locked" and states.get(0) == "locked", "weapon track: Lv.6..30 and the Specialty in the state language (%s)" % str(states))
+	else:
+		_expect(tr != null and states.size() == WeaponSteps.LEVELS.size() + 1 and states.get(5) == "done" and states.get(10) == "live" and states.get(15) == "done" and states.get(20) == "next" and states.get(25) == "locked" and states.get(0) == "locked", "weapon track: Lv.5..30 and the Specialty in the state language (%s)" % str(states))
 	_expect(tr != null and String(tr.nodes[3].sub) == "3 Lv. to go", "weapon track: the next node says how far it is")
-	for at in [5, 10, 15, 20, 25, 30]:
+	for at in WeaponSteps.LEVELS:
 		_expect(wl.find_child("Step%d" % at, true, false) is Button, "weapon track: a tap target on Lv.%d" % at)
 	var spb := wl.find_child("StepSp", true, false) as Button
 	_expect(spb != null, "weapon track: a tap target on the Specialty")
@@ -19674,3 +19687,205 @@ func _check_rv_c6_quests() -> void:
 	DevTools.on = dev0
 	print("rv_c6_quests: checked (%d failures)" % [fails - f0])
 # ==== END RV_C6_QUESTS ====
+# ==== C1_WEAPON (DESIGN-DECISIONS 0.10 row 10.g, REVIEW-c1_weapon.md): the weapon changes how it fires at Lv.6 and
+# Lv.14 (it was 10 and 20), the capstone stays at 30, the small perks take Lv.10, 20, 25. The shapes are CHIPS: the
+# fight reads the level they are earned at from chips.gd, which another build holds, so weapon_steps.gd follows it
+# (WeaponSteps.moved()). These checks hold in both states and say which one they found. ====
+func _check_c1_weapon() -> void:
+	var f0 := fails
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	var mv := WeaponSteps.moved()
+	_expect(WeaponSteps.SHAPE_LEVELS == [6, 14] and WeaponSteps.LEVELS_NOW == [6, 10, 14, 20, 25, 30] and WeaponSteps.LEVELS_WAS == [5, 10, 15, 20, 25, 30], "c1_weapon: the decided levels are written down (shapes 6 and 14, small steps 10, 20, 25, capstone 30)")
+	_expect(WeaponSteps.LEVELS == (WeaponSteps.LEVELS_NOW if mv else WeaponSteps.LEVELS_WAS) and int(WeaponSteps.LEVELS[5]) == 30 and int(Chips.OWN_LEVEL.cap) == 30, "c1_weapon: the milestones in use follow chips.gd, the capstone stays at Lv.30 (%s)" % str(WeaponSteps.LEVELS))
+	# no two changes on one level, and no stretch without anything longer than before (five levels; the Fast recharge
+	# row at Lv.15 counts, as it does on the track)
+	var rows: Array = Array(WeaponSteps.LEVELS).duplicate()
+	if not rows.has(Heroes.CD_WEAPON_LV):
+		rows.append(Heroes.CD_WEAPON_LV)
+	rows.sort()
+	var last := 1
+	var widest := 0
+	var twice := false
+	for i in rows.size():
+		widest = maxi(widest, int(rows[i]) - last)
+		twice = twice or (i > 0 and int(rows[i]) == int(rows[i - 1]))
+		last = int(rows[i])
+	_expect(not twice and widest <= 5, "c1_weapon: one change a level, and never more than five levels without one (%s, widest %d)" % [str(rows), widest])
+	# every hero's weapon (Arsenal.SETS) follows the one rule: its two shapes sit on the levels their chips are earned
+	# at, the three small steps on the others, all six named, none twice; and nothing was lost in the move
+	_expect(Arsenal.SETS.size() == 18, "c1_weapon: eighteen heroes, one weapon each (%d)" % Arsenal.SETS.size())
+	for hid_v in Arsenal.SETS:
+		var hid := String(hid_v)
+		var cls := Arsenal.first(hid)
+		var item := String(GearData.CLASS_ITEM[cls])
+		var key := Heroes.style_of(hid)
+		var names := {}
+		var shape_at: Array = []
+		var small := 0
+		for i in WeaponSteps.LEVELS.size():
+			var st: Dictionary = WeaponSteps.step(item, key, i)
+			names[String(st.get("name", ""))] = true
+			if st.has("form"):
+				shape_at.append([int(st.form), int(WeaponSteps.LEVELS[i])])
+			elif i < 5 and not Dictionary(st.get("fx", {})).is_empty():
+				small += 1
+		_expect(names.size() == 6 and not names.has("") and small == 3 and shape_at == [[2, int(Chips.OWN_LEVEL.shape2)], [3, int(Chips.OWN_LEVEL.shape3)]],
+			"c1_weapon %s: six different steps, shape II and III on the levels the fight gives them, three small ones between (%s, %s)" % [hid, str(shape_at), str(names.keys())])
+		# the page's level, the fight's shape and the hero sheet never disagree, at any level
+		var s := {"hero": {"selected": hid, "owned": [hid]}}
+		var same := true
+		for lv in range(1, 31):
+			same = same and int(Chips.live(s, hid, cls, lv).form) == GearData.weapon_form(lv)
+		_expect(same, "c1_weapon %s: an untouched weapon fires in the shape its level says, Lv.1 to 30" % hid)
+		# the whole ladder still adds up to what it did: at Lv.30 nothing was lost or doubled by the move
+		var top: Dictionary = WeaponSteps.bonus(cls, key, 30)
+		var src: Array = WeaponSteps.STEPS[cls]
+		if WeaponSteps.STEPS_BY_HERO.has(key) and Dictionary(WeaponSteps.STEPS_BY_HERO[key]).has(cls):
+			src = WeaponSteps.STEPS_BY_HERO[key][cls]
+		var sum := {}
+		for r in src:
+			var fx: Dictionary = Dictionary(r).get("fx", {})
+			for k in fx:
+				if k == "range_x" or k == "splash_x" or k == "stream_wide":
+					sum[k] = float(sum.get(k, 1.0)) * float(fx[k])
+				else:
+					sum[k] = float(sum.get(k, 0.0)) + float(fx[k])
+		var cap_fx: Dictionary = WeaponSteps.step(item, key, 5).get("fx", {})
+		var kept := true
+		for k in sum:
+			if not cap_fx.has(k):
+				kept = kept and is_equal_approx(float(top[k]), float(sum[k]))
+		_expect(kept, "c1_weapon %s: at Lv.30 the small steps add up to what they did before the move" % hid)
+	if mv:
+		var s2 := {"hero": {"selected": "rook", "owned": ["rook"]}}
+		_expect(int(Chips.live(s2, "rook", "sidearm", 5).form) == 1 and int(Chips.live(s2, "rook", "sidearm", 6).form) == 2 and int(Chips.live(s2, "rook", "sidearm", 13).form) == 2
+			and int(Chips.live(s2, "rook", "sidearm", 14).form) == 3 and not bool(Chips.live(s2, "rook", "sidearm", 29).cap) and bool(Chips.live(s2, "rook", "sidearm", 30).cap),
+			"c1_weapon: in the fight shape II from Lv.6, shape III from Lv.14, the capstone at Lv.30 only")
+		# the small steps took the freed levels: nothing at Lv.9, the first at 10, the second at 20, the third at 25
+		var b9: Dictionary = WeaponSteps.bonus("sidearm", "ion", 9)
+		var b10: Dictionary = WeaponSteps.bonus("sidearm", "ion", 10)
+		var b19: Dictionary = WeaponSteps.bonus("sidearm", "ion", 19)
+		var b20: Dictionary = WeaponSteps.bonus("sidearm", "ion", 20)
+		var b25: Dictionary = WeaponSteps.bonus("sidearm", "ion", 25)
+		_expect(is_zero_approx(float(b9.crit)) and is_equal_approx(float(b10.crit), 0.03) and is_zero_approx(float(b19.crit_dmg)) and is_equal_approx(float(b20.crit_dmg), 0.2)
+			and is_zero_approx(float(b20.charge_mult_add)) and is_equal_approx(float(b25.charge_mult_add), 1.0), "c1_weapon: the small steps are earned at Lv.10, 20 and 25")
+		# an existing save: a weapon at Lv.8 or Lv.16 nobody touched simply has the new shape; one whose chips he
+		# arranged himself keeps what he chose and may fit the new shape (nothing is taken away)
+		var cls_r := Arsenal.first("rook")
+		var old := {"hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 20}, "tiers": {"rook": 3}}, "arsenal": {"rook": {"owned": [cls_r], "equipped": cls_r, "levels": {cls_r: 8}}}}
+		_expect(int(Chips.live(old, "rook", cls_r, Arsenal.level(Arsenal.read(old), "rook", cls_r)).form) == 2 and int(Heroes.stats(old).get("weapon_form", 0)) == 2, "c1_weapon: an old save's Lv.8 weapon fires in shape II")
+		old.arsenal.rook.levels[cls_r] = 16
+		_expect(int(Chips.live(old, "rook", cls_r, 16).form) == 3 and Arsenal.level(Arsenal.read(old), "rook", cls_r) == 16, "c1_weapon: an old save's Lv.16 weapon fires in shape III and keeps its level")
+		old["chips"] = {"owned": ["frag"], "fit": {Arsenal.key("rook", cls_r): ["shape2", "", "", "frag"]}}
+		var l16: Dictionary = Chips.live(old, "rook", cls_r, 16)
+		_expect(int(l16.form) == 2 and Array(l16.chips).size() == 1 and Chips.why_not_fit(old, "rook", cls_r, 16, 0, "shape3") == "",
+			"c1_weapon: a Lv.16 weapon whose slots he filled by hand keeps his choice and his chip, and may fit shape III")
+		# NEW chips: a save that had seen the old Lv.10 row has seen that shape; Lv.14 is new for a Lv.16 weapon
+		var seen := {"hero": old.hero, "arsenal": old.arsenal, "new_seen": {WeaponSteps.NEW_CAT: ["rook:10", "rook:15"]}}
+		var nw := WeaponSteps.news(seen)
+		_expect(nw == ["rook:14"], "c1_weapon: a save that saw the old Lv.10 row gets NEW on the Lv.14 shape only (%s)" % str(nw))
+	else:
+		# chips.gd still says 10 and 20: nothing may have changed for the player
+		_expect(int(Chips.OWN_LEVEL.shape2) == 10 and int(Chips.OWN_LEVEL.shape3) == 20 and WeaponSteps.next_level(1) == 5 and is_equal_approx(float(WeaponSteps.bonus("sidearm", "ion", 5).crit), 0.03),
+			"c1_weapon: while chips.gd says Lv.10 and 20, the weapon's steps are as they were")
+	DevTools.on = dev0
+	var state_txt := "the shapes are at Lv.6 and Lv.14"
+	if not mv:
+		state_txt = "WAITING: chips.gd still earns the shapes at Lv.%d and Lv.%d (apply tools/dev/c1_weapon_chips.patch, see REVIEW-c1_weapon.md)" % [int(Chips.OWN_LEVEL.shape2), int(Chips.OWN_LEVEL.shape3)]
+	print("c1_weapon: checked (%d failures); %s" % [fails - f0, state_txt])
+# ==== END C1_WEAPON ====
+
+# ==== RV_C1_WEAPON (the review of c1_weapon; REVIEW-rv_c1_weapon.md). Holds in both states (chips.gd at 10 / 20 or
+# at 6 / 14) and says which it found. ====
+func _check_rv_c1_weapon() -> void:
+	var f0 := fails
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	var mv := WeaponSteps.moved()
+	var s2 := int(Chips.OWN_LEVEL.shape2)
+	var s3 := int(Chips.OWN_LEVEL.shape3)
+	# the page (gear.gd) puts own socket n on the track row whose level is Chips.SLOT_LEVELS[n]: the two shape rows
+	# must be exactly the first two socket levels, and no small step may sit on a socket level
+	_expect(int(Chips.SLOT_LEVELS[0]) == s2 and int(Chips.SLOT_LEVELS[1]) == s3 and int(Chips.SLOT_LEVELS[2]) == 30, "rv_c1_weapon: the three own sockets open on the levels their chips are earned at (%s)" % str(Chips.SLOT_LEVELS))
+	_expect(Chips.defaults(s2 - 1)[0] == "" and Chips.defaults(s2)[0] == "shape2" and Chips.defaults(s3 - 1)[0] == "shape2" and Chips.defaults(s3)[0] == "shape3" and Chips.defaults(29)[1] == "" and Chips.defaults(30)[1] == "cap",
+		"rv_c1_weapon: an untouched weapon wears each own chip from the level it is earned at")
+	for hid_v in Arsenal.SETS:
+		var hid := String(hid_v)
+		var cls := Arsenal.first(hid)
+		var item := String(GearData.CLASS_ITEM[cls])
+		var key := Heroes.style_of(hid)
+		var ok := true
+		for i in WeaponSteps.LEVELS.size():
+			var at := int(WeaponSteps.LEVELS[i])
+			var st: Dictionary = WeaponSteps.step(item, key, i)
+			var si := Chips.SLOT_LEVELS.find(at)
+			if st.has("form"):   # a shape row: its socket, and the chip in it carries the row's own name
+				ok = ok and si == int(st.form) - 2 and Chips.chip_name(Chips.OWN[si], hid, item) == String(st.name)
+			elif i < WeaponSteps.LEVELS.size() - 1:
+				ok = ok and si == -1
+			else:
+				ok = ok and si == 2
+		_expect(ok, "rv_c1_weapon %s: on the weapon track each shape row has its socket and its chip's name, small steps have none" % hid)
+		# a fresh save and an old save alike: the levels in between, weapon untouched
+		var fresh := {"hero": {"selected": hid, "owned": [hid]}}
+		var forms: Array = []
+		for lv in [1, 5, 6, 9, 10, 13, 14, 19, 20, 30]:
+			forms.append(int(Chips.live(fresh, hid, cls, lv).form))
+		var want: Array = [1, 1, 2, 2, 2, 2, 3, 3, 3, 3] if mv else [1, 1, 1, 1, 2, 2, 2, 2, 3, 3]
+		_expect(forms == want, "rv_c1_weapon %s: the shape in the fight at Lv.1, 5, 6, 9, 10, 13, 14, 19, 20, 30 (%s)" % [hid, str(forms)])
+		# moving the steps took nothing away for good: by Lv.25 every small step is back, whatever the order
+		var was := {}
+		for r in (WeaponSteps.STEPS_BY_HERO[key][cls] if WeaponSteps.STEPS_BY_HERO.has(key) and Dictionary(WeaponSteps.STEPS_BY_HERO[key]).has(cls) else WeaponSteps.STEPS[cls]):
+			for k in Dictionary(Dictionary(r).get("fx", {})):
+				was[k] = true
+		var b25: Dictionary = WeaponSteps.bonus(cls, key, 25)
+		var b1: Dictionary = WeaponSteps.bonus(cls, key, 1)
+		var back := true
+		for k in was:
+			back = back and b25[k] != b1[k]
+		_expect(back, "rv_c1_weapon %s: every small step is earned by Lv.25" % hid)
+	# AN OLD SAVE'S HAND-FILLED SLOTS (WeaponSteps.settle_fit, called by SaveIO._migrate): once the shapes moved, a
+	# written row of a Lv.14-19 weapon gets shape III once; everything else is his
+	var cr := Arsenal.first("rook")
+	var kr := Arsenal.key("rook", cr)
+	var cs := Arsenal.first("sparks")
+	var kso := Arsenal.key("sparks", cs)
+	var cf := Arsenal.first("frost")
+	var kf := Arsenal.key("frost", cf)
+	var old := {"version": SaveIO.VERSION, "hero": {"selected": "rook", "owned": ["rook", "sparks", "frost"]},
+		"arsenal": {"rook": {"owned": [cr], "equipped": cr, "levels": {cr: 16}}, "sparks": {"owned": [cs], "equipped": cs, "levels": {cs: 12}}, "frost": {"owned": [cf], "equipped": cf, "levels": {cf: 22}}},
+		"chips": {"owned": ["frag"], "fit": {kr: ["shape2", "", "", "frag"], kso: ["shape2", "", "", "frag"], kf: ["shape2", "", "", ""]}}}
+	var empty := {}
+	SaveIO._migrate(empty)
+	_expect(empty.is_empty(), "rv_c1_weapon: an empty save stays empty (no flag written into nothing)")
+	var got: Dictionary = SaveIO._migrate(old)
+	var fit: Dictionary = got.chips.fit
+	if mv:
+		_expect(got.has(WeaponSteps.FIT_FLAG) and fit[kr] == ["shape3", "", "", "frag"] and int(Chips.live(got, "rook", cr, 16).form) == 3 and Array(Chips.live(got, "rook", cr, 16).chips).size() == 1,
+			"rv_c1_weapon: an old save's hand-filled Lv.16 weapon simply has the third shape, his bought chip stays (%s)" % str(fit[kr]))
+		_expect(fit[kso] == ["shape2", "", "", "frag"] and fit[kf] == ["shape2", "", "", ""], "rv_c1_weapon: a Lv.12 row and a Lv.22 row (he had the choice there) are left as he made them")
+		_expect(Arsenal.level(Arsenal.read(got), "rook", cr) == 16 and Array(got.chips.owned) == ["frag"], "rv_c1_weapon: no level and no chip taken")
+		_expect(Chips.fit(got, "rook", cr, 16, 0, "shape2") and WeaponSteps.settle_fit(got) == 0, "rv_c1_weapon: once only: he may go back to shape II")
+		SaveIO._migrate(got)
+		_expect(int(Chips.live(got, "rook", cr, 16).form) == 2, "rv_c1_weapon: ... and the next read leaves his choice alone")
+		var plain := {"version": SaveIO.VERSION, "coins": 5}
+		SaveIO._migrate(plain)
+		_expect(not plain.has(WeaponSteps.FIT_FLAG) and plain.size() == 2, "rv_c1_weapon: a save without hand-filled slots is not changed by reading it")
+		WeaponSteps.mark_fit(plain)   # (SaveIO.write does this)
+		plain["chips"] = {"owned": [], "fit": {kr: ["shape2", "", "", ""]}}
+		plain["arsenal"] = {"rook": {"owned": [cr], "equipped": cr, "levels": {cr: 15}}}
+		SaveIO._migrate(plain)
+		_expect(plain.has(WeaponSteps.FIT_FLAG) and plain.chips.fit[kr] == ["shape2", "", "", ""], "rv_c1_weapon: once a save was written after the move, a row he makes later is his choice")
+		_expect(WeaponSteps.next_level(1) == 6 and WeaponSteps.next_level(6) == 10 and WeaponSteps.next_level(10) == 14 and WeaponSteps.next_level(14) == 20, "rv_c1_weapon: a new player's next weapon step is Lv.6, then 10, 14, 20")
+	else:
+		_expect(not got.has(WeaponSteps.FIT_FLAG) and fit[kr] == ["shape2", "", "", "frag"] and WeaponSteps.settle_fit(got) == 0, "rv_c1_weapon: while chips.gd says 10 and 20 no save is touched and the one-time mark is not spent")
+	# the open step: does tools/dev/c1_weapon_chips.patch still fit chips.gd as it is now (a note, not a failure:
+	# another build holds chips.gd)
+	var csrc := FileAccess.get_file_as_string("res://chips.gd")
+	var note := "chips.gd already says 6 and 14"
+	if not mv:
+		note = "the patch's lines are still in chips.gd as it expects" if csrc.contains("const SLOT_LEVELS := [10, 20, 30]") and csrc.contains("const OWN_LEVEL := {\"shape2\": 10, \"shape3\": 20, \"cap\": 30}") and csrc.contains("\tif level >= 20:\n\t\tout[0] = \"shape3\"\n\telif level >= 10:") else "NOTE: chips.gd changed under tools/dev/c1_weapon_chips.patch, redo it by hand (REVIEW-c1_weapon.md says how)"
+	DevTools.on = dev0
+	print("rv_c1_weapon: checked (%d failures); %s; %s" % [fails - f0, "shapes at Lv.6 and Lv.14" if mv else "WAITING for chips.gd (shapes still at Lv.%d and Lv.%d)" % [s2, s3], note])
+# ==== END RV_C1_WEAPON ====

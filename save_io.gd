@@ -111,6 +111,7 @@ static func write(d: Dictionary) -> bool:
 	# (fights, beacons, the Forge, quests, the 30-day track); every one of them is saved through here, so a hero at red 5
 	# never keeps a pile he cannot use (Beacons.settle_spare; nothing happens below red 5)
 	Beacons.settle_spare(d)
+	WeaponSteps.mark_fit(d)   # (decision 10.g: the once-only mark of WeaponSteps.settle_fit, see _migrate)
 	if came == _rev and _disk != "" and _sig == _stat():
 		d["rev"] = _rev
 		d["saved_at"] = _saved_at
@@ -211,6 +212,7 @@ static func use_dir(dir: String) -> void:
 # in order. A save from a NEWER build (v > VERSION) is left alone and keeps its own stamp.
 static func _migrate(d: Dictionary) -> Dictionary:
 	var v := int(_num(d.get("version", 0)))
+	WeaponSteps.settle_fit(d)   # (decision 10.g, once, by its own flag: a hand-filled Lv.14-19 weapon gets its third shape; not a version step, it waits for chips.gd)
 	if v >= VERSION or d.is_empty():
 		return d
 	if v < 2:   # RARITY AND STARS APART (HERO-PROGRESSION-PLAN.md section 12): every hero keeps his star
