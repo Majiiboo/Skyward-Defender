@@ -332,6 +332,7 @@ func _initialize() -> void:
 	# ---- end W1_STORE ----
 	await _check_rv_w1_store()   # (the review of w1_store)
 	await _check_q_bar()   # (the bar names: REVIEW-q_bar.md)
+	await _check_rv_q_bar()   # (the review of q_bar)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -21313,3 +21314,127 @@ func _check_q_bar() -> void:
 	Progress.write(keep)
 	print("q_bar: checked (%d failures)" % [fails - f0])
 # ==== END Q_BAR ====
+
+# ==== RV_Q_BAR (10 Dec; REVIEW-rv_q_bar.md): the review of q_bar. The switch off = no names layer at all; a real
+# press ON a quiet name reaches the column under it (and a double press, and two tabs in one frame) and leaves ONE lit
+# name, the open page's; Reduce motion the same; the names rest between taps; a first-run save has its five names; the
+# Store taken out of the tree while it scrolls to a section goes on living (it was a script error: tools/dev/rv_q_scroll.gd). ====
+func _rv_q_bar_state(hub: Control) -> Array:
+	var dock := hub.get_node_or_null("NavDock") as NavDock
+	var lit: Array = []
+	var half := 0
+	var q: Array = dock.quiet_names() if dock != null else []
+	for i in q.size():
+		var k := float(q[i][2])
+		if k < 0.02:
+			lit.append(hub.NAV_TABS[i])
+		elif k < 0.98:
+			half += 1
+	return [q.size(), lit, half]
+
+func _rv_q_bar_press(hub: Control, tabs: Array, why: String) -> void:
+	for tab in tabs:
+		_phone_tap(root, (hub._nav_label(tab) as Label).get_global_rect().get_center())
+	for i in 20:
+		await process_frame
+	for i in 600:
+		if not bool(hub.get("_transitioning")):
+			break
+		await process_frame
+	for i in 70:
+		await process_frame
+	var s := _rv_q_bar_state(hub)
+	var open := String(hub.get("_current_view_name"))
+	_expect(tabs.has(open) and int(s[0]) == 5 and s[1] == [open] and int(s[2]) == 0, "rv_q_bar: %s: one lit name, the open page's (open %s, lit %s, half-way %d)" % [why, open, s[1], s[2]])
+
+func _check_rv_q_bar() -> void:
+	var f0 := fails
+	var keep := Progress.read()
+	var mo: Node = root.get_node("Motion")
+	var red0: bool = bool(mo.get("user_reduced"))
+	var on0: int = NavDock._names_on
+	var rich := {"stage_unlocked": 20, "selected_stage": 19, "coins": 500, "crystals": 50, "hints_on": false, "box_gift_day": Progress.today(), "box_patrol_day": Progress.today()}
+	# 1. the switch off: exactly the old bar (no layer, nothing to draw)
+	Progress.write(rich)
+	NavDock._names_on = 0
+	var hub: Control = (load("res://hub.tscn") as PackedScene).instantiate()
+	root.add_child(hub)
+	for i in 30:
+		await process_frame
+	var dock := hub.get_node_or_null("NavDock") as NavDock
+	_expect(dock != null and dock.get_node_or_null("Names") == null and dock.quiet_names().is_empty(), "rv_q_bar: the switch off: the dock holds no names layer")
+	hub.queue_free()
+	for i in 6:
+		await process_frame
+	NavDock._names_on = 1
+	# 2. real presses on the names
+	hub = (load("res://hub.tscn") as PackedScene).instantiate()
+	root.add_child(hub)
+	for i in 50:
+		await process_frame
+	dock = hub.get_node_or_null("NavDock") as NavDock
+	_expect(dock != null and dock.get_node_or_null("Names") != null, "rv_q_bar: the switch on: the names layer is there")
+	if dock != null and dock.get_node_or_null("Names") != null:
+		await _rv_q_bar_press(hub, ["NavStore"], "a press on the quiet name STORE")
+		await _rv_q_bar_press(hub, ["NavQuests", "NavQuests"], "a double press on QUESTS")
+		await _rv_q_bar_press(hub, ["NavGear", "NavModes"], "HEROES and MODES pressed in one frame")
+		mo.call("set_user_reduced", true)
+		await _rv_q_bar_press(hub, ["NavStore"], "Reduce motion, a press on STORE")
+		await _rv_q_bar_press(hub, ["NavBattle", "NavBattle"], "Reduce motion, a double press on BATTLE")
+		mo.call("set_user_reduced", red0)
+		# 3. between taps the names are not redrawn
+		var sig: PackedFloat32Array = dock.get("_names_sig")
+		var moved := 0
+		for i in 40:
+			await process_frame
+			moved += 1 if dock.get("_names_sig") != sig else 0
+		_expect(moved == 0 and sig.size() == 15, "rv_q_bar: at rest the names stand still (changed %d times in 40 frames)" % moved)
+	hub.queue_free()
+	for i in 6:
+		await process_frame
+	# 4. a first-run save: five names, one lit
+	Progress.write({"hints_on": false})
+	hub = (load("res://hub.tscn") as PackedScene).instantiate()
+	root.add_child(hub)
+	for i in 50:
+		await process_frame
+	if hub.get_node_or_null("NavDock") != null:
+		var s := _rv_q_bar_state(hub)
+		_expect(int(s[0]) == 5 and s[1] == ["NavBattle"], "rv_q_bar: a first-run save: five names, Battle's lit (%s)" % str(s))
+	hub.queue_free()
+	for i in 6:
+		await process_frame
+	# 5. the Store leaves the tree while a link scrolls it to a section, and comes back
+	Progress.write(rich)
+	root.set_meta("store_tab", 1)
+	var st: Control = (load("res://store.tscn") as PackedScene).instantiate()
+	root.add_child(st)
+	for i in 30:
+		await process_frame
+	var heads: Dictionary = st.get("_supply_heads")
+	_expect(not heads.is_empty(), "rv_q_bar: the Store's Supplies tab has sections to scroll to")
+	for gap in [0, 3]:
+		if heads.is_empty():
+			break
+		st.call("_scroll_to_section", String(heads.keys()[heads.size() - 1]), int(st.get("tab")))
+		for i in gap:
+			await process_frame
+		root.remove_child(st)
+		for i in 5:
+			await process_frame
+		root.add_child(st)
+		for i in 10:
+			await process_frame
+	_expect(is_instance_valid(st) and st.is_inside_tree(), "rv_q_bar: the Store left the tree in mid-scroll and came back whole")
+	var ssrc := FileAccess.get_file_as_string("res://store.gd")
+	var s0 := ssrc.find("func _scroll_to_section(")
+	var sbody := ssrc.substr(s0, ssrc.find("\nfunc ", s0 + 10) - s0)
+	_expect(sbody.count("await get_tree()") == 2 and sbody.count("if not is_inside_tree():") == 2, "rv_q_bar: both waits in the Store's scroll-to-section ask first whether the Store is still on screen")
+	st.queue_free()
+	for i in 6:
+		await process_frame
+	NavDock._names_on = on0
+	mo.call("set_user_reduced", red0)
+	Progress.write(keep)
+	print("rv_q_bar: checked (%d failures)" % [fails - f0])
+# ==== END RV_Q_BAR ====
