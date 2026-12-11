@@ -353,6 +353,7 @@ func _initialize() -> void:
 	await _check_rv_w2_end()   # (the review of w2_end; REVIEW-rv_w2_end.md)
 	_check_w2_boss()   # (w2_boss: bosses speak before they strike; REVIEW-w2_boss.md)
 	_check_rv_w2_boss()   # (the review of w2_boss; REVIEW-rv_w2_boss.md)
+	await _check_ectrim()   # (ectrim: the end cards trimmed: a repeat is short, an ordinary win folds its details, quiet dots; REVIEW-ectrim.md)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -23452,3 +23453,128 @@ func _check_rv_w2_boss() -> void:
 	B.W2B = on0
 	bn.free()
 	print("rv_w2_boss: checked (%d failures)" % [fails - f0])
+
+# ==== ECTRIM: the end cards trimmed (ChatGPT 11 Dec: "too much bookkeeping at once"; REVIEW-ectrim.md) ====
+# A REPEAT win (three stars before) is title, stars, prizes, buttons; an ORDINARY win folds the damage and the base
+# receipt behind one quiet "Fight details" row that opens and closes in place; a FIRST clear keeps them shown; the
+# receipt lists only buildings that did something; every card pays once. Real cards, a real battle.gd.
+func _ectrim_save(stars_before: int, unlocked: int) -> Dictionary:
+	var d := _rv_w2_end_save(1000)
+	d.stage_unlocked = unlocked
+	d.hero.owned = ["rook", "sparks"]   # (the second hero is already in: no "SPARKS JOINS YOU" on this card)
+	if stars_before > 0:
+		d["stars"] = {"12": stars_before}
+	return d
+
+func _ectrim_card(stars_before: int, unlocked: int) -> Node2D:
+	Progress.write(_ectrim_save(stars_before, unlocked))
+	var bt := Node2D.new()
+	bt.set_script(load("res://battle.gd"))
+	root.add_child(bt)
+	for i in 6:
+		await process_frame
+	bt._dmg_by = {"hero": 400.0, "drone": 60.0}   # (two sources: the damage split has something to say)
+	bt._rcpt.note("armory", 0.25, 0.0)   # the Armory added damage; the Shield Generator soaked nothing
+	bt._rcpt.note("shield_gen", 0.4, 100.0)
+	bt.coins_earned = 120
+	bt._dbg_ec("win")
+	return bt
+
+func _ectrim_texts(n: Node) -> String:
+	var out := ""
+	for l in n.find_children("*", "Label", true, false):
+		if (l as Label).is_visible_in_tree():
+			out += (l as Label).text + "|"
+	return out
+
+func _check_ectrim() -> void:
+	var f0 := fails
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	var keep := Progress.read()
+	# 1. a REPEAT: three stars before
+	var bt: Node2D = await _ectrim_card(3, 20)
+	var coins1 := int(Progress.read().coins)
+	var ec = bt._ec_show
+	ec.finish()
+	await process_frame
+	var tx := _ectrim_texts(bt._end_panel)
+	_expect(String(ec.kind) == "repeat" and bool(bt._ec_repeat(true)), "ectrim: a stage with three stars before is a repeat (kind %s)" % String(ec.kind))
+	_expect(bt._end_panel.find_child("FightDetails", true, false) == null and bt._end_panel.find_child("BaseReceipt", true, false) == null and not tx.contains("DAMAGE") and not tx.contains("Clear the stage"),
+		"ectrim: the repeat card has no goals, no damage split, no receipt, no details row (%s)" % tx)
+	var nx := false
+	for b in bt._end_panel.find_children("*", "Button", true, false):
+		nx = nx or (b as Button).text.begins_with("Next stage")
+	_expect(nx and tx.contains("STAGE CLEARED") and absf(float(ec.total) - 0.405) < 0.06, "ectrim: it keeps the title and the Next stage button; its show is about 0.4 s (%.3f)" % float(ec.total))
+	_expect(int(Progress.read().coins) == coins1, "ectrim: the repeat card paid nothing more")
+	bt.queue_free()
+	await process_frame
+	# 2. an ORDINARY win: one star before
+	bt = await _ectrim_card(1, 20)
+	var paid := Progress.read()
+	ec = bt._ec_show
+	var fd: Button = bt._end_panel.find_child("FightDetails", true, false) as Button
+	var body: Control = bt._end_panel.find_child("FightDetailsBody", true, false) as Control
+	_expect(fd != null and body != null and not body.visible and body.find_child("BaseReceipt", true, false) != null and _ectrim_texts(body) == "",
+		"ectrim: an ordinary win folds the damage and the receipt behind Fight details, closed")
+	_expect(_ectrim_texts(bt._end_panel).contains("Clear the stage"), "ectrim: the ordinary win keeps its star goals")
+	if fd != null and body != null:
+		ec.set_process(false)
+		await process_frame
+		_phone_tap(root, fd.get_global_rect().get_center())   # a tap mid-show finishes the show, it does not open the details
+		await process_frame
+		_expect(ec.done and not body.visible, "ectrim: a tap mid-show on Fight details only finishes the show")
+		var card: Control = bt._ec_card
+		var h0: float = card.size.y
+		var top0: float = card.position.y
+		_phone_tap(root, fd.get_global_rect().get_center())
+		await process_frame
+		await create_timer(0.3).timeout
+		var h1: float = card.size.y
+		var bottom_ok: bool = card.position.y + h1 <= float(bt.FIELD_H) - float(bt._safe_bot) - 11.0
+		_expect(body.visible and h1 > h0 + 20.0 and bottom_ok and _ectrim_texts(body).contains("DAMAGE"), "ectrim: a tap opens the details in place, the card grows and stays on the screen (%.0f -> %.0f)" % [h0, h1])
+		_phone_tap(root, fd.get_global_rect().get_center())
+		await process_frame
+		await create_timer(0.3).timeout
+		_expect(not body.visible and absf(card.size.y - h0) < 1.0 and absf(card.position.y - top0) < 1.0, "ectrim: a second tap closes them, the card back where it was")
+	var now := Progress.read()
+	_expect(int(now.coins) == int(paid.coins) and int(now.stage_unlocked) == int(paid.stage_unlocked), "ectrim: opening and closing the details paid nothing")
+	bt.queue_free()
+	await process_frame
+	# 3. a FIRST clear keeps the fuller card; the receipt lists only the building that did something
+	bt = await _ectrim_card(0, 12)
+	ec = bt._ec_show
+	ec.finish()
+	await process_frame
+	var rc: Node = bt._end_panel.find_child("BaseReceipt", true, false)
+	var ns: Array = []
+	if rc != null:
+		for l in rc.find_children("N", "Label", true, false):
+			ns.append(int(l.get_meta("ec_count", -1)))
+	_expect(String(ec.kind) == "first" and bt._end_panel.find_child("FightDetails", true, false) == null and _ectrim_texts(bt._end_panel).contains("DAMAGE"), "ectrim: a first clear shows the damage split, no fold (kind %s)" % String(ec.kind))
+	_expect(rc != null and ns.size() == 1 and int(ns[0]) > 0, "ectrim: the receipt shows only the Armory that added damage, not the Generator's 0 soaked (%s)" % str(ns))
+	bt.queue_free()
+	await process_frame
+	# 4. a LOSS: same structure (advice, Retry), no fold; nothing did anything: no receipt at all
+	Progress.write(_rv_w2_end_save(6000))
+	var bl := Node2D.new()
+	bl.set_script(load("res://battle.gd"))
+	root.add_child(bl)
+	for i in 6:
+		await process_frame
+	bl._dbg_ec("hero")
+	bl._ec_show.finish()
+	await process_frame
+	_expect(bl._end_panel.find_child("LossAdvice", true, false) != null and bl._end_panel.find_child("FightDetails", true, false) == null and bl._end_panel.find_child("BaseReceipt", true, false) == null,
+		"ectrim: a loss keeps its advice and no fold; a base that did nothing shows no receipt")
+	bl.queue_free()
+	await process_frame
+	# 5. the progress dots are quiet: small
+	var pp := EndCard.pips(10, 2, 3, UIKit.GOLD)
+	_expect(pp.custom_minimum_size.y <= 20.0, "ectrim: the planet's ten dots are small (%.0f tall)" % pp.custom_minimum_size.y)
+	pp.free()
+	Progress.write(keep)
+	DevTools.on = dev0
+	print("ectrim: checked (%d failures)" % [fails - f0])
+
+# ==== END ECTRIM ====
