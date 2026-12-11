@@ -393,7 +393,8 @@ var chain_level := 0              # Chain Spark: every 5th bolt sparks to this m
 var _chain_mult := 1.0
 var _chain_every := 5             # Chain Spark: every Nth shot chains (4 from its third level)
 var _hero_lv := 1                 # the hero s level: which cards and evolutions he has unlocked (Cards.UNLOCK)
-var _hero_picks := 0              # hero cards taken this stage: every third earns an evolution pick
+var _aim := ""                    # AIM FOR THIS (10.i): the evolution marked in his card book (Cards.aim_of; "" = none): a draw weight only, never a dealt card
+var _hero_picks := 0            # hero cards taken this stage: every third earns an evolution pick
 var _evo_due := 0                 # evolution picks owed
 var _burst_pen := 0.35            # how much each extra burst shot slows the trigger (Burst Fire level 3: 0.28)
 var _twin_dmg := 1.0               # Twin Trigger: how hard the twin hits (1.4 from its third level, 1.8 at the top)
@@ -859,6 +860,7 @@ func _start_stage() -> void:
 	_hq_k = 0 if _preview else HeroQuests.code(_hero_id)   # HERO QUESTS: his own kind (never in the Try window)
 	_hk_setup(gs)   # the second six (their own firing style, passives)
 	_hero_lv = 99 if DevTools.on else Heroes.level(Heroes.read(sv), _hero_id)
+	_aim = Cards.aim_of(sv, _hero_id)   # AIM FOR THIS (10.i): its two cards come up more often in picks (Cards.AIM_W)
 	_drone_el = DroneData.body_element(String(DroneData.read(sv).body))
 	_drone_mult = Heroes.element_mult(_drone_el, _cstage())
 	# the trial twists (Promotion.MODS): advantages and disadvantages of this fight
@@ -6895,6 +6897,20 @@ func _make_card(id: String, pos: Vector2, size: Vector2) -> Control:
 		var bt := badge.create_tween().set_loops()   # a slow pulse, so it reads as "this goes with something"
 		bt.tween_property(badge, "modulate:a", 0.6, 0.8).set_trans(Tween.TRANS_SINE)
 		bt.tween_property(badge, "modulate:a", 1.0, 0.8).set_trans(Tween.TRANS_SINE)
+	# AIM MARK (10.i): a card the aimed recipe still needs, and the aimed evolution itself, wears the small kit
+	# crosshair in its top left corner (beside the partner badge when that is there). No words, no motion.
+	if _aim != "" and (id == _aim or Cards.aim_needs(id, _aim, card_levels)):
+		var atex: Texture2D = UIKit.ic("st_aim")
+		if atex != null:
+			var am := TextureRect.new()
+			am.name = "AimMark"
+			am.texture = atex
+			am.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			am.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			am.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			am.position = Vector2(40.0 if pf != "" and int(card_levels.get(id, 0)) == 0 else 7.0, 7.0)
+			am.size = Vector2(18.0, 18.0)
+			b.add_child(am)
 	return b
 
 # everything about one card, under the three (a held card): what it does, where it stands, and
@@ -7346,7 +7362,7 @@ func _offer() -> Array:
 				bonds = bonds.slice(0, 2)
 			bonds.append_array(evos)
 			return bonds.slice(0, 3)
-	var picks := Cards.draw(_draw_levels(), 3, rng, run_level, false, fielded, _hero_id, _talents, _hero_lv)
+	var picks := Cards.draw(_draw_levels(), 3, rng, run_level, false, fielded, _hero_id, _talents, _hero_lv, _aim)
 	# EVOLUTIONS EARNED, NOT HANDED OUT (Rudy 2026-12-02): an evolution whose main card is at its top level
 	# and whose partner was taken once sits in the MIDDLE slot of every pick until it is taken; a bond that
 	# is ready takes the first slot. Nothing is forced: the player may still take a plain card.

@@ -331,6 +331,7 @@ func _initialize() -> void:
 	await _check_w1_store()
 	# ---- end W1_STORE ----
 	await _check_rv_w1_store()   # (the review of w1_store)
+	await _check_q_aim()   # Q_AIM: "Aim for this" (DECISION 10.i; REVIEW-q_aim.md)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -21254,3 +21255,112 @@ func _check_rv_w1_store() -> void:
 	DevTools.on = dev0
 	print("rv_w1_store: checked (%d failures)" % [fails - f0])
 # ==== END RV_W1_STORE ====
+
+# ==== Q_AIM: "Aim for this" (DECISION 10.i; REVIEW-q_aim.md) ====
+# One evolution a hero marked in the card book; its two cards come up more often in a fight's picks (Cards.AIM_W),
+# never for certain; saved per hero; a quiet mark, a third-rank toggle.
+func _check_q_aim() -> void:
+	var keep := Progress.read()
+	var dev0: bool = DevTools.on
+	var f0 := fails
+	var w0: float = Cards.AIM_W
+	var t0: String = Cards.AIM_TEST
+	Cards.AIM_TEST = ""
+	# 1. the save helpers: one aim a hero, a toggle, his own signature only
+	var a1 := Cards.aim_put({}, "rook", "storm_volley")
+	_expect(Cards.aim_of({"evo_aim": a1}, "rook") == "storm_volley" and Cards.aim_of({"evo_aim": a1}, "frost") == "" and Cards.aim_of({}, "rook") == "" and Cards.aim_of({"evo_aim": 5}, "rook") == "", "q_aim: an aim is kept per hero; an old or broken save has none")
+	var a2 := Cards.aim_put({"evo_aim": a1}, "rook", "railstorm")
+	var a3 := Cards.aim_put({"evo_aim": a2}, "rook", "railstorm")
+	_expect(String(a2.get("rook", "")) == "railstorm" and a2.size() == 1 and not a3.has("rook"), "q_aim: marking another evolution moves the aim (one a hero), marking the same one again clears it")
+	_expect(Cards.aim_put({}, "rook", "sig_frost").is_empty() and Cards.aim_of({"evo_aim": {"rook": "sig_frost"}}, "rook") == "" and Cards.aim_of({"evo_aim": {"rook": "burst_fire"}}, "rook") == "" and Cards.aim_ok("sig_rook", "rook"), "q_aim: another hero's signature or a plain card cannot be the aim")
+	# 2. the weight: x AIM_W on the recipe's two cards while the recipe needs them, nothing else moves, EVO_MAIN_W kept
+	_expect(is_equal_approx(Cards.AIM_W, 1.6), "q_aim: the aim weight is x1.6 (%.2f)" % Cards.AIM_W)
+	var main := String(Cards.FUSIONS.storm_volley.parts[0])
+	var part := String(Cards.FUSIONS.storm_volley.parts[1])
+	var ok_w := true
+	for lv in [{}, {main: 1}, {main: 2}]:
+		for id in Cards.CARDS:
+			var sid := String(id)
+			var base_w := Cards._weight(lv, sid, "rook", 20)
+			var aim_w := Cards._weight(lv, sid, "rook", 20, "storm_volley")
+			var want: float = base_w * (Cards.AIM_W if (sid == main or sid == part) else 1.0)
+			if not is_equal_approx(aim_w, want):
+				ok_w = false
+	_expect(ok_w, "q_aim: only the aimed recipe's main card and partner weigh more (x AIM_W on top of the weight they had), every other card as before")
+	var held := {main: Cards.evo_level(main), part: 1}
+	_expect(is_equal_approx(Cards._weight(held, main, "rook", 20, "storm_volley"), Cards._weight(held, main, "rook", 20)) and is_equal_approx(Cards._weight(held, part, "rook", 20, "storm_volley"), Cards._weight(held, part, "rook", 20)), "q_aim: no extra weight once the recipe has what it needs (main card at its level, partner taken once)")
+	var fw := String(Cards.FUSIONS.flak_wall.parts[0])
+	_expect(is_equal_approx(Cards._weight({}, fw, "rook", 5, "flak_wall"), Cards._weight({}, fw, "rook", 5)), "q_aim: an evolution not yet open at his level gives no weight (no level is skipped)")
+	_expect(is_equal_approx(Cards._weight({main: 1, "storm_volley": 1}, main, "rook", 20, "storm_volley"), Cards._weight({main: 1, "storm_volley": 1}, main, "rook", 20)), "q_aim: no weight once the aimed evolution is taken")
+	# a preference, not a guarantee: over many first picks the main card comes up more often with the aim, and not every time
+	var rg := RandomNumberGenerator.new()
+	rg.seed = 11
+	var n_no := 0
+	var n_aim := 0
+	for i in 600:
+		n_no += 1 if Cards.draw({}, 3, rg, 2, false, [], "rook", 0, 20).has(main) else 0
+		n_aim += 1 if Cards.draw({}, 3, rg, 2, false, [], "rook", 0, 20, "storm_volley").has(main) else 0
+	_expect(n_aim > n_no and n_aim < 600, "q_aim: the aimed main card is offered more often in a first pick, never every time (%d against %d of 600)" % [n_aim, n_no])
+	# 3. the fight reads the aim from the save and passes it to the draw; nothing is dealt into a slot for it
+	var src := FileAccess.get_file_as_string("res://battle.gd")
+	_expect(src.count("Cards.aim_of(") == 1 and src.count("_hero_lv, _aim)") == 1, "q_aim: battle.gd reads the aim once and hands it to the one draw")
+	# 4. the card book: the toggle on an open evolution's sheet, saved per hero, the quiet mark on its row
+	DevTools.on = false
+	var clean := keep.duplicate(true)
+	clean.erase("evo_aim")
+	clean["dev_mode"] = false
+	Progress.write(clean)
+	var host := Control.new()
+	host.size = Vector2(480, 960)
+	root.add_child(host)
+	await process_frame
+	var book := HeroCards.show(host, "rook", Progress.read())
+	await process_frame
+	var ctx: Dictionary = book.get_meta("ctx")
+	(book.get_meta("pick_tab") as Callable).call(Cards.KIND_ORDER.find("evo"))
+	await process_frame
+	var body := book.get_meta("body") as Control
+	var shown := 0
+	for m in body.find_children("AimMark", "TextureRect", true, false):
+		shown += 1 if (m as Control).visible else 0
+	_expect(shown == 0 and body.find_children("AimMark", "TextureRect", true, false).size() == HeroCards.evolutions("rook").size(), "q_aim: no aim set: every row carries the mark, none shows it")
+	var d := HeroCards.detail(host, "sig_rook", ctx)
+	await process_frame
+	var lay: Control = d.layer
+	var tg := lay.find_child("AimToggle", true, false) as Button
+	_expect(tg != null and tg.text == HeroCards.AIM_OFF and tg.size.y >= 50.0, "q_aim: an open evolution's sheet has the Aim for this toggle, 50 to the touch")
+	if tg != null:
+		tg.pressed.emit()
+		await process_frame
+		_expect(tg.text == HeroCards.AIM_ON and Cards.aim_of(Progress.read(), "rook") == "sig_rook" and String(ctx.get("aim", "")) == "sig_rook", "q_aim: a tap marks it and the save carries it for this hero")
+		var on_row := body.find_child("Recipe_sig_rook", true, false)
+		var mk := (on_row.find_child("AimMark", true, false) as Control) if on_row != null else null
+		shown = 0
+		for m in body.find_children("AimMark", "TextureRect", true, false):
+			shown += 1 if (m as Control).visible else 0
+		_expect(mk != null and mk.visible and shown == 1, "q_aim: the aimed row, and only it, wears the small mark (%d shown)" % shown)
+		tg.pressed.emit()
+		await process_frame
+		_expect(tg.text == HeroCards.AIM_OFF and Cards.aim_of(Progress.read(), "rook") == "" and mk != null and not mk.visible, "q_aim: a second tap clears it, in the save and on the row")
+	UIKit.close_sheet(lay)
+	var low: Dictionary = ctx.duplicate()   # (the same book for a Rook at level 1: Flak Wall opens at 20)
+	low["lvl"] = 1
+	low.erase("layer")
+	_expect(HeroCards._why("flak_wall", low) != "", "q_aim: (the check needs Flak Wall locked for a level 1 Rook)")
+	var d2 := HeroCards.detail(host, "flak_wall", low)
+	await process_frame
+	_expect((d2.layer as Control).find_child("AimToggle", true, false) == null, "q_aim: an evolution not open yet for this hero cannot be marked")
+	UIKit.close_sheet(d2.layer)
+	var d3 := HeroCards.detail(host, main, ctx)
+	await process_frame
+	_expect((d3.layer as Control).find_child("AimToggle", true, false) == null, "q_aim: a plain card's sheet has no toggle")
+	UIKit.close_sheet(d3.layer)
+	book.queue_free()
+	host.queue_free()
+	await process_frame
+	Cards.AIM_W = w0
+	Cards.AIM_TEST = t0
+	Progress.write(keep)
+	DevTools.on = dev0
+	print("q_aim: checked (%d failures)" % [fails - f0])
+# ==== END Q_AIM ====

@@ -494,6 +494,19 @@ static func _recipe_row(f: String, note: String, times: int = -1) -> Button:
 	m.add_child(_recipe(f, 50.0, note != "", "", Callable(), "", "", times == 0))
 	b.add_child(m)
 	b.set_meta("found", times)
+	# AIM FOR THIS (10.i): the quiet mark of the one evolution this hero aims for: the kit's small crosshair in the
+	# row's top left corner. Every row carries it, hidden; _aim_marks shows the one (no words, not a button).
+	var am := TextureRect.new()
+	am.name = "AimMark"
+	am.texture = UIKit.ic("st_aim")
+	am.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	am.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	am.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	am.position = Vector2(6, 6)
+	am.size = Vector2(18, 18)
+	am.visible = false
+	am.set_meta("evo", f)
+	b.add_child(am)
 	if note != "":
 		var lock := _lock_badge(note, 20)
 		lock.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
@@ -604,6 +617,8 @@ static func detail(host: Control, id: String, ctx: Dictionary) -> Dictionary:
 		body.add_child(_caption("Recipe"))
 		body.add_child(_recipe(id, 52.0, false, "", go, id, hero_id, hid))
 		body.add_child(UIKit.label(EVO_RULE, 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
+		if lock == "" and aim_can(id, hero_id):
+			body.add_child(_aim_toggle(host, id, ctx))
 		if times > 0:
 			var tl := UIKit.label(_taken_line(rec, id, hero_id), 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
 			tl.name = "TakenLine"
@@ -627,6 +642,70 @@ static func detail(host: Control, id: String, ctx: Dictionary) -> Dictionary:
 		for f in evs:
 			body.add_child(_recipe(String(f), 46.0, _note(String(f), ctx) != "", id, go, id, hero_id, Cards.evo_times(rec, String(f)) == 0))
 	return r
+
+# ------------------------------------------------------------------ AIM FOR THIS (DECISION 10.i, 10 Dec; REVIEW-q_aim.md)
+# ONE evolution a hero can be marked as the aim, on its own sheet under the recipe: an outline button (third rank:
+# the sheet's Close stays its main button), "Aim for this" / "Aiming for this". In a fight the recipe's two cards
+# then come up more often (Cards.AIM_W), never for certain. Saved per hero (Cards.AIM_KEY); a second tap clears it,
+# marking another evolution moves it. Only an evolution that is open for this hero can be marked.
+const AIM_OFF := "Aim for this"
+const AIM_ON := "Aiming for this"
+const AIM_LINE := "Its two cards come up more often in picks"
+
+# an evolution of this hero's own book (a shared one, or his signature)
+static func aim_can(id: String, hero_id: String) -> bool:
+	return hero_id != "" and Cards.aim_ok(id, hero_id) and evolutions(hero_id).has(id)
+
+# the aim this book shows (ctx "aim"; a ctx made without it reads the save once)
+static func aim_now(ctx: Dictionary) -> String:
+	if typeof(ctx.get("aim")) != TYPE_STRING:
+		ctx["aim"] = Cards.aim_of(SaveIO.read() if SaveIO.exists() else {}, String(ctx.get("hero", "")))
+	return String(ctx["aim"])
+
+# the toggle was tapped: the file and the book's own copy both carry the new aim ("" = cleared)
+static func aim_tap(ctx: Dictionary, id: String) -> String:
+	var hero_id := String(ctx.get("hero", ""))
+	var f := Progress.read()
+	var all := Cards.aim_put(f, hero_id, id)
+	f[Cards.AIM_KEY] = all
+	Progress.write(f)
+	ctx["aim"] = String(all.get(hero_id, ""))
+	return String(ctx["aim"])
+
+static func _aim_toggle(host: Control, id: String, ctx: Dictionary) -> VBoxContainer:
+	var v := VBoxContainer.new()
+	v.name = "AimBox"
+	v.add_theme_constant_override("separation", 4)
+	var b := UIKit.ghost_button(AIM_OFF, 13)
+	b.name = "AimToggle"
+	b.icon = UIKit.ic("st_aim")
+	b.expand_icon = true
+	b.add_theme_constant_override("icon_max_width", 18)
+	b.custom_minimum_size = Vector2(190, 50)   # (a hit area of 50, as the touch audit asks)
+	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(b)
+	var l := UIKit.label(AIM_LINE, 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+	l.name = "AimLine"
+	v.add_child(l)
+	var paint := func() -> void:
+		var on := aim_now(ctx) == id
+		b.text = AIM_ON if on else AIM_OFF
+		b.self_modulate = Color(1, 1, 1, 1.0) if on else Color(1, 1, 1, 0.82)
+		l.modulate.a = 1.0 if on else 0.7
+	paint.call()
+	b.pressed.connect(func():
+		aim_tap(ctx, id)
+		paint.call()
+		_aim_marks(book_of(host, ctx), ctx))
+	return v
+
+# the recipe rows under `root` show the mark on the aimed one only
+static func _aim_marks(root: Node, ctx: Dictionary) -> void:
+	if root == null or not is_instance_valid(root):
+		return
+	var aim := aim_now(ctx)
+	for n in root.find_children("AimMark", "TextureRect", true, false):
+		(n as TextureRect).visible = aim != "" and String(n.get_meta("evo", "")) == aim
 
 # the collection's record this book reads (ctx "found", Cards.evo_found); a ctx made without it (a capture hook)
 # reads the save once
@@ -732,6 +811,7 @@ static func _fill(body: VBoxContainer, kind: String, ctx: Dictionary, host: Cont
 				_seen(ctx, sf, row)
 				detail(host, sf, ctx))
 			body.add_child(row)
+		_aim_marks(body, ctx)
 		UIKit.fade_rows(body)
 		return
 	if kind == "base":
@@ -748,6 +828,7 @@ static func _fill(body: VBoxContainer, kind: String, ctx: Dictionary, host: Cont
 				_seen(ctx, sig, row)
 				detail(host, sig, ctx))
 			body.add_child(row)
+			_aim_marks(body, ctx)
 
 # ------------------------------------------------------------------ NEW CHIPS (2026-12-02 sweep; REVIEW-unlocks.md)
 # A card that has opened for this hero since his book was first looked at (a hero level, a Star Chart star, the
@@ -763,7 +844,8 @@ static func ctx_for(save: Dictionary, hero_id: String) -> Dictionary:
 		"drone": DroneData.open(save),
 		"talents": 99 if DevTools.on else Talents.count(save), "shape": shape_of(hero_id),
 		"pulse": Base.pulse_open(save), "built": _built(save),
-		"found": Cards.evo_found(save)}   # (the collection: which evolutions were taken in a fight, and how often)
+		"found": Cards.evo_found(save),   # (the collection: which evolutions were taken in a fight, and how often)
+		"aim": Cards.aim_of(save, hero_id)}   # (AIM FOR THIS: the one evolution this hero aims for, "" = none)
 
 # every evolution the collection counts: the shared ones and the signature of each hero a player can meet (review
 # rv_evobook: a signature whose hero is not released yet stays out of the total, so "n of m" can always be filled)
