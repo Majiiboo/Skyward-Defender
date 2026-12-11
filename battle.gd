@@ -8305,6 +8305,7 @@ var _ec_card: PanelContainer = null   # the end card on the screen now, its top 
 var _ec_top0 := 0.0
 var _ec_pose_clip: Control = null
 var _ec_pose_y0 := 0.0
+var _ec_fold_tw: Array = []   # (rv_ectrim) the slides of the last open / close, stopped by the next one
 
 func _ec_details(parts: Array) -> Control:
 	var box := VBoxContainer.new()
@@ -8326,6 +8327,14 @@ func _ec_details(parts: Array) -> Control:
 	for c in parts:
 		if c != null:
 			body.add_child(c)
+	# (rv_ectrim: the rows sit in a list of their own, as tall as they are; on a phone too short for the opened card it
+	# is cut to what fits and scrolls, so the buttons under it never leave the screen)
+	var ks := KineticScroll.new()
+	ks.name = "FightDetailsScroll"
+	ks.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ks.visible = false
+	ks.set_content(body)
+	body.set_meta("ec_fold_ks", ks)
 	var lab := UIKit.label("Fight details", 12, UIKit.MUTED, HORIZONTAL_ALIGNMENT_CENTER)
 	lab.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lab.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -8345,11 +8354,12 @@ func _ec_details(parts: Array) -> Control:
 		if not _end_panel.visible or (_ec_show != null and not _ec_show.done):
 			return
 		body.visible = not body.visible
+		ks.visible = body.visible
 		btn.queue_redraw()
 		Sfx.play("tap")
 		_ec_refit(body))
 	box.add_child(btn)
-	box.add_child(body)
+	box.add_child(ks)
 	return EndCard.role(box, "results") as Control
 
 # the card after "Fight details" opened or closed: its new height, kept on the screen (it rises only as far as it must;
@@ -8358,12 +8368,25 @@ func _ec_refit(body: Control) -> void:
 	var p := _ec_card
 	if p == null or not is_instance_valid(p):
 		return
-	var up: Node = body.get_parent()
+	var ks := body.get_meta("ec_fold_ks", null) as KineticScroll
+	var natural: float = body.get_combined_minimum_size().y if body.visible else 0.0
+	if ks != null:   # (rv_ectrim) the fold's list: as tall as its rows to begin with
+		ks.custom_minimum_size = Vector2(0.0, natural)
+		ks.scroll_to(0.0, false)
+	for ft in _ec_fold_tw:   # (rv_ectrim: a quick second tap: the last tap's slides stop where they are, the new ones take over)
+		if ft != null and (ft as Tween).is_valid():
+			(ft as Tween).kill()
+	_ec_fold_tw.clear()
+	var up: Node = (ks if ks != null else body).get_parent()
 	while up != null and up != p:
 		if up is KineticScroll:   # (the card already scrolls: the list just grew)
 			return
 		up = up.get_parent()
 	var h: float = p.get_combined_minimum_size().y
+	var room: float = FIELD_H - _safe_bot - 24.0   # (as _end_place: 12 px clear above and below)
+	if ks != null and body.visible and h > room:   # (rv_ectrim) too tall for this phone: the rows are cut to fit and scroll
+		ks.custom_minimum_size = Vector2(0.0, maxf(natural - (h - room), minf(natural, 56.0)))
+		h = p.get_combined_minimum_size().y
 	p.size = Vector2(p.size.x, h)
 	var low: float = FIELD_H - _safe_bot - 12.0 - h
 	var top: float = maxf(12.0, minf(_ec_top0, low))
@@ -8371,11 +8394,15 @@ func _ec_refit(body: Control) -> void:
 	var still: bool = mo == null or mo.reduced or Perf.lite()
 	if body.visible and not still:   # the rows fade in where they open (Motion: a short select fade)
 		body.modulate.a = 0.0
-		create_tween().tween_property(body, "modulate:a", 1.0, 0.15)
+		_ec_fold_tw.append(create_tween())
+		_ec_fold_tw[-1].tween_property(body, "modulate:a", 1.0, 0.15)
+	else:
+		body.modulate.a = 1.0
 	if still:
 		p.position.y = top
 	else:
-		create_tween().tween_property(p, "position:y", top, 0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		_ec_fold_tw.append(create_tween())
+		_ec_fold_tw[-1].tween_property(p, "position:y", top, 0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	if _ec_pose_clip != null and is_instance_valid(_ec_pose_clip):   # the win pose rides up with the card while his head
 		var cy: float = _ec_pose_y0 + (top - _ec_top0)                # stays under the HUD; further, he fades out (back on close)
 		var a: float = 1.0 if cy >= HUD_H else 0.0
@@ -8384,6 +8411,7 @@ func _ec_refit(body: Control) -> void:
 			_ec_pose_clip.position.y = cy
 		else:
 			var tw := create_tween().set_parallel(true)
+			_ec_fold_tw.append(tw)
 			tw.tween_property(_ec_pose_clip, "modulate:a", a, 0.15)
 			tw.tween_property(_ec_pose_clip, "position:y", cy, 0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 

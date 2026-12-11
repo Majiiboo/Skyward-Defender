@@ -354,6 +354,7 @@ func _initialize() -> void:
 	_check_w2_boss()   # (w2_boss: bosses speak before they strike; REVIEW-w2_boss.md)
 	_check_rv_w2_boss()   # (the review of w2_boss; REVIEW-rv_w2_boss.md)
 	await _check_ectrim()   # (ectrim: the end cards trimmed: a repeat is short, an ordinary win folds its details, quiet dots; REVIEW-ectrim.md)
+	await _check_rv_ectrim()   # (the review of ectrim: the fold under double taps, short phones, Reduce motion; REVIEW-rv_ectrim.md)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -23578,3 +23579,113 @@ func _check_ectrim() -> void:
 	print("ectrim: checked (%d failures)" % [fails - f0])
 
 # ==== END ECTRIM ====
+
+# ==== RV_ECTRIM (the review of ectrim; REVIEW-rv_ectrim.md) ====
+# The "Fight details" fold tried to break: a double tap in one frame, a tap where the row was once the card moved, a
+# phone too short for the opened card (the rows are cut to fit and scroll; the buttons stay on the screen), Reduce
+# motion (no slide, no fade), and a repeat card under Reduce motion. Nothing pays, no other button is pressed.
+func _check_rv_ectrim() -> void:
+	var f0 := fails
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	var keep := Progress.read()
+	var bt: Node2D = await _ectrim_card(1, 20)
+	var paid := Progress.read()
+	bt._ec_show.finish()
+	await process_frame
+	var fd: Button = bt._end_panel.find_child("FightDetails", true, false) as Button
+	var body: Control = bt._end_panel.find_child("FightDetailsBody", true, false) as Control
+	var ks: KineticScroll = bt._end_panel.find_child("FightDetailsScroll", true, false) as KineticScroll
+	_expect(fd != null and body != null and ks != null and not ks.visible, "rv_ectrim: the ordinary win's details sit closed in their own list")
+	if fd == null or body == null or ks == null:
+		bt.queue_free()
+		Progress.write(keep)
+		DevTools.on = dev0
+		return
+	var others := [0]
+	for b in bt._end_panel.find_children("*", "Button", true, false):
+		if b != fd:
+			(b as Button).pressed.connect(func() -> void: others[0] += 1)
+	var card: Control = bt._ec_card
+	var top0: float = card.position.y
+	var h0: float = card.size.y
+	# 1. a quick double tap (0.1 s apart, the card still sliding): open, then closed again; nothing else pressed
+	var at: Vector2 = fd.get_global_rect().get_center()
+	_phone_tap(root, at)
+	await process_frame
+	await create_timer(0.1).timeout
+	_phone_tap(root, at)
+	await process_frame
+	await create_timer(0.3).timeout
+	# (the second tap lands on the row if it is still under the finger, else on the opened rows: either way no other button)
+	var settled: bool = (not body.visible and absf(card.size.y - h0) < 1.0 and absf(card.position.y - top0) < 1.0) or (body.visible and ks.visible and card.size.y > h0 + 20.0)
+	_expect(settled and others[0] == 0,
+		"rv_ectrim: a quick double tap on Fight details leaves the card open or closed and settled, no other button pressed (%d; open %s, h %.0f/%.0f, top %.0f/%.0f)" % [others[0], str(body.visible), card.size.y, h0, card.position.y, top0])
+	if body.visible:
+		_phone_tap(root, fd.get_global_rect().get_center())
+		await process_frame
+		await create_timer(0.3).timeout
+	_expect(not body.visible and absf(card.position.y - top0) < 1.0, "rv_ectrim: closed, the card back where it was")
+	# 2. opened: where the row was there is no other button (a late second tap cannot press Next stage or Home)
+	_phone_tap(root, at)
+	await process_frame
+	await create_timer(0.3).timeout
+	var hit := ""
+	for b in bt._end_panel.find_children("*", "Button", true, false):
+		if b != fd and (b as Button).is_visible_in_tree() and (b as Control).get_global_rect().has_point(at):
+			hit = (b as Button).name
+	_expect(body.visible and hit == "", "rv_ectrim: once opened, the place the row was holds no other button (%s)" % hit)
+	var low_btn := 0.0
+	for b in bt._end_panel.find_children("*", "Button", true, false):
+		if (b as Button).is_visible_in_tree():
+			low_btn = maxf(low_btn, (b as Control).get_global_rect().end.y)
+	_expect(low_btn <= float(bt.FIELD_H) - float(bt._safe_bot) + float(bt._safe_top) + 0.5, "rv_ectrim: opened, every button is on the screen (lowest %.0f)" % low_btn)
+	_phone_tap(root, fd.get_global_rect().get_center())
+	await process_frame
+	await create_timer(0.3).timeout
+	# 3. a phone too short for the opened card: the rows are cut to fit (they scroll), the card stays inside the screen
+	var fh: float = bt.FIELD_H
+	var natural: float = body.get_combined_minimum_size().y
+	bt.FIELD_H = h0 + natural * 0.6 + 24.0 + float(bt._safe_bot)   # (room for about half the rows; set just for this tap)
+	fd.pressed.emit()
+	var room: float = float(bt.FIELD_H) - float(bt._safe_bot) - 24.0
+	_expect(body.visible and card.size.y <= room + 1.0 and ks.custom_minimum_size.y < natural - 1.0 and ks.custom_minimum_size.y >= minf(natural, 56.0) - 0.5,
+		"rv_ectrim: on a short phone the opened card fits (%.0f <= %.0f), its rows cut to %.0f of %.0f and scroll" % [card.size.y, room, ks.custom_minimum_size.y, natural])
+	bt.FIELD_H = fh
+	fd.pressed.emit()
+	await process_frame
+	await create_timer(0.3).timeout
+	_expect(not body.visible and absf(card.size.y - h0) < 1.0 and absf(card.position.y - top0) < 1.0, "rv_ectrim: closed again, the card is back as it was")
+	# 4. Reduce motion: the card is in its place at once, the rows show at once (no slide, no fade)
+	var mo := UIKit.mo()
+	if mo != null:
+		var r0: bool = mo.reduced
+		mo.reduced = true
+		bt.FIELD_H = h0 + natural * 0.5 + 24.0 + float(bt._safe_bot)
+		fd.pressed.emit()
+		var want: float = maxf(12.0, minf(float(bt._ec_top0), float(bt.FIELD_H) - float(bt._safe_bot) - 12.0 - card.size.y))
+		_expect(body.visible and absf(card.position.y - want) < 0.5 and is_equal_approx(body.modulate.a, 1.0), "rv_ectrim: Reduce motion: opened at once, in place (%.0f, %.0f)" % [card.position.y, want])
+		bt.FIELD_H = fh
+		fd.pressed.emit()
+		_expect(not body.visible and absf(card.position.y - top0) < 0.5, "rv_ectrim: Reduce motion: closed at once")
+		mo.reduced = r0
+	var now := Progress.read()
+	_expect(int(now.coins) == int(paid.coins) and int(now.stage_unlocked) == int(paid.stage_unlocked) and str(now.get("stars", {})) == str(paid.get("stars", {})) and others[0] == 0,
+		"rv_ectrim: all the tapping paid nothing and pressed nothing else")
+	bt.queue_free()
+	await process_frame
+	# 5. a repeat under Reduce motion: the one short fade, the short card
+	if mo != null:
+		var r1: bool = mo.reduced
+		mo.reduced = true
+		var br: Node2D = await _ectrim_card(3, 20)
+		_expect(String(br._ec_show.kind) == "repeat" and absf(float(br._ec_show.total) - EndCard.REDUCED_S) < 0.001 and br._end_panel.find_child("FightDetails", true, false) == null,
+			"rv_ectrim: a repeat under Reduce motion: the short card in one short fade (%.3f s)" % float(br._ec_show.total))
+		mo.reduced = r1
+		br.queue_free()
+		await process_frame
+	Progress.write(keep)
+	DevTools.on = dev0
+	print("rv_ectrim: checked (%d failures)" % [fails - f0])
+
+# ==== END RV_ECTRIM ====
