@@ -5,6 +5,7 @@ extends SceneTree
 # the damage dealt, the shots fired and the hits taken. Run it before and after a change to a hero's LOOK:
 # the lines must be the same, letter for letter. (The hero and the base cannot die, so every run is as long.)
 #   cp tools/sim_override.cfg override.cfg   (it writes a save: never without it)
+#   (FT_SU=n: the save has cleared up to stage n-1, so AUTO flies on stage 3: rv_fm1)
 #   FT_HERO=rook FT_STAGE=12 FT_FRAMES=2400 FT_SEED=1 godot --headless --path . --script res://tools/dev/rv_fight_trace.gd
 const DT := 1.0 / 60.0
 var b: Node = null
@@ -30,7 +31,7 @@ func _initialize() -> void:
 	var stage := int(_env("FT_STAGE", "12"))
 	_hid = _env("FT_HERO", "rook")
 	var cls := String(Arsenal.first(_hid))
-	var d := {"selected_stage": stage, "selected_elite": false, "stage_unlocked": stage, "pilot_xp": 100000, "areas_briefed": [0, 1, 2, 3, 4, 5],
+	var d := {"selected_stage": stage, "selected_elite": false, "stage_unlocked": maxi(stage, int(_env("FT_SU", "0"))), "pilot_xp": 100000, "areas_briefed": [0, 1, 2, 3, 4, 5],
 		"coins": 0, "auto_play": true, "sound_on": false, "music_on": false, "perf": "balanced",
 		"hero": {"selected": _hid, "owned": ["rook", _hid] if _hid != "rook" else ["rook"], "levels": {_hid: 12}, "def": {_hid: 1}, "tiers": {_hid: 4}, "shards": {}},
 		"arsenal": {_hid: {"equipped": cls, "owned": Arsenal.ORDER.duplicate(), "levels": {cls: 3}}},

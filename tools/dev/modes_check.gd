@@ -817,6 +817,11 @@ func _fight_over() -> void:
 				_expect(int(after.get("pilot_xp", 0)) > int(before.get("pilot_xp", 0)), "a first clear gave no pilot XP")
 				if st >= StageData.MAX_STAGE:
 					_expect(_find_button(b, "Next stage") == null, "a Next stage button after the last stage")
+				elif FM.win_detour(after, st):
+					# THE FIRST MINUTES (10 Dec): the first win of a NEW save has ONE button, BUILD ("Your base awaits"); it
+					# leads Home, where the walk to the first building runs (never in a fight: this tool cannot get stuck in it)
+					_expect(_find_button(b, "BUILD") != null and _find_button(b, "Next stage") == null and _find_button(b, "Play again") == null, "the first win of a new save: one button, BUILD (no Next stage, no Play again)")
+					_expect(Dictionary(Base.read(after).levels).is_empty() and bool(b._fm_off), "a new save's stage 1: no building, the core asleep")
 				elif fails.is_empty():   # the Next stage button: the next stage starts, paid for, and Home follows
 					_expect(_press(b, "Next stage"), "no Next stage button after a win")
 					_expect(int(b.stage) == st + 1 and not b.stage_cleared and b.time_alive < 0.01, "Next stage did not start stage %d" % (st + 1))

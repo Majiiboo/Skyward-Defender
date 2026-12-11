@@ -1116,10 +1116,11 @@ func _spend() -> void:
 			for id in BASE_WANT:
 				if Base.owned(b, id) or not Base.can_build(sv, id):
 					continue
+				var bprice := Base.cost_of(sv, id)   # (this save's own price, read before the build: the first minutes, 10 Dec)
 				if Base.build(sv, b, id) == "":
 					Base.place(b, i, id)
 					sv["base"] = Base.write(b)
-					_pay_note("base", Base.build_cost(id))
+					_pay_note("base", bprice)
 					_bump("turret_upgrades")
 					built = true
 				break

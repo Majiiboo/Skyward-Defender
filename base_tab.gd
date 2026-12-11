@@ -172,6 +172,9 @@ func _loadout(data: Dictionary, fresh: bool) -> void:
 		_body.add_child(_deck)
 		_card_slot = VBoxContainer.new()
 		_body.add_child(_card_slot)
+	var choosing: bool = FM.choosing(data)   # THE FIRST MINUTES: no building yet, the first one is a choice of three
+	if choosing:
+		slot = 0
 	var was: Array = _deck.pods
 	var pods: Array = []
 	var locked: Array = []
@@ -189,12 +192,17 @@ func _loadout(data: Dictionary, fresh: bool) -> void:
 				pd["flash"] = 1.0   # this pod just got its building, or a level: it flashes once
 			else:
 				pd["flash"] = float(old.get("flash", 0.0))
+		if choosing and i == 0:
+			pd["bare"] = true   # THE FIRST MINUTES: the pad that asks for the first building wears the deck's socket ring, no plus
 		pods.append(pd)
 		locked.append("")   # (a closed pod: no padlock and stage under it any more; its card names when it opens, 2026-12-02)
 	var full := Base.full_theme_for(_on_for(b.slots))   # a whole theme: the base wears its colour
 	# pod 1's beads to the core: only while pod 1 shapes the pulse (a whole theme or Nova Burst take its place)
 	var pmark := "off" if not Base.pulse_open(data) else ("on" if Base.pulse_power(data) == String(b.slots[0]) else "")
 	_deck.show_pods(pods, Base.theme_col(full) if full != "" else Color(0, 0, 0, 0), locked, slot, pmark)
+	# THE FIRST MINUTES: asleep until the first building stands, the core's light out until the fight's lesson, the
+	# socket ring on the pad while the choice is open (it keeps breathing when the guided walk was skipped)
+	_deck.first_state(FM.sleep_of(data), 1.0 if FM.core_dark(data) else 0.0, 0 if choosing else -1, fresh)
 	var old_id := String(_card_slot.get_meta("id", "-"))
 	var old_lv := int(_card_slot.get_meta("lv", 0))
 	TabKit.clear(_card_slot)
@@ -214,6 +222,11 @@ func _loadout(data: Dictionary, fresh: bool) -> void:
 func _on_pod(i: int) -> void:
 	var b := Base.read(_data())
 	var again: bool = i == slot
+	if FM.choosing(_data()):   # THE FIRST MINUTES: any pad tapped before the first building = the choice of three
+		Sfx.play("tap")
+		if _open(i):
+			first_build()
+		return
 	slot = i
 	Sfx.play("tap")
 	refresh()
@@ -243,6 +256,15 @@ func _pod_card(data: Dictionary, b: Dictionary, from_lv: int) -> PanelContainer:
 		v.add_child(nc)
 		return p
 	var id := String(b.slots[slot])
+	if id == "" and FM.choosing(data):   # THE FIRST MINUTES: the first building, a choice of three, free
+		v.add_child(UIKit.title("Your first building", 22, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER))
+		var first := UIKit.gold_button("CHOOSE", 20)
+		first.name = "FirstChoose"
+		first.custom_minimum_size = Vector2(0, 56)
+		UIStates.gold_corners(first)
+		first.pressed.connect(first_build)
+		v.add_child(first)
+		return p
 	if id == "":
 		v.add_child(UIKit.title("Pod %d is empty" % (slot + 1), 22, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER))
 		var pick := UIKit.gold_button("CHOOSE A BUILDING", 20)   # the same gold bar as LEVEL UP (gear.gd LEVEL_BTN_PX / _H), standing still
@@ -486,7 +508,8 @@ func _buildings(data: Dictionary, fresh: bool) -> void:
 		else:
 			o["dim"] = true
 			o["new"] = fresh_ids.has(id)
-			o["price"] = UIKit.price(UIKit.ic("ic_coin", "ui_coin"), Base.build_cost(id), _coins() >= Base.build_cost(id) or DevTools.on, 13) if Base.build_cost(id) > 0 else UIKit.label("Free", 13, UIKit.TEXT)
+			var bc := Base.cost_of(data, id)   # (this save's own price: THE FIRST MINUTES, Base.cost_of)
+			o["price"] = UIKit.price(UIKit.ic("ic_coin", "ui_coin"), bc, _coins() >= bc or DevTools.on, 13) if bc > 0 else UIKit.label("Free", 13, UIKit.TEXT)
 		var card := TabKit.pick_card(o)
 		_edge(card, def.col, 0.55 if own else 0.25)
 		var sig := "%s|%d|%s|%s" % [own, lv, o.get("badge", ""), o.get("lock", "")]
@@ -734,6 +757,9 @@ func _versus(a_tex: Texture2D, a_name: String, b_tex: Texture2D, b_name: String)
 # CHOOSE what stands on a pod: the candidate against what is there, numbers side by side
 func _picker(at: int) -> void:
 	var data := _data()
+	if FM.choosing(data):   # THE FIRST MINUTES: nothing is built yet, the choice of three takes the picker's place
+		first_build()
+		return
 	var b := Base.read(data)
 	var cur := String(b.slots[at])
 	var r := _open_sheet()
@@ -885,6 +911,9 @@ func _fly_to_pod(id: String, at: int, from_pt: Vector2) -> void:
 # ONE BUILDING: what it does, level by level, and the one thing to do with it
 func building_sheet(id: String) -> void:
 	var data := _data()
+	if FM.choosing(data) and FM.TRIO.has(id):   # THE FIRST MINUTES: one of the three, before the choice: the choice itself
+		first_build()
+		return
 	if TabKit.mark_seen(data, "base", [id], _open_ids(data)):
 		host._write_data(data)
 		_paint_tabs(data)
@@ -960,14 +989,15 @@ func _fill_building(r: Dictionary, id: String, from_lv: int) -> void:
 	# the one thing to do
 	if not own:
 		if not can:
-			foot.add_child(UIKit.locked_chip_row("Stage %d" % int(def.from)))
+			foot.add_child(UIKit.locked_chip_row("Stage %d" % Base.from_of(data, id)))
 		else:
-			var bb: Button = host._level_up_btn("BUILD", Base.build_cost(id), {})
-			bb.disabled = _coins() < Base.build_cost(id) and not DevTools.on
+			var cost := Base.cost_of(data, id)   # (this save's own price: THE FIRST MINUTES)
+			var bb: Button = host._level_up_btn("BUILD", cost, {})
+			bb.disabled = _coins() < cost and not DevTools.on
 			bb.pressed.connect(func():
 				if _build(id):
 					_fill_building(r, id, 0))
-			Sources.tap_needs(bb, {}, Base.build_cost(id))
+			Sources.tap_needs(bb, {}, cost)
 			foot.add_child(bb)
 	else:
 		if lv < Base.MAX_LEVEL:
@@ -1054,6 +1084,227 @@ func _pod_sheet(id: String) -> void:
 	cb.custom_minimum_size = Vector2(0, 40)
 	cb.pressed.connect(r.close)
 	r.foot.add_child(cb)
+
+# ------------------------------------------------------------------ THE FIRST BUILDING (THE FIRST MINUTES, 10 Dec)
+# DESIGN-DECISIONS.md 0.10 row 10.b, SETTLED-2026-12-10.md "The first building is a CHOICE". A save of the new first
+# minutes has no building until it chooses one here (FM.choosing). THREE cards rise out of the glowing pad, all on
+# screen at once, the same size, none recommended, none picked for him: Shield Generator / Repair Bay / Armory, each
+# Luna's picture, its name and ONE line (FM.LINE, no numbers; told apart by picture and words, never by colour alone).
+# The small print says the other two come back (after stage 5 and after stage 8, Base.from_of once one is picked). One
+# gold BUILD, live once a card is picked. BUILD: the building is his (free, Base.build writes save "fm_pick"), it
+# flies down onto the pad, the other two dim and fold away, and the deck WAKES (BaseDeck.wake: a soft ring of light
+# runs out across it, the page's light rises). A tap outside closes the choice: the pad keeps its socket ring and the
+# card under the deck keeps its gold CHOOSE, with or without the guided walk.
+# Reduce motion / Battery saver: no rise, no fold, no flight: the cards stand, the building is simply on its pad.
+var _first: Control = null
+const FIRST_DEAF_MS := 500   # the choice takes no tap for its first half second (a double tap on the pad picks nothing)
+
+func first_open() -> bool:
+	return is_instance_valid(_first) and not _first.is_queued_for_deletion() and not _first.has_meta("closing")
+
+# where the socket pad is on the screen (guide_walk.gd lights it); Rect2() when the Loadout is not on show
+func socket_rect() -> Rect2:
+	if sub != 0 or not is_instance_valid(_deck) or not _deck.is_visible_in_tree():
+		return Rect2()
+	return _deck.socket_rect()
+
+func first_build() -> void:
+	if first_open():
+		return
+	var data := _data()
+	if not FM.choosing(data):
+		return
+	if sub != 0 or not is_instance_valid(_deck):
+		sub = 0
+		refresh(true)
+	var moving: bool = BaseDeck.moving_ok() and DisplayServer.get_name() != "headless"
+	var layer := Control.new()
+	layer.name = "FirstBuild"
+	layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.z_index = 30
+	host.add_child(layer)
+	layer.add_to_group("kit_modal")   # (a pop-up like any other: hub.gd _modals_up, the walk steps aside for it)
+	_first = layer
+	var close := func() -> void:
+		if not is_instance_valid(layer) or layer.has_meta("closing"):
+			return
+		layer.set_meta("closing", true)
+		if moving and layer.is_inside_tree():
+			UIKit.mo().timed(layer, "modulate:a", 0.0, UIKit.MotionT.SHORT, UIKit.MotionT.STANDARD)
+			layer.get_tree().create_timer(UIKit.MotionT.SHORT + 0.02).timeout.connect(func() -> void:
+				if is_instance_valid(layer):
+					layer.queue_free())
+		else:
+			layer.queue_free()
+	layer.set_meta("back", close)   # (the phone's Back closes it: AppGuard.close_top_sheet)
+	var dim := Button.new()
+	dim.name = "Dim"
+	dim.set_meta("no_press", true)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var ds := StyleBoxFlat.new()
+	ds.bg_color = Color(UIKit.T_BG * 0.4, 0.74)
+	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
+		dim.add_theme_stylebox_override(st, ds)
+	# (review 1: the second tap of a quick double tap on the pad landed on the card rising out of it and PICKED it for
+	# him, "none pre-selected" broken, or on the dim and closed the choice. The choice is deaf for its first half second.)
+	var born := Time.get_ticks_msec()
+	dim.pressed.connect(func() -> void:
+		if Time.get_ticks_msec() - born >= FIRST_DEAF_MS:
+			close.call())
+	layer.add_child(dim)
+	var col := VBoxContainer.new()
+	col.name = "Choice"
+	col.add_theme_constant_override("separation", 12)
+	col.anchor_left = 0.0
+	col.anchor_right = 1.0
+	col.anchor_top = 0.5
+	col.anchor_bottom = 0.5
+	col.offset_left = 12.0
+	col.offset_right = -12.0
+	col.grow_vertical = Control.GROW_DIRECTION_BOTH
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(col)
+	var head := UIKit.title("Choose your first building", 20, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(head)
+	var row := HBoxContainer.new()
+	row.name = "Cards"
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	var card_w: float = floorf(((host.size.x if host.size.x > 0.0 else 480.0) - 24.0 - 16.0) / 3.0)
+	row.add_theme_constant_override("separation", 8)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(row)
+	var small := UIKit.label("The other two come back after stage %d and after stage %d." % [int(FM.BACK_STAGE[0]), int(FM.BACK_STAGE[1])], 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+	small.name = "SmallPrint"
+	small.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	small.custom_minimum_size = Vector2(0, 34)
+	small.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(small)
+	var go := UIKit.gold_button("BUILD", 20)
+	go.name = "FirstBuildGo"
+	go.custom_minimum_size = Vector2(0, 56)
+	go.disabled = true
+	col.add_child(go)
+	var pick := [""]
+	var cards := {}
+	for bid in FM.TRIO:
+		var id := String(bid)
+		var def: Dictionary = Base.BUILDINGS[id]
+		var card := Button.new()
+		card.name = "First_" + id
+		card.size_flags_horizontal = Control.SIZE_SHRINK_CENTER   # (the same width to the pixel: never one a pixel wider than the others)
+		card.custom_minimum_size = Vector2(card_w, 206)
+		card.clip_contents = true
+		card.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		_edge(card, def.col, 0.4)
+		var cv := VBoxContainer.new()
+		cv.set_anchors_preset(Control.PRESET_FULL_RECT)
+		cv.offset_left = 8.0
+		cv.offset_right = -8.0
+		cv.offset_top = 12.0
+		cv.offset_bottom = -10.0
+		cv.add_theme_constant_override("separation", 6)
+		cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var pic := _lit_pic(Base.pic(id, 1), def.col, 88.0)
+		pic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		cv.add_child(pic)
+		var nm := UIKit.title(String(def.name), 14, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+		nm.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		nm.custom_minimum_size = Vector2(0, 36)
+		nm.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cv.add_child(nm)
+		var ln := UIKit.label(String(FM.LINE[id]), 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+		ln.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		ln.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		ln.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cv.add_child(ln)
+		card.add_child(cv)
+		cards[id] = card
+		card.pressed.connect(func():
+			if Time.get_ticks_msec() - born < FIRST_DEAF_MS or layer.has_meta("built") or layer.has_meta("closing"):
+				return   # (still rising out of the pad: the tail of a double tap picks nothing; nor does a tap after BUILD)
+			pick[0] = id
+			for k in cards:
+				if k == id:
+					TabKit.mark(cards[k], Base.BUILDINGS[k].col, true)
+				else:
+					_edge(cards[k], Base.BUILDINGS[k].col, 0.4)
+			go.disabled = false
+			Sfx.play("tap")
+			# the small print names them: what comes back when, for THIS choice (Base.from_of's rule)
+			var rest: Array = []
+			for o in FM.TRIO:
+				if String(o) != id:
+					rest.append(String(o))
+			small.text = "%s after stage %d, %s after stage %d." % [String(Base.BUILDINGS[rest[0]].name), int(FM.BACK_STAGE[0]), String(Base.BUILDINGS[rest[1]].name), int(FM.BACK_STAGE[1])])
+		row.add_child(card)
+	go.pressed.connect(func():
+		var id: String = pick[0]
+		if id == "" or layer.has_meta("closing") or layer.has_meta("built"):
+			return
+		var d2 := _data()
+		var b2 := Base.read(d2)
+		var why := Base.build(d2, b2, id)   # free; the choice is written with it (save "fm_pick")
+		if why != "":
+			host._toast(why)
+			return
+		layer.set_meta("built", true)
+		Base.place(b2, 0, id)
+		_write(d2, b2)
+		Sfx.play("buy")
+		Progress.bump("turret_upgrades")
+		slot = 0
+		var land := func() -> void:
+			refresh()
+			if is_instance_valid(_deck):
+				_deck.wake(0)
+				if BaseDeck.moving_ok() and _deck.pods.size() > 0:
+					_deck.pods[0]["flash"] = 1.0
+		if not moving or not is_instance_valid(_deck):
+			close.call()
+			land.call()
+			return
+		go.disabled = true
+		var from_pt: Vector2 = (cards[id] as Control).get_global_rect().get_center() - host.get_global_rect().position
+		var to_pt: Vector2 = _deck.pod_screen(0) - host.get_global_rect().position
+		for k in cards:   # the other two dim and fold away; the chosen one gives its picture to the flight
+			var c: Button = cards[k]
+			c.pivot_offset = c.size * 0.5
+			if k == id:
+				UIKit.mo().timed(c, "modulate:a", 0.0, UIKit.MotionT.SHORT, UIKit.MotionT.STANDARD)
+			else:
+				UIKit.mo().timed(c, "modulate", Color(0.45, 0.5, 0.6, 0.0), UIKit.MotionT.MEDIUM, UIKit.MotionT.STANDARD)
+				UIKit.mo().timed(c, "scale", Vector2(1.0, 0.05), UIKit.MotionT.MEDIUM, UIKit.MotionT.EMPH_ACCEL)
+		for wc in [head, small, go]:   # the words step back at once: the flight has the screen
+			UIKit.mo().timed(wc, "modulate:a", 0.0, UIKit.MotionT.SHORT, UIKit.MotionT.STANDARD)
+		get_tree().create_timer(0.22).timeout.connect(close)
+		TabKit.fly(host, Base.pic(id, 1), from_pt, to_pt, 88.0, 44.0, land))
+	if moving:   # THE CARDS RISE OUT OF THE PAD: each grows from the pad's own point to its place, one after the other
+		for c in [dim, head, small, go]:
+			(c as Control).modulate.a = 0.0
+			UIKit.mo().timed(c, "modulate:a", 1.0, UIKit.MotionT.MEDIUM, UIKit.MotionT.STANDARD)
+		for k in cards:
+			(cards[k] as Control).modulate.a = 0.0
+		await get_tree().process_frame
+		await get_tree().process_frame
+		if not is_instance_valid(layer) or not is_instance_valid(_deck):
+			return
+		var pad: Vector2 = _deck.pod_screen(0)
+		var n := 0
+		for k in cards:
+			var c2: Button = cards[k]
+			c2.pivot_offset = pad - c2.get_global_rect().position   # (it scales about the pad: it comes OUT of it)
+			c2.scale = Vector2(0.12, 0.12)
+			var rise := func() -> void:
+				if is_instance_valid(c2):
+					UIKit.mo().timed(c2, "scale", Vector2.ONE, UIKit.MotionT.LONG, UIKit.MotionT.EMPH_DECEL)
+					UIKit.mo().timed(c2, "modulate:a", 1.0, UIKit.MotionT.SHORT, UIKit.MotionT.STANDARD)
+			if n == 0:
+				rise.call()
+			else:
+				get_tree().create_timer(0.07 * n).timeout.connect(rise)
+			n += 1
 
 # ------------------------------------------------------------------ build and level (the rules are Base's)
 func _build(id: String) -> bool:
@@ -1249,6 +1500,20 @@ func dbg(what: String, arg: String = "") -> void:
 			building_sheet(sid)
 			await get_tree().create_timer(0.6).timeout
 			_dbg_press_card("LEVEL UP")
+		"first":   # THE FIRST MINUTES: the choice of three ("" = just open; "armory" = that card picked; "armory,go" = and BUILD pressed)
+			sub = 0
+			refresh(true)
+			first_build()
+			if arg != "" and is_instance_valid(_first):
+				await get_tree().create_timer(0.9).timeout
+				var fc := _first.find_child("First_" + arg.get_slice(",", 0), true, false) as Button if is_instance_valid(_first) else null
+				if fc != null:
+					fc.pressed.emit()
+				if arg.contains(",go") and is_instance_valid(_first):
+					await get_tree().create_timer(0.5).timeout
+					var fg := _first.find_child("FirstBuildGo", true, false) as Button if is_instance_valid(_first) else null
+					if fg != null:
+						fg.pressed.emit()
 		"place":   # "pod,id": place it and watch it fly
 			sub = 0
 			slot = int(arg.get_slice(",", 0))
