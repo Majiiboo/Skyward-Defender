@@ -20,6 +20,8 @@ const PAGE := {"daily": "mission", "trials": "trials", "run": "expedition", "hor
 const NAME := {"daily": "Today's Mission", "trials": "Element Trials", "run": "Expedition", "horde": "Horde",
 	"promotion": "Ranks", "bossrush": "Boss Rush", "elite": "Elite Campaign"}
 const BANNER := "res://icons/mode_campaign_banner.png"
+const LONE_TILE_H := 300.0     # (fresh review) a mode tile alone on its row: full width, this tall
+const LONE_BANNER_H := 210.0   # ... and the Campaign banner over it (150 otherwise)
 
 var player_level := 1
 var selected_stage := 1
@@ -113,6 +115,15 @@ func _build_clean(col: VBoxContainer) -> void:
 	var nxt := _next_locked(reached) if (TEASER and not DevTools.on) else ""
 	if nxt != "":
 		grid.add_child(_teaser(nxt))
+	if grid.get_child_count() == 1:
+		# (fresh review, 11 Dec) ONE TILE ALONE (stage 3: only the locked Today's Mission): it stood in the left half of a
+		# two-column grid over 430 px of empty sky, an unfinished-looking page. Alone it takes the whole row as a wide card,
+		# and the Campaign banner above grows taller. Which modes show (and when) is unchanged.
+		grid.columns = 1
+		(grid.get_child(0) as Control).set_meta("max_h", LONE_TILE_H)
+		var cb := col.get_node_or_null("Mode_standard") as Control
+		if cb != null:
+			cb.custom_minimum_size.y = LONE_BANNER_H
 	if grid.get_child_count() > 0:
 		col.add_child(grid)
 	else:
@@ -262,8 +273,8 @@ func _tile(id: String, fresh: bool) -> Button:
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.custom_minimum_size = Vector2(0, 200)
 	b.resized.connect(func() -> void:   # a square: as tall as it is wide
-		if b.size.x > 40.0 and absf(b.custom_minimum_size.y - b.size.x) > 1.0:
-			b.custom_minimum_size.y = b.size.x)
+		if b.size.x > 40.0 and absf(b.custom_minimum_size.y - minf(b.size.x, float(b.get_meta("max_h", 100000.0)))) > 1.0:
+			b.custom_minimum_size.y = minf(b.size.x, float(b.get_meta("max_h", 100000.0))))   # (max_h: a lone tile on a wide row, _build_clean)
 	var nb := UIStates.glass(22.0)   # (the shared kit's glass: one thin cyan edge)
 	for st in ["normal", "hover", "disabled", "focus"]:
 		b.add_theme_stylebox_override(st, nb)
@@ -372,8 +383,8 @@ func _teaser(id: String) -> Button:
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.custom_minimum_size = Vector2(0, 200)
 	b.resized.connect(func() -> void:   # a square, as the open tiles
-		if b.size.x > 40.0 and absf(b.custom_minimum_size.y - b.size.x) > 1.0:
-			b.custom_minimum_size.y = b.size.x)
+		if b.size.x > 40.0 and absf(b.custom_minimum_size.y - minf(b.size.x, float(b.get_meta("max_h", 100000.0)))) > 1.0:
+			b.custom_minimum_size.y = minf(b.size.x, float(b.get_meta("max_h", 100000.0))))   # (max_h: a lone tile on a wide row, _build_clean)
 	var nb := UIKit.box(Color(UIKit.T_BG, 0.72), Color(UIKit.T_BORDER, 0.7), 22.0, 1)
 	for st in ["normal", "hover", "disabled", "focus", "pressed"]:
 		b.add_theme_stylebox_override(st, nb)

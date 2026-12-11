@@ -2362,6 +2362,7 @@ func _page_tips(i: int) -> void:
 		set_meta("hint_above", _hero_panel)
 	elif has_meta("hint_above"):
 		remove_meta("hint_above")
+	set_meta("hint_below", i == 1)   # (fresh review, 11 Dec) on the Base page the tip stands UNDER the building card, never over the base it talks about
 	Hints.show(self, hl)
 
 # every NEW chip of this page (UIKit.pin_new) keeps the page's own drawing order: the kit lifts its chip three
@@ -3792,6 +3793,33 @@ func _paint_hero_clean(id: String, own: bool) -> void:
 	UIKit.sheen_show(_level_btn, lv < cap)   # (R6) ASCEND and MAX stand still: no sweep of light while they wait
 	UIKit.dot(_level_btn, can_ascend)
 	_spare_btn.visible = false   # (the old turn-in button: spare shards are no longer turned in by hand)
+	# (fresh review, 11 Dec) SHORT OF IT: the same look as the Base page's LEVEL UP in that state (dark, pale words, the
+	# price red), not a full gold button with a dark-red number on gold. The button still answers: a press opens the
+	# LEVEL UP sheet, which says what is missing and where to get it (unchanged).
+	var short_look: bool = _level_box != null and _level_box.visible and not DevTools.on and not Heroes.can_level(data, hero, id)
+	_level_short_look(short_look)
+	if short_look:
+		UIKit.sheen_show(_level_btn, false)
+		_level_box.modulate.a = 1.0   # (the dark plate already says "not yet")
+		if int(data.get("coins", 0)) < Heroes.level_price(hero, id):
+			_level_cost.add_theme_color_override("font_color", TabKit.PG_SHORT)
+	elif _level_cost != null and is_instance_valid(_level_cost):
+		_level_cost.add_theme_color_override("font_color", UIKit.GOLD_INK)   # (after _ink: it may have handed back an old red)
+
+# the hero's LEVEL UP dressed as a dark (short) button or given its gold back; it is never disabled (see above)
+func _level_short_look(on: bool) -> void:
+	if _level_btn == null or not is_instance_valid(_level_btn):
+		return
+	if not _level_btn.has_meta("gold_sb"):
+		_level_btn.set_meta("gold_sb", _level_btn.get_theme_stylebox("normal"))
+	var sb: StyleBox = _level_btn.get_theme_stylebox("disabled") if on else (_level_btn.get_meta("gold_sb") as StyleBox)
+	for st in ["normal", "hover", "pressed"]:
+		_level_btn.add_theme_stylebox_override(st, sb)
+	_level_btn.set_meta("short_look", on)
+	UIKit._ink(_level_btn, on)   # (the kit's own pale ink for a dark button; the coin gets its colours back)
+	var gc := _level_btn.get_node_or_null("GoldCorners") as CanvasItem
+	if gc != null:
+		gc.visible = not on
 
 # (R7) WHERE A LOCKED HERO'S SHARDS REALLY COME FROM, in one line, read from the game's own rules (beacons.gd): the
 # Recruit Beacon deals them by chance (his real chance in one open, as the platform shows it), its Marks shop sells

@@ -154,10 +154,24 @@ static func card(title: String, text: String, mood: String = "calm", hold: float
 		pr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		pr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		h.add_child(pr)
-	var x := UIKit.label(ok, 12, UIKit.GOLD if ok != "OK" else UIKit.SOFT)
-	x.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var x := UIKit.label(ok, 12, UIKit.GOLD if ok != "OK" else UIKit.TEXT)
+	x.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	x.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	h.add_child(x)
+	# (fresh review, 11 Dec) the dismiss reads as a button: a small outline (third rank), not plain grey words that were
+	# easy to miss. The whole card is still the one press.
+	var xb := PanelContainer.new()
+	xb.name = "OkPlate"
+	var xs := UIKit.box(Color(0, 0, 0, 0), Color(UIKit.GOLD if ok != "OK" else UIKit.TEXT, 0.55), 10, 1)
+	xs.content_margin_left = 12
+	xs.content_margin_right = 12
+	xs.content_margin_top = 5
+	xs.content_margin_bottom = 5
+	UIKit.flat(xs)
+	xb.add_theme_stylebox_override("panel", xs)
+	xb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	xb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	xb.add_child(x)
+	h.add_child(xb)
 	# slides up, waits, slides away; a tap sends it away at once
 	var close := func():
 		if not is_instance_valid(wrap) or wrap.has_meta("closing"):

@@ -357,6 +357,7 @@ func _initialize() -> void:
 	_check_rv_nightui()   # (the review of nightui; REVIEW-rv_nightui.md)
 	await _check_ectrim()   # (ectrim: the end cards trimmed: a repeat is short, an ordinary win folds its details, quiet dots; REVIEW-ectrim.md)
 	await _check_rv_ectrim()   # (the review of ectrim: the fold under double taps, short phones, Reduce motion; REVIEW-rv_ectrim.md)
+	await _check_fresh()   # (fresh: the looks-only fixes of the fresh-eyes audit of 11 Dec; REVIEW-fresh.md)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -23843,3 +23844,62 @@ func _check_rv_ectrim() -> void:
 	print("rv_ectrim: checked (%d failures)" % [fails - f0])
 
 # ==== END RV_ECTRIM ====
+
+# ==== FRESH (the looks-only fixes of the fresh-eyes audit, 11 Dec; REVIEW-fresh.md) ====
+func _check_fresh() -> void:
+	var f0 := fails
+	var keep := Progress.read()
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	# the walk on a new save's first Home after the win: Home's bar button is lit WITH its word, the dim is one colour,
+	# the words stand beside the hand (not on the stage card), no "New base slot" before the first building
+	var d1: Dictionary = await _v4_hub(_v4_save(2, 2, {"fm": 1, "coins": 0, "crystals": 0, "pilot_xp": 0, "seen_new": ["ability"], "unlocks_h1": 1}), 960)
+	var hub1: Control = d1.hub
+	await create_timer(1.6).timeout
+	var w1 := GuideWalk.on(hub1)
+	_expect(w1 != null and w1.step_id() == "base", "fresh: the walk starts on the base step")
+	if w1 != null:
+		var nb: Control = hub1._nav_btn("NavGear")
+		var nl: Control = hub1._nav_label("NavGear")
+		var lit: Rect2 = hub1.walk_lit_rect(FM.WALK, "base", nb)
+		var hole: Rect2 = w1.get("_hole")
+		_expect(nl != null and lit.size != Vector2.ZERO and lit.end.y >= nl.get_global_rect().end.y - 1.0 and hole.end.y >= nl.get_global_rect().end.y - 1.0 and lit.encloses(nb.get_global_rect()),
+			"fresh 1: the lit Heroes button takes in its word HEROES (lit %s, hole %s, word %s)" % [str(lit), str(hole), str(nl.get_global_rect()) if nl != null else "-"])
+		var plain := true
+		for d in w1.get("_dims"):
+			plain = plain and (d as ColorRect).material == null and (d as ColorRect).has_meta("flat") and (d as ColorRect).color == GuideWalk.DIM
+		_expect(plain, "fresh 3: the four dim panes are one plain colour (no lit 'dim' shader on one of them: the seam over the Base page)")
+		var card: Rect2 = hub1.walk_clear(FM.WALK, "base")
+		var line := w1.get_node_or_null("Line") as Control
+		_expect(card.size != Vector2.ZERO and line != null and line.visible and not line.get_global_rect().intersects(card) and line.get_global_rect().position.y > card.end.y,
+			"fresh 2: 'Your base awaits' stands clear of the stage card, beside the hand (line %s, card %s)" % [str(line.get_global_rect()) if line != null else "-", str(card)])
+		var nxt: Control = hub1.get("_next_slot")
+		_expect(nxt != null and not _texts_of(nxt).contains("Slot 2"), "fresh 9: no 'New base slot: Slot 2' while slot 1 is still empty (%s)" % (_texts_of(nxt) if nxt != null else "-"))
+	await _v4_free(d1)
+	# the hand on a wide bar points at its right part; a narrow control keeps the middle
+	var gw := GuideWalk.new()
+	_expect(is_equal_approx(gw._hand_tip_x(Rect2(16, 700, 448, 60)), 16.0 + 448.0 * 0.76) and is_equal_approx(gw._hand_tip_x(Rect2(100, 700, 70, 70)), 135.0), "fresh 13: the hand points at the FIGHT bar's right part, a small control's middle")
+	gw.free()
+	# the rest, read from the code (each is a look seen in captures_review/fresh_1211/after_*.png)
+	var hints_src: String = (load("res://hints.gd") as GDScript).source_code
+	var gear_src: String = (load("res://gear.gd") as GDScript).source_code
+	var cmd_src: String = (load("res://commander.gd") as GDScript).source_code
+	_expect(hints_src.contains("bool(host.get_meta(\"hint_below\", false))") and gear_src.contains("set_meta(\"hint_below\", i == 1)") and cmd_src.contains("xb.name = \"OkPlate\""),
+		"fresh 5: on the Base page the Commander's tip stands under the building card; its OK is a small outline")
+	_expect(gear_src.contains("_level_short_look(short_look)") and gear_src.contains("func _level_short_look(on: bool)"), "fresh 7: the hero's LEVEL UP short of it looks like the Base page's (dark, red price)")
+	var st_src: String = (load("res://store.gd") as GDScript).source_code
+	_expect(st_src.contains("act.name = \"PodFree_\" + tier") and st_src.contains("func _point_free()"), "fresh 6: the Store points at the ready pod FREE when Home sent him there")
+	var hub_src: String = (load("res://hub.gd") as GDScript).source_code
+	_expect(hub_src.contains("set_meta(\"store_point_free\", true)") and hub_src.contains("# (fresh review, 11 Dec) on a tall screen too"), "fresh 6/8: Home's All pods asks for the pointer; a lone threat chip joins the Enemies row on a tall screen")
+	var bt_src: String = (load("res://base_tab.gd") as GDScript).source_code
+	_expect(BaseTab.FIRST_OVERLAP > 0.0 and bt_src.contains("UIKit.swap_in(_card_slot, 0, 1.0)"), "fresh 10/11: the choice keeps the deck on a short screen; the building's card slides in while it flies")
+	var b_src: String = (load("res://battle.gd") as GDScript).source_code
+	_expect(b_src.contains("plv.name = \"PilotLevel\""), "fresh 12: the end card's PILOT LEVEL wears the pilot-XP wings")
+	var us_src: String = (load("res://ui_states.gd") as GDScript).source_code
+	_expect(us_src.contains("c.draw_arc(corner[0] as Vector2, r - o"), "fresh 15: the gold corner accents follow the button's rounding (no square tabs)")
+	var mcm: Dictionary = (load("res://modes.gd") as GDScript).get_script_constant_map()
+	_expect(float(mcm.get("LONE_TILE_H", 0.0)) > 200.0 and float(mcm.get("LONE_BANNER_H", 0.0)) > 150.0, "fresh 14: a mode tile alone takes the whole row")
+	Progress.write(keep)
+	DevTools.on = dev0
+	print("fresh: checked (%d failures)" % [fails - f0])
+# ==== END FRESH ====

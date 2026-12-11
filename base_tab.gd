@@ -1443,6 +1443,7 @@ var _first: Control = null
 const FIRST_DEAF_MS := 500   # the choice takes no tap for its first half second (a double tap on the pad picks nothing)
 const FIRST_UNDER_GAP := 2.0    # (review 2) the choice stands this far under the deck when there is room
 const FIRST_FLOOR := 10.0       # ... and keeps this much clear at the foot of the page
+const FIRST_OVERLAP := 72.0     # (fresh review) on a short screen it may stand this far up over the deck's empty foot
 
 func first_open() -> bool:
 	return is_instance_valid(_first) and not _first.is_queued_for_deletion() and not _first.has_meta("closing")
@@ -1608,6 +1609,12 @@ func first_build(forced: bool = false, on_back: Callable = Callable()) -> void:
 	var page_h: float = host.size.y if host.size.y > 0.0 else 960.0
 	var col_h: float = head.get_combined_minimum_size().y + 206.0 + 34.0 + 56.0 + 3.0 * 12.0   # (title, cards, small print, BUILD, the gaps; the wrapped small print has no honest minimum before it is laid out)
 	var under_y: float = deck_r.end.y + FIRST_UNDER_GAP
+	# (fresh review, 11 Dec) A SHORT SCREEN (480 x 854) was 14 px short of room, so the deck and the lit pad went and the
+	# choice stood in the middle of a flat dark screen, the building flying to nowhere. The choice may now come up over the
+	# deck's foot (the empty space under the dome) by up to FIRST_OVERLAP px; the pads and the dome stay on show.
+	if under_y + col_h > page_h - FIRST_FLOOR:
+		under_y = maxf(page_h - FIRST_FLOOR - col_h, deck_r.end.y + FIRST_UNDER_GAP - FIRST_OVERLAP)
+	var vis_end: float = under_y - FIRST_UNDER_GAP   # where the deck stops being on show
 	var under := [false]   # the choice stands under the deck (the deck is on show through the dark)
 	if deck_r.size.y > 40.0 and deck_r.position.y >= 0.0 and under_y + col_h <= page_h - FIRST_FLOOR:
 		col.anchor_top = 0.0
@@ -1626,7 +1633,7 @@ func first_build(forced: bool = false, on_back: Callable = Callable()) -> void:
 		var floor_c := Color(ds.bg_color, 1.0)   # (under the deck: the page's own "Your first building" card must not read through the choice; review of fmb: at 0.95 its title still stood as a ghost right behind "Choose your first building")
 		var thin := Color(ds.bg_color, 0.16)
 		var gr := Gradient.new()
-		gr.offsets = PackedFloat32Array([0.0, clampf((deck_r.position.y - 6.0) / page_h, 0.01, 0.9), clampf((deck_r.position.y + 34.0) / page_h, 0.02, 0.92), clampf((deck_r.end.y - 30.0) / page_h, 0.03, 0.94), clampf((deck_r.end.y + 6.0) / page_h, 0.04, 0.96), 1.0])
+		gr.offsets = PackedFloat32Array([0.0, clampf((deck_r.position.y - 6.0) / page_h, 0.01, 0.9), clampf((deck_r.position.y + 34.0) / page_h, 0.02, 0.92), clampf((vis_end - 30.0) / page_h, 0.03, 0.94), clampf((vis_end + 6.0) / page_h, 0.04, 0.96), 1.0])
 		gr.colors = PackedColorArray([dark, dark, thin, thin, floor_c, floor_c])
 		var gt := GradientTexture2D.new()
 		gt.gradient = gr
@@ -1683,6 +1690,19 @@ func first_build(forced: bool = false, on_back: Callable = Callable()) -> void:
 			UIKit.mo().timed(wc, "modulate:a", 0.0, UIKit.MotionT.SHORT, UIKit.MotionT.STANDARD)
 		if not under[0]:
 			get_tree().create_timer(0.22).timeout.connect(close)
+		else:
+			# (fresh review, 11 Dec) WHILE IT FLIES the lower half was an empty dark slab with the folded cards' ghosts in it.
+			# The page under the choice turns to the building's own card at once (the save has it: it is never the old gold
+			# CHOOSE card), the dark lifts, and that card slides up from below as the piece flies; the pad stays bare until
+			# the building lands on it (as a building bought later does, _build_moment).
+			refresh()
+			if is_instance_valid(_deck) and _deck.pods.size() > 0:
+				var keep: Dictionary = _deck.pods[0]
+				_deck.pods[0] = {"open": true, "level": 0, "flash": 0.0, "id": "", "lift": float(keep.get("lift", 1.0)), "dim": float(keep.get("dim", 0.0))}
+				_deck.queue_redraw()
+			UIKit.mo().timed(dim, "modulate:a", 0.0, UIKit.MotionT.MEDIUM, UIKit.MotionT.STANDARD)
+			if is_instance_valid(_card_slot):
+				UIKit.swap_in(_card_slot, 0, 1.0)
 		TabKit.fly(host, Base.pic(id, 1), from_pt, to_pt, 88.0, 44.0, land))
 	if moving:   # THE CARDS RISE OUT OF THE PAD: each grows from the pad's own point to its place, one after the other
 		for c in [dim, head, small, go]:

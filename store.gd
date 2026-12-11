@@ -642,6 +642,62 @@ func _fill(how: String = "tap", dir: int = 0) -> void:
 			UIKit.pulse(again, 0.95)
 	if tab == T_PODS:   # the daily gift's tip
 		call_deferred("_tips")
+		if how == "arrive" and get_tree().root.has_meta("store_point_free"):
+			get_tree().root.remove_meta("store_point_free")
+			get_tree().create_timer(0.35).timeout.connect(_point_free)   # (after the page's own arrival)
+
+# (fresh review, 11 Dec) HOME SENT HIM HERE FOR HIS FREE POD (the pods sheet's "All pods"): the ready pod's FREE is
+# pointed at once, a soft gold ring that breathes three times and goes (about 2.4 s), scrolled into view on a short
+# screen. Looks only: nothing is opened for him. Under Reduce motion the ring simply stands, then fades.
+const POINT_FREE_S := 2.4
+func _point_free() -> void:
+	if not is_inside_tree() or _page == null or not is_instance_valid(_page):
+		return
+	var btn: Control = null
+	for n in _page.find_children("PodFree_*", "Button", true, false):
+		if (n as Control).is_visible_in_tree():
+			btn = n as Control
+			break
+	if btn == null:
+		return
+	var p := btn.get_parent()
+	while p != null and not (p is ScrollContainer):
+		p = p.get_parent()
+	if p is ScrollContainer:
+		(p as ScrollContainer).ensure_control_visible(btn)
+	var ring := Control.new()
+	ring.name = "PointFree"
+	ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ring.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var sb := UIKit.box(Color(0, 0, 0, 0), Color(UIKit.GOLD, 0.95), 18, 3)
+	UIKit.flat(sb)
+	var born := Time.get_ticks_msec()
+	var still: bool = UIKit.mo() == null or UIKit.mo().still()
+	ring.draw.connect(func() -> void:
+		var t := float(Time.get_ticks_msec() - born) / 1000.0
+		var g: float = 0.0 if still else 0.5 - 0.5 * cos(t * TAU / 0.8)
+		sb.border_color = Color(UIKit.GOLD, 0.55 + 0.45 * g)
+		ring.draw_style_box(sb, Rect2(Vector2.ZERO, ring.size).grow(3.0 + 3.0 * g)))
+	btn.add_child(ring)
+	if not still:   # the breath: the ring redrawn a few times a second while it stands
+		var tick := Timer.new()
+		tick.wait_time = 0.04
+		tick.autostart = true
+		tick.timeout.connect(ring.queue_redraw)
+		ring.add_child(tick)
+	var wr: WeakRef = weakref(ring)
+	get_tree().create_timer(POINT_FREE_S).timeout.connect(func() -> void:
+		var r0 := wr.get_ref() as Control
+		if r0 == null:
+			return
+		if UIKit.mo() == null:
+			r0.queue_free()
+			return
+		UIKit.mo().timed(r0, "modulate:a", 0.0, UIKit.MotionT.SHORT, UIKit.MotionT.STANDARD)
+		r0.get_tree().create_timer(UIKit.MotionT.SHORT + 0.05).timeout.connect(func() -> void:
+			var r1 := wr.get_ref() as Control
+			if r1 != null:
+				r1.queue_free()))
 
 # the frame around the tab pages: the wallet (its numbers ROLL to a new total on a VALUE spring, phase 2: a second buy
 # mid-roll keeps rolling, never restarts) and the tabs' red dots
@@ -2399,6 +2455,7 @@ func _chest_card(tier: String, mats: Dictionary) -> Button:
 	if left_s == 0:
 		how = "free"
 		act = Button.new()
+		act.name = "PodFree_" + tier   # (fresh review: the Store points at it when Home sent him here for his free pod, _point_free)
 		act.text = "FREE"
 		act.add_theme_font_override("font", UIKit.title_font())
 		act.add_theme_font_size_override("font_size", 17)

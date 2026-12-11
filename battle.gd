@@ -7983,7 +7983,13 @@ func _show_end(won: bool) -> void:
 		if rcv != null:
 			v.add_child(rcv)
 	if _level_after > _level_before:   # (+30 Fuel with it once Fuel is in use: Energy.LEVEL_FUEL, _end_run)
-		v.add_child(EndCard.role(UIKit.label("PILOT LEVEL %d!" % _level_after + ("   +%d %s" % [_fuel_got, Energy.WORD.to_upper()] if _fuel_got > 0 else ""), 15, Color(0.85, 0.75, 1.0), HORIZONTAL_ALIGNMENT_CENTER), "prizes"))
+		# (fresh review, 11 Dec) the pilot-XP wings in front (the picture of the XP tile above it): this is the ACCOUNT'S
+		# level, not the fight's "LV 5" in the HUD over the card
+		var plv := UIKit.iconed(UIKit.ic("q_xp"), "PILOT LEVEL %d!" % _level_after + ("   +%d %s" % [_fuel_got, Energy.WORD.to_upper()] if _fuel_got > 0 else ""), 15, Color(0.85, 0.75, 1.0), 22.0)
+		plv.name = "PilotLevel"
+		plv.alignment = BoxContainer.ALIGNMENT_CENTER
+		plv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(EndCard.role(plv, "prizes"))
 	for ld in ec_ladders:   # the mode's own ladder, moving (the Mission's steps, the planet's stages, the bar to the next prize ...)
 		v.add_child(EndCard.role(ld, "ladder"))
 	var loss_fix := {}   # (a lost campaign stage: ONE recommendation from what lost it, LossAdvice; its line, and the gold button below)

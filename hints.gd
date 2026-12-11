@@ -119,7 +119,7 @@ static func show(host: Control, ids: Array, top: float = -1.0, lift: float = 0.0
 			if h == null or not h.is_inside_tree() or c.has_meta("closing") or h.get_meta("hint_card", null) != c:
 				c.free()   # (gone before it showed: a page change, Back, or the page itself)
 				return
-			_enter(h, c, _lift_above(h)))
+			_enter(h, c, _lift_above(h, c)))
 		return id
 	_enter(host, card, lift)
 	return id
@@ -156,11 +156,19 @@ static func _info_card(host: Control) -> Control:
 
 # how far to raise a hint card so it sits just above the page's info card and never covers its gold button (0 = no
 # info card: the card keeps its place at the foot). The card stays below the top fifth of the page.
-static func _lift_above(host: Control) -> float:
+static func _lift_above(host: Control, card: Control = null) -> float:
 	var above := _info_card(host)
 	if above == null:
 		return 0.0
 	var hr := host.get_global_rect()
+	if bool(host.get_meta("hint_below", false)) and card != null:
+		# (fresh review, 11 Dec) UNDER THE INFO CARD on a page whose picture is above it (Heroes > Base: over the base the
+		# tip covered pad 1's ring, the Armory's "Lv.1" and the dome it talks about). It keeps its place at the foot, and
+		# steps down (at most to 4 px from the foot) only as far as the info card's bottom needs.
+		var ch: float = card.offset_bottom - card.offset_top
+		var top_at_foot: float = hr.end.y + card.offset_top   # (offset_top is negative: from the page's foot)
+		var need: float = above.get_global_rect().end.y + 6.0 - top_at_foot
+		return -clampf(need, 0.0, maxf(-card.offset_bottom - 4.0, 0.0)) if ch > 0.0 else 0.0
 	var gap: float = hr.end.y - above.get_global_rect().position.y   # from the page's foot up to the card's top
 	return clampf(gap + 6.0 - 14.0, 0.0, maxf(hr.size.y * 0.8 - 100.0, 0.0))
 

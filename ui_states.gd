@@ -465,6 +465,7 @@ static func glass_panel(radius: float = 18.0, edge: Color = EDGE) -> PanelContai
 
 # SMALL GOLD CORNER ACCENTS: only on a page's ONE main action (LEVEL UP, UPGRADE, CRAFT)
 const CORNER_L := 9.0
+const CORNER_R := 16.0   # the gold button's own corner radius (UIKit.gold_button)
 static func gold_corners(b: Control) -> void:
 	if b.get_node_or_null("GoldCorners") != null:
 		return
@@ -479,12 +480,12 @@ static func gold_corners(b: Control) -> void:
 		var s := c.size
 		var g := Color(UIKit.T_GOLD.lerp(UIKit.T_TEXT, 0.45), 0.95)   # (tokens: gold lifted toward the primary text)
 		var o := 3.0
-		var l := CORNER_L
-		for corner in [[Vector2(o, o), 1, 1], [Vector2(s.x - o, o), -1, 1], [Vector2(o, s.y - o), 1, -1], [Vector2(s.x - o, s.y - o), -1, -1]]:
-			var at: Vector2 = corner[0]
-			var dx: float = float(corner[1])
-			var dy: float = float(corner[2])
-			c.draw_polyline(PackedVector2Array([at + Vector2(0, dy * l), at, at + Vector2(dx * l, 0)]), g, 2.0, true))
+		# (fresh review, 11 Dec) the accents FOLLOW THE BUTTON'S ROUNDED CORNERS: square brackets 3 px in stood outside the
+		# 16 px rounding, over the dark behind the button, and read at phone size as torn or folded corner tabs. Each is
+		# now the corner's own curve, just inside the gold edge.
+		var r := minf(CORNER_R, minf(s.x, s.y) * 0.5)
+		for corner in [[Vector2(r, r), PI], [Vector2(s.x - r, r), PI * 1.5], [Vector2(s.x - r, s.y - r), 0.0], [Vector2(r, s.y - r), PI * 0.5]]:
+			c.draw_arc(corner[0] as Vector2, r - o, float(corner[1]) + 0.12, float(corner[1]) + PI * 0.5 - 0.12, 10, g, 2.0, true))
 	b.add_child(c)
 	if b is BaseButton:
 		(b as BaseButton).draw.connect(c.queue_redraw)

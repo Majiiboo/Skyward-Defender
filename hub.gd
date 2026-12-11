@@ -2251,6 +2251,10 @@ func _paint_goal(s: Dictionary) -> void:
 		# (first-hour review 7 Dec, finding 16: two lines pointing forward) the goal pill is already a stage line: no Next
 		if not nu.is_empty() and _goal_btn.visible and _goal.has("stage") and Array(_goal.get("go", [])).is_empty():
 			nu = {}
+		# (fresh review, 11 Dec) no word of slot 2 while slot 1 is still empty: "New base slot: Slot 2" stood beside the
+		# walk's "Your base awaits" and "Choose your first building". Once a building stands the line comes back as before.
+		if not nu.is_empty() and String(nu.get("id", "")).begins_with("slot_") and not FM.owns_any(s):
+			nu = {}
 		if not nu.is_empty() and String(nu.when).begins_with("after stage") and stage == int(nu.stage) and mode != "Elite":   # (Rudy's 7 Dec note 6: Home shows the very stage that opens it; a replay or Elite keeps "after stage N")
 			nu["when"] = "beat this stage"
 		var key := "" if nu.is_empty() else "%s|%s" % [String(nu.get("name", "")), String(nu.get("when", ""))]
@@ -2343,8 +2347,12 @@ func _place_twists() -> void:
 	if _twist_box == null or _face_row == null or _stage_block == null:
 		return
 	var inline := false
-	if _short and _twist_box.visible:
-		var room := _face_row.size.x if _face_row.size.x > 0.0 else 420.0
+	# (fresh review, 11 Dec) on a tall screen too: a lone threat chip ("Swarm", no icon) on a line of its own under the
+	# Enemies row read like stray text (through the Supply Pod moment's dim, like a caption under the Commander). On the
+	# Enemies row it reads as what it is, a property of the enemies. Chips that do not fit keep their own row, as before.
+	if _twist_box.visible:
+		# (the row has no honest width before Home is laid out: 32 px on the first paint; then the card's inner width is used)
+		var room := _face_row.size.x if _face_row.size.x > 120.0 else maxf((size.x if size.x > 0.0 else 480.0) - 64.0, 280.0)
 		var need := _intel_btn.get_combined_minimum_size().x + 8.0 + 8.0
 		if _el_btn != null and _el_btn.visible:
 			need += _el_btn.get_combined_minimum_size().x + 8.0
@@ -3339,6 +3347,7 @@ func _chest_popup() -> void:
 		rows.append([HomeProp.pic_crop(t2, UIKit.ic("chest2_%s_closed" % t2, String(c.icon))), String(c.name), when])   # (cut to the painted pod, so it sits centred: 2026-12-03)
 	var to_store := func():
 		get_tree().root.set_meta("store_tab", 0)
+		get_tree().root.set_meta("store_point_free", true)   # (fresh review) the Store points at a ready pod FREE as it arrives (store.gd _point_free)
 		UIKit.to_tab(self, "NavStore")
 	var best := pod_main(sv, mats)
 	if not best.is_empty():
@@ -3892,6 +3901,22 @@ func walk_target(_id: String, step: String) -> Variant:
 			return _walk_play() if _current_view == null else null
 	return null
 
+# (fresh review, 11 Dec) the rect to light for a control walk_target named (Rect2() = the control's own). A bottom-bar
+# button is lit WITH its word under it: the ring ran through "HEROES" (later "BATTLE"), cutting the word in half.
+func walk_lit_rect(_id: String, _step: String, ctl: Control) -> Rect2:
+	for tab in ["NavGear", "NavBattle", "NavStore", "NavModes", "NavQuests"]:
+		var b := _nav_btn(tab) if has_node("NavBar/NavVBox/NavRow") else null
+		if b == null or b != ctl:
+			continue
+		var r := b.get_global_rect()
+		var l := _nav_label(tab)
+		if l != null and is_instance_valid(l) and l.is_visible_in_tree():
+			var lr := l.get_global_rect()
+			# the word's line, as wide as the button (the label's own box may be the whole slot)
+			r = r.merge(Rect2(r.position.x, lr.position.y, r.size.x, lr.size.y))
+		return r.grow_individual(3.0, 0.0, 3.0, 2.0)
+	return Rect2()
+
 # a building stands (asked of the save at most three times a second; once true it stays true)
 var _walk_built := false
 var _walk_built_ms := -100000
@@ -3941,7 +3966,9 @@ func walk_line(_id: String, step: String) -> String:
 
 # what the step's words must not lie across (review 2): on the last step, Home's stage card (its Enemies row was under them)
 func walk_clear(_id: String, step: String) -> Rect2:
-	if step == "fight" and _mission != null and is_instance_valid(_mission) and _mission.is_visible_in_tree():
+	# (fresh review, 11 Dec) also while the bar's buttons are lit on Home ("Your base awaits" sat on the card's
+	# "Choose your first building" chip at 480 x 854)
+	if step in ["fight", "base", "pad", "home"] and _mission != null and is_instance_valid(_mission) and _mission.is_visible_in_tree():
 		return _mission.get_global_rect()
 	return Rect2()
 

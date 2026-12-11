@@ -21,7 +21,8 @@ extends Control
 #                            null (nothing to light now: a page is still sliding in, or the step is its own screen)
 #   walk_done(id, step)   -> bool: the thing this step asks for has been done
 # and may have: walk_shown(id, step) (the step has just come up), walk_ended(id, skipped), walk_line(id, step) (other
-# words while only the way to the step is lit) and walk_clear(id, step) -> Rect2 (what the words must not lie across).
+# words while only the way to the step is lit), walk_clear(id, step) -> Rect2 (what the words must not lie across) and
+# walk_lit_rect(id, step, control) -> Rect2 (the screen rect to light for that control; Rect2() = its own box).
 # The target is always "what to tap NEXT to get this step done", so a walk closed half-way picks up from Home again.
 # BUILT SO FAR: "base1" (the first building, 10.a / 10.b). To come, one at a time (10.c): the first hero level-up, the
 # first weapon upgrade, the first evolution, the Drone, the Forge, Recruit. A new walk = a row in WALKS + the two
@@ -51,6 +52,8 @@ const DIM := Color(0.01, 0.02, 0.05, 0.76)   # (review 2: 0.66 left Home's gold 
 const HOLE_PAD := 6.0
 const HAND_H := 64.0
 const HAND_LIGHT := Color(1.5, 1.5, 1.55)   # (review 2) her dark glove drawn half again as bright (light only): it was lost on the dimmed page
+const RING_R := 16.0   # the gold ring's corners; the hole's own corners outside them are dimmed too (fresh review: square dim corners showed outside the round ring)
+const WIDE_HOLE := 300.0   # (fresh review) a lit control this wide (Home's FIGHT bar): the hand points at its right part, off the stage card's chip over its middle
 const POLL := 0.12
 const LOST_S := 2.5   # a step whose control cannot be found this long lets the screen go (never a dead screen)
 
@@ -145,11 +148,15 @@ func _ready() -> void:
 		d.color = DIM
 		d.mouse_filter = Control.MOUSE_FILTER_STOP   # asleep to the finger: only the lit control and SKIP answer
 		d.visible = false
+		# (fresh review, 11 Dec) the four panes are ONE dim: the kit's surface hook gave the pane that once covered the
+		# whole screen (the lead) its lit "dim" shader, so the pane over the hole was lighter than the three beside and
+		# under it (a hard seam across the Base page at the top of the lit pad). Every pane stays the plain colour.
+		UIKit.flat(d)
 		add_child(d)
 		_dims.append(d)
 	_ring = StyleBoxFlat.new()
 	_ring.draw_center = false
-	_ring.set_corner_radius_all(16)
+	_ring.set_corner_radius_all(int(RING_R))
 	_ring.set_border_width_all(3)
 	_ring.anti_aliasing = true
 	for p in ["res://icons/tutorial_pointer.png", "res://icons/tutorial_hand.png"]:   # Luna's pointer, else her hand
@@ -318,6 +325,10 @@ func _process(delta: float) -> void:
 		var tg = host.call("walk_target", walk, step_id())
 		if tg is Control and is_instance_valid(tg) and (tg as Control).is_visible_in_tree():
 			hole = (tg as Control).get_global_rect()
+			if host.has_method("walk_lit_rect"):   # (fresh review) the host may light more than the control's own box (a bar button with its word)
+				var lr = host.call("walk_lit_rect", walk, step_id(), tg)
+				if lr is Rect2 and (lr as Rect2).size != Vector2.ZERO:
+					hole = lr
 		elif tg is Rect2:
 			hole = tg
 		if hole.size != Vector2.ZERO:
@@ -371,6 +382,18 @@ func _lay(hole: Rect2, dim_on: bool) -> void:
 		if y + ls.y > h - 8.0 or (hand_above and hole.get_center().y > h * 0.5):   # low on the screen, or no room under it: over the hand (the bar under it stays clear)
 			y = hole.position.y - (hand_room if hand_above else 0.0) - ls.y - 12.0
 		var lpos := Vector2(clampf(hole.get_center().x - ls.x * 0.5, 10.0, maxf(w - ls.x - 10.0, 10.0)), maxf(y, 8.0))
+		# (fresh review, 11 Dec) A SMALL CONTROL LOW ON THE SCREEN (a bottom-bar button): the words stand BESIDE the hand,
+		# level with it, so they sit next to what they describe. Over the hand they stood on the stage card's lowest chip
+		# ("Choose your first building"), far from the lit Heroes button with the FIGHT bar between them.
+		if hand_above and _hand != null and hole.get_center().y > h * 0.5 and hole.size.x < WIDE_HOLE:
+			var hsz := _hand_size()
+			var hl := _hand_tip_x(hole) - hsz.x * _tip.x
+			var hy := hole.position.y + minf(12.0, hole.size.y * 0.3) - hsz.y * 0.5 - 6.0   # the hand's middle (at rest)
+			var sx := hl + hsz.x + 10.0
+			if sx + ls.x > w - 10.0:
+				sx = hl - 10.0 - ls.x
+			if sx >= 10.0:
+				lpos = Vector2(sx, maxf(hy - ls.y * 0.5, 8.0))
 		# (review 2) a host may name a rect the words must stand clear of (walk_clear): the last line, "Your base fights
 		# with you", lay across Home's stage card, on its Enemies row: two things in one place. It stands over the card.
 		if host != null and is_instance_valid(host) and host.has_method("walk_clear"):
@@ -388,6 +411,10 @@ func _draw() -> void:
 		return
 	var u := fposmod(_t, 1.7) / 1.7
 	var glow: float = 0.5 + 0.5 * cos(u * TAU)
+	for d in _dims:
+		if (d as Control).visible:
+			_draw_hole_corners()
+			break
 	_ring.border_color = Color(1.0, 0.86, 0.35, 0.55 + 0.45 * (1.0 - glow))
 	draw_style_box(_ring, _hole.grow(2.0 + 2.0 * (1.0 - glow)))
 	if _hand == null:
@@ -399,21 +426,50 @@ func _draw() -> void:
 		lift = 0.0
 	elif u < 0.75:
 		lift = _smooth((u - 0.42) / 0.33)
-	var sz := Vector2(HAND_H * float(_hand.get_width()) / float(_hand.get_height()), HAND_H)
+	var sz := _hand_size()
 	var above := _hole.position.y >= HAND_H + 50.0
 	var inset := minf(12.0, _hole.size.y * 0.3)
 	var off := 12.0 * lift
+	var tx := _hand_tip_x(_hole)
 	# a soft light behind the hand, so Luna's dark glove reads on the dimmed page (light only)
-	var hc := Vector2(_hole.get_center().x + sz.x * (0.5 - _tip.x), (_hole.position.y + inset - sz.y * 0.5 - off) if above else (_hole.end.y - inset + sz.y * 0.5 + off))
+	var hc := Vector2(tx + sz.x * (0.5 - _tip.x), (_hole.position.y + inset - sz.y * 0.5 - off) if above else (_hole.end.y - inset + sz.y * 0.5 + off))
 	Backdrop.soft_glow(self, hc, sz.y * 0.95, Color(1.0, 0.9, 0.62, 0.3))
 	if above:   # the hand over the control, its tip just inside the top edge
-		var tp := Vector2(_hole.get_center().x, _hole.position.y + inset)
+		var tp := Vector2(tx, _hole.position.y + inset)
 		draw_texture_rect(_hand, Rect2(Vector2(tp.x - sz.x * _tip.x, tp.y - sz.y * _tip.y - off), sz), false, HAND_LIGHT)
 	else:       # no room over it: from under, the picture flipped
-		var tp2 := Vector2(_hole.get_center().x, _hole.end.y - inset)
+		var tp2 := Vector2(tx, _hole.end.y - inset)
 		draw_set_transform(Vector2(tp2.x - sz.x * _tip.x, tp2.y + sz.y * _tip.y + off), 0.0, Vector2(1, -1))
 		draw_texture_rect(_hand, Rect2(Vector2.ZERO, sz), false, HAND_LIGHT)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+func _hand_size() -> Vector2:
+	if _hand == null:
+		return Vector2(HAND_H * 0.6, HAND_H)
+	return Vector2(HAND_H * float(_hand.get_width()) / float(_hand.get_height()), HAND_H)
+
+# where the hand's tip points along the lit control: its middle, or on a wide bar (FIGHT) its right part (fresh review:
+# from the middle the hand and its glow came down over the stage card's chip above the bar)
+func _hand_tip_x(hole: Rect2) -> float:
+	return hole.position.x + hole.size.x * 0.76 if hole.size.x >= WIDE_HOLE else hole.get_center().x
+
+# the hole's four corners outside the ring's rounding, in the dim's own colour (fresh review: the panes are square, the
+# ring is round, and the square corners of the dim showed outside it; most noticeable on the bottom-bar buttons)
+func _draw_hole_corners() -> void:
+	var r := minf(RING_R - 2.0, minf(_hole.size.x, _hole.size.y) * 0.5)
+	if r < 2.0:
+		return
+	var n := 8
+	for k in 4:
+		var sx := 1.0 if k == 0 or k == 2 else -1.0   # +1: a left corner
+		var sy := 1.0 if k < 2 else -1.0             # +1: a top corner
+		var corner := Vector2(_hole.position.x if sx > 0.0 else _hole.end.x, _hole.position.y if sy > 0.0 else _hole.end.y)
+		var c := corner + Vector2(sx * r, sy * r)
+		var pts := PackedVector2Array([corner])
+		for i in n + 1:
+			var a := PI * 0.5 * float(i) / float(n)
+			pts.append(c - Vector2(sx * r * cos(a), sy * r * sin(a)))
+		draw_colored_polygon(pts, DIM)
 
 static func _smooth(x: float) -> float:
 	var c := clampf(x, 0.0, 1.0)
