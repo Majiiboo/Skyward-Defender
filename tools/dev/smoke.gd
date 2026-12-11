@@ -22074,7 +22074,7 @@ func _check_q_aim() -> void:
 	_expect(String(a2.get("rook", "")) == "railstorm" and a2.size() == 1 and not a3.has("rook"), "q_aim: marking another evolution moves the aim (one a hero), marking the same one again clears it")
 	_expect(Cards.aim_put({}, "rook", "sig_frost").is_empty() and Cards.aim_of({"evo_aim": {"rook": "sig_frost"}}, "rook") == "" and Cards.aim_of({"evo_aim": {"rook": "burst_fire"}}, "rook") == "" and Cards.aim_ok("sig_rook", "rook"), "q_aim: another hero's signature or a plain card cannot be the aim")
 	# 2. the weight: x AIM_W on the recipe's two cards while the recipe needs them, nothing else moves, EVO_MAIN_W kept
-	_expect(is_equal_approx(Cards.AIM_W, 1.6), "q_aim: the aim weight is x1.6 (%.2f)" % Cards.AIM_W)
+	_expect(is_equal_approx(Cards.AIM_W, 1.3), "q_aim: the aim weight is x1.3 (%.2f)" % Cards.AIM_W)
 	var main := String(Cards.FUSIONS.storm_volley.parts[0])
 	var part := String(Cards.FUSIONS.storm_volley.parts[1])
 	var ok_w := true

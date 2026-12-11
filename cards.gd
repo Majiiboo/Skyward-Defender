@@ -539,7 +539,7 @@ static var EVO_PARTNER_W := 4.0
 # only counts while the card is still NEEDED for the recipe (the main card under its evolution level, the partner
 # not yet taken) and the evolution is one this hero can be offered now (within_reach) and has not taken.
 # Save "evo_aim": {<hero id>: <evolution id>}.
-static var AIM_W := 1.6           # how much more often the aimed recipe's two cards come up (simulator: SIM_AIM_W)
+static var AIM_W := 1.3           # how much more often the aimed recipe's two cards come up (simulator: SIM_AIM_W)
 const AIM_KEY := "evo_aim"
 static var AIM_TEST := ""         # the simulator's aim (SIM_AIM; "sig" = the hero's own signature): read instead of the save when set
 
