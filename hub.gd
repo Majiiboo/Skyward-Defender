@@ -3830,10 +3830,15 @@ func _walk_start(first: bool = false) -> void:
 var _fm_force_t := 0.0
 func _fm_force_tick(delta: float) -> void:
 	var root := get_tree().root
-	_fm_force_t += delta
+	# (review of fmb) the 8 s are seconds of NOTHING: not the time the Heroes page takes to be read from disk on a slow
+	# phone (a tap in Home's first seconds; _transitioning), nor a pod opening or a pop-up the bar tap waits behind
+	# (_nav_queued). Counted through those, the page arrived after the meta had gone: the Base page with no cards up.
+	var waiting: bool = _transitioning or not _nav_queued.is_empty()
+	if not waiting:
+		_fm_force_t += delta
 	var g := _walk_gear()
 	var drop: bool = _fm_force_t > 8.0
-	if not drop and not _transitioning and _current_view != null and g == null:
+	if not drop and not waiting and _current_view != null and g == null:
 		drop = true   # (another page is on show: he chose to go there)
 	if not drop and g != null and not _transitioning and int(g.call("walk_page")) == 1:
 		var bt = g.get("_base_tab")
@@ -3945,6 +3950,10 @@ func walk_shown(_id: String, step: String) -> void:
 		get_tree().root.set_meta("gear_page", 1)
 
 func walk_ended(_id: String, _skipped: bool) -> void:
+	# (review of fmb) SKIP pressed in the blink after BUILD: the building stands (the save is asked now, not the 0.3 s
+	# memory of _walk_has_building), so the step the engine has just written down as owed is settled at once
+	if _skipped and FM.owns_any(Progress.read()):
+		GuideWalk.settle(FM.WALK)
 	if get_tree().root.has_meta("gear_page") and _current_view == null:
 		get_tree().root.remove_meta("gear_page")   # (the Heroes button opens where it always does again)
 # ==== END THE WALK ====

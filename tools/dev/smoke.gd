@@ -320,6 +320,7 @@ func _initialize() -> void:
 	await _check_rv_fm1()   # (review 1 of it, REVIEW-rv_fm1.md)
 	await _check_rv_fm2()   # (review 2 of it: a new player's eyes, REVIEW-rv_fm2.md)
 	await _check_fmb()   # (decision 10.l: every new player ends up with a first building; REVIEW-fmb.md)
+	await _check_rv_fmb()   # (the review of it, REVIEW-rv_fmb.md)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -20438,3 +20439,138 @@ func _check_fmb() -> void:
 	DevTools.on = dev0
 	print("fmb: checked (%d failures)" % [fails - f0])
 # ==== END FMB ====
+
+# ==== RV_FMB: the review of fmb (decision 10.l; REVIEW-rv_fmb.md) ====
+# What the review changed or wanted held down:
+#   1. SKIP pressed in the blink after BUILD (the engine asks its host 8 times a second) no longer leaves "still owed"
+#      in the save of a player whose building stands; a must step that is NOT done is still owed.
+#   2. The forced way's 8 s are seconds of nothing: they do not run while the Heroes page is being read from disk or a
+#      bar tap waits behind a pod opening (the page then arrived with no cards up).
+#   3. Under the base the choice's dark is solid: the page's own "Your first building" title no longer reads as a ghost
+#      behind "Choose your first building".
+#   4. A save of an OLD BUILD (no "fm" mark at all) with stage 1 won and no building is marked older and never led.
+func _check_rv_fmb() -> void:
+	var f0 := fails
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	var keep := Progress.read()
+	var root := get_root()
+	# ---- 1. the engine on a host of its own: a must step done a blink ago is not owed; one not done is
+	var hs := GDScript.new()
+	hs.source_code = "extends Control\nvar done: Dictionary = {}\nfunc walk_done(_w: String, s: String) -> bool:\n\treturn bool(done.get(s, false))\nfunc walk_target(_w: String, _s: String) -> Variant:\n\treturn Rect2(40, 40, 60, 60)\n"
+	_expect(hs.reload() == OK, "rv_fmb: the test host builds")
+	for built in [true, false]:
+		Progress.write({"fm": 1, "stage_unlocked": 2})
+		var host := Control.new()
+		host.set_script(hs)
+		host.size = Vector2(480, 960)
+		root.add_child(host)
+		host.set("done", {"base": true, "pad": true})
+		var w := GuideWalk.begin(host, FM.WALK)
+		_expect(w != null and w.step_id() == "pick", "rv_fmb: the test walk stands at the choice")
+		if w != null:
+			if built:
+				host.set("done", {"base": true, "pad": true, "pick": true})   # (BUILD, this very frame: the engine has not asked yet)
+			w.skip()
+			var got := GuideWalk.step_at(Progress.read(), FM.WALK)
+			if built:
+				_expect(got == GuideWalk.DONE and GuideWalk.owed(Progress.read(), FM.WALK) == "", "rv_fmb: SKIP in the blink after BUILD: the walk is simply over, nothing is owed (walks %d)" % got)
+			else:
+				_expect(got == GuideWalk.OWED + 2 and GuideWalk.owed(Progress.read(), FM.WALK) == "pick", "rv_fmb: SKIP with the choice not made: it is owed (walks %d)" % got)
+		host.queue_free()
+		await process_frame
+	# SKIP after the must step (the "Back to Home" step): nothing owed
+	Progress.write({"fm": 1, "stage_unlocked": 2})
+	var host3 := Control.new()
+	host3.set_script(hs)
+	root.add_child(host3)
+	host3.set("done", {"base": true, "pad": true, "pick": true})
+	var w3 := GuideWalk.begin(host3, FM.WALK)
+	if w3 != null:
+		w3.skip()
+	_expect(w3 != null and GuideWalk.step_at(Progress.read(), FM.WALK) == GuideWalk.DONE, "rv_fmb: SKIP past the must step ends the walk with nothing owed")
+	host3.queue_free()
+	await process_frame
+	# ---- 4. a save of an old build: no mark at all, stage 1 won, no building
+	var oldb := {"stage_unlocked": 2, "selected_stage": 2}
+	_expect(not FM.is_new(oldb) and not FM.must_build(oldb) and not FM.walk_due(oldb) and FM.sleep_of(oldb) == 0.0, "rv_fmb: an old build's save (no mark, stage 1 won, no building) is not new: no walk, no gate, no dark base")
+	_expect(FM.touch(oldb) and int(oldb.fm) == 0 and not FM.must_build(oldb), "rv_fmb: ... and its first meeting with this build marks it older for good")
+	var sk5 := {"fm": 1, "stage_unlocked": 5, "walks": {FM.WALK: GuideWalk.OWED + 2}}
+	_expect(FM.must_build(sk5) and not FM.walk_due(sk5), "rv_fmb: a skipped new save still must build, and its Home is not dimmed again (no walk due)")
+	# ---- 2. the forced way waits for the page: Home on a must-build save
+	if root.has_meta(FM.FORCE):
+		root.remove_meta(FM.FORCE)
+	Progress.write(_v4_save(2, 2, {"fm": 1, "coins": 0, "crystals": 0, "pilot_xp": 0, "seen_new": ["ability", "pods"], "unlocks_h1": 1, "walks": {FM.WALK: GuideWalk.OWED + 2}}))
+	var vp := SubViewport.new()
+	vp.size = Vector2i(480, 960)
+	vp.disable_3d = true
+	root.add_child(vp)
+	var hub: Control = (load("res://hub.tscn") as PackedScene).instantiate()
+	vp.add_child(hub)
+	_expect(GuideWalk.on(hub) == null, "rv_fmb: after SKIP Home has no dim on its first frame (no walk is due)")
+	for i in 3:
+		await process_frame
+	root.set_meta(FM.FORCE, true)
+	hub.set("_transitioning", true)   # (the Heroes page is being read from disk)
+	hub.call("_fm_force_tick", 30.0)
+	_expect(root.has_meta(FM.FORCE), "rv_fmb: the forced way does not give up while the page is still on its way (30 s of loading)")
+	hub.set("_transitioning", false)
+	hub.set("_nav_queued", ["NavGear", "res://gear.tscn"])   # (the bar tap waits behind a pod opening)
+	hub.call("_fm_force_tick", 30.0)
+	_expect(root.has_meta(FM.FORCE), "rv_fmb: ... nor while the bar tap waits its turn")
+	hub.set("_nav_queued", [])
+	hub.call("_fm_force_tick", 4.0)
+	_expect(root.has_meta(FM.FORCE), "rv_fmb: ... 4 s of nothing: still on")
+	hub.call("_fm_force_tick", 4.5)
+	_expect(not root.has_meta(FM.FORCE), "rv_fmb: ... 8 s of nothing on Home: it is let go (FIGHT asks again)")
+	# ---- every tap that wants a fight, several at once: no fight, one choice
+	_expect(not Energy.try_play(hub, false, 2) and not Energy.try_play(hub, false, 2) and not Energy.try_play(hub, true, 1), "rv_fmb: FIGHT asked three times at once starts no fight")
+	await create_timer(2.4).timeout
+	var gv: Control = hub.get("_current_view")
+	var bt: BaseTab = gv.get("_base_tab") if gv != null and gv.has_method("walk_page") else null
+	_expect(bt != null and bt.first_open(), "rv_fmb: ... and the choice of three is up")
+	var layers := 0
+	for n in get_nodes_in_group("kit_modal"):
+		if String(n.name).contains("FirstBuild") and not n.is_queued_for_deletion():
+			layers += 1
+	_expect(layers == 1, "rv_fmb: ... one choice, not two (%d)" % layers)
+	if bt != null and bt.first_open():
+		var fl: Control = bt.get("_first")
+		# 3. the dark under the base is solid
+		var veil := fl.find_child("Veil", true, false) as TextureRect
+		if veil != null and veil.texture is GradientTexture2D:
+			var cols: PackedColorArray = (veil.texture as GradientTexture2D).gradient.colors
+			_expect(cols.size() > 0 and cols[cols.size() - 1].a >= 0.999, "rv_fmb: under the base the choice's dark is solid (the page's own title does not read through it)")
+		# the forced choice: a second BUILD builds nothing more, and Back while the building flies goes nowhere
+		await create_timer(float(BaseTab.FIRST_DEAF_MS) / 1000.0 + 0.2).timeout
+		(fl.find_child("First_shield_gen", true, false) as Button).pressed.emit()
+		var go := fl.find_child("FirstBuildGo", true, false) as Button
+		go.pressed.emit()
+		if is_instance_valid(go):
+			go.pressed.emit()
+		var s2 := Progress.read()
+		_expect(Dictionary(Base.read(s2).levels).size() == 1 and String(Base.read(s2).slots[0]) == "shield_gen" and int(s2.get("coins", -1)) == 0 and String(s2.get("fm_pick", "")) == "shield_gen",
+			"rv_fmb: BUILD pressed twice builds one Shield Generator, free")
+		if is_instance_valid(fl) and fl.has_meta("back"):
+			(fl.get_meta("back") as Callable).call()
+		await create_timer(0.6).timeout
+		_expect(hub.get("_current_view") == gv and not FM.must_build(Progress.read()), "rv_fmb: Back after BUILD does not throw him Home; he has his building")
+		_expect(Energy.try_play(hub, false, 2) and not root.has_meta(FM.FORCE), "rv_fmb: ... and FIGHT is a fight")
+		# Home's own walk: SKIP in the blink after BUILD (Home remembers "no building" for 0.3 s; the save is asked)
+		var s3 := Progress.read()
+		GuideWalk.set_step(s3, FM.WALK, GuideWalk.OWED + 2)
+		Progress.write(s3)
+		hub.call("walk_ended", FM.WALK, true)
+		_expect(GuideWalk.step_at(Progress.read(), FM.WALK) == GuideWalk.DONE, "rv_fmb: Home settles a step written down as owed when the building already stands")
+	vp.queue_free()
+	await process_frame
+	var bsrc := FileAccess.get_file_as_string("res://base_tab.gd")
+	_expect(bsrc.contains("var floor_c := Color(ds.bg_color, 1.0)"), "rv_fmb: base_tab.gd: the veil's floor is solid")
+	if root.has_meta(FM.FORCE):
+		root.remove_meta(FM.FORCE)
+	if root.has_meta("gear_page"):
+		root.remove_meta("gear_page")
+	Progress.write(keep)
+	DevTools.on = dev0
+	print("rv_fmb: checked (%d failures)" % [fails - f0])
+# ==== END RV_FMB ====

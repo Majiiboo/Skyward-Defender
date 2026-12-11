@@ -1280,7 +1280,7 @@ func first_build(forced: bool = false, on_back: Callable = Callable()) -> void:
 		veil.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var dark := Color(ds.bg_color, 0.86)
-		var floor_c := Color(ds.bg_color, 0.95)   # (under the deck: the page's own "Your first building" card must not read through the choice)
+		var floor_c := Color(ds.bg_color, 1.0)   # (under the deck: the page's own "Your first building" card must not read through the choice; review of fmb: at 0.95 its title still stood as a ghost right behind "Choose your first building")
 		var thin := Color(ds.bg_color, 0.16)
 		var gr := Gradient.new()
 		gr.offsets = PackedFloat32Array([0.0, clampf((deck_r.position.y - 6.0) / page_h, 0.01, 0.9), clampf((deck_r.position.y + 34.0) / page_h, 0.02, 0.92), clampf((deck_r.end.y - 30.0) / page_h, 0.03, 0.94), clampf((deck_r.end.y + 6.0) / page_h, 0.04, 0.96), 1.0])

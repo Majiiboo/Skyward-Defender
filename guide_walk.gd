@@ -223,6 +223,10 @@ func skip() -> void:
 	var must := -1
 	for i in range(maxi(at, 0), st.size()):
 		if must < 0 and bool(Dictionary(st[i]).get("must", false)):
+			# (review of fmb) the step on show may have been DONE a blink ago (the host is asked 8 times a second): SKIP
+			# pressed right after BUILD left "still owed" in the save of a player whose building stands
+			if i == at and host != null and is_instance_valid(host) and bool(host.call("walk_done", walk, String(Dictionary(st[i]).id))):
+				continue
 			must = i
 	_end(true, must)
 
