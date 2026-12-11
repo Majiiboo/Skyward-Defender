@@ -23506,6 +23506,42 @@ func _check_nightui() -> void:
 # the pad, CONCENTRIC: the pad's round face inside its clear middle, its inner edge just outside the pad's rim; pads 2
 # and 3 beside the dome show most of their ring outside the dome's own outline; the quieter rings at 0.85; the asking
 # pad's face lit; a ring fades out when its pad gets a building (at once under Reduce motion); her art kept round.
+# (rv_nightui2) the dome's own outline on a BaseDeck: the widest left..right of base/core.png's opaque pixels between two
+# heights (deck-local), Vector2(x0, x1); x1 <= x0 = the dome is not there. Test-only (was in base_deck.gd).
+func _nrv_dome_span(deck: BaseDeck, y0: float, y1: float) -> Vector2:
+	var kc: float = deck.size.x / 480.0 * Backdrop.core_scale(BaseDeck.S)
+	var cw: float = Backdrop.CORE_W * kc
+	var ch: float = cw * Backdrop.CORE_ASPECT
+	var eye: Vector2 = Backdrop.core_eye(deck.size.x, deck._base_y(), BaseDeck.S)
+	var cr := Rect2(eye - Vector2(cw * Backdrop.CORE_EYE_IN.x, ch * Backdrop.CORE_EYE_IN.y), Vector2(cw, ch))
+	var tx := Backdrop.base_art("core")
+	if tx == null:
+		return Vector2(1, 0)
+	var img := tx.get_image()
+	if img == null:
+		return Vector2(1, 0)
+	if img.is_compressed():
+		img.decompress()
+	var iw := img.get_width()
+	var ih := img.get_height()
+	var lo := INF
+	var hi := -INF
+	for s in 5:
+		var y: float = lerpf(y0, y1, float(s) / 4.0)
+		var py := int((y - cr.position.y) / cr.size.y * ih)
+		if py < 0 or py >= ih:
+			continue
+		for px in iw:
+			if img.get_pixel(px, py).a > 0.5:
+				lo = minf(lo, cr.position.x + float(px) / iw * cr.size.x)
+				break
+		for q in iw:
+			var px := iw - 1 - q
+			if img.get_pixel(px, py).a > 0.5:
+				hi = maxf(hi, cr.position.x + float(px + 1) / iw * cr.size.x)
+				break
+	return Vector2(lo, hi) if hi > lo else Vector2(1, 0)
+
 func _check_rv_nightui() -> void:
 	var f0 := fails
 	var ring: Texture2D = load("res://fx/ui/pad_socket_ring.png")
@@ -23545,7 +23581,7 @@ func _check_rv_nightui() -> void:
 	for i in [1, 2]:
 		var rr: Rect2 = deck.socket_ring_rect(i)
 		var cy: float = rr.get_center().y
-		var sp: Vector2 = deck._dome_span(cy - 2.0, cy + 2.0)
+		var sp: Vector2 = _nrv_dome_span(deck, cy - 2.0, cy + 2.0)
 		var ccx: float = rr.get_center().x
 		var seen: float = (minf(sp.x, rr.end.x) - rr.position.x) if ccx < sp.x else (rr.end.x - maxf(sp.y, rr.position.x))
 		if sp.y <= sp.x:

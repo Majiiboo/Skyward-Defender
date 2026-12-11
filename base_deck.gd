@@ -306,60 +306,6 @@ func _draw_sockets(ks: float, face: bool) -> void:
 			Backdrop.soft_glow(self, c, w * 0.5, Color(0.35, 0.85, 1.0, (0.14 + 0.12 * br) * kf))
 		draw_texture_rect(SOCK_TEX, Rect2(c - Vector2(w, w) * 0.5, Vector2(w, w)), false, Color(1, 1, 1, a))
 
-# the core picture's rect on the deck (as Backdrop._draw_core_art places it)
-func _core_rect() -> Rect2:
-	var kc: float = size.x / 480.0 * Backdrop.core_scale(S)
-	var cw: float = Backdrop.CORE_W * kc
-	var ch: float = cw * Backdrop.CORE_ASPECT
-	var eye := Backdrop.core_eye(size.x, _base_y(), S)
-	return Rect2(eye - Vector2(cw * Backdrop.CORE_EYE_IN.x, ch * Backdrop.CORE_EYE_IN.y), Vector2(cw, ch))
-
-# (rv_nightui) the dome's own outline: the widest left..right of the core picture's opaque pixels between two heights
-# (local), Vector2(x0, x1); x1 <= x0 = the dome is not there. Read once from base/core.png (imported lossless).
-static var _core_img: Image = null
-func _dome_span(y0: float, y1: float) -> Vector2:
-	var cr := _core_rect()
-	var key := Vector4(roundf(y0), roundf(y1), roundf(cr.position.y), roundf(cr.size.x))
-	if _span_cache.has(key):
-		return _span_cache[key]
-	var out := _dome_span_scan(cr, y0, y1)
-	if _span_cache.size() > 64:
-		_span_cache.clear()
-	_span_cache[key] = out
-	return out
-
-var _span_cache := {}
-
-func _dome_span_scan(cr: Rect2, y0: float, y1: float) -> Vector2:
-	if _core_img == null:
-		var tx := Backdrop.base_art("core")
-		if tx == null:
-			return Vector2(1, 0)
-		_core_img = tx.get_image()
-		if _core_img == null:
-			return Vector2(1, 0)
-		if _core_img.is_compressed():
-			_core_img.decompress()
-	var iw := _core_img.get_width()
-	var ih := _core_img.get_height()
-	var lo := INF
-	var hi := -INF
-	for s in 5:
-		var y: float = lerpf(y0, y1, float(s) / 4.0)
-		var py := int((y - cr.position.y) / cr.size.y * ih)
-		if py < 0 or py >= ih:
-			continue
-		for px in iw:
-			if _core_img.get_pixel(px, py).a > 0.5:
-				lo = minf(lo, cr.position.x + float(px) / iw * cr.size.x)
-				break
-		for q in iw:
-			var px := iw - 1 - q
-			if _core_img.get_pixel(px, py).a > 0.5:
-				hi = maxf(hi, cr.position.x + float(px + 1) / iw * cr.size.x)
-				break
-	return Vector2(lo, hi) if hi > lo else Vector2(1, 0)
-
 # where the socket ring of pod i lies on the deck (local; Rect2() = no ring there), for tests and the walk's light
 func socket_ring_rect(i: int) -> Rect2:
 	if i < 0 or i >= pods.size() or not _sock_on(i):
