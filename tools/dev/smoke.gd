@@ -324,6 +324,9 @@ func _initialize() -> void:
 	# ---- W1_PREP: the preparation pages (REVIEW-w1_prep.md) ----
 	await _check_w1_prep()
 	_check_rv_w1_prep()   # (the review of w1_prep)
+	# ---- W1_MODES: the Modes pages after the audit of 10 Dec (REVIEW-w1_modes.md) ----
+	await _check_w1_modes()
+	await _check_rv_w1_modes()   # (the review of w1_modes: REVIEW-rv_w1_modes.md)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -10450,7 +10453,7 @@ func _check_fz_promisesfx() -> void:
 			ach = String(a.text)
 	_expect(ach.contains("3 stars") and not ach.contains("damage"), "fz promises fix: the Untouchable achievement reads 3 stars (%s)" % ach)
 	# step 3's words come from UNTOUCHED_SHARE on every page (Mission page, its objectives, "Still open today", the stage map)
-	var pct := "%d%%" % roundi(Promotion.UNTOUCHED_SHARE * 100.0)
+	var pct := "%d%%" % roundi((1.0 - Promotion.UNTOUCHED_SHARE) * 100.0)   # (w1_modes: worded as what he KEEPS, "Keep 75% health"; it read "Lose under 25% health")
 	_expect(Promotion.daily_step(2) == Promotion.untouched_text() and Promotion.untouched_text().contains(pct) and Promotion.daily_step(0) == "Win", "fz promises fix: step 3 is worded from the share (%s)" % Promotion.daily_step(2))
 	var stale := false
 	for f in ["res://battle.gd", "res://modes.gd", "res://stage_map.gd"]:
@@ -10539,7 +10542,7 @@ func _check_fz_modes_fixes() -> void:
 	# 5: a veteran on a fresh board still sees his next prize (since 2026-12-07 on the mode's own page: its prize picture
 	# is the next milestone by the prizes paid, Horde.next_mile / BossRush.next_mile, whatever the board's best)
 	var mg: String = FileAccess.get_file_as_string("res://mode_page.gd")
-	_expect(mg.find("_prize(Horde.mile_reward(Horde.next_mile(_save)), \"Wave %d\" % Horde.next_mile(_save))") > 0 and mg.find("_prize(BossRush.mile_reward(BossRush.next_mile(_save)), \"Round %d\" % BossRush.next_mile(_save))") > 0, "fz fixes: the Horde and Boss Rush pages show the next prize when prizes were paid but the board is fresh")
+	_expect(mg.find("_prize(Horde.mile_reward(Horde.next_mile(_save)), \"Next prize: wave %d\" % Horde.next_mile(_save))") > 0 and mg.find("_prize(BossRush.mile_reward(BossRush.next_mile(_save)), \"Next prize: round %d\" % BossRush.next_mile(_save))") > 0, "fz fixes: the Horde and Boss Rush pages show the next prize when prizes were paid but the board is fresh")
 # ==== HEAT (LONGEVITY-MAP.md item 6; heat.gd): a dial 1-10 on a cleared planet. The rules, the fight's numbers
 # (more bugs, health from the "like stage", fixed twists, pay), the first-clear reward and badges, and the sheet ====
 func _check_heat() -> void:
@@ -13673,7 +13676,7 @@ func _check_modes_overhaul() -> void:
 		var golds := _gold_buttons(pg)
 		_expect(String(pg.get("mode")) == String(id) and golds.size() <= 1 and pg.find_child("BackButton", true, false) != null and pg.find_child("Scene", true, false) != null, "mode page %s: its scene, Back, at most one gold button (%d)" % [id, golds.size()])
 		if String(id) != "ranks":
-			_expect(pg.find_child("RewardToken", true, false) != null, "mode page %s: its prize as one picture" % id)
+			_expect(pg.find_child("PrizeItems" if String(id) == "mission" else "RewardToken", true, false) != null, "mode page %s: its prize as pictures" % id)   # (w1_modes: Today's Mission shows every item of its prize)
 		pg.queue_free()
 		await process_frame
 	Progress.write(keep)
@@ -20676,3 +20679,188 @@ func _check_rv_w1_prep() -> void:
 	on_b.free()
 	print("rv_w1_prep: checked (%d failures)" % [fails - f0])
 # ==== END RV_W1_PREP ====
+# ==== W1_MODES (the Modes pages after the audit of 10 Dec, AUDIT-au_modes.md findings 2, 3, 4, 8, 10, 14, 15;
+# REVIEW-w1_modes.md): display and layout only ====
+func _check_w1_modes() -> void:
+	var f0 := fails
+	var root := get_root()
+	var keep := Progress.read()
+	var dev0 := DevTools.on
+	DevTools.on = false
+	var psrc := FileAccess.get_file_as_string("res://mode_page.gd")
+	# no rule, price or prize moved
+	_expect(Horde.mile_reward(5) == {"crystals": 10, "key_u": 1} and Horde.MILE == 5 and BossRush.MILE == 4 and int(BossRush.mile_reward(4).crystals) == 15
+		and int(Events.TRACK[0].points) == 20 and Events.points_for(true, 0.0, 1.0) == 20 and Events.points_for(true, 1.0, 0.0) == 30 and Events.points_for(false, 0.0, 1.0) == 5
+		and Array(Promotion.DAILY_CRYSTALS) == [3, 2] and is_equal_approx(Promotion.UNTOUCHED_SHARE, 0.25) and is_equal_approx(Promotion.PER_RANK, 0.06) and int(Promotion.DAILY_FROM) == 7,
+		"w1_modes: prizes, points, the third goal's share and the rank bonus are as they were")
+	# the third goal says what he keeps
+	_expect(Promotion.untouched_text() == "Keep 75% health" and Promotion.untouched(0.24) and not Promotion.untouched(0.25), "w1_modes: the third goal reads 'Keep 75 percent health' and its rule is the same (%s)" % Promotion.untouched_text())
+	# the banner: a top fade in the shader, and Today's Mission cut from higher up (the hologram whole)
+	var csrc := FileAccess.get_file_as_string("res://tools/cut_modes.gd")
+	_expect(psrc.contains("uniform float top") and psrc.contains("mat.set_shader_parameter(\"top\", BANNER_TOP)") and psrc.contains("const BANNER_TOP := 0.14")
+		and csrc.contains("const BAND_TOP := {\"mission\":") and not psrc.contains("ensure_visible\","),
+		"w1_modes: the banner fades at its top too, the mission band is cut from higher, and no page scrolls itself on opening")
+	Progress.write({"stage_unlocked": 46, "selected_stage": 45, "hints_on": false, "unlocks_kept": [], "hero": {"selected": "rook", "owned": ["rook", "orbit"]},
+		"new_seen": {"mode": ["standard", "daily", "trials", "run", "horde", "promotion", "event", "bossrush", "elite"]}, "energy": 50})
+	for id in ["mission", "trials", "horde", "ranks", "event", "bossrush"]:
+		root.set_meta("mode_page", String(id))
+		var pg: Control = (load("res://mode_page.tscn") as PackedScene).instantiate()
+		root.add_child(pg)
+		await process_frame
+		await process_frame
+		var sc: KineticScroll = pg.get("_scroll")
+		_expect(sc != null and absf(sc.scroll_y) < 1.0 and _gold_buttons(pg).size() <= 1, "w1_modes: page %s opens at its top with at most one gold button" % id)
+		# what is different, in words: every twist row has a name and a line
+		if String(id) != "horde" and String(id) != "bossrush":
+			var tw := pg.find_child("Twists", true, false)
+			var worded := tw != null and tw.get_child_count() >= 2
+			if tw != null:
+				for row in tw.get_children():
+					var tn := row.find_child("TwistName", true, false) as Label
+					var tt := row.find_child("TwistText", true, false) as Label
+					if tn == null or tt == null or tt.text.length() < 6 or not (tn.text.begins_with("+ ") or tn.text.begins_with("− ")):
+						worded = false
+			_expect(worded, "w1_modes: page %s says each twist in words (name, + or −, one line)" % id)
+		var play := pg.find_child("Play", true, false) as Button
+		match String(id):
+			"mission":
+				var wh := pg.find_child("Where", true, false)
+				var st1 := pg.find_child("Step_1", true, false)
+				var st3 := pg.find_child("Step_3", true, false)
+				var pit := pg.find_child("PrizeItems", true, false)
+				_expect(wh != null and wh.find_child("Faces", true, false).get_child_count() >= 1 and (wh.find_child("WhereName", true, false) as Label).text == StageData.stage_name(Promotion.daily_stage(Progress.read())),
+					"w1_modes: Today's Mission shows what you fight (faces and the stage's name)")
+				_expect(pit != null and pit.get_child_count() >= 2 and st1 != null and st1.find_child("Gets", true, false) != null and st1.find_child("Gets", true, false).get_child_count() >= 1,
+					"w1_modes: Today's Mission shows what you get as pictures with amounts, on the page and on each goal")
+				_expect(play != null and play.text == "FIGHT" and st3 != null and (st3.get_child(1) as Label).text == "Keep 75% health", "w1_modes: Today's Mission: a plain FIGHT, the third goal says what he keeps")
+			"event":
+				var how := pg.find_child("HowPoints", true, false) as Label
+				var po := pg.find_child("PointsOf", true, false) as Label
+				_expect(how != null and how.text == "A win: 20 points. A clean win: up to 30. A loss: 5." and po != null and po.text == "/ 20 points" and play != null and play.text == "FIGHT" and pg.find_child("Where", true, false) != null,
+					"w1_modes: the Weekly Event says how points are earned and where the next prize is")
+				var shop := pg.find_child("EventShop", true, false) as Control
+				_expect(shop != null and shop.custom_minimum_size.y >= 50.0, "w1_modes: the Event store link is 50 high")
+			"horde":
+				var fc := pg.find_child("Facts", true, false)
+				_expect(fc != null and fc.get_child_count() == 2 and pg.find_child("StepBoss", true, false) != null and pg.find_child("StartLine", true, false) != null and pg.find_child("Best", true, false) == null,
+					"w1_modes: Horde says what is special (two facts, the boss on his wave, the start wave explained); no 'NO RUN YET'")
+			"bossrush":
+				var bg := pg.find_child("Bosses", true, false)
+				var n_next := 0
+				var n_ahead := 0
+				if bg != null:
+					for c in bg.get_children():
+						n_next += 1 if String(c.get_meta("state", "")) == "next" else 0
+						n_ahead += 1 if String(c.get_meta("state", "")) == "ahead" else 0
+				_expect(bg != null and bg.get_child_count() == BossRush.line().size() and n_next == 1 and n_ahead == bg.get_child_count() - 1 and pg.find_child("Best", true, false) == null,
+					"w1_modes: Boss Rush shows its line of twelve bosses, the next one ringed (%d next)" % n_next)
+			"ranks":
+				var cl := pg.find_child("Climb", true, false)
+				var all := pg.find_child("AllRanks", true, false) as Button
+				_expect(cl != null and cl.get_child_count() == 3 and String(cl.get_child(2).name) == "Rank_1" and pg.find_child("RankGives", true, false) != null and psrc.count("Promotion.rank_gives") == 1,
+					"w1_modes: Ranks shows the next rank and the two above it; the bonus is said once")
+				_expect(all != null and all.custom_minimum_size.y >= 50.0, "w1_modes: 'All ranks' is a 50-high button")
+				pg.call("_dbg_ranks_all")
+				await process_frame
+				await process_frame
+				cl = pg.find_child("Climb", true, false)
+				_expect(cl != null and cl.get_child_count() == Promotion.RANKS.size(), "w1_modes: 'All ranks' unfolds the whole climb")
+		pg.queue_free()
+		await process_frame
+	# the face of a boss: her bust once it is cut, her fight picture until then
+	var mpg: GDScript = load("res://mode_page.gd")
+	_expect(mpg.call("boss_face", "hive_mother") != null and String(mpg.get_script_constant_map().get("BUST", "")) == "res://icons/boss_bust_%s.png", "w1_modes: a boss's face reads icons/boss_bust_<id>.png when it exists")
+	# the Modes hub: one job a line, and one next-up tile
+	var msrc := FileAccess.get_file_as_string("res://modes.gd")
+	_expect(msrc.contains("const TEASER := true") and not msrc.contains("return \"Endless waves\"") and not msrc.contains("return \"In progress\""), "w1_modes: the hub's tile lines say what a mode pays, nothing else")
+	var mp: Control = (load("res://modes.tscn") as PackedScene).instantiate()
+	root.add_child(mp)
+	await process_frame
+	await process_frame
+	var lines_ok := true
+	for t in mp.find_child("ModeGrid", true, false).get_children():
+		var ln := t.find_child("Line", true, false) as Label
+		if ln == null or ln.text == "" or ln.text.contains("left") or ln.text.contains("Expedition "):
+			lines_ok = false
+	_expect(lines_ok and mp.find_child("NextUp", true, false) == null, "w1_modes: every open tile has its one line; no next-up tile when every mode is open")
+	mp.queue_free()
+	await process_frame
+	Progress.write({"stage_unlocked": 8, "selected_stage": 8, "hints_on": false, "unlocks_kept": [], "unlocks_v": 2, "hero": {"selected": "rook", "owned": ["rook"]}, "energy": 50})
+	mp = (load("res://modes.tscn") as PackedScene).instantiate()
+	root.add_child(mp)
+	await process_frame
+	await process_frame
+	var grid := mp.find_child("ModeGrid", true, false)
+	var nu := mp.find_child("NextUp", true, false) as Button
+	_expect(grid != null and grid.get_child_count() == 2 and String(grid.get_child(0).name) == "Mode_daily" and nu != null and String(nu.get_meta("mode", "")) == "trials"
+		and (nu.find_child("Line", true, false) as Label).text == "Clear stage %d" % Unlocks.stage_of("trials") and _gold_buttons(mp).is_empty(),
+		"w1_modes: at stage 8 the hub shows Today's Mission and ONE next-up tile (Element Trials, the stage to clear)")
+	mp.queue_free()
+	await process_frame
+	# Expedition's picker: what the mode is, the prize sheet as pictures
+	var rsrc := FileAccess.get_file_as_string("res://run_map.gd")
+	_expect(rsrc.contains("const PK_WHAT := \"Choose your path. Cards and health carry over.\"") and rsrc.contains("flow.add_child(Rewards.tile(it, Vector2(92, 108)))") and Runs.prize(1).size() == 6 and int(Runs.prize(1).coins) == 1000,
+		"w1_modes: the Expedition picker says what the mode is; its prize sheet is the reward tiles; the prize itself unchanged")
+	Progress.write(keep)
+	DevTools.on = dev0
+	print("w1_modes: checked (%d failures)" % [fails - f0])
+# ==== END W1_MODES ====
+
+# ==== RV_W1_MODES: the review of the Modes pages (REVIEW-rv_w1_modes.md) ====
+# (1) The Weekly Event's "/ N points" is the next prize NOT YET REACHED: with a prize waiting it read "45 / 40 points".
+# (2) Twist rows read at 14 / 13 (were 13 / 12). (3) The next rank's "Stage N" chip is its own width, not a bar.
+func _check_rv_w1_modes() -> void:
+	var f0 := fails
+	var root := get_root()
+	var keep := Progress.read()
+	var dev0 := DevTools.on
+	DevTools.on = false
+	var base := {"stage_unlocked": 46, "selected_stage": 45, "hints_on": false, "unlocks_kept": [], "hero": {"selected": "rook", "owned": ["rook"]}, "energy": 50}
+	for c in [[0, 0, "/ 20 points"], [45, 1, "/ 70 points"], [45, 2, "/ 70 points"], [20, 0, "/ 40 points"], [400, 9, "points"]]:
+		var sv := base.duplicate(true)
+		sv["event"] = {"week": Events.week(), "points": int(c[0]), "claimed": int(c[1])}
+		Progress.write(sv)
+		root.set_meta("mode_page", "event")
+		var pg: Control = (load("res://mode_page.tscn") as PackedScene).instantiate()
+		root.add_child(pg)
+		await process_frame
+		await process_frame
+		var po := pg.find_child("PointsOf", true, false) as Label
+		_expect(po != null and po.text == String(c[2]), "rv_w1_modes: the Event at %d points, %d claimed reads '%s' (%s)" % [int(c[0]), int(c[1]), String(c[2]), po.text if po != null else "none"])
+		var tx := pg.find_child("TwistText", true, false) as Label
+		var tn := pg.find_child("TwistName", true, false) as Label
+		_expect(tx != null and tn != null and tx.get_theme_font_size("font_size") >= 13 and tn.get_theme_font_size("font_size") >= 14, "rv_w1_modes: a twist's name and line read at 14 and 13")
+		pg.queue_free()
+		await process_frame
+	# a claim pays what the track says, once (the rule the page's Claim button calls)
+	var sv2 := base.duplicate(true)
+	sv2["event"] = {"week": Events.week(), "points": 45, "claimed": 1}
+	Progress.write(sv2)
+	var got := Events.claim_next(sv2)
+	_expect(got == {"key_u": 1} and int(Events.state(sv2).claimed) == 2 and Events.claim_next(sv2).is_empty(), "rv_w1_modes: the Event's second prize is one Keycard, claimed once (%s)" % str(got))
+	# Ranks: the "All ranks" button, and the next rank's lock chip its own width
+	Progress.write(base)
+	root.set_meta("mode_page", "ranks")
+	var rp: Control = (load("res://mode_page.tscn") as PackedScene).instantiate()
+	root.add_child(rp)
+	await process_frame
+	await process_frame
+	var all := rp.find_child("AllRanks", true, false) as Button
+	_expect(all != null and all.custom_minimum_size.y >= 50.0 and FileAccess.get_file_as_string("res://mode_page.gd").contains("lc.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN"),
+		"rv_w1_modes: Ranks has its 'All ranks' button 50 high and the stage chip its own width")
+	if all != null:
+		all.pressed.emit()
+		await process_frame
+		await process_frame
+		var n := 0
+		for ch in rp.get_children():
+			if String(ch.name).begins_with("Page") and not ch.is_queued_for_deletion():
+				n += 1
+		var climb := rp.find_child("Climb", true, false)
+		_expect(n == 1 and rp.find_child("Play", true, false) != null and climb != null and climb.get_child_count() == Promotion.RANKS.size(), "rv_w1_modes: 'All ranks' unfolds the ten ranks on one page (%d)" % n)
+	rp.queue_free()
+	await process_frame
+	Progress.write(keep)
+	DevTools.on = dev0
+	print("rv_w1_modes: checked (%d failures)" % [fails - f0])
+# ==== END RV_W1_MODES ====

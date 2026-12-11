@@ -110,6 +110,9 @@ func _build_clean(col: VBoxContainer) -> void:
 	if not _save.is_empty() and not DevTools.on:
 		for mid in fresh:
 			Unlocks.opened(_save, "mode", String(mid))
+	var nxt := _next_locked(reached) if (TEASER and not DevTools.on) else ""
+	if nxt != "":
+		grid.add_child(_teaser(nxt))
 	if grid.get_child_count() > 0:
 		col.add_child(grid)
 	else:
@@ -241,23 +244,14 @@ func _reward_waits(id: String) -> bool:
 			return Events.claimable(_save)
 	return false
 
-# the one short line under the name (never a progress line: that is the Campaign banner's alone)
+# the one short line under the name (never a progress line: that is the Campaign banner's alone).
+# ONE JOB ON EVERY TILE: WHAT THE MODE PAYS (w1_modes finding 10b; the lines used to mix what you do "Endless waves",
+# what you get "Hero shards" and a state "Expedition 1" / "Rookie"). The state is on the mode's own page; a prize that
+# waits is the gold mark in the tile's corner, a mission not played today the NEW chip.
+const PAYS := {"daily": "Crystals, every day", "trials": "Hero shards", "run": "The big prize pod", "horde": "Crystals and Keycards",
+	"promotion": "Stronger for good", "event": "Event prizes", "bossrush": "Hero Cores", "elite": "Essence and shards"}
 func _short(id: String) -> String:
-	match id:
-		"daily":
-			return "Done today" if Promotion.daily_steps_taken(_save) >= 3 else String(Promotion.daily_scenario().name)
-		"trials": return "Hero shards"
-		"run":
-			var rr := Runs.active(_save)
-			if not rr.is_empty() and not Runs.over(rr):
-				return "In progress"
-			return "Expedition %d" % Runs.open_n(_save)
-		"horde": return "Endless waves"
-		"promotion": return Promotion.rank_name(_save)
-		"event": return "%s left" % Events.left_text()
-		"bossrush": return "Every boss in a row"
-		"elite": return "Tougher stages"
-	return ""
+	return String(PAYS.get(id, ""))
 
 func _tile(id: String, fresh: bool) -> Button:
 	var pid := String(PAGE.get(id, id))
@@ -352,6 +346,79 @@ func _tile(id: String, fresh: bool) -> Button:
 	UIKit.press_fx(b)
 	if id == "promotion":
 		_promo_btn = b
+	return b
+
+# ONE "NEXT UP" TILE (w1_modes finding 10a, the audit of 10 Dec; the standing rule "hide locked things plus ONE next-up
+# teaser"): after the open tiles, the NEXT mode to open as one dark tile: its picture dimmed, a padlock, its name, and
+# the stage to clear. From stage 7 to 12 the page was one tile on an empty page and nothing said more was coming.
+# (The "Next ... after stage N" text pill was taken out on 7 Dec from Rudy's notes; this is a tile of the grid, not a
+# line of text: TEASER = false takes it out again if he does not want it.)
+const TEASER := true
+const GATE := {"daily": "daily", "trials": "trials", "run": "run", "horde": "horde", "promotion": "ranks", "event": "event", "bossrush": "bossrush", "elite": "elite"}   # tile id -> Unlocks id
+
+func _next_locked(reached: Array) -> String:
+	for id in TILES:
+		if not reached.has(String(id)):
+			return String(id)
+	return ""
+
+func _teaser(id: String) -> Button:
+	var pid := String(PAGE.get(id, id))
+	var clear := Unlocks.stage_of(String(GATE.get(id, id)))
+	var b := Button.new()
+	b.name = "NextUp"
+	b.set_meta("mode", id)
+	b.focus_mode = Control.FOCUS_NONE
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.custom_minimum_size = Vector2(0, 200)
+	b.resized.connect(func() -> void:   # a square, as the open tiles
+		if b.size.x > 40.0 and absf(b.custom_minimum_size.y - b.size.x) > 1.0:
+			b.custom_minimum_size.y = b.size.x)
+	var nb := UIKit.box(Color(UIKit.T_BG, 0.72), Color(UIKit.T_BORDER, 0.7), 22.0, 1)
+	for st in ["normal", "hover", "disabled", "focus", "pressed"]:
+		b.add_theme_stylebox_override(st, nb)
+	var v := VBoxContainer.new()
+	v.set_anchors_preset(Control.PRESET_FULL_RECT)
+	v.offset_left = 8.0
+	v.offset_right = -8.0
+	v.offset_top = 8.0
+	v.offset_bottom = -10.0
+	v.add_theme_constant_override("separation", 4)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(v)
+	var frame := PanelContainer.new()
+	frame.name = "Pic"
+	frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.clip_contents = true
+	var fs := UIKit.box(Color(UIKit.T_BG, 0.9), Color(0, 0, 0, 0), 16, 0)
+	fs.set_content_margin_all(0 if ModePage.painted(pid) else 12)
+	frame.add_theme_stylebox_override("panel", fs)
+	var tr := TextureRect.new()
+	tr.texture = _mode_pic(id)
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED if ModePage.painted(pid) else TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tr.modulate = Color(0.26, 0.3, 0.4, 1.0)   # (her painting, dimmed: it waits)
+	frame.add_child(tr)
+	var lock := Control.new()   # the padlock, on a dark disc in the middle of the picture
+	lock.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var pad := UIKit.ic("ui_padlock")
+	lock.draw.connect(func() -> void:
+		var c := lock.size * 0.5
+		lock.draw_circle(c, 30.0, Color(UIKit.T_BG, 0.82))
+		lock.draw_arc(c, 30.0, 0.0, TAU, 40, Color(UIKit.T_BORDER, 0.9), 1.0, true)
+		if pad != null:
+			lock.draw_texture_rect(pad, Rect2(c - Vector2(18, 18), Vector2(36, 36)), false, Color(1, 1, 1, 0.9)))
+	frame.add_child(lock)
+	v.add_child(frame)
+	var nm := UIKit.title("Weekly Event" if id == "event" else String(NAME.get(id, id)), 17, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+	nm.name = "Name"
+	v.add_child(nm)
+	var l := UIKit.label("Clear stage %d" % clear, 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
+	l.name = "Line"
+	v.add_child(l)
+	b.pressed.connect(func() -> void: UIKit.toast(self, "Clear stage %d to open it" % clear, pad, UIKit.TEXT))
 	return b
 
 # every tile opens the mode's own page
