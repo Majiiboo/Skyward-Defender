@@ -8848,10 +8848,16 @@ func _draw_enemy(e: Dictionary) -> void:
 	# the flinch (dev147): a hit bug shrinks for a tenth of a second and springs back
 	var flinch: float = float(e.get("hit_t", 0.0))
 	var bright := 1.0
+	var sz0: float = size
 	if flinch > 0.0:
 		var fk := sin(clampf(flinch / HIT_FLINCH_T, 0.0, 1.0) * PI)
 		size *= 1.0 - 0.16 * fk
 		bright = 1.0 + 1.8 * fk   # and it flashes white for the same blink (dev156)
+	var sz_hands: float = size   # (w2_boss: her hands are measured at the old flinch, so her shots leave where they did)
+	if is_bs and W2B:   # w2_boss: a boss pulses softly at most every W2B_HIT_GAP s, and opens with her wind-up (W2_BOSS block)
+		var hb: Vector2 = _w2b_hit(e, sz0)
+		size = hb.x
+		bright = hb.y * _w2b_pose(e)
 	if e.get("hatchling", false):
 		size *= lerpf(0.6, 1.0, smoothstep(0.2, 1.2, float(e.t)))   # grows out of the sac
 	var a: float = clampf((e.pos.y - 60.0) / 50.0, 0.15, 1.0) if not e.has("enter") else 1.0   # fades in as it enters (a planet boss making her entrance is solid from the start)
@@ -8884,7 +8890,7 @@ func _draw_enemy(e: Dictionary) -> void:
 		_thorn_draw(e, size, a, bright)
 	elif e.type == "hive_mother":
 		EnemyRig.draw_hive_mother(self, e.pos, size * (0.68 if e.get("mini", false) else 0.9), time_alive, float(e.laying), e.hp < e.hp_max * 0.5)
-		_draw_boss_warn(e, size)
+		_w2b_warn(e, size)
 	elif EnemyRig.is_machine(String(e.type)):
 		# the Scrap Belt machines from Luna's pieces (dev198); the bosses a little bigger
 		var msz: float = size * ((0.68 if e.get("mini", false) else 0.9) if is_bs else 1.0)
@@ -8895,8 +8901,8 @@ func _draw_enemy(e: Dictionary) -> void:
 			mt = gt * gt / (4.0 * REB_GROW)   # (the spin's pace grows from nothing to full over 2 x REB_GROW)
 		EnemyRig.draw_machine(self, e.type, e.pos, msz, mt, float(e.ph), ang, a, bright, sac_k, float(e.get("ext", 0.0)), float(e.get("laying", 0.0)), float(e.get("stretch_s", 0.0)), e.vel.angle())
 		if is_bs:
-			e["dsz"] = msz   # where its hands are: _boss_hands
-			_draw_boss_warn(e, size)   # the Queens warn before they fire, like the Hive Mother
+			e["dsz"] = sz_hands * (0.68 if e.get("mini", false) else 0.9)   # where its hands are: _boss_hands (w2_boss: as before, msz without her softer pulse)
+			_w2b_warn(e, size)   # the Queens warn before they fire, like the Hive Mother
 	elif e.get("hatchling", false) and fold > 0.01:
 		# Luna's crumpled hatchling cross-fades into the flying Scout as its wings open
 		var ht: Texture2D = _tex["hive_hatchling"]
@@ -10240,7 +10246,8 @@ func _draw_elem_signs(e: Dictionary, size: float) -> void:
 		var top: int = (int(w.get("focus_max", 10)) + int(_steps.get("focus_add", 0))) if (_stream_fx == "focus" and not w.has("ramp_hit")) else (int(w.get("ramp_max", 6)) + int(_steps.get("ramp_max_add", 0)))
 		var k: float = clampf(float(n) / float(maxi(top, 1)), 0.0, 1.0)
 		var rc: Color = Color(Shots.colours(_shot_key)[1]).lerp(Color.WHITE, 0.35 if k >= 1.0 else 0.0)
-		draw_arc(e.pos, size * 0.56, -PI * 0.5, -PI * 0.5 + TAU * k, 4 + int(28.0 * k), Color(rc, 0.55 + 0.4 * k), 3.0 if k >= 1.0 else 2.0, true)
+		if not _w2b_ramp(e, size, k, rc):   # w2_boss: on a boss a small soft light, not a hollow ring round her
+			draw_arc(e.pos, size * 0.56, -PI * 0.5, -PI * 0.5 + TAU * k, 4 + int(28.0 * k), Color(rc, 0.55 + 0.4 * k), 3.0 if k >= 1.0 else 2.0, true)
 	var da: float = time_alive - float(e.get("drain_at", -9.0))
 	if da < 0.3:
 		var dc: Color = Color(Shots.colours(_shot_key)[1]).lerp(Color.WHITE, 0.3)
@@ -14220,7 +14227,7 @@ func _thorn_draw(e: Dictionary, size: float, a: float, bright: float) -> void:
 	if not e.get("arrived", false) or e.has("dying"):
 		return
 	if e.has("lock"):
-		_draw_boss_warn(e, size)
+		_w2b_warn(e, size)
 		return
 	if not e.has("sig") or bool(e.sig.get("fired", true)):
 		return
@@ -15103,7 +15110,7 @@ func _draw_orb(p: Vector2, r: float, ph: float, a: float) -> void:
 
 # her mouth lights before an attack: a ring closing on it, green before poison. The target mark: a thin
 # ring closing on the hero (or on the dome) and a thin line from her, in her own colour; no words.
-func _draw_boss_warn(e: Dictionary, _size: float) -> void:
+func _draw_boss_warn(e: Dictionary, _size: float) -> void:   # (w2_boss: called through _w2b_warn, the thicker pen)
 	if not e.get("arrived", false) or e.has("dying") or float(e.get("laying", 0.0)) > 0.0:
 		return
 	var col := _boss_col(String(e.type))
@@ -15153,6 +15160,146 @@ func _draw_boss_warn(e: Dictionary, _size: float) -> void:
 		return
 	draw_circle(m, 10.0 + 6.0 * k2, Color(wcol, 0.18 + 0.2 * k2))
 	_w_arc(m, 34.0 - 22.0 * k2, 0.0, TAU, 28, Color(wcol, 0.35 + 0.5 * k2), 2.0, true)
+
+# ------------------------------------------------------------------ W2_BOSS: BOSSES SPEAK BEFORE THEY STRIKE
+# (PREMIUM-PLAN B2, AUDIT-au_fight.md findings 1, 2, 4 and 7; REVIEW-w2_boss.md). LOOKS ONLY: nothing here writes a
+# timer, a position, a shot or a number the fight reads; every key it keeps on a boss ("w2b_*") is read by the drawing
+# alone. The size her hands are measured at (e.dsz, _boss_hands) keeps the old flinch, so every shot leaves exactly
+# where it did (rv_fight_trace on stages 10, 20, 30: the same lines, letter for letter).
+#   1. THE BODY TELLS: the pose each boss already takes when she opens (EnemyRig.posture: claws wide, plates out, arms
+#      apart, the furnace mouth ajar) follows her EXISTING wind-up: it opens through the warning before a fan, her own
+#      move or a burst, holds open through her own move's wind-up, leans in while a mark follows the hero and opens
+#      fully while it stands still, and snaps shut (W2B_RELEASE) on the frame the shot leaves. No warning is longer or
+#      shorter than it was: the pose reads the timers, it never sets them. The Thornwing keeps its own rear.
+#   2. A BOSS BEING SHOT no longer turns white and pumps 16% on every hit: at most one small pulse every W2B_HIT_GAP s
+#      (W2B_HIT_SHRINK, W2B_HIT_BRIGHT) and a soft light round her rim. Ordinary bugs keep the full blink; a health mark
+#      keeps its own bigger moment (c2b).
+#   3. HER WARNING MARKS are drawn with a thicker, brighter pen (W2B_PEN_*): the same shapes, places and times.
+#   4. ROOK'S BEAM RING (the beam building up, _draw_elem_signs) is a small soft filled light on a boss, not a hollow
+#      ring round her: hollow light is the shape kept for danger.
+# SIM_W2B=0 puts the old look back (pictures before / after from one build).
+static var W2B: bool = OS.get_environment("SIM_W2B") != "0"
+const W2B_RISE := 0.15        # s: the quickest the pose may open (a mark that stops jumps to fully open over this)
+const W2B_RELEASE := 0.1      # s: it snaps shut over this once the shot is out (motion token "release")
+const W2B_CHARGE := 0.1       # her painting brightens this much at the top of a wind-up (she charges)
+const W2B_HIT_GAP := 0.25     # s: at most one hit pulse this often
+const W2B_HIT_SHRINK := 0.03  # (was 0.16 on every hit)
+const W2B_HIT_BRIGHT := 0.22  # (was 1.8: 2.8 times her brightness)
+const W2B_HIT_BRIGHT_STILL := 0.08   # rv_w2_boss: Reduce motion / Battery saver: under the 10% a flash is counted at (a pulse up to 4 a second)
+const W2B_RIM_A := 0.16       # the soft light round her on a hit pulse
+const W2B_PEN_RING := 2.5     # px: the least a boss warning ring is drawn at (was 1.4-2.0)
+const W2B_PEN_LINE := 2.0     # px: the least a boss warning line is drawn at (was 1.0-1.6)
+const W2B_PEN_LIFT := 0.12    # her colour mixed toward white by this ...
+const W2B_PEN_LIFT_DARK := 0.33   # ... and by a third for the two families that read dark maroon (Hive pink, Sentinel red)
+
+# 0..1: how far into her wind-up she is, read from today's timers (the very ones _boss_attack counts down)
+func _w2b_target(e: Dictionary) -> float:
+	if e.type == "thornwing" or not e.get("arrived", false) or e.has("dying") or e.has("boom") or e.has("enter"):
+		return 0.0
+	if float(e.get("laying", 0.0)) > 0.0 or float(e.get("freeze_t", 0.0)) > 0.0:
+		return 0.0
+	if e.type == "wrecker":   # it has no warning of its own: its fan of rivets comes when its own clock (fan_t) runs out
+		if String(e.get("state", "")) != "seek" or float(e.get("grab_cd", 0.0)) <= 0.0:
+			return 0.0      # (it throws them only while it sweeps the sky between grabs)
+		var ft: float = float(e.get("fan_t", 1.2))
+		return 1.0 - ft / HM_WARN if ft > 0.0 and ft <= HM_WARN else 0.0
+	if e.has("sig"):
+		var sg: Dictionary = e.sig
+		var kind := String(sg.kind)
+		var mx: float = float(sg.max)
+		var u: float = 1.0 - clampf(float(sg.t) / maxf(mx, 0.01), 0.0, 1.0)
+		if kind == "beam":
+			return 1.0 if float(sg.sweep) < 0.0 else 1.0 - 0.4 * clampf(float(sg.sweep), 0.0, 1.0)   # open while it burns, easing as it ends
+		var first: bool = (kind == "slash" or kind == "spokes" or kind == "pincer") and is_equal_approx(mx, SIG_WARN)
+		first = first or (kind == "sweep" and is_equal_approx(mx, QUEEN_SWEEP_WARN)) or (kind == "spiral" and is_equal_approx(mx, 0.5))
+		if first:
+			return 1.0   # the warning before it opened her: she holds open through the move's own wind-up
+		if mx < 0.3:
+			return 0.75  # a quick volley (the sweep's rivets, the spiral's shards): held open while it pours
+		return u         # the next blow of the move: she opens again for it
+	if e.has("charge"):
+		var ch: Dictionary = e.charge
+		return 1.0 if int(ch.left) == int(ch.n) else 0.7
+	if e.has("lock"):
+		var lk: Dictionary = e.lock
+		if float(lk.t) > 0.0:
+			return 0.55 * (1.0 - clampf(float(lk.t) / maxf(float(lk.max), 0.01), 0.0, 1.0))   # she leans in as the mark follows him
+		return 1.0   # it stands still: she opens, and fires
+	if int(e.get("atk_left", 0)) > 0:
+		return 0.0
+	var t: float = float(e.get("atk_t", 9.0))
+	if t > HM_WARN or t <= 0.0:
+		return 0.0
+	var seq: Array = THORN_ROUND if e.type == "thornwing" else _boss_round(e)
+	var nxt: String = seq[int(e.get("atk_n", 0)) % seq.size()]
+	if nxt == "aim" or nxt == "base":
+		return 0.0   # (a mark is its own warning: she opens with it, above)
+	return 1.0 - t / HM_WARN
+
+# the wind-up as shown: it follows the timers, opening no faster than W2B_RISE and shutting over W2B_RELEASE
+# (a drawing clock: time_alive between two of her frames)
+func _w2b_wind(e: Dictionary) -> float:
+	if not W2B:
+		return 0.0
+	var want: float = _w2b_target(e)
+	var was: float = float(e.get("w2b_v", 0.0))
+	var dt: float = clampf(time_alive - float(e.get("w2b_at", time_alive)), 0.0, 0.1)
+	e["w2b_at"] = time_alive
+	var now: float = move_toward(was, want, dt / (W2B_RISE if want > was else W2B_RELEASE))
+	e["w2b_v"] = now
+	return now
+
+# just before she is drawn: her pose (over the phase posture c2b set, never under it) and how bright she is
+func _w2b_pose(e: Dictionary) -> float:
+	var w: float = _w2b_wind(e)
+	if w > 0.001:
+		EnemyRig.posture = maxf(EnemyRig.posture, w / EnemyRig.POSTURE_OPEN)
+	return 1.0 + W2B_CHARGE * w
+
+# a boss hit: 0..1 through her one small pulse (0 = none). At most one pulse every W2B_HIT_GAP s.
+func _w2b_hit_k(e: Dictionary) -> float:
+	if float(e.get("hit_t", 0.0)) > 0.0 and time_alive - float(e.get("w2b_hit", -99.0)) >= W2B_HIT_GAP:
+		e["w2b_hit"] = time_alive
+	var u: float = (time_alive - float(e.get("w2b_hit", -99.0))) / HIT_FLINCH_T
+	return sin(u * PI) if u >= 0.0 and u <= 1.0 else 0.0
+
+# the size and brightness she is drawn at for it (x, y), and the soft light round her rim, under her body
+func _w2b_hit(e: Dictionary, size: float) -> Vector2:
+	var fk: float = _w2b_hit_k(e)
+	if fk <= 0.0:
+		return Vector2(size, 1.0)
+	var still: bool = _c2b_cheap()
+	if not still:
+		Backdrop.soft_glow(self, Vector2(e.pos), size * (0.62 if e.get("mini", false) else 0.8), Color(_boss_col(String(e.type)).lerp(Color.WHITE, 0.6), W2B_RIM_A * fk))
+	return Vector2(size * (1.0 if still else 1.0 - W2B_HIT_SHRINK * fk), 1.0 + (W2B_HIT_BRIGHT_STILL if still else W2B_HIT_BRIGHT) * fk)   # (rv: under Reduce motion no flash past 8%)
+
+# her warning marks, with the thicker, brighter pen: the strokes _draw_boss_warn put on the warning sheet
+func _w2b_warn(e: Dictionary, size: float) -> void:
+	var q0: int = _wq.size()
+	_draw_boss_warn(e, size)
+	_w2b_pen(e, q0)
+
+func _w2b_pen(e: Dictionary, q0: int) -> void:
+	if not W2B or _wq.size() <= q0:
+		return
+	var lift: float = W2B_PEN_LIFT_DARK if (StageData.SENTINEL.has(String(e.type)) or e.type == "hive_mother") else W2B_PEN_LIFT
+	for i in range(q0, _wq.size()):
+		var it: Array = _wq[i]
+		var ci: int = [3, 6, 2, 2][int(it[0])]
+		var c: Color = it[ci]
+		it[ci] = Color(c.lerp(Color.WHITE, lift), minf(1.0, c.a * 1.2 + 0.06))
+		var wi: int = it.size() - 1
+		it[wi] = maxf(float(it[wi]) * 1.4, W2B_PEN_RING if int(it[0]) == 1 else W2B_PEN_LINE)
+
+# Rook's beam building up on a boss: a small soft filled light on her that brightens (true = drawn, skip the ring)
+func _w2b_ramp(e: Dictionary, size: float, k: float, rc: Color) -> bool:
+	if not W2B or not _is_boss(e):
+		return false
+	var r: float = clampf(size * 0.08, 8.0, 14.0) * (0.7 + 0.3 * k)
+	Backdrop.soft_glow(self, Vector2(e.pos), r * 1.6, Color(rc, 0.15 + 0.35 * k))
+	Backdrop.dot(self, Vector2(e.pos), r * 0.3, Color(rc.lerp(Color.WHITE, 0.5), 0.25 + 0.45 * k))
+	return true
+# ==== END W2_BOSS ====
 
 func _update_poison(delta: float) -> void:
 	if _poison_t <= 0.0:
