@@ -22373,8 +22373,6 @@ func _check_rv_q_boss() -> void:
 # what it did; the gas ends on the lane's edges and on the line that hurts; the vine wall is still there behind the
 # switch; the gas never rolls the fight's dice. ====
 func _check_gas() -> void:
-# ==== W2_BOSS: bosses speak before they strike (REVIEW-w2_boss.md; pictures: tools/dev/w2_boss_shots.gd) ====
-func _check_w2_boss() -> void:
 	var f0 := fails
 	var B = load("res://battle.gd")
 	var src := FileAccess.get_file_as_string("res://battle.gd")
@@ -22534,6 +22532,9 @@ func _check_rv_gas() -> void:
 		"rv_gas: the gas block still rolls no dice, hurts nobody and does not read where the hero is")
 	print("rv_gas: checked (%d failures)" % [fails - f0])
 # ==== END RV_GAS ====
+
+# ==== END RV_Q_BOSS ====
+
 # ==== W2_POLISH: the menu polish sweep (REVIEW-w2_polish.md) ====
 func _check_w2_polish() -> void:
 	var f0 := fails
@@ -22649,6 +22650,7 @@ func _check_w2_polish() -> void:
 		root.remove_meta(UIKit.RETURN_META)
 	DevTools.on = dev0
 	print("w2_polish: checked (%d failures)" % [fails - f0])
+
 # ==== END W2_POLISH ====
 
 # ==== RV_W2_POLISH: the review of the menu polish sweep (REVIEW-rv_w2_polish.md) ====
@@ -22686,6 +22688,9 @@ func _check_rv_w2_polish() -> void:
 	DevTools.on = dev0
 	print("rv_w2_polish: checked (%d failures)" % [fails - f0])
 # ==== END RV_W2_POLISH ====
+
+# ==== END RV_Q_BOSS ====
+
 # ==== W2_CAMPAIGN (REVIEW-w2_campaign.md) ====
 # The Campaign route mock-ups "rows" and "road" (campaign_route.gd) behind StageMap.ROUTE, which stays "current" (the
 # shipped page); a boss stage's sheet shows its boss.
@@ -22700,6 +22705,7 @@ func _w2c_open(kind: String) -> Control:
 	for k in 6:
 		await process_frame
 	return sm
+
 
 func _check_w2_campaign() -> void:
 	var f0 := fails
@@ -22778,6 +22784,7 @@ func _check_w2_campaign() -> void:
 	await process_frame
 	print("w2_campaign: checked (%d failures)" % [fails - f0])
 
+
 func _w2c_text(n: Node) -> String:
 	var out := ""
 	if n is Label:
@@ -22785,6 +22792,7 @@ func _w2c_text(n: Node) -> String:
 	for c in n.get_children():
 		out += _w2c_text(c)
 	return out
+
 # ==== END W2_CAMPAIGN ====
 
 # ==== RV_W2_CAMPAIGN (REVIEW-rv_w2_campaign.md) ====
@@ -22844,6 +22852,9 @@ func _check_rv_w2_campaign() -> void:
 	root.remove_meta("campaign_route")
 	print("rv_w2_campaign: checked (%d failures)" % [fails - f0])
 # ==== END RV_W2_CAMPAIGN ====
+
+# ==== END RV_Q_BOSS ====
+
 # ==== W2_BASE (10 Dec: the Base page premium pass; PREMIUM-PLAN B5, AUDIT-au_base.md; REVIEW-w2_base.md) ====
 # A new building is an event (the build moment, no toast), the coverage pips Base / Hero / Attack, an unbuilt
 # building's three words and its price in the corner, the Lab | Star Chart row on every Base sub-tab, the one price
@@ -22857,6 +22868,7 @@ func _w2b_page(s: Dictionary) -> Control:
 	await process_frame
 	await process_frame
 	return gp
+
 
 func _check_w2_base() -> void:
 	var keep := Progress.read()
@@ -23009,6 +23021,7 @@ func _check_w2_base() -> void:
 	BaseTab.sub = 0
 	Progress.write(keep)
 	print("w2_base: checked (%d failures)" % [fails - f0])
+
 # ==== END W2_BASE ====
 
 # ==== RV_W2_BASE (10 Dec: the review of w2_base; REVIEW-rv_w2_base.md) ====
@@ -23068,6 +23081,9 @@ func _check_rv_w2_base() -> void:
 	Progress.write(keep)
 	print("rv_w2_base: checked (%d failures)" % [fails - f0])
 # ==== END RV_W2_BASE ====
+
+# ==== END RV_Q_BOSS ====
+
 # ==== W2_END: the result moment, the base receipt, the loss advice (REVIEW-w2_end.md) ====
 func _check_w2_end() -> void:
 	var f0 := fails
@@ -23215,6 +23231,7 @@ func _check_w2_end() -> void:
 	Progress.write(keep)
 	DevTools.on = dev0
 	print("w2_end: checked (%d failures)" % [fails - f0])
+
 # ==== END W2_END ====
 
 # ==== RV_W2_END: the review of w2_end (REVIEW-rv_w2_end.md) ====
@@ -23227,6 +23244,7 @@ func _rv_w2_end_save(coins: int) -> Dictionary:
 		"hints_on": false, "sound_on": false, "music_on": false, "areas_briefed": [0, 1, 2, 3, 4, 5], "pilot_xp": 40000, "fm_base": "shield_gen", "fm_walked": true,
 		"hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 18}, "def": {"rook": 1}, "tiers": {"rook": 2}, "shards": {}},
 		"base": {"slots": ["shield_gen", "repair_bay", "armory", ""], "levels": {"shield_gen": 4, "repair_bay": 3, "armory": 3}}}
+
 
 func _check_rv_w2_end() -> void:
 	var f0 := fails
@@ -23314,6 +23332,15 @@ func _check_rv_w2_end() -> void:
 	DevTools.on = dev0
 	print("rv_w2_end: checked (%d failures)" % [fails - f0])
 # ==== END RV_W2_END ====
+
+# ==== END RV_Q_BOSS ====
+
+# ==== W2_BOSS: bosses speak before they strike (REVIEW-w2_boss.md; pictures: tools/dev/w2_boss_shots.gd) ====
+func _check_w2_boss() -> void:
+	var f0 := fails
+	var B = load("res://battle.gd")
+	var src := FileAccess.get_file_as_string("res://battle.gd")
+	var bn = B.new()
 	var on0: bool = B.W2B
 	B.W2B = true
 	# no attack's real timing moved (the pose reads the timers, it never sets them)
@@ -23389,6 +23416,7 @@ func _check_rv_w2_end() -> void:
 	B.W2B = on0
 	bn.free()
 	print("w2_boss: checked (%d failures)" % [fails - f0])
+
 # ==== END W2_BOSS ====
 
 # rv_w2_boss: the review of w2_boss (REVIEW-rv_w2_boss.md)
