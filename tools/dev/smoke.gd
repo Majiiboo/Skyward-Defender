@@ -315,6 +315,7 @@ func _initialize() -> void:
 	# ---- W1_STORE: Store sub-tabs, Milestones as the Trophy Wall, small menus (AUDIT-au_store.md; REVIEW-w1_store.md) ----
 	await _check_w1_store()
 	# ---- end W1_STORE ----
+	await _check_rv_w1_store()   # (the review of w1_store)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -19797,3 +19798,115 @@ func _check_w1_store() -> void:
 	DevTools.on = dev0
 	print("w1_store: checked (%d failures)" % [fails - f0])
 # ==== END W1_STORE ====
+
+# ==== RV_W1_STORE (the review of w1_store; REVIEW-w1_store.md "Review"): a link to a section that is not open yet must
+# not hold the Supplies sub-tabs; the reshaped cards (the wide Daily Pack, the wide Fuel top-up, the Fuel sheet's dark
+# button) pay and cost exactly what Store and Energy say; Milestones fits the first screen. ====
+func _check_rv_w1_store() -> void:
+	var f0 := fails
+	var keep := Progress.read()
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	var now := int(Time.get_unix_time_from_system())
+	var STORE = load("res://store.gd")
+	var early := {"stage_unlocked": 5, "selected_stage": 5, "coins": 900, "crystals": 160, "hints_on": false, "tips": ["calendar"], "energy": 10, "energy_t": now}
+	# ---- a link to a section that is still locked (Parts before the Forge, the Weekly Pack before stage 17)
+	for kind in ["Parts", "Week", "Fuel"]:
+		Progress.write(early.duplicate(true))
+		root.set_meta("store_tab", "Supplies")
+		root.set_meta("supply_kind", String(kind))
+		var st: Control = (load("res://store.tscn") as PackedScene).instantiate()
+		root.add_child(st)
+		for i in 4:
+			await process_frame
+		var first := int(st.get("_supply_sub"))
+		var ok := true
+		for to in [1, 0, 2, 1]:
+			var subs := (st.get("_page") as Node).get_node_or_null("SupplySubs") as TabStrip
+			ok = ok and subs != null
+			if subs != null:
+				subs.on_pick.call(int(to))
+			await process_frame
+			ok = ok and int(st.get("_supply_sub")) == int(to)
+		_expect(ok and first == int(STORE.SUPPLY_SUB[kind]) and String(st.get("_supply_kind")) == "",
+			"rv_w1_store: a link to %s (not open yet at stage 5) opens its sub-tab and lets go: every sub-tab can still be picked (first %d)" % [String(kind), first])
+		st.queue_free()
+		await process_frame
+	# ---- the Daily Pack as a wide card pays what Store.claim_pack_in pays, once
+	Progress.write(early.duplicate(true))
+	var want := Progress.read()
+	STORE.claim_pack_in(want, STORE.PACKS_FREE[0])
+	root.set_meta("store_tab", "Supplies")
+	var st2: Control = (load("res://store.tscn") as PackedScene).instantiate()
+	root.add_child(st2)
+	for i in 4:
+		await process_frame
+	var daily := (st2.get("_page") as Node).find_child("Pack_daily", true, false) as Button
+	_expect(daily != null and daily.find_child("WidePic", true, false) != null and daily.custom_minimum_size.y >= 100.0, "rv_w1_store: early on the Daily Pack is the wide card")
+	if daily != null:
+		daily.pressed.emit()
+		await process_frame
+		var got := Progress.read()
+		var same := true
+		for k in ["coins", "crystals", "energy"]:
+			same = same and int(got.get(k, 0)) == int(want.get(k, 0))
+		for k in ["alloy", "cell", "core"]:
+			same = same and int(Dictionary(got.get("parts", {})).get(k, 0)) == int(Dictionary(want.get("parts", {})).get(k, 0))
+		_expect(same and int(got.coins) == 900 + int(STORE.PACKS_FREE[0].free.coins) and int(STORE.free_left_s(got, "pack_daily", STORE.DAY_S)) > 0,
+			"rv_w1_store: the wide Daily Pack pays exactly the pack (coins %d, parts %s)" % [int(got.coins), str(got.get("parts", {}))])
+		var again := (st2.get("_page") as Node).find_child("Pack_daily", true, false) as Button
+		if again != null:
+			again.pressed.emit()
+			await process_frame
+		_expect(str(Progress.read().get("coins")) == str(got.get("coins")) and str(Progress.read().get("parts")) == str(got.get("parts")), "rv_w1_store: a second tap on the claimed Daily Pack pays nothing")
+	# ---- the Fuel top-up as a wide card: 50 crystals, +30, once a tap
+	st2.set("_supply_sub", 1)
+	st2.call("_fill", "sub", 1)
+	await process_frame
+	var fuel := (st2.get("_page") as Node).find_child("FuelRefill", true, false) as Button
+	if Energy.in_use(Progress.read()):
+		var b0 := Progress.read()
+		var e0 := Energy.update(b0)
+		_expect(fuel != null, "rv_w1_store: Coins & Fuel holds the Fuel card")
+		if fuel != null:
+			fuel.pressed.emit()
+			for i in 3:
+				await process_frame
+			var b1 := Progress.read()
+			_expect(int(b0.crystals) - int(b1.crystals) == Energy.REFILL_PRICE and Energy.update(b1) - e0 == Energy.REFILL and int(b1.coins) == int(b0.coins),
+				"rv_w1_store: the wide Fuel card costs %d crystals for +%d (paid %d for +%d)" % [Energy.REFILL_PRICE, Energy.REFILL, int(b0.crystals) - int(b1.crystals), Energy.update(b1) - e0])
+	else:
+		_expect(fuel == null, "rv_w1_store: no Fuel card while nothing costs Fuel")
+	st2.queue_free()
+	await process_frame
+	# ---- the Fuel sheet's dark button at a full bar does what the gold one did
+	Progress.write({"stage_unlocked": 20, "selected_stage": 20, "crystals": 120, "coins": 7, "energy": Energy.MAX, "energy_t": now, "hints_on": false})
+	var o := {}
+	Energy.refill_offer(o, Progress.read(), Callable())
+	_expect(o.has("second") and not o.has("main"), "rv_w1_store: a full bar: the top-up is the second-rank button")
+	if o.has("second"):
+		((o.second as Array)[1] as Callable).call()
+		await process_frame
+		var a := Progress.read()
+		_expect(int(a.crystals) == 120 - Energy.REFILL_PRICE and int(a.energy) == Energy.MAX + Energy.REFILL and int(a.coins) == 7,
+			"rv_w1_store: the dark top-up button still costs %d and gives +%d (crystals %d, fuel %d)" % [Energy.REFILL_PRICE, Energy.REFILL, int(a.crystals), int(a.energy)])
+	# ---- Milestones: what you tap on the wall is big enough, and the wall is no taller than a 480 x 960 page shows
+	Progress.write({"stage_unlocked": 34, "selected_stage": 33, "coins": 100, "crystals": 50, "hints_on": false, "stats": {"kills": 4000.0, "gems": 600.0}})
+	root.set_meta("quests_tab", 2)
+	var qp: Control = (load("res://quests.tscn") as PackedScene).instantiate()
+	root.add_child(qp)
+	for i in 5:
+		await process_frame
+	var wall := (qp.get("_list") as Node).find_child("TrophyWall", true, false) as Control
+	var ex: Control = (wall.find_child("Explorer", true, false) as Control) if wall != null else null
+	var small := 0
+	for c in (wall.find_children("Trophy_*", "Button", true, false) if wall != null else []):
+		small += 1 if (c as Control).size.y < 50.0 or (c as Control).size.x < 50.0 else 0
+	_expect(wall != null and ex != null and ex.size.y >= 50.0 and small == 0 and wall.custom_minimum_size.y <= 630.0,
+		"rv_w1_store: Milestones: the Explorer row and every trophy are 50 or more to the touch, the wall no taller than a 480 x 960 page shows (%.0f)" % (wall.custom_minimum_size.y if wall != null else -1.0))
+	qp.queue_free()
+	await process_frame
+	Progress.write(keep)
+	DevTools.on = dev0
+	print("rv_w1_store: checked (%d failures)" % [fails - f0])
+# ==== END RV_W1_STORE ====

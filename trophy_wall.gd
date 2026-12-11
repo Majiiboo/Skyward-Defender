@@ -98,8 +98,9 @@ var _sheet: Control = null
 # boss plaques" when the wall was built: it is one row under them in the room. Claims on a shelf that is not on show
 # wait in `_claims` (a node each, carrying the "claim" the tab's Claim all looks for), and its sub-tab wears a red dot.
 # Opened as its own page (Home > Profile > Trophies) nothing changed: for show only, nothing is paid there.
-const EMBED_ROOM := 262.0
-const EMBED_STAND := 146.0
+const EMBED_ROOM := 258.0     # (review: 262, 146 and gaps of 12 left the Quests list 13 px to scroll at 480 x 960; these fit it whole)
+const EMBED_STAND := 142.0
+const EMBED_GAP := 10.0
 const EXPLORER := "t_explorer"
 var embed := false
 var sheet_host: Control = null     # where the embedded wall's sheets open (the Quests page)
@@ -176,12 +177,12 @@ func _build_embed() -> void:
 	var page := VBoxContainer.new()
 	page.name = "Page"
 	page.set_anchors_preset(Control.PRESET_FULL_RECT)
-	page.add_theme_constant_override("separation", 12)
+	page.add_theme_constant_override("separation", int(EMBED_GAP))
 	add_child(page)
 	_build_wall(page)
 	# a fixed height inside the Quests list: the room, the shelf chips, two boards
 	var wall_h := 6.0 + 10.0 + 2.0 * EMBED_STAND + 8.0
-	custom_minimum_size = Vector2(0, EMBED_ROOM + 12.0 + 44.0 + 12.0 + wall_h)
+	custom_minimum_size = Vector2(0, EMBED_ROOM + EMBED_GAP + 44.0 + EMBED_GAP + wall_h)
 
 # a tap on a trophy (or on the Explorer row): its crystals when some wait, else its sheet
 func _stand_tap(id: String) -> void:

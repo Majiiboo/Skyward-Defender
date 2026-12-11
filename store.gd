@@ -1919,6 +1919,11 @@ func _fill_supplies() -> void:
 		0: _supplies_free()
 		1: _supplies_coins(crystals)
 		_: _supplies_parts(crystals)
+	# (review of w1_store) A LINK TO A SECTION THAT IS NOT OPEN YET LETS GO HERE: "Parts" before the Forge, the Weekly
+	# Pack before stage 17. Its sub-tab is open now, but it has no header for _open_section to find, so the link stayed
+	# set, and every later fill put this sub-tab back: no other sub-tab of Supplies could be picked any more.
+	if SUPPLY_SUB.has(_supply_kind) and not (_supply_heads.has(_supply_kind) and is_instance_valid(_supply_heads[_supply_kind])):
+		_supply_kind = ""
 
 # FREE & DEALS (LONGEVITY-MAP.md item 7: the day's Store things are one visit with one red dot)
 func _supplies_free() -> void:
