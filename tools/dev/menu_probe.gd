@@ -7,7 +7,12 @@ extends SceneTree
 #   printf '[application]\nconfig/use_custom_user_dir=true\nconfig/custom_user_dir_name="skybound_sim_menu"\n\n[display]\nwindow/size/viewport_width=480\nwindow/size/viewport_height=1040\nwindow/size/mode=0\n' > override.cfg
 #   godot --path . --script res://tools/dev/menu_probe.gd
 # Env: MP_SAVE (a save json to start from, default tools/dev/save_rich.json), MP_ROUNDS (default 2: the
-# second round shows the cost once pictures are cached).
+# second round shows the cost once pictures are cached), MP_ONLY=std (only the standard pages and the pop-ups) or
+# MP_ONLY=pages (only the full pages through Flow: quick to repeat for an A/B).
+# (w1_motion, 10 Dec) THE STANDARD PAGES ARE CHECKED AGAIN (AUDIT-au_motion.md finding 14): Home's FIGHT button must
+# squeeze on a press, every tab of the Heroes strips must move its pill, and each pop-up family (drawer, dialog,
+# reward card, unlock moment, toast) is timed opening and closing. A row that finds nothing to measure prints
+# "PROBE STALE" and the run ends with exit code 2, so a page makeover can no longer pass unseen.
 
 const TABS := ["NavGear", "NavStore", "NavModes", "NavQuests", "NavBattle"]
 const PAGES := ["res://stage_map.tscn", "res://settings.tscn", "res://research_page.tscn", "res://season_page.tscn"]
@@ -40,6 +45,9 @@ func _touch() -> void:
 	var pi := root.get_node_or_null("PerfIdle")
 	if pi != null:
 		pi.call("_input", InputEventMouseMotion.new())
+	var mot := root.get_node_or_null("Motion")   # (w1_motion: PerfIdle is folded into Motion; the screen must not park mid-watch)
+	if mot != null:
+		mot.set("_touch_t", mot.get("_now"))
 
 func _tick() -> void:
 	_touch()
@@ -47,10 +55,10 @@ func _tick() -> void:
 	_frames.append(float(now - _last) / 1000.0)
 	_last = now
 
-func _watch(label: String, build_ms: float) -> void:
+func _watch(label: String, build_ms: float, frames: int = WATCH) -> void:
 	_frames.clear()
 	_last = Time.get_ticks_usec()
-	for i in WATCH:
+	for i in frames:
 		await process_frame
 		_tick()
 	var worst := 0.0
@@ -94,10 +102,19 @@ func _run() -> void:
 		return
 	await _home()
 	var rounds := int(OS.get_environment("MP_ROUNDS")) if OS.get_environment("MP_ROUNDS") != "" else 2
+	if OS.get_environment("MP_ONLY") == "std":
+		rounds = 0
 	await _watch("Home, standing still", -1)
+	if OS.get_environment("MP_ONLY") != "pages":
+		await _std()
+		await _popups()
+	if OS.get_environment("MP_ONLY") == "std":
+		print("MENU PROBE DONE" if _stale == 0 else "MENU PROBE DONE, %d STALE ROW(S)" % _stale)
+		quit(0 if _stale == 0 else 2)
+		return
 	for r in rounds:
 		print("--- round %d: bottom tabs" % (r + 1))
-		for tab in TABS:
+		for tab in (TABS if OS.get_environment("MP_ONLY") != "pages" else []):
 			var path: String = _hub.get("NAV_PATHS").get(tab, "")
 			_hub.call("_on_nav_tap", tab, path)
 			await _watch("tab %s" % tab, -1)
@@ -107,11 +124,22 @@ func _run() -> void:
 			var flow := root.get_node("Flow")
 			flow.call("go", p)
 			await _watch("open %s" % p.get_file(), float(Time.get_ticks_usec() - t0) / 1000.0)
+			# (w1_motion: a page still being read from disk when its watch ends is waited for. The next "go" used to be
+			# swallowed by a busy Flow, and the probe then stood on the wrong scene and never finished.)
+			for i in 1200:
+				if not bool(flow.get("busy")):
+					break
+				await process_frame
 			flow.call("go", "res://hub.tscn")
 			await _watch("back to Home", -1)
+			for i in 1200:
+				if not bool(flow.get("busy")) and current_scene != null and String(current_scene.scene_file_path).ends_with("hub.tscn"):
+					break
+				await process_frame
 			_hub = current_scene
 			for i in 3:
-				_hub.call("_hide_panels")
+				if _hub.has_method("_hide_panels"):
+					_hub.call("_hide_panels")
 				await process_frame
 	# what building each tab page costs on its own
 	print("--- building each tab page alone (load + instantiate + first frame)")
@@ -265,3 +293,137 @@ func _subtabs() -> void:
 					continue
 				btn.pressed.emit()
 				await _watch("%s > %s" % [tab, nm], -1)
+
+# ============================================================ THE STANDARD PAGES AND THE POP-UPS (w1_motion, 10 Dec)
+var _stale := 0
+
+func _stale_row(what: String) -> void:
+	_stale += 1
+	print("PROBE STALE: %s (nothing to measure: the page changed, point this row at it again)" % what)
+
+func _find_class(from: Variant, cls: String) -> Array:
+	var out: Array = []
+	if not (from is Node) or not is_instance_valid(from):
+		return out
+	for n in (from as Node).find_children("*", "", true, false):
+		var sc: Script = n.get_script()
+		if sc != null and String(sc.get_global_name()) == cls and (not (n is CanvasItem) or (n as CanvasItem).is_visible_in_tree()):
+			out.append(n)
+	return out
+
+# frames until `test` is true (at most `most`), with the longest frame on the way: [frames, worst ms]
+func _until(test: Callable, most: int = 30) -> Array:
+	var worst := 0.0
+	var last := Time.get_ticks_usec()
+	for i in most:
+		await process_frame
+		_touch()
+		var now := Time.get_ticks_usec()
+		worst = maxf(worst, float(now - last) / 1000.0)
+		last = now
+		if bool(test.call()):
+			return [i + 1, worst]
+	return [-1, worst]
+
+func _strip_pos(k: int) -> float:
+	var ss: Array = _find_class(_hub.get("_current_view"), "TabStrip")
+	return float((ss[k] as Node).get("pos")) if k < ss.size() else -99.0
+
+func _std() -> void:
+	print("--- the standard pages: Home's FIGHT press, the Heroes strips")
+	var fights := _find_class(_hub, "PlayReactor")
+	if fights.is_empty():
+		_stale_row("Home FIGHT press (no PlayReactor on Home)")
+	else:
+		var fb := fights[0] as Button
+		var mot := root.get_node("Motion")
+		fb.button_down.emit()   # (the squeeze only: `pressed` is not sent, no fight starts)
+		var r: Array = await _until(func() -> bool: return fb.scale.x < 0.999)
+		for i in 6:   # (a real tap holds the button about this long: the press look is fully down before the release)
+			await process_frame
+			_touch()
+		fb.button_up.emit()
+		var back: Array = await _until(func() -> bool: return fb.scale.x > 0.999 and not bool(mot.call("moving", fb, "scale")), 60)
+		if int(r[0]) < 0:
+			_stale_row("Home FIGHT press (the button did not squeeze)")
+		else:
+			print("%-30s squeezes after %d frame(s), at rest again %d frames after the release, worst %.1f ms  %s" % ["Home FIGHT press", int(r[0]), int(back[0]), maxf(float(r[1]), float(back[1])), "ok" if int(r[0]) <= 2 else "LATE"])
+	_hub.call("_on_nav_tap", "NavGear", String(_hub.get("NAV_PATHS").get("NavGear", "")))
+	for i in 900:
+		if _hub.get("_current_view") != null and String(_hub.get("_current_view_name")) == "NavGear":
+			break
+		await process_frame
+	for i in 40:
+		await process_frame
+		_touch()
+	var strips: Array = _find_class(_hub.get("_current_view"), "TabStrip")
+	if strips.is_empty():
+		_stale_row("Heroes tab strips (no TabStrip on the Heroes page)")
+	var moved := 0
+	var seen := 0
+	for k in mini(strips.size(), 2):
+		# (a tab press may rebuild the page: the strip is found again by its place before each press)
+		var count := int((strips[k] as Node).get("cells").size())
+		for j in count:
+			var now_strips: Array = _find_class(_hub.get("_current_view"), "TabStrip")
+			if k >= now_strips.size():
+				break
+			var st: Node = now_strips[k]
+			var cells: Array = st.get("cells")
+			if j >= cells.size() or not (cells[j] as Button).is_visible_in_tree() or (cells[j] as Button).disabled:
+				continue
+			var from := float(st.get("pos"))
+			if is_equal_approx(from, float(j)):
+				continue
+			seen += 1
+			(cells[j] as Button).pressed.emit()
+			var r2: Array = await _until(func() -> bool: return not is_equal_approx(_strip_pos(k), from))
+			if int(r2[0]) > 0:
+				moved += 1
+			await _watch("Heroes strip %d tab %d (pill +%d f)" % [k, j, int(r2[0])], -1, 40)
+	if seen > 0 and moved < seen:
+		_stale_row("Heroes tab strips (%d tabs pressed, %d pills moved)" % [seen, moved])
+	elif seen > 0:
+		print("Heroes strips: %d of %d tab presses moved the pill" % [moved, seen])
+	elif not strips.is_empty():
+		_stale_row("Heroes tab strips (no tab could be pressed)")
+	_hub.call("_on_nav_tap", "NavBattle", "")
+	for i in 60:
+		await process_frame
+		_touch()
+
+func _popups() -> void:
+	print("--- pop-ups: open and close (the worst frame of each)")
+	var host := _hub as Control
+	# a drawer
+	var sh: Dictionary = UIKit.sheet(host, {"title": "Probe drawer", "sub": "A drawer the probe opens.", "lines": ["One", "Two", "Three"]})
+	await _watch("drawer open", -1, 40)
+	var sl: Variant = sh.get("layer", null)
+	if sl is Node and is_instance_valid(sl):
+		UIKit.close_sheet(sl as Node)
+	else:
+		_stale_row("drawer (UIKit.sheet gave no layer)")
+	await _watch("drawer close", -1, 40)
+	# a dialog
+	var card := UIKit.popup_panel()
+	card.custom_minimum_size = Vector2(300, 160)
+	card.add_child(UIKit.label("A dialog the probe opens.", 14, UIKit.TEXT, HORIZONTAL_ALIGNMENT_CENTER))
+	var d: Dictionary = UIKit.dialog(host, card, {"name": "ProbeDialog"})
+	await _watch("dialog open", -1, 40)
+	(d["close"] as Callable).call()
+	await _watch("dialog close", -1, 40)
+	# the reward card
+	var rc: Control = Rewards.card(host, "PROBE", {"coins": 500, "crystals": 20, "alloy": 3})
+	await _watch("reward card open", -1, 75)
+	if rc != null and is_instance_valid(rc):
+		UIKit.dialog_close(rc)
+	await _watch("reward card close", -1, 40)
+	# the unlock moment
+	var m: Control = Moment.show(host, {"title": "Probe", "text": "A moment the probe opens.", "tex": UIKit.ic("ic_coin", "ui_coin"), "go_text": "SHOW ME", "go": func() -> void: pass})
+	await _watch("unlock moment open", -1, 75)
+	if m != null and is_instance_valid(m) and m.has_meta("back"):
+		(m.get_meta("back") as Callable).call()
+	await _watch("unlock moment close", -1, 40)
+	# a toast
+	UIKit.toast(host, "A toast the probe shows")
+	await _watch("toast", -1, 40)

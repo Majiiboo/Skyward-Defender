@@ -230,7 +230,9 @@ func draw_light(ci: CanvasItem, hero: Vector2, eye: Vector2) -> void:
 
 # A shine that sweeps across a card (the picked card as it leaves): a clipped child with the glint added as
 # light, gone after the sweep. Nothing on battery saver.
-static func card_glint(card: Control, dur: float = 0.26) -> void:
+static func card_glint(card: Control, dur: float = -1.0) -> void:
+	if dur < 0.0:   # (w1_motion: unless a caller says, the sweep takes a page's time, a token of motion.gd; it was 0.26)
+		dur = UIKit.MotionT.T_PAGE
 	var gt := tex("card_glint")
 	if gt == null or Perf.lite() or card.size.x < 4.0:
 		return
@@ -251,7 +253,7 @@ static func card_glint(card: Control, dur: float = 0.26) -> void:
 	g.material = add
 	clip.add_child(g)
 	var tw := g.create_tween()
-	tw.tween_property(g, "position:x", card.size.x, dur).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	UIKit.MotionT.eased(tw.tween_property(g, "position:x", card.size.x, dur), UIKit.MotionT.CONT)   # (w1_motion: the continuous ease, from motion.gd)
 	tw.tween_callback(clip.queue_free)
 
 # the pod's steam: two puffs out of the gap as the doors part (open = 0 shut .. 1 open), on an additive layer.
