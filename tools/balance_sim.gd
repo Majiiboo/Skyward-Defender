@@ -106,6 +106,11 @@ func _initialize() -> void:
 	if OS.get_environment("SIM_WAVE_T") == "0": bs.WAVE_T_ON = false   # the wave timer off (2026-12-02)
 	if OS.get_environment("SIM_EVO_MAIN_W") != "": Cards.EVO_MAIN_W = float(OS.get_environment("SIM_EVO_MAIN_W"))
 	if OS.get_environment("SIM_EVO_SOLO") == "1": Cards.EVO_NEED_PARTNER = false
+	# AIM FOR THIS (10.i, REVIEW-q_aim.md): SIM_AIM=<evolution id> or "sig" (the hero's own signature) marks it as the
+	# player's aim, as the card book does; SIM_AIM_W = its weight (Cards.AIM_W, 1.6; 1 = the mark does nothing);
+	# SIM_AIM_FOLLOW=1 = the test player also TAKES an aimed card whenever one is offered (a player who set an aim would)
+	if OS.get_environment("SIM_AIM") != "": Cards.AIM_TEST = OS.get_environment("SIM_AIM")
+	if OS.get_environment("SIM_AIM_W") != "": Cards.AIM_W = float(OS.get_environment("SIM_AIM_W"))
 	if OS.get_environment("SIM_SIG_SOLO") == "1": Cards.SIG_SOLO = true
 	if OS.get_environment("SIM_SIG_OLD") == "1": bs.SIGP_OLD = true   # the old flat signature (+25% damage, -15% taken) instead of each hero's own power (2026-12-04)
 	if OS.get_environment("SIM_MAIN_TOP") != "": Cards.MAIN_TOP = int(OS.get_environment("SIM_MAIN_TOP"))
@@ -882,6 +887,22 @@ func _auto_kit(d: Dictionary, stage: int) -> void:
 		d["chips"] = {"owned": own, "fit": {Arsenal.key(hid, cls): row}}
 		if row.has("special"):
 			d["special_test"] = true   # the Specialty chip without earning the mastery
+	# SIM_SOCKET=<chip id> (decision 10.h, 10 Dec 2026): a bought chip in the weapon's ROUND socket (Chips.CHIP_SLOT), on
+	# top of the weapon's own chips as its level gives them (it does nothing while the socket is shut at that level).
+	# SIM_HCHIPS="keen,plating": the hero chips in his slots, in order (owned for the run; a shut slot reads empty).
+	var sim_sock := OS.get_environment("SIM_SOCKET")
+	if sim_sock != "" and Chips.CHIPS.has(sim_sock):
+		var srow: Array = Chips.defaults(wl)
+		srow[Chips.CHIP_SLOT] = sim_sock
+		d["chips"] = {"owned": [sim_sock], "fit": {Arsenal.key(hid, cls): srow}}
+		_wkit += " | socket %s (%s)" % [sim_sock, "open" if Chips.slot_open(wl, Chips.CHIP_SLOT) else "SHUT at Lv.%d" % wl]
+	var sim_hc := OS.get_environment("SIM_HCHIPS")
+	if sim_hc != "":
+		var hrow: Array = []
+		for p in sim_hc.split(","):
+			hrow.append(String(p))
+		d["hero_chips"] = {"owned": hrow.duplicate(), "fit": {hid: hrow}}
+		_wkit += " | hero chips %s (%d slots at %d stars)" % [sim_hc, HeroChips.slots_for(hid, star), star]
 	# SIM_BLV="3,3,3,3" (2026-12-08): force the level of the buildings standing in slots 1-4 (a what-if on any kit)
 	if OS.get_environment("SIM_BLV") != "":
 		var blv := OS.get_environment("SIM_BLV").split(",")
@@ -1113,6 +1134,11 @@ const EVO_ORDER := ["storm_volley", "railstorm", "thunder_lance", "flak_wall", "
 #   it from the same moment: the third hero card), and the picks line says "EVOLVE <id> at ..s/w..".
 # SIM_EVO_SKIP=<id,id>: evolutions the bot never takes (a clean "without them" run to compare against).
 var _evo_want := OS.get_environment("SIM_EVO")
+# SIM_EVO_NONE=1 (REVIEW-q_aim.md): the test player never takes an evolution but KEEPS PICKING: where one is on offer he
+# takes the best plain card beside it. (SIM_EVO_MAX=0 is not that test: it closes the pick without any card, and a ready
+# evolution sits in every later pick, so that player takes no card at all from then on.)
+var _evo_none := OS.get_environment("SIM_EVO_NONE") == "1"
+var _aim_follow :=OS.get_environment("SIM_AIM_FOLLOW") == "1"   # (10.i) the test player takes a card of his aimed recipe whenever it is offered
 var _evo_skip: Array = Array(OS.get_environment("SIM_EVO_SKIP").split(",", false))
 var _evo_locked_said := false
 # SIM_EVO_FORCE=1: SIM_EVO is taken even when the hero s level has not unlocked it yet (to measure it at any stage)
@@ -1168,6 +1194,8 @@ func _card_score(id: String) -> float:
 								# drives it to the top (it outweighs the spread above): what the partner badge teaches (2026-12-02)
 	if Cards.partner_for(id, b.card_levels) != "" and lv == 0:
 		v += 2.5    # the partner of a main card held: one level of it is all the evolution needs
+	if _aim_follow and Cards.aim_needs(id, String(b._aim), b.card_levels) and Cards.within_reach(String(b._aim), String(b._hero_id), int(b._hero_lv)):
+		v += 6.0    # (SIM_AIM_FOLLOW) a card of the recipe he aims for: he takes it
 	return v
 
 # BUILDING CARDS (dev338: the base is built during the fight). "bld:<id>" places a building the
@@ -1218,14 +1246,14 @@ func _pick() -> void:
 	var evo := false
 	var hero_evo := false
 	for id in offer:
-		if Cards.is_evo(id):
+		if Cards.is_evo(id) and not (_evo_none and Cards.FUSIONS.has(id)):
 			evo = true
-		if Cards.FUSIONS.has(id):
+		if Cards.FUSIONS.has(id) and not _evo_none:
 			hero_evo = true
 	for id in offer:
 		var s := -1.0
 		if Cards.FUSIONS.has(id):
-			s = -0.5 if _evo_skip.has(id) else _evo_score(id)
+			s = -2.0 if _evo_none else (-0.5 if _evo_skip.has(id) else _evo_score(id))
 		elif Cards.is_bevo(id) or Cards.is_bld(id):
 			s = _bld_score(id) if (Cards.is_bevo(id) or not evo) else -1.0
 		elif not evo:
@@ -1477,6 +1505,9 @@ func _finish() -> void:
 	r["kit"] = r_kit
 	r["built"] = b._base_slots.filter(func(sid): return String(sid) != "").size()   # buildings standing at the end
 	r["evos"] = 0
+	r["picks"] = r.cards.size()
+	r["aim"] = String(b._aim)
+	r["aim_got"] = String(b._aim) != "" and r.cards.has(String(b._aim))
 	for c in r.cards:
 		if Cards.FUSIONS.has(c):
 			r.evos += 1
@@ -1536,6 +1567,18 @@ func _summary() -> void:
 		if not sty.is_empty():
 			print("       styles avg: " + ", ".join(sty))
 		print("       shield min avg %3.0f%% (worst %3.0f%%)  hull worst %3.0f  hero health min avg %3.0f%% (worst %3.0f%%)  evolutions avg %.1f  buildings built avg %.1f, building cards %.1f, building evolutions %.1f  lost: hero %d, base %d  kit: %s" % [sm / n, sw, hw, hm2 / n, hw2, ev / n, bs / n, bc / n, be / n, lh, lb, String(rs[0].get("kit", ""))])
+		# AIM FOR THIS (10.i) and the fights without any evolution (REVIEW-q_aim.md)
+		var a_n := 0; var a_w := 0; var z_n := 0; var z_w := 0; var pk := 0.0
+		for x in rs:
+			pk += float(x.get("picks", 0))
+			if bool(x.get("aim_got", false)):
+				a_n += 1
+				a_w += 1 if x.won else 0
+			if int(x.get("evos", 0)) == 0:
+				z_n += 1
+				z_w += 1 if x.won else 0
+		var a_id := String(rs[0].get("aim", ""))
+		print("       picks avg %.1f  no evolution at all: %d of %d runs (won %d of them)  aim %s (x%.2f%s): taken in %d runs (won %d of them)" % [pk / n, z_n, rs.size(), z_w, a_id if a_id != "" else "none", Cards.AIM_W, ", followed" if _aim_follow else "", a_n, a_w])
 		var bn := 0; var bsec := 0.0; var bdead := 0; var bhero := 0.0; var bbase := 0.0; var bmh := 0.0; var bms := 0.0   # the boss fight itself (REVIEW-bosses.md)
 		for x in rs:
 			if x.has("boss"):

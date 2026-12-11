@@ -393,6 +393,7 @@ var chain_level := 0              # Chain Spark: every 5th bolt sparks to this m
 var _chain_mult := 1.0
 var _chain_every := 5             # Chain Spark: every Nth shot chains (4 from its third level)
 var _hero_lv := 1                 # the hero s level: which cards and evolutions he has unlocked (Cards.UNLOCK)
+var _aim := ""                    # AIM FOR THIS (10.i): the evolution marked in his card book (Cards.aim_of; "" = none): a draw weight only, never a dealt card
 var _hero_picks := 0              # hero cards taken this stage: every third earns an evolution pick
 var _evo_due := 0                 # evolution picks owed
 var _burst_pen := 0.35            # how much each extra burst shot slows the trigger (Burst Fire level 3: 0.28)
@@ -859,6 +860,7 @@ func _start_stage() -> void:
 	_hq_k = 0 if _preview else HeroQuests.code(_hero_id)   # HERO QUESTS: his own kind (never in the Try window)
 	_hk_setup(gs)   # the second six (their own firing style, passives)
 	_hero_lv = 99 if DevTools.on else Heroes.level(Heroes.read(sv), _hero_id)
+	_aim = Cards.aim_of(sv, _hero_id)   # AIM FOR THIS (10.i): its two cards come up more often in picks (Cards.AIM_W)
 	_drone_el = DroneData.body_element(String(DroneData.read(sv).body))
 	_drone_mult = Heroes.element_mult(_drone_el, _cstage())
 	# the trial twists (Promotion.MODS): advantages and disadvantages of this fight
@@ -4574,7 +4576,7 @@ func _update_enemies(delta: float) -> void:
 				# and lowers its claw arm onto it: the turret is HELD (it cannot fire) until the
 				# Wrecker has taken a quarter of its health since the grab, then it lets go, lifts
 				# and goes for another one a few seconds later. With no turret it hangs over the base.
-				var hover_y := 150.0
+				var hover_y: float = (WRECKER_HOVER_Y + (BOSS_TOP_PAIR if e.has("side") else 0.0)) if BOSS_LOW else WRECKER_HOVER_OLD   # q_boss: lower, its rotors out from under its health bar (review: and under the second bar when it is one of a Boss Rush pair)
 				if not e.get("arrived", false):
 					e.pos.y += e.speed * delta
 					if e.pos.y >= hover_y:
@@ -6895,6 +6897,21 @@ func _make_card(id: String, pos: Vector2, size: Vector2) -> Control:
 		var bt := badge.create_tween().set_loops()   # a slow pulse, so it reads as "this goes with something"
 		bt.tween_property(badge, "modulate:a", 0.6, 0.8).set_trans(Tween.TRANS_SINE)
 		bt.tween_property(badge, "modulate:a", 1.0, 0.8).set_trans(Tween.TRANS_SINE)
+	# AIM MARK (10.i): a card the aimed recipe still needs, and the aimed evolution itself, wears the small kit
+	# crosshair in its top left corner (beside the partner badge when that is there). No words, no motion.
+	# (rv_q_aim: only while the aim is within his reach, the same test the draw's weight makes: no mark that promises nothing)
+	if _aim != "" and Cards.within_reach(_aim, _hero_id, _hero_lv) and (id == _aim or Cards.aim_needs(id, _aim, card_levels)):
+		var atex: Texture2D = UIKit.ic("st_aim")
+		if atex != null:
+			var am := TextureRect.new()
+			am.name = "AimMark"
+			am.texture = atex
+			am.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			am.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			am.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			am.position = Vector2(40.0 if pf != "" and int(card_levels.get(id, 0)) == 0 else 7.0, 7.0)
+			am.size = Vector2(18.0, 18.0)
+			b.add_child(am)
 	return b
 
 # everything about one card, under the three (a held card): what it does, where it stands, and
@@ -7346,7 +7363,7 @@ func _offer() -> Array:
 				bonds = bonds.slice(0, 2)
 			bonds.append_array(evos)
 			return bonds.slice(0, 3)
-	var picks := Cards.draw(_draw_levels(), 3, rng, run_level, false, fielded, _hero_id, _talents, _hero_lv)
+	var picks := Cards.draw(_draw_levels(), 3, rng, run_level, false, fielded, _hero_id, _talents, _hero_lv, _aim)
 	# EVOLUTIONS EARNED, NOT HANDED OUT (Rudy 2026-12-02): an evolution whose main card is at its top level
 	# and whose partner was taken once sits in the MIDDLE slot of every pick until it is taken; a bond that
 	# is ready takes the first slot. Nothing is forced: the player may still take a plain card.
@@ -13696,6 +13713,40 @@ func _boss_attack(e: Dictionary, delta: float) -> void:
 #   Stormheart      (e.charge, above: a ball of plasma from each claw)
 #   Hive Mother poison, Caldera Queen lava rain, Wrecker burst: as before.
 const SIG_WARN := 0.7
+# q_boss (DESIGN-DECISIONS 10.k, REVIEW-q_boss.md): the Salvage Queen's sweep shows its glow this long before the first
+# rivet (was 0.45 s, the shortest warning of any boss's own move). SIM_QUEEN_WARN=0.45 puts the old time back.
+static var QUEEN_SWEEP_WARN: float = float(OS.get_environment("SIM_QUEEN_WARN")) if OS.get_environment("SIM_QUEEN_WARN") != "" else 0.6
+# q_boss, the same decision: BIG BOSSES HOVER LOWER, OUT FROM UNDER THEIR OWN HEALTH BAR. The bar's frame ends 155 px
+# down the screen when a card row is up; every boss used to hover with its middle at 210, and the planet bosses reach
+# 130 to 160 px above their middle, so their top third sat behind the bar. Now each boss hovers where its TOP is at
+# BOSS_TOP_LINE: BOSS_TOP = how far each one reaches above its middle as it is drawn, at rest (px; a boss that is being hit
+# is drawn up to 16% smaller for a blink, so a picture taken then reads less; a young
+# boss of a planet boss's kind is drawn smaller: x BOSS_TOP_YOUNG). Below half health she used to drop 80 px (to 290):
+# she still comes down to BOSS_HOVER_ANGRY, but a boss that already hovers lower than that stays where it is, so the
+# angry half of a fight is as close to the old one as the bar allows. One of a Boss Rush pair clears the second bar too.
+# The Wrecker (its own move, was 150 with a bob of 26 either way): WRECKER_HOVER_Y, the same bob.
+# SIM_BOSS_LOW=0 puts every old height back (balance_sim before/after, the pictures).
+static var BOSS_LOW: bool = OS.get_environment("SIM_BOSS_LOW") != "0"
+const BOSS_TOP_LINE := 160.0
+const BOSS_TOP := {"hive_mother": 88.0, "thornwing": 86.0, "queen": 160.0, "smelter": 80.0, "caldera": 144.0, "refractor": 72.0, "monolith": 164.0,
+	"tempest": 88.0, "stormheart": 168.0, "overseer": 90.0, "prime": 172.0}
+const BOSS_TOP_BIG := ["hive_mother", "queen", "caldera", "monolith", "stormheart", "prime"]   # the planet bosses (BOSS_TOP is their full size)
+const BOSS_TOP_YOUNG := 0.76      # (a young boss is drawn at 0.68 of its table size, a planet boss at 0.9)
+const BOSS_TOP_PAIR := 26.0       # the second bar of a Boss Rush pair sits this much lower
+const BOSS_HOVER_OLD := 210.0
+const BOSS_HOVER_ANGRY := 290.0
+const WRECKER_HOVER_OLD := 150.0
+const WRECKER_HOVER_Y := 282.0    # (its rotors reach 94 px above its middle, and it bobs 26 px up)
+
+func _boss_hover_y(e: Dictionary, enraged: bool) -> float:
+	if not BOSS_LOW:
+		return BOSS_HOVER_OLD + (80.0 if enraged else 0.0) + (THORN_HOVER_DROP if e.type == "thornwing" else 0.0)
+	var top: float = float(BOSS_TOP.get(String(e.type), 88.0))
+	if e.get("mini", false) and BOSS_TOP_BIG.has(String(e.type)):
+		top *= BOSS_TOP_YOUNG
+	var y: float = maxf(BOSS_HOVER_OLD, BOSS_TOP_LINE + top + (BOSS_TOP_PAIR if e.has("side") else 0.0))
+	return maxf(y, BOSS_HOVER_ANGRY + (THORN_HOVER_DROP if e.type == "thornwing" else 0.0)) if enraged else y   # (the Thornwing's angry height was 318: kept)
+
 const CRES_W := 150.0          # how wide the Monolith's crescent is (the screen is 480)
 const CRES_SPEED := 175.0
 const BEAM_SIG_WARN := 0.9
@@ -13713,7 +13764,7 @@ func _boss_sig_start(e: Dictionary, enraged: bool, shot: String) -> bool:
 			e.sig = {"kind": "spokes", "t": SIG_WARN, "max": SIG_WARN, "left": 3 if enraged else 2}
 		"queen":
 			var qn: int = 10 if enraged else 8
-			e.sig = {"kind": "sweep", "t": 0.45, "max": 0.45, "left": qn, "n": qn, "dir": 1.0 if rng.randf() < 0.5 else -1.0}
+			e.sig = {"kind": "sweep", "t": QUEEN_SWEEP_WARN, "max": QUEEN_SWEEP_WARN, "left": qn, "n": qn, "dir": 1.0 if rng.randf() < 0.5 else -1.0}
 		"prime":
 			e.sig = {"kind": "beam", "t": BEAM_SIG_WARN, "max": BEAM_SIG_WARN, "dir": 1.0 if soldier_pos.x > e.pos.x else -1.0, "sweep": -1.0, "hit": false}
 		"overseer":
@@ -15043,7 +15094,7 @@ func _boss_move(e: Dictionary, def: Dictionary, delta: float, live: Array) -> vo
 		return
 	_c2b_boss_step(e, delta)   # c2b: which phase she is in (read from her health; it changes nothing she does)
 	var enraged: bool = e.hp < e.hp_max * 0.5
-	var hover_y := 210.0 + (80.0 if enraged else 0.0) + (THORN_HOVER_DROP if e.type == "thornwing" else 0.0)   # (the Thornwing: a little lower, so its long tail stays clear of the boss bar)
+	var hover_y := _boss_hover_y(e, enraged)   # q_boss: each boss where its top is clear of the boss bar (the Thornwing had its own drop for that)
 	if e.pos.y < hover_y:
 		e.pos.y += e.speed * delta
 	else:
@@ -15358,13 +15409,14 @@ func _boss_enter_step(e: Dictionary, delta: float) -> void:
 		e["card"] = _intro   # the first-meeting card waits until she is in
 		_intro = {}
 	var k: float = clampf(float(e.t) / BOSS_ENTER_T, 0.0, 1.0)
+	var land_y: float = _boss_hover_y(e, false) if BOSS_LOW else BOSS_HOVER_OLD   # q_boss: she lands where she will hover (was 210 for all; the Thornwing sank its 28 px afterwards)
 	# she comes down 10 px PAST her place and settles back over the last quarter (motion pass 2026-12-02: she
 	# used to stop dead); the landing (nova, shake, roar) hits at the bottom of that, as she lands
 	if k < 0.75:
-		e.pos = Vector2(FIELD_W * 0.5, lerpf(BOSS_ENTER_FROM, 220.0, 1.0 - pow(1.0 - k / 0.75, 2.2)))
+		e.pos = Vector2(FIELD_W * 0.5, lerpf(BOSS_ENTER_FROM, land_y + 10.0, 1.0 - pow(1.0 - k / 0.75, 2.2)))
 	else:
 		var ks: float = (k - 0.75) / 0.25
-		e.pos = Vector2(FIELD_W * 0.5, lerpf(220.0, 210.0, ks * ks * (3.0 - 2.0 * ks)))
+		e.pos = Vector2(FIELD_W * 0.5, lerpf(land_y + 10.0, land_y, ks * ks * (3.0 - 2.0 * ks)))
 		if not e.has("landed"):
 			e["landed"] = true
 			Sfx.play("boss")

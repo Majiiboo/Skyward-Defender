@@ -331,6 +331,16 @@ func _initialize() -> void:
 	await _check_w1_store()
 	# ---- end W1_STORE ----
 	await _check_rv_w1_store()   # (the review of w1_store)
+	await _check_fmb()   # (decision 10.l: every new player ends up with a first building; REVIEW-fmb.md)
+	await _check_rv_fmb()   # (the review of it, REVIEW-rv_fmb.md)
+	await _check_q_bar()   # (the bar names: REVIEW-q_bar.md)
+	await _check_rv_q_bar()   # (the review of q_bar)
+	await _check_q_chips()   # (decision 10.h: chips earlier; REVIEW-q_chips.md)
+	await _check_rv_q_chips()   # (the review of it, REVIEW-rv_q_chips.md)
+	await _check_q_aim()   # Q_AIM: "Aim for this" (DECISION 10.i; REVIEW-q_aim.md)
+	await _check_rv_q_aim()   # (the review of q_aim)
+	_check_q_boss()   # (q_boss: bosses out from under their health bar, the Salvage Queen's sweep warning; REVIEW-q_boss.md)
+	_check_rv_q_boss()   # (the review of q_boss; REVIEW-rv_q_boss.md)
 	_check_gas()   # (decision 10.d: the Thornwing's poison is gas; REVIEW-gas.md)
 	_check_rv_gas()   # (the review of the gas; REVIEW-rv_gas.md)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
@@ -5112,7 +5122,7 @@ func _check_four_weapons() -> void:
 	_expect(paid == want and int(m.coins) == 1000 + want and int(Parts.read(m).get("alloy", 0)) == want_alloy, "the lost weapons pay back every coin and part (%d of %d, alloy %d of %d)" % [paid, want, int(Parts.read(m).get("alloy", 0)), want_alloy])
 	_expect(Arsenal.level(fa, "frost", "main") == 14 and Arsenal.equipped(fa, "frost") == "main" and Array(fa["frost"].owned) == ["main"] and Arsenal.level(fa, "rook", "sidearm") == 5, "the kept weapon takes the highest level he had")
 	var fit: Dictionary = Chips.read(m).fit
-	_expect(not fit.has("frost:heavy") and not fit.has("rook:twin") and Array(fit["frost:main"]) == ["frag", "cryo", "", "drill"] and Array(fit["rook:sidearm"]) == ["", "", "", ""] and Chips.read(m).owned.has("drill"), "chips move into free slots of the kept weapon (the chip slot too, LONGEVITY-MAP.md 3a), the rest stay owned (%s)" % str(fit))
+	_expect(not fit.has("frost:heavy") and not fit.has("rook:twin") and Array(fit["frost:main"]) == ["frag", "cryo", "", "drill"] and Array(fit["rook:sidearm"]) == ["", "", "", "frag"] and Chips.read(m).owned.has("drill"), "chips move into free slots of the kept weapon (the chip slot too, LONGEVITY-MAP.md 3a), the rest stay owned; since decision 10.h a Lv.5 weapon has the chip slot, so Rook keeps his Frag in it (%s)" % str(fit))
 	_expect(Mastery.kills(m, "frost:main") == 420 and Mastery.level(m, "frost:main") == 1 and not Dictionary(m.mastery).has("frost:heavy"), "the lost weapons kills count for the kept one")
 	_expect(bool(m.get(Arsenal.FLAG, false)) and not m.has("arsenal_old") and Arsenal.settle(m) == -1 and int(m.coins) == 1000 + want and Dictionary(m.get("weapon_refund", {})).has("coins"), "folded once only")
 	# an arsenal that came from the FIRST migration: the shared weapons levels were copied to every hero for
@@ -8933,9 +8943,9 @@ func _check_hero_chips() -> void:
 		tot += HeroChips.cost(String(id))
 	_expect(tot == 96400, "hero chips: all thirteen cost about 96,000 coins (%d)" % tot)
 	# slots by star
-	_expect(HeroChips.slots_for("rook", 1) == 1 and HeroChips.slots_for("rook", 2) == 1 and HeroChips.slots_for("rook", 3) == 2 and HeroChips.slots_for("rook", 5) == 3 and HeroChips.slots_for("rook", 6) == 4 and HeroChips.slots_for("rook", 8) == 5 and HeroChips.slots_for("rook", 10) == 5, "hero chips: slots open at star 1, 3, 5, red 1 and red 3")
-	_expect(HeroChips.slots_for("frost", 2) == 1 and HeroChips.slots_for("nyx", 2) == 2 and HeroChips.slots_for("ember", 3) == 2 and HeroChips.slots_for("ember", 5) == 3, "hero chips: an Epic or Legendary hero arrives with his second slot")
-	_expect(HeroChips.slot_star("nyx", 1) == 2 and HeroChips.slot_star("rook", 1) == 3, "hero chips: the star a slot opens at, his own")
+	_expect(HeroChips.slots_for("rook", 1) == 1 and HeroChips.slots_for("rook", 2) == 2 and HeroChips.slots_for("rook", 3) == 2 and HeroChips.slots_for("rook", 4) == 2 and HeroChips.slots_for("rook", 5) == 3 and HeroChips.slots_for("rook", 6) == 4 and HeroChips.slots_for("rook", 8) == 5 and HeroChips.slots_for("rook", 10) == 5, "hero chips: slots open at star 1, 2 (decision 10.h; it was 3), 5, red 1 and red 3")
+	_expect(HeroChips.slots_for("frost", 2) == 2 and HeroChips.slots_for("nyx", 2) == 2 and HeroChips.slots_for("ember", 3) == 2 and HeroChips.slots_for("ember", 5) == 3, "hero chips: an Epic or Legendary hero arrives with his second slot")
+	_expect(HeroChips.slot_star("nyx", 1) == 2 and HeroChips.slot_star("rook", 1) == 2, "hero chips: the star a slot opens at, his own")
 	# an old save with no hero chips: Keen Eye owned and worn, nothing else
 	var old := {"stage_unlocked": 5, "coins": 100, "hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 8}, "tiers": {"rook": 1}}}
 	_expect(HeroChips.owned(old, "keen") and not HeroChips.owned(old, "heavy") and Array(HeroChips.fitted(old, "rook")) == ["keen", "", "", "", ""], "hero chips: an old save owns Keen Eye and every hero wears it")
@@ -10400,7 +10410,7 @@ func _check_fz_chores_fixes() -> void:
 # edge, (d) spare shards at red 5 into beacons, (e) the Veteran look honest until its art lands
 func _check_fz_promises() -> void:
 	# (a) THE CHIP SLOT
-	_expect(not Chips.slot_open(9, Chips.CHIP_SLOT) and Chips.slot_open(Chips.CHIP_SLOT_LEVEL, Chips.CHIP_SLOT) and Chips.open_slots(10) == 2 and Chips.open_slots(30) == 4 and Chips.slots(30) == 3, "fz promises: the chip slot opens at weapon Lv.10, the three own slots as before")
+	_expect(not Chips.slot_open(Chips.CHIP_SLOT_LEVEL - 1, Chips.CHIP_SLOT) and Chips.slot_open(Chips.CHIP_SLOT_LEVEL, Chips.CHIP_SLOT) and Chips.open_slots(10) == 2 and Chips.open_slots(30) == 4 and Chips.slots(30) == 3, "fz promises: the chip slot opens at its weapon level (Lv.5 since decision 10.h), the three own slots as before")
 	var cs := {"stage_unlocked": 30, "coins": 0, "chips": {"owned": ["frag", "cryo"], "fit": {"rook:sidearm": ["shape2", "", ""]}}}
 	_expect(Array(Chips.fitted(cs, "rook", "sidearm", 12)) == ["shape2", "", "", ""], "fz promises: an old row of three reads with the chip slot empty")
 	_expect(Chips.can_fill(cs, "rook", "laser_pistol", 12), "fz promises: a bought chip has a place even with the shape in the first slot")
@@ -10408,7 +10418,7 @@ func _check_fz_promises() -> void:
 	_expect(Chips.fit(cs, "rook", "sidearm", 12, Chips.CHIP_SLOT, "frag"), "fz promises: a chip goes into the chip slot")
 	var lv: Dictionary = Chips.live(cs, "rook", "sidearm", 12)
 	_expect(int(lv.form) == 2 and (lv.chips as Array).size() == 1 and String(lv.chips[0].id) == "frag", "fz promises: the fight reads the shape AND the chip (%s)" % str(lv))
-	_expect(Chips.why_not_fit(cs, "rook", "sidearm", 9, Chips.CHIP_SLOT, "cryo") == "Weapon Lv.10" and Array(Chips.fitted(cs, "rook", "sidearm", 9))[Chips.CHIP_SLOT] == "", "fz promises: below Lv.10 the chip slot is shut")
+	_expect(Chips.why_not_fit(cs, "rook", "sidearm", 4, Chips.CHIP_SLOT, "cryo") == "Weapon Lv.5" and Array(Chips.fitted(cs, "rook", "sidearm", 4))[Chips.CHIP_SLOT] == "", "fz promises: below Lv.5 the chip slot is shut")
 	var gsrc := FileAccess.get_file_as_string("res://gear.gd")
 	_expect(gsrc.contains("for i in Chips.SLOT_COUNT:") and gsrc.contains("s.shape = \"circ\" if chip_slot else \"hex\""), "fz promises: the weapon page draws four sockets, the chip slot round")
 	# (b) THE THIRD STAR / MISSION STEP 3 / EVENT +5
@@ -20192,7 +20202,7 @@ func _check_rv_fm1() -> void:
 	# ---- the walk's words on the way to the pad; the crash question does not eat the walk
 	var hsrc := FileAccess.get_file_as_string("res://hub.gd")
 	var rz_at := hsrc.find("_resume_ask(rz))")
-	_expect(rz_at > 0 and hsrc.substr(rz_at, 400).contains("timeout.connect(_walk_start)"), "rv_fm1: the walk starts once the crash question is answered (it had no walk on that visit)")
+	_expect(rz_at > 0 and hsrc.substr(rz_at, 700).contains("_walk_start(true)"), "rv_fm1: the walk starts once the crash question is answered (it had no walk on that visit)")   # (fmb, 10.l: the walk now starts on the first frame and steps aside for the question)
 	var d1: Dictionary = await _v4_hub(_v4_save(2, 2, {"fm": 1, "coins": 0, "crystals": 0, "pilot_xp": 0, "seen_new": ["ability"], "unlocks_h1": 1, "walks": {"base1": 1}}), 960)   # (closed on the Base page, opened again)
 	var hub1: Control = d1.hub
 	await create_timer(1.3).timeout
@@ -21256,6 +21266,1095 @@ func _check_rv_w1_store() -> void:
 	DevTools.on = dev0
 	print("rv_w1_store: checked (%d failures)" % [fails - f0])
 # ==== END RV_W1_STORE ====
+
+# ==== FMB: every new player ends up with a first building (DESIGN-DECISIONS 10.l, REVIEW-fmb.md, 10 Dec 2026) ====
+#   1. SKIP on the walk "base1" ends the words, the hand and the dim, but its "pick" step is a MUST: it stays owed, and a
+#      new save with no building starts no fight: every way in (they all pass Energy.try_play; the crash question and
+#      an Expedition stop ask FM.must_build / FM.gate themselves) leads to the Base page with the choice of three up,
+#      which no tap outside closes on that path and whose Back goes Home. Also a save skipped under the old rule.
+#   2. Home is dimmed from its first frame on the visit the walk is due; a visit with no walk has no walk node at all.
+#   3. The cards stand Shield Generator, Armory, Repair Bay; the lock-back rule (FM.TRIO order) is untouched.
+func _check_fmb() -> void:
+	var f0 := fails
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	var keep := Progress.read()
+	var root := get_root()
+	# ---- the engine: a "must" step, owed after SKIP
+	var musts: Array = []
+	for st in GuideWalk.steps_of(FM.WALK):
+		if bool(Dictionary(st).get("must", false)):
+			musts.append(String(Dictionary(st).id))
+	_expect(musts == ["pick"], "fmb: the walk's one 'must' step is the choice of three (%s)" % str(musts))
+	var owed_s := {"walks": {FM.WALK: GuideWalk.OWED + 2}}
+	_expect(GuideWalk.finished(owed_s, FM.WALK) and GuideWalk.owed(owed_s, FM.WALK) == "pick" and GuideWalk.owed({"walks": {FM.WALK: GuideWalk.DONE}}, FM.WALK) == "" and GuideWalk.owed({"walks": {FM.WALK: 1}}, FM.WALK) == "" and GuideWalk.owed({}, FM.WALK) == "",
+		"fmb: a skipped walk is over for the pointing and names the step it still owes; a finished or a running one owes nothing")
+	# ---- who must build: a new save that has won stage 1 and owns nothing, whatever became of its walk
+	var won := {"fm": 1, "stage_unlocked": 2}
+	for wv in [0, 1, GuideWalk.OWED + 2, GuideWalk.DONE]:
+		var sw := won.duplicate(true)
+		sw["walks"] = {FM.WALK: wv}
+		_expect(FM.must_build(sw), "fmb: a new save, stage 1 won, no building, walk at %d: it must build before its next fight" % int(wv))
+	_expect(FM.must_build({"fm": 1, "stage_unlocked": 12, "walks": {FM.WALK: GuideWalk.DONE}}), "fmb: a save skipped under the old rule and far on (stage 12, no building) is led the same way")
+	_expect(not FM.must_build({"fm": 1, "stage_unlocked": 1}) and not FM.must_build({"fm": 0, "stage_unlocked": 2}) and not FM.must_build({"fm": 0, "stage_unlocked": 30, "base": {"slots": ["", "", "", ""], "levels": {}}})
+		and not FM.must_build({"fm": 1, "stage_unlocked": 2, "fm_pick": "armory", "base": {"slots": ["armory", "", "", ""], "levels": {"armory": 1}}}),
+		"fmb: never before stage 1 is won, never an older save (even one with no building), never once a building stands")
+	DevTools.on = true
+	_expect(not FM.must_build(won), "fmb: never in dev mode")
+	DevTools.on = false
+	_expect(not FM.gate(null), "fmb: a tool that asks without a page is never gated")
+	# ---- the order the cards stand in, and the lock-back rule under it
+	_expect(FM.SHOW == ["shield_gen", "armory", "repair_bay"] and FM.TRIO == ["shield_gen", "repair_bay", "armory"], "fmb: the cards stand Shield Generator, Armory, Repair Bay; the lock-back order is still the buildings' own")
+	var back := {"shield_gen": ["repair_bay", "armory"], "armory": ["shield_gen", "repair_bay"], "repair_bay": ["shield_gen", "armory"]}
+	for pick in back:
+		var ps := {"fm": 1, "stage_unlocked": 2, "fm_pick": pick, "base": {"slots": [pick, "", "", ""], "levels": {pick: 1}}}
+		var r: Array = back[pick]
+		_expect(Base.from_of(ps, String(r[0])) == 5 and Base.cost_of(ps, String(r[0])) == 800 and Base.from_of(ps, String(r[1])) == 8 and Base.cost_of(ps, String(r[1])) == 1500 and Base.cost_of(ps, String(pick)) == 0,
+			"fmb: %s chosen: %s after stage 5 for 800, %s after stage 8 for 1,500 (unchanged)" % [pick, r[0], r[1]])
+	# ---- the doors, by the source: one gate before anything is charged or written
+	var esrc := FileAccess.get_file_as_string("res://energy.gd")
+	var tp := esrc.find("static func try_play")
+	_expect(tp > 0 and esrc.find("FM.gate(parent)", tp) > tp and esrc.find("FM.gate(parent)", tp) < esrc.find("var c := cost(elite, stage)", tp), "fmb: Energy.try_play asks the gate before it counts or charges anything")
+	var hsrc := FileAccess.get_file_as_string("res://hub.gd")
+	var ct := hsrc.find("\"main\": [\"CONTINUE\"")
+	_expect(ct > 0 and hsrc.find("FM.must_build(d)", ct) > ct and hsrc.find("FM.must_build(d)", ct) < hsrc.find("d[\"resume_go\"] = true", ct), "fmb: the crash question's CONTINUE asks before it writes anything (the note is kept)")
+	var rsrc := FileAccess.get_file_as_string("res://run_map.gd")
+	var os_at := rsrc.find("func _open_stop")
+	_expect(os_at > 0 and rsrc.find("FM.gate(self)", os_at) > os_at and rsrc.find("FM.gate(self)", os_at) < rsrc.find("UIKit.go(self, \"res://battle.tscn\")", os_at), "fmb: an Expedition stop that is a fight asks the gate")
+	for f in ["res://battle.gd", "res://stage_map.gd", "res://mode_page.gd", "res://quests.gd", "res://run_map.gd"]:
+		var src := FileAccess.get_file_as_string(f)
+		var at := src.find("\"res://battle.tscn\")")
+		var ok := true
+		while at >= 0:
+			var before := src.substr(maxi(at - 900, 0), mini(at, 900))
+			if not before.contains("Energy.try_play(") and not before.contains("FM.gate("):
+				ok = false
+			at = src.find("\"res://battle.tscn\")", at + 10)
+		_expect(ok, "fmb: every way into a fight in %s passes the gate (Energy.try_play or FM.gate)" % String(f).get_file())
+	# ---- Home, the visit the walk is due: dark and asleep from the frame it is added, pointing a moment later
+	if root.has_meta(FM.FORCE):
+		root.remove_meta(FM.FORCE)
+	Progress.write(_v4_save(2, 2, {"fm": 1, "coins": 0, "crystals": 0, "pilot_xp": 0, "seen_new": ["ability"], "unlocks_h1": 1}))
+	var vp := SubViewport.new()
+	vp.size = Vector2i(480, 960)
+	vp.disable_3d = true
+	root.add_child(vp)
+	var hub: Control = (load("res://hub.tscn") as PackedScene).instantiate()
+	vp.add_child(hub)
+	var w := GuideWalk.on(hub)   # (no frame has passed)
+	var d0: ColorRect = (w.get("_dims") as Array)[0] if w != null else null
+	_expect(w != null and d0 != null and d0.visible and d0.mouse_filter == Control.MOUSE_FILTER_STOP and d0.size.x >= 479.0 and d0.size.y >= 959.0 and d0.position == Vector2.ZERO,
+		"fmb: Home is dimmed and asleep from its first frame on the visit the walk is due (dim %s)" % (str(d0.size) if d0 != null else "none"))
+	for i in 4:
+		await process_frame
+	var play: Control = hub.call("_walk_play")
+	_expect(w != null and is_instance_valid(w) and d0.visible and play != null and d0.get_global_rect().encloses(play.get_global_rect()) and Rect2(w.get("_hole")).size == Vector2.ZERO,
+		"fmb: four frames on, FIGHT is still under the dim and nothing is lit yet")
+	await create_timer(float(hub.get("WALK_LEAD")) + 0.5).timeout
+	_expect(w != null and is_instance_valid(w) and w.step_id() == "base" and Rect2(w.get("_hole")).size != Vector2.ZERO, "fmb: after the lead the walk points at the Heroes button as before")
+	# ---- SKIP: the pointing is over, the choice is owed
+	if w != null and is_instance_valid(w):
+		w.skip()
+	await process_frame
+	await process_frame
+	var s1 := Progress.read()
+	_expect(GuideWalk.on(hub) == null and GuideWalk.step_at(s1, FM.WALK) == GuideWalk.OWED + 2 and not FM.walk_due(s1) and FM.must_build(s1), "fmb: SKIP on Home ends the walk and leaves the first building owed (walks %s)" % str(s1.get("walks")))
+	# ---- FIGHT (and whatever else pays its Fuel through Energy.try_play): no fight, the Base page, the choice up
+	_expect(not Energy.try_play(hub, false, 2) and root.has_meta(FM.FORCE), "fmb: FIGHT with no building starts no fight and sets him on his way to the choice")
+	await create_timer(2.2).timeout
+	var gv: Control = hub.get("_current_view")
+	var bt: BaseTab = gv.get("_base_tab") if gv != null and gv.has_method("walk_page") else null
+	_expect(bt != null and int(gv.call("walk_page")) == 1 and bt.first_open() and not root.has_meta(FM.FORCE), "fmb: ... the Base page is on show with the choice of three up")
+	if bt != null and bt.first_open():
+		var fl: Control = bt.get("_first")
+		_expect(fl.has_meta("forced") and GuideWalk.on(hub) == null, "fmb: the forced choice, no walk over it (no dim of the walk's, no hand)")
+		var names: Array = []
+		for c in (fl.find_child("Cards", true, false) as Control).get_children():
+			names.append(String(c.name))
+		_expect(names == ["First_shield_gen", "First_armory", "First_repair_bay"], "fmb: the cards stand Shield Generator, Armory, Repair Bay (%s)" % str(names))
+		var head_ok := false
+		for c in (fl.find_child("Choice", true, false) as Control).get_children():
+			if c is Label and (c as Label).text == "Choose your first building":
+				head_ok = true
+		_expect(head_ok, "fmb: its one line: 'Choose your first building'")
+		await create_timer(float(BaseTab.FIRST_DEAF_MS) / 1000.0 + 0.2).timeout
+		(fl.find_child("Dim", true, false) as Button).pressed.emit()
+		await process_frame
+		_expect(bt.first_open(), "fmb: a tap outside does not close the forced choice")
+		_expect(bool((load("res://app_guard.gd") as GDScript).call("close_top_sheet", gv)), "fmb: the phone's Back finds the forced choice")
+		await create_timer(1.4).timeout
+		_expect((not is_instance_valid(bt) or not bt.first_open()) and hub.get("_current_view") == null and FM.must_build(Progress.read()), "fmb: Back from it is Home, still with no building")
+		# FIGHT again, then choose
+		_expect(not Energy.try_play(hub, false, 2), "fmb: FIGHT leads there again")
+		await create_timer(2.2).timeout
+		gv = hub.get("_current_view")
+		bt = gv.get("_base_tab") if gv != null and gv.has_method("walk_page") else null
+		_expect(bt != null and bt.first_open(), "fmb: ... the choice is up again")
+		if bt != null and bt.first_open():
+			fl = bt.get("_first")
+			var small := fl.find_child("SmallPrint", true, false) as Label
+			await create_timer(float(BaseTab.FIRST_DEAF_MS) / 1000.0 + 0.2).timeout
+			var want := {"shield_gen": "Repair Bay after stage 5, Armory after stage 8.", "repair_bay": "Shield Generator after stage 5, Armory after stage 8.", "armory": "Shield Generator after stage 5, Repair Bay after stage 8."}
+			for id in want:
+				(fl.find_child("First_" + String(id), true, false) as Button).pressed.emit()
+				var sp := {"fm": 1, "stage_unlocked": 2, "fm_pick": id}
+				var o: Array = FM.others(sp)
+				_expect(small.text == String(want[id]) and Base.from_of(sp, String(o[0])) == 5 and Base.from_of(sp, String(o[1])) == 8 and small.text.begins_with(String(Base.BUILDINGS[o[0]].name)),
+					"fmb: %s picked: the small print is true (%s)" % [id, small.text])
+			(fl.find_child("FirstBuildGo", true, false) as Button).pressed.emit()   # (the Armory, picked last)
+			await process_frame
+			await process_frame
+			var s2 := Progress.read()
+			_expect(Base.read(s2).slots[0] == "armory" and int(s2.get("coins", -1)) == 0 and GuideWalk.step_at(s2, FM.WALK) == GuideWalk.DONE and GuideWalk.owed(s2, FM.WALK) == "" and not FM.must_build(s2),
+				"fmb: BUILD: the Armory stands, free, the owed step is settled, nothing is owed any more")
+			_expect(Energy.try_play(hub, false, 2) and not root.has_meta(FM.FORCE), "fmb: with a building FIGHT is a fight again")
+	vp.queue_free()
+	await process_frame
+	# ---- an older save, and a new save with its building: no walk node on any frame, no gate
+	for sv in [_v4_save(2, 2, {"fm": 0, "seen_new": ["ability"]}), _v4_save(3, 3, {"fm": 1, "fm_pick": "armory", "walks": {FM.WALK: GuideWalk.DONE}, "base": {"slots": ["armory", "", "", ""], "levels": {"armory": 1}}})]:
+		Progress.write(sv)
+		var vp2 := SubViewport.new()
+		vp2.size = Vector2i(480, 960)
+		vp2.disable_3d = true
+		root.add_child(vp2)
+		var hub2: Control = (load("res://hub.tscn") as PackedScene).instantiate()
+		vp2.add_child(hub2)
+		var none: bool = GuideWalk.on(hub2) == null
+		for i in 5:
+			await process_frame
+		_expect(none and GuideWalk.on(hub2) == null and not FM.must_build(Progress.read()) and Energy.try_play(hub2, false, 2) and not root.has_meta(FM.FORCE),
+			"fmb: a save with no walk due (fm %d) has no dim on any frame and FIGHT is a fight" % int(Dictionary(sv).fm))
+		vp2.queue_free()
+		await process_frame
+	_expect(not FM.choosing({"fm": 0, "stage_unlocked": 9, "base": {"slots": ["", "", "", ""], "levels": {}}}), "fmb: an older save never meets the choice")
+	if root.has_meta(FM.FORCE):
+		root.remove_meta(FM.FORCE)
+	if root.has_meta("gear_page"):
+		root.remove_meta("gear_page")
+	Progress.write(keep)
+	DevTools.on = dev0
+	print("fmb: checked (%d failures)" % [fails - f0])
+# ==== END FMB ====
+
+# ==== RV_FMB: the review of fmb (decision 10.l; REVIEW-rv_fmb.md) ====
+# What the review changed or wanted held down:
+#   1. SKIP pressed in the blink after BUILD (the engine asks its host 8 times a second) no longer leaves "still owed"
+#      in the save of a player whose building stands; a must step that is NOT done is still owed.
+#   2. The forced way's 8 s are seconds of nothing: they do not run while the Heroes page is being read from disk or a
+#      bar tap waits behind a pod opening (the page then arrived with no cards up).
+#   3. Under the base the choice's dark is solid: the page's own "Your first building" title no longer reads as a ghost
+#      behind "Choose your first building".
+#   4. A save of an OLD BUILD (no "fm" mark at all) with stage 1 won and no building is marked older and never led.
+func _check_rv_fmb() -> void:
+	var f0 := fails
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	var keep := Progress.read()
+	var root := get_root()
+	# ---- 1. the engine on a host of its own: a must step done a blink ago is not owed; one not done is
+	var hs := GDScript.new()
+	hs.source_code = "extends Control\nvar done: Dictionary = {}\nfunc walk_done(_w: String, s: String) -> bool:\n\treturn bool(done.get(s, false))\nfunc walk_target(_w: String, _s: String) -> Variant:\n\treturn Rect2(40, 40, 60, 60)\n"
+	_expect(hs.reload() == OK, "rv_fmb: the test host builds")
+	for built in [true, false]:
+		Progress.write({"fm": 1, "stage_unlocked": 2})
+		var host := Control.new()
+		host.set_script(hs)
+		host.size = Vector2(480, 960)
+		root.add_child(host)
+		host.set("done", {"base": true, "pad": true})
+		var w := GuideWalk.begin(host, FM.WALK)
+		_expect(w != null and w.step_id() == "pick", "rv_fmb: the test walk stands at the choice")
+		if w != null:
+			if built:
+				host.set("done", {"base": true, "pad": true, "pick": true})   # (BUILD, this very frame: the engine has not asked yet)
+			w.skip()
+			var got := GuideWalk.step_at(Progress.read(), FM.WALK)
+			if built:
+				_expect(got == GuideWalk.DONE and GuideWalk.owed(Progress.read(), FM.WALK) == "", "rv_fmb: SKIP in the blink after BUILD: the walk is simply over, nothing is owed (walks %d)" % got)
+			else:
+				_expect(got == GuideWalk.OWED + 2 and GuideWalk.owed(Progress.read(), FM.WALK) == "pick", "rv_fmb: SKIP with the choice not made: it is owed (walks %d)" % got)
+		host.queue_free()
+		await process_frame
+	# SKIP after the must step (the "Back to Home" step): nothing owed
+	Progress.write({"fm": 1, "stage_unlocked": 2})
+	var host3 := Control.new()
+	host3.set_script(hs)
+	root.add_child(host3)
+	host3.set("done", {"base": true, "pad": true, "pick": true})
+	var w3 := GuideWalk.begin(host3, FM.WALK)
+	if w3 != null:
+		w3.skip()
+	_expect(w3 != null and GuideWalk.step_at(Progress.read(), FM.WALK) == GuideWalk.DONE, "rv_fmb: SKIP past the must step ends the walk with nothing owed")
+	host3.queue_free()
+	await process_frame
+	# ---- 4. a save of an old build: no mark at all, stage 1 won, no building
+	var oldb := {"stage_unlocked": 2, "selected_stage": 2}
+	_expect(not FM.is_new(oldb) and not FM.must_build(oldb) and not FM.walk_due(oldb) and FM.sleep_of(oldb) == 0.0, "rv_fmb: an old build's save (no mark, stage 1 won, no building) is not new: no walk, no gate, no dark base")
+	_expect(FM.touch(oldb) and int(oldb.fm) == 0 and not FM.must_build(oldb), "rv_fmb: ... and its first meeting with this build marks it older for good")
+	var sk5 := {"fm": 1, "stage_unlocked": 5, "walks": {FM.WALK: GuideWalk.OWED + 2}}
+	_expect(FM.must_build(sk5) and not FM.walk_due(sk5), "rv_fmb: a skipped new save still must build, and its Home is not dimmed again (no walk due)")
+	# ---- 2. the forced way waits for the page: Home on a must-build save
+	if root.has_meta(FM.FORCE):
+		root.remove_meta(FM.FORCE)
+	Progress.write(_v4_save(2, 2, {"fm": 1, "coins": 0, "crystals": 0, "pilot_xp": 0, "seen_new": ["ability", "pods"], "unlocks_h1": 1, "walks": {FM.WALK: GuideWalk.OWED + 2}}))
+	var vp := SubViewport.new()
+	vp.size = Vector2i(480, 960)
+	vp.disable_3d = true
+	root.add_child(vp)
+	var hub: Control = (load("res://hub.tscn") as PackedScene).instantiate()
+	vp.add_child(hub)
+	_expect(GuideWalk.on(hub) == null, "rv_fmb: after SKIP Home has no dim on its first frame (no walk is due)")
+	for i in 3:
+		await process_frame
+	root.set_meta(FM.FORCE, true)
+	hub.set("_transitioning", true)   # (the Heroes page is being read from disk)
+	hub.call("_fm_force_tick", 30.0)
+	_expect(root.has_meta(FM.FORCE), "rv_fmb: the forced way does not give up while the page is still on its way (30 s of loading)")
+	hub.set("_transitioning", false)
+	hub.set("_nav_queued", ["NavGear", "res://gear.tscn"])   # (the bar tap waits behind a pod opening)
+	hub.call("_fm_force_tick", 30.0)
+	_expect(root.has_meta(FM.FORCE), "rv_fmb: ... nor while the bar tap waits its turn")
+	hub.set("_nav_queued", [])
+	hub.call("_fm_force_tick", 4.0)
+	_expect(root.has_meta(FM.FORCE), "rv_fmb: ... 4 s of nothing: still on")
+	hub.call("_fm_force_tick", 4.5)
+	_expect(not root.has_meta(FM.FORCE), "rv_fmb: ... 8 s of nothing on Home: it is let go (FIGHT asks again)")
+	# ---- every tap that wants a fight, several at once: no fight, one choice
+	_expect(not Energy.try_play(hub, false, 2) and not Energy.try_play(hub, false, 2) and not Energy.try_play(hub, true, 1), "rv_fmb: FIGHT asked three times at once starts no fight")
+	await create_timer(2.4).timeout
+	var gv: Control = hub.get("_current_view")
+	var bt: BaseTab = gv.get("_base_tab") if gv != null and gv.has_method("walk_page") else null
+	_expect(bt != null and bt.first_open(), "rv_fmb: ... and the choice of three is up")
+	var layers := 0
+	for n in get_nodes_in_group("kit_modal"):
+		if String(n.name).contains("FirstBuild") and not n.is_queued_for_deletion():
+			layers += 1
+	_expect(layers == 1, "rv_fmb: ... one choice, not two (%d)" % layers)
+	if bt != null and bt.first_open():
+		var fl: Control = bt.get("_first")
+		# 3. the dark under the base is solid
+		var veil := fl.find_child("Veil", true, false) as TextureRect
+		if veil != null and veil.texture is GradientTexture2D:
+			var cols: PackedColorArray = (veil.texture as GradientTexture2D).gradient.colors
+			_expect(cols.size() > 0 and cols[cols.size() - 1].a >= 0.999, "rv_fmb: under the base the choice's dark is solid (the page's own title does not read through it)")
+		# the forced choice: a second BUILD builds nothing more, and Back while the building flies goes nowhere
+		await create_timer(float(BaseTab.FIRST_DEAF_MS) / 1000.0 + 0.2).timeout
+		(fl.find_child("First_shield_gen", true, false) as Button).pressed.emit()
+		var go := fl.find_child("FirstBuildGo", true, false) as Button
+		go.pressed.emit()
+		if is_instance_valid(go):
+			go.pressed.emit()
+		var s2 := Progress.read()
+		_expect(Dictionary(Base.read(s2).levels).size() == 1 and String(Base.read(s2).slots[0]) == "shield_gen" and int(s2.get("coins", -1)) == 0 and String(s2.get("fm_pick", "")) == "shield_gen",
+			"rv_fmb: BUILD pressed twice builds one Shield Generator, free")
+		if is_instance_valid(fl) and fl.has_meta("back"):
+			(fl.get_meta("back") as Callable).call()
+		await create_timer(0.6).timeout
+		_expect(hub.get("_current_view") == gv and not FM.must_build(Progress.read()), "rv_fmb: Back after BUILD does not throw him Home; he has his building")
+		_expect(Energy.try_play(hub, false, 2) and not root.has_meta(FM.FORCE), "rv_fmb: ... and FIGHT is a fight")
+		# Home's own walk: SKIP in the blink after BUILD (Home remembers "no building" for 0.3 s; the save is asked)
+		var s3 := Progress.read()
+		GuideWalk.set_step(s3, FM.WALK, GuideWalk.OWED + 2)
+		Progress.write(s3)
+		hub.call("walk_ended", FM.WALK, true)
+		_expect(GuideWalk.step_at(Progress.read(), FM.WALK) == GuideWalk.DONE, "rv_fmb: Home settles a step written down as owed when the building already stands")
+	vp.queue_free()
+	await process_frame
+	var bsrc := FileAccess.get_file_as_string("res://base_tab.gd")
+	_expect(bsrc.contains("var floor_c := Color(ds.bg_color, 1.0)"), "rv_fmb: base_tab.gd: the veil's floor is solid")
+	if root.has_meta(FM.FORCE):
+		root.remove_meta(FM.FORCE)
+	if root.has_meta("gear_page"):
+		root.remove_meta("gear_page")
+	Progress.write(keep)
+	DevTools.on = dev0
+	print("rv_fmb: checked (%d failures)" % [fails - f0])
+# ==== END RV_FMB ====
+# ==== Q_BAR (10 Dec; REVIEW-q_bar.md): every bottom-bar button carries its name; the open one lit as before, the other
+# four quiet, written by the dock (NavDock.NAMES_ALL) in the label row the bar always kept. ====
+func _check_q_bar() -> void:
+	var f0 := fails
+	var keep := Progress.read()
+	Progress.write({"stage_unlocked": 20, "selected_stage": 19, "coins": 500, "crystals": 50, "hints_on": false, "box_gift_day": Progress.today(), "box_patrol_day": Progress.today()})
+	var hub: Control = (load("res://hub.tscn") as PackedScene).instantiate()
+	root.add_child(hub)
+	for i in 50:
+		await process_frame
+	var dock := hub.get_node_or_null("NavDock") as NavDock
+	_expect(NavDock.NAMES_ALL and NavDock.NAME_PX >= 11, "q_bar: the switch is on, and a quiet name is no smaller than 11")
+	_expect(dock != null and dock.get_node_or_null("Names") != null and (dock.get_node("Names") as Control).mouse_filter == Control.MOUSE_FILTER_IGNORE, "q_bar: the dock holds the quiet names, and they take no touch")
+	if dock != null and dock.get_node_or_null("Names") != null:
+		var q := dock.quiet_names()
+		var words: Array = []
+		var quiet := 0
+		var lit := 0
+		var fits := true
+		var inside := true
+		var bar := NavDock.bar_rect(dock.size, dock.bump_h, dock.bottom_pad, NavDock.matte())
+		var font: Font = load("res://fonts/inter_text.tres")
+		for e in q:
+			words.append(String(e[0]))
+			quiet += 1 if float(e[2]) > 0.98 else 0
+			lit += 1 if float(e[2]) < 0.02 else 0
+			var w := font.get_string_size(String(e[0]), HORIZONTAL_ALIGNMENT_LEFT, -1.0, NavDock.NAME_PX).x
+			fits = fits and w <= NavDock.M_TILE.x
+			var at: Vector2 = e[1]
+			inside = inside and at.y - 7.0 >= bar.position.y and at.y + 7.0 <= bar.end.y and at.x - w * 0.5 >= bar.position.x and at.x + w * 0.5 <= bar.end.x
+		_expect(words == ["STORE", "HEROES", "BATTLE", "MODES", "QUESTS"], "q_bar: five names, in the bar's order (%s)" % str(words))
+		_expect(quiet == 4 and lit == 1 and q.size() == 5 and float(q[2][2]) < 0.02, "q_bar: on Home four names are quiet and Battle's is the lit one (quiet %d, lit %d)" % [quiet, lit])
+		_expect(fits and inside, "q_bar: every quiet name fits its column and stands inside the bar")
+		var small := 0
+		for tab in hub.NAV_TABS:
+			var b: Control = hub._nav_btn(tab)
+			small += 1 if b.size.x < 50.0 or b.size.y < 50.0 else 0
+			var ic := b.get_node_or_null("NavIcon") as Control
+			small += 1 if ic != null and ic.size != b.size else 0
+		_expect(small == 0, "q_bar: the bar buttons and their icons keep their size (50 or more to the touch)")
+		hub._on_nav_tap("NavStore", "res://store.tscn")
+		for i in 70:
+			await process_frame
+		q = dock.quiet_names()
+		_expect(q.size() == 5 and float(q[0][2]) < 0.02 and float(q[2][2]) > 0.98, "q_bar: a tap on Store: its name is the lit one, Battle's turns quiet (%s)" % str(q))
+		# the Store left while it was scrolling to a section: no wait on a tree that is gone (it was a script error)
+		var st: Node = hub.get("_current_view")
+		if st != null and st.has_method("_scroll_to_section"):
+			var heads: Dictionary = st.get("_supply_heads")
+			if not heads.is_empty():
+				st.call("_scroll_to_section", String(heads.keys()[0]), int(st.get("tab")))
+	hub.queue_free()
+	for i in 6:
+		await process_frame
+	Progress.write(keep)
+	print("q_bar: checked (%d failures)" % [fails - f0])
+# ==== END Q_BAR ====
+
+# ==== RV_Q_BAR (10 Dec; REVIEW-rv_q_bar.md): the review of q_bar. The switch off = no names layer at all; a real
+# press ON a quiet name reaches the column under it (and a double press, and two tabs in one frame) and leaves ONE lit
+# name, the open page's; Reduce motion the same; the names rest between taps; a first-run save has its five names; the
+# Store taken out of the tree while it scrolls to a section goes on living (it was a script error: tools/dev/rv_q_scroll.gd). ====
+func _rv_q_bar_state(hub: Control) -> Array:
+	var dock := hub.get_node_or_null("NavDock") as NavDock
+	var lit: Array = []
+	var half := 0
+	var q: Array = dock.quiet_names() if dock != null else []
+	for i in q.size():
+		var k := float(q[i][2])
+		if k < 0.02:
+			lit.append(hub.NAV_TABS[i])
+		elif k < 0.98:
+			half += 1
+	return [q.size(), lit, half]
+
+func _rv_q_bar_press(hub: Control, tabs: Array, why: String) -> void:
+	for tab in tabs:
+		_phone_tap(root, (hub._nav_label(tab) as Label).get_global_rect().get_center())
+	for i in 20:
+		await process_frame
+	for i in 600:
+		if not bool(hub.get("_transitioning")):
+			break
+		await process_frame
+	for i in 70:
+		await process_frame
+	var s := _rv_q_bar_state(hub)
+	var open := String(hub.get("_current_view_name"))
+	_expect(tabs.has(open) and int(s[0]) == 5 and s[1] == [open] and int(s[2]) == 0, "rv_q_bar: %s: one lit name, the open page's (open %s, lit %s, half-way %d)" % [why, open, s[1], s[2]])
+
+func _check_rv_q_bar() -> void:
+	var f0 := fails
+	var keep := Progress.read()
+	var mo: Node = root.get_node("Motion")
+	var red0: bool = bool(mo.get("user_reduced"))
+	var on0: int = NavDock._names_on
+	var rich := {"stage_unlocked": 20, "selected_stage": 19, "coins": 500, "crystals": 50, "hints_on": false, "box_gift_day": Progress.today(), "box_patrol_day": Progress.today()}
+	# 1. the switch off: exactly the old bar (no layer, nothing to draw)
+	Progress.write(rich)
+	NavDock._names_on = 0
+	var hub: Control = (load("res://hub.tscn") as PackedScene).instantiate()
+	root.add_child(hub)
+	for i in 30:
+		await process_frame
+	var dock := hub.get_node_or_null("NavDock") as NavDock
+	_expect(dock != null and dock.get_node_or_null("Names") == null and dock.quiet_names().is_empty(), "rv_q_bar: the switch off: the dock holds no names layer")
+	hub.queue_free()
+	for i in 6:
+		await process_frame
+	NavDock._names_on = 1
+	# 2. real presses on the names
+	hub = (load("res://hub.tscn") as PackedScene).instantiate()
+	root.add_child(hub)
+	for i in 50:
+		await process_frame
+	dock = hub.get_node_or_null("NavDock") as NavDock
+	_expect(dock != null and dock.get_node_or_null("Names") != null, "rv_q_bar: the switch on: the names layer is there")
+	if dock != null and dock.get_node_or_null("Names") != null:
+		await _rv_q_bar_press(hub, ["NavStore"], "a press on the quiet name STORE")
+		await _rv_q_bar_press(hub, ["NavQuests", "NavQuests"], "a double press on QUESTS")
+		await _rv_q_bar_press(hub, ["NavGear", "NavModes"], "HEROES and MODES pressed in one frame")
+		mo.call("set_user_reduced", true)
+		await _rv_q_bar_press(hub, ["NavStore"], "Reduce motion, a press on STORE")
+		await _rv_q_bar_press(hub, ["NavBattle", "NavBattle"], "Reduce motion, a double press on BATTLE")
+		mo.call("set_user_reduced", red0)
+		# 3. between taps the names are not redrawn
+		var sig: PackedFloat32Array = dock.get("_names_sig")
+		var moved := 0
+		for i in 40:
+			await process_frame
+			moved += 1 if dock.get("_names_sig") != sig else 0
+		_expect(moved == 0 and sig.size() == 15, "rv_q_bar: at rest the names stand still (changed %d times in 40 frames)" % moved)
+	hub.queue_free()
+	for i in 6:
+		await process_frame
+	# 4. a first-run save: five names, one lit
+	Progress.write({"hints_on": false})
+	hub = (load("res://hub.tscn") as PackedScene).instantiate()
+	root.add_child(hub)
+	for i in 50:
+		await process_frame
+	if hub.get_node_or_null("NavDock") != null:
+		var s := _rv_q_bar_state(hub)
+		_expect(int(s[0]) == 5 and s[1] == ["NavBattle"], "rv_q_bar: a first-run save: five names, Battle's lit (%s)" % str(s))
+	hub.queue_free()
+	for i in 6:
+		await process_frame
+	# 5. the Store leaves the tree while a link scrolls it to a section, and comes back
+	Progress.write(rich)
+	root.set_meta("store_tab", 1)
+	var st: Control = (load("res://store.tscn") as PackedScene).instantiate()
+	root.add_child(st)
+	for i in 30:
+		await process_frame
+	var heads: Dictionary = st.get("_supply_heads")
+	_expect(not heads.is_empty(), "rv_q_bar: the Store's Supplies tab has sections to scroll to")
+	for gap in [0, 3]:
+		if heads.is_empty():
+			break
+		st.call("_scroll_to_section", String(heads.keys()[heads.size() - 1]), int(st.get("tab")))
+		for i in gap:
+			await process_frame
+		root.remove_child(st)
+		for i in 5:
+			await process_frame
+		root.add_child(st)
+		for i in 10:
+			await process_frame
+	_expect(is_instance_valid(st) and st.is_inside_tree(), "rv_q_bar: the Store left the tree in mid-scroll and came back whole")
+	var ssrc := FileAccess.get_file_as_string("res://store.gd")
+	var s0 := ssrc.find("func _scroll_to_section(")
+	var sbody := ssrc.substr(s0, ssrc.find("\nfunc ", s0 + 10) - s0)
+	_expect(sbody.count("await get_tree()") == 2 and sbody.count("if not is_inside_tree():") == 2, "rv_q_bar: both waits in the Store's scroll-to-section ask first whether the Store is still on screen")
+	st.queue_free()
+	for i in 6:
+		await process_frame
+	NavDock._names_on = on0
+	mo.call("set_user_reduced", red0)
+	Progress.write(keep)
+	print("rv_q_bar: checked (%d failures)" % [fails - f0])
+# ==== END RV_Q_BAR ====
+
+# ==== Q_CHIPS (decision 10.h, 10 Dec 2026: chips earlier; REVIEW-q_chips.md) ====
+# The weapon's round socket for bought chips opens at weapon Lv.5 (it was 10); the second HERO chip slot opens at
+# 2 stars (it was 3). Old saves: a weapon at Lv.5-9 has the socket at once and it wears NEW until tapped; a weapon that
+# had it already (Lv.10+) gets no NEW; a hero at 2 stars has his second slot.
+func _check_q_chips() -> void:
+	var f0 := fails
+	var keep := Progress.read()
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	# ---- the two numbers
+	_expect(Chips.CHIP_SLOT_LEVEL == 5 and Chips.slot_level(Chips.CHIP_SLOT) == 5 and not Chips.slot_open(4, Chips.CHIP_SLOT) and Chips.slot_open(5, Chips.CHIP_SLOT), "q_chips: the round socket opens at weapon Lv.5")
+	_expect(Chips.open_slots(4) == 0 and Chips.open_slots(5) == 1 and Chips.slots(5) == 0 and Chips.slots(int(Chips.SLOT_LEVELS[0])) == 1 and Chips.open_slots(30) == 4, "q_chips: at Lv.5 one slot is open and it is not one of the weapon's own three")
+	_expect(Array(HeroChips.SLOT_STARS) == [1, 2, 5, 6, 8] and HeroChips.slots_for("rook", 1) == 1 and HeroChips.slots_for("rook", 2) == 2 and HeroChips.slots_for("rook", 4) == 2 and HeroChips.slots_for("rook", 5) == 3, "q_chips: the second hero chip slot opens at 2 stars, the others as before (%s)" % str(HeroChips.SLOT_STARS))
+	_expect(HeroChips.slot_star("rook", 1) == 2 and HeroChips.slot_star("nyx", 1) == 2 and HeroChips.slot_star("ember", 1) == 2 and HeroChips.slot_star("rook", 2) == 5, "q_chips: the star the second slot names is 2 for everyone")
+	# ---- an old save, weapon Lv.7, an old row of three written by hand: the socket is there, empty, nothing lost
+	var cls := Arsenal.first("rook")
+	var kr := Arsenal.key("rook", cls)
+	var os := {"stage_unlocked": 14, "coins": 5000, "chips": {"owned": ["frag"], "fit": {kr: ["", "", ""]}},
+		"hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 12}, "tiers": {"rook": 2}}}
+	_expect(Array(Chips.fitted(os, "rook", cls, 7)) == ["", "", "", ""] and Chips.can_fill(os, "rook", "laser_pistol", 7), "q_chips: an old save's Lv.7 weapon has the socket open and a bought chip can go in")
+	_expect(Chips.why_not_fit(os, "rook", cls, 7, Chips.CHIP_SLOT, "frag") == "" and Chips.why_not_fit(os, "rook", cls, 4, Chips.CHIP_SLOT, "frag") == "Weapon Lv.5", "q_chips: at Lv.7 the round socket takes a chip; at Lv.4 it is shut")
+	_expect(Chips.fit(os, "rook", cls, 7, Chips.CHIP_SLOT, "frag"), "q_chips: the chip goes in at Lv.7")
+	var lv7: Dictionary = Chips.live(os, "rook", cls, 7)
+	var lv4: Dictionary = Chips.live(os, "rook", cls, 4)
+	_expect((lv7.chips as Array).size() == 1 and String(lv7.chips[0].id) == "frag" and (lv4.chips as Array).is_empty(), "q_chips: the fight reads the bought chip at Lv.7 and nothing at Lv.4 (%s)" % str(lv7))
+	_expect(int(os.coins) == 5000 and Array(Chips.read(os).owned) == ["frag"], "q_chips: nothing was paid or lost on the way")
+	# ---- an old save, a hero at 2 stars: the second slot is his, and what an old row held there comes back
+	var hs := {"stage_unlocked": 14, "coins": 0, "hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 12}, "tiers": {"rook": 2}},
+		"hero_chips": {"owned": ["plating"], "fit": {"rook": ["keen", "plating", "", "", ""]}}}
+	_expect(HeroChips.slots(hs, "rook") == 2 and Array(HeroChips.fitted(hs, "rook")) == ["keen", "plating", "", "", ""], "q_chips: a 2-star hero wears two hero chips (%s)" % str(HeroChips.fitted(hs, "rook")))
+	hs.hero.tiers["rook"] = 1
+	_expect(HeroChips.slots(hs, "rook") == 1 and Array(HeroChips.fitted(hs, "rook")) == ["keen", "", "", "", ""] and HeroChips.why_not_fit(hs, "rook", 1, "plating") == "Opens at %s" % Gates.step_name(2), "q_chips: at 1 star the second slot is shut and names the step it opens at (%s)" % HeroChips.why_not_fit(hs, "rook", 1, "plating"))
+	hs.hero.tiers["rook"] = 2
+	hs.erase("hero_chips")
+	_expect(not HeroChips.can_fill(hs, "rook") and HeroChips.slots(hs, "rook") == 2, "q_chips: a 2-star hero who owns only Keen Eye has an empty second slot and no dot (nothing to put in yet)")
+	# ---- the Weapon page: NEW on the round socket of a Lv.7 weapon of an old save, none on a Lv.12 one; a tap takes it off
+	var s := {"hints_on": false, "stage_unlocked": 30, "selected_stage": 14, "coins": 50000, "crystals": 0, "pilot_xp": 0,
+		"hero": {"selected": "rook", "owned": ["rook", "sparks", "frost"], "levels": {"rook": 12, "sparks": 12, "frost": 3}, "tiers": {"rook": 2, "sparks": 2}, "shards": {}}}
+	Progress.write(s)
+	var gp: Control = await _h1_page()
+	var wd := Progress.read()
+	var wa := Arsenal.read(wd)
+	wa["rook"].levels[Arsenal.first("rook")] = 7
+	wa["sparks"].levels[Arsenal.first("sparks")] = 12
+	Arsenal.write(wd, wa)
+	Progress.write(wd)
+	gp._load()
+	gp._view_hero("rook")
+	gp._weapons_screen()
+	for i in 6:
+		await process_frame
+	var wl: Control = gp.get_child(gp.get_child_count() - 1)
+	var sock := wl.find_child("ChipSlot", true, false) as Control
+	_expect(sock != null and not bool(sock.get("lock")) and bool(sock.get("plus")) and sock.get_node_or_null("NewChip") != null, "q_chips: an old save's Lv.7 weapon shows the round socket open, empty and NEW")
+	var seen0: Array = Dictionary(Progress.read().get("new_seen", {})).get("wsock", ["?"])
+	_expect(seen0 == ["sparks"], "q_chips: the first look takes the weapons that had the socket before (Lv.10+) as seen: %s" % str(seen0))
+	if sock != null:
+		(sock as BaseButton).pressed.emit()
+		for i in 6:
+			await process_frame
+	var seen1: Array = Dictionary(Progress.read().get("new_seen", {})).get("wsock", [])
+	_expect(seen1.has("rook") and seen1.has("sparks") and (sock == null or not is_instance_valid(sock) or sock.get_node_or_null("NewChip") == null) and wl.find_child("WeaponSheet", true, false) != null, "q_chips: a tap opens the chip drawer and the NEW is gone for good (%s)" % str(seen1))
+	if is_instance_valid(wl):
+		wl.queue_free()
+	for i in 3:
+		await process_frame
+	gp._view_hero("sparks")
+	gp._weapons_screen()
+	for i in 6:
+		await process_frame
+	wl = gp.get_child(gp.get_child_count() - 1)
+	sock = wl.find_child("ChipSlot", true, false) as Control
+	_expect(sock != null and not bool(sock.get("lock")) and sock.get_node_or_null("NewChip") == null, "q_chips: a weapon that had the socket already (Lv.12) gets no NEW")
+	if is_instance_valid(wl):
+		wl.queue_free()
+	for i in 3:
+		await process_frame
+	# a weapon under Lv.5: shut, with its level under the padlock
+	gp._view_hero("frost")
+	gp._weapons_screen()
+	for i in 6:
+		await process_frame
+	wl = gp.get_child(gp.get_child_count() - 1)
+	sock = wl.find_child("ChipSlot", true, false) as Control
+	_expect(sock != null and bool(sock.get("lock")) and String(sock.get("note")) == "Lv.5" and sock.get_node_or_null("NewChip") == null, "q_chips: under Lv.5 the round socket is shut and reads Lv.5 (%s)" % (String(sock.get("note")) if sock != null else "none"))
+	if is_instance_valid(wl):
+		wl.queue_free()
+	gp.queue_free()
+	for i in 3:
+		await process_frame
+	# ---- the words on the page are computed or say the new numbers
+	var gsrc := FileAccess.get_file_as_string("res://gear.gd")
+	_expect(gsrc.contains("A slot for any chip you buy.") and gsrc.contains("\"This chip slot opens at weapon Lv.%d\" % Chips.slot_level(slot)") and gsrc.contains("s.note = \"Lv.%d\" % Chips.slot_level(i)") and gsrc.contains("Gates.step_name(HeroChips.slot_star(id, si))"), "q_chips: the round socket has its own moment and the pages' words read the levels from the rules")
+	# ---- tools/dev/c1_weapon_chips.patch (decision 10.g) is still NOT applied, and every line it expects is in chips.gd
+	var csrc := FileAccess.get_file_as_string("res://chips.gd").replace("\r", "")
+	var psrc := FileAccess.get_file_as_string("res://tools/dev/c1_weapon_chips.patch").replace("\r", "")
+	var waiting := csrc.contains("const SLOT_LEVELS := [10, 20, 30]")
+	var ctx_ok := true
+	for ln in psrc.split("\n"):
+		if (ln.begins_with(" ") or ln.begins_with("-")) and not ln.begins_with("---") and ln.length() > 1 and not csrc.contains(ln.substr(1)):
+			ctx_ok = false
+	_expect(not waiting or ctx_ok, "q_chips: every line tools/dev/c1_weapon_chips.patch expects is in chips.gd (it must still apply)")
+	Progress.write(keep)
+	DevTools.on = dev0
+	print("q_chips: checked (%d failures); round socket Lv.%d, second hero chip slot at %d stars; c1_weapon_chips.patch %s" % [fails - f0, Chips.CHIP_SLOT_LEVEL, int(HeroChips.SLOT_STARS[1]), "NOT applied, its lines still fit" if waiting and ctx_ok else ("already applied" if not waiting else "DOES NOT FIT")])
+# ==== END Q_CHIPS ====
+
+# ==== RV_Q_CHIPS (the review of q_chips, decision 10.h; REVIEW-rv_q_chips.md, 10 Dec 2026) ====
+# Driven with real presses on the real Weapon page (the builder's block emitted `pressed` and never pressed UPGRADE):
+#   1. a new save, weapon Lv.4: the round socket is shut, a tap on it writes nothing; UPGRADE tapped three times in
+#      two frames buys ONE level (the moment covers the page), shows ONE moment "CHIP SLOT" with the Lv.5 words;
+#      "Got it" closes it; the socket is open, empty and NEW; tapped twice at once it opens at most one drawer and NEW
+#      is gone for good; another hero whose weapon is Lv.5 keeps his own NEW (it is per hero); dev mode shows none.
+#   2. Lv.9 -> 10: one moment "CHIP SLOT 1" that no longer says "Plus a slot for any chip" (he has had it since Lv.5).
+#   3. an old save: the list of weapons that had the socket before is made once, costs nothing, and a tap adds to it.
+func _rvq_tap(p: Vector2) -> void:
+	Gesture.touch_ended()
+	_sw_ev_down(p)
+	_sw_ev_up(p)
+
+func _rvq_moments(gp: Node) -> Array:
+	var out: Array = []
+	for c in gp.get_children():
+		if String(c.name).contains("Moment") and not c.is_queued_for_deletion() and not c.has_meta("closing"):
+			out.append(c)
+	return out
+
+func _rvq_words(n: Node) -> String:
+	var out := ""
+	for l in n.find_children("*", "Label", true, false):
+		out += String((l as Label).text) + " | "
+	for l in n.find_children("*", "RichTextLabel", true, false):
+		out += String((l as RichTextLabel).text) + " | "
+	return out
+
+func _rvq_page(gp: Control, hid: String) -> Control:
+	gp._load()
+	gp._view_hero(hid)
+	gp._weapons_screen()
+	for i in 8:
+		await process_frame
+	return gp.get_child(gp.get_child_count() - 1)
+
+func _rvq_wlv(hid: String) -> int:
+	var d := Progress.read()
+	var a := Arsenal.read(d)
+	return Arsenal.level(a, hid, Arsenal.equipped(a, hid))
+
+func _rvq_set_wlv(hid: String, lv: int) -> void:
+	var d := Progress.read()
+	var a := Arsenal.read(d)
+	a[hid].levels[Arsenal.first(hid)] = lv
+	Arsenal.write(d, a)
+	Progress.write(d)
+
+func _rvq_seen() -> Array:
+	var ns: Dictionary = Progress.read().get("new_seen", {})
+	return Array(ns.get("wsock", ["(no list)"]))
+
+func _check_rv_q_chips() -> void:
+	var f0 := fails
+	var keep := Progress.read()
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	# ---- 1. a new save
+	var s := {"hints_on": false, "stage_unlocked": 30, "selected_stage": 14, "coins": 50000, "crystals": 0, "pilot_xp": 0,
+		"materials": {"barrel": 20}, "hero": {"selected": "rook", "owned": ["rook", "sparks"], "levels": {"rook": 12, "sparks": 12}, "tiers": {"rook": 2, "sparks": 2}, "shards": {}}}
+	Progress.write(s)
+	var gp: Control = await _h1_page()
+	_rvq_set_wlv("rook", 4)
+	_rvq_set_wlv("sparks", 5)
+	var wl: Control = await _rvq_page(gp, "rook")
+	var sock := wl.find_child("ChipSlot", true, false) as Control
+	_expect(sock != null and bool(sock.get("lock")) and sock.get_node_or_null("NewChip") == null, "rv_q_chips: at Lv.4 the round socket is shut, no NEW")
+	if sock != null:
+		_rvq_tap(sock.get_global_rect().get_center())
+		for i in 4:
+			await process_frame
+	_expect(_rvq_seen() == ["(no list)"] and wl.find_child("WeaponSheet", true, false) == null, "rv_q_chips: a tap on the shut socket opens no drawer and writes nothing (%s)" % str(_rvq_seen()))
+	var ub := wl.get_meta("up_btn") as Button
+	var coins0 := int(Progress.read().get("coins", 0))
+	var up_at := ub.get_global_rect().get_center()
+	_rvq_tap(up_at)
+	_rvq_tap(up_at)   # (the same frame)
+	await process_frame
+	_rvq_tap(up_at)
+	for i in 50:
+		await process_frame
+	var ms := _rvq_moments(gp)
+	var words: String = _rvq_words(ms[0]) if ms.size() > 0 else ""
+	var paid := coins0 - int(Progress.read().get("coins", 0))
+	_expect(_rvq_wlv("rook") == 5 and paid > 0 and paid < 2000, "rv_q_chips: UPGRADE tapped three times in two frames buys one level (Lv.%d, %d coins)" % [_rvq_wlv("rook"), paid])
+	_expect(ms.size() == 1 and words.contains("CHIP SLOT |") and words.contains("Lv.5. A slot for any chip you buy.") and words.contains("NEW SLOT") and not words.contains("CHIP SLOT 1"), "rv_q_chips: one moment, the round socket's own (%d: %s)" % [ms.size(), words])
+	var got: Button = null
+	if ms.size() > 0:
+		for b in (ms[0] as Node).find_children("*", "Button", true, false):
+			if String((b as Button).text).to_lower() == "got it":
+				got = b as Button
+	_expect(got != null and got.get_global_rect().size.y >= 44.0, "rv_q_chips: the moment has its Got it button, 44 or more to the touch")
+	if got != null:
+		_rvq_tap(got.get_global_rect().get_center())
+	for i in 40:
+		await process_frame
+	_expect(_rvq_moments(gp).is_empty(), "rv_q_chips: Got it closes the moment (%d left)" % _rvq_moments(gp).size())
+	wl = gp.get_child(gp.get_child_count() - 1)
+	sock = wl.find_child("ChipSlot", true, false) as Control
+	_expect(sock != null and not bool(sock.get("lock")) and bool(sock.get("plus")) and sock.get_node_or_null("NewChip") != null and String(sock.get("note")) == "Any chip" and _rvq_seen().is_empty(), "rv_q_chips: after the upgrade the socket is open, empty, NEW; a new save's list starts empty (%s)" % str(_rvq_seen()))
+	_expect(sock != null and sock.get_global_rect().size.x >= 50.0 and sock.get_global_rect().size.y >= 50.0, "rv_q_chips: the socket is 50 or more to the touch")
+	if sock != null:
+		var at := sock.get_global_rect().get_center()
+		_rvq_tap(at)
+		_rvq_tap(at)
+		for i in 12:
+			await process_frame
+	var sheets := 0
+	for n in wl.find_children("WeaponSheet*", "", true, false):
+		if not n.is_queued_for_deletion() and String(n.name) != "WeaponSheetOld":
+			sheets += 1
+	_expect(sheets <= 1 and _rvq_seen() == ["rook"], "rv_q_chips: the socket tapped twice at once: at most one drawer (%d), his name written once (%s)" % [sheets, str(_rvq_seen())])
+	if is_instance_valid(wl):
+		wl.queue_free()
+	for i in 3:
+		await process_frame
+	wl = await _rvq_page(gp, "rook")
+	sock = wl.find_child("ChipSlot", true, false) as Control
+	_expect(sock != null and sock.get_node_or_null("NewChip") == null, "rv_q_chips: the page built again: the NEW stays gone")
+	wl.queue_free()
+	for i in 3:
+		await process_frame
+	wl = await _rvq_page(gp, "sparks")
+	sock = wl.find_child("ChipSlot", true, false) as Control
+	_expect(sock != null and not bool(sock.get("lock")) and sock.get_node_or_null("NewChip") != null, "rv_q_chips: the other hero's Lv.5 weapon keeps its own NEW")
+	wl.queue_free()
+	for i in 3:
+		await process_frame
+	var dv := Progress.read()   # dev mode (the save's switch: Progress.read sets DevTools.on from it): no NEW, nothing written
+	dv["dev_mode"] = true
+	Progress.write(dv)
+	wl = await _rvq_page(gp, "sparks")
+	sock = wl.find_child("ChipSlot", true, false) as Control
+	_expect(DevTools.on and sock != null and sock.get_node_or_null("NewChip") == null and _rvq_seen() == ["rook"], "rv_q_chips: dev mode shows no NEW and writes nothing (%s)" % str(_rvq_seen()))
+	dv = Progress.read()
+	dv["dev_mode"] = false
+	Progress.write(dv)
+	DevTools.on = false
+	wl.queue_free()
+	for i in 3:
+		await process_frame
+	# ---- 2. Lv.9 -> 10: the first own slot's moment, without the "Plus a slot" line
+	_rvq_set_wlv("rook", 9)
+	wl = await _rvq_page(gp, "rook")
+	ub = wl.get_meta("up_btn") as Button
+	_rvq_tap(ub.get_global_rect().get_center())
+	for i in 50:
+		await process_frame
+	ms = _rvq_moments(gp)
+	words = _rvq_words(ms[0]) if ms.size() > 0 else ""
+	_expect(_rvq_wlv("rook") == 10 and ms.size() == 1 and words.contains("CHIP SLOT 1") and words.contains("Lv.10. New chip:") and not words.contains("Plus a slot"), "rv_q_chips: Lv.10 shows the first own slot's moment alone, no second mention of the round socket (Lv.%d, %d: %s)" % [_rvq_wlv("rook"), ms.size(), words])
+	for m in ms:
+		(m as Node).queue_free()
+	gp.queue_free()
+	for i in 3:
+		await process_frame
+	# ---- 3. an old save: weapons at Lv.10+ are taken as seen ONCE; a later tap adds, never replaces
+	var os := {"hints_on": false, "stage_unlocked": 30, "selected_stage": 14, "coins": 100, "pilot_xp": 0,
+		"new_seen": {"tab": ["base"]}, "chips": {"owned": ["frag"], "fit": {}},
+		"hero": {"selected": "rook", "owned": ["rook", "sparks", "frost"], "levels": {"rook": 14, "sparks": 12, "frost": 9}, "tiers": {"rook": 2, "sparks": 2, "frost": 2}, "shards": {}}}
+	Progress.write(os)
+	gp = await _h1_page()
+	_rvq_set_wlv("rook", 12)
+	_rvq_set_wlv("sparks", 7)
+	_rvq_set_wlv("frost", 9)
+	wl = await _rvq_page(gp, "sparks")
+	sock = wl.find_child("ChipSlot", true, false) as Control
+	var ns: Dictionary = Progress.read().get("new_seen", {})
+	_expect(_rvq_seen() == ["rook"] and Array(ns.get("tab", [])).has("base") and sock != null and sock.get_node_or_null("NewChip") != null, "rv_q_chips: an old save: the Lv.12 weapon is taken as seen, the Lv.7 one is NEW, the other NEW lists are kept (%s)" % str(ns))
+	_expect(int(Progress.read().get("coins", 0)) == 100 and Array(Chips.read(Progress.read()).owned) == ["frag"], "rv_q_chips: making the list costs nothing and loses nothing")
+	if sock != null:
+		_rvq_tap(sock.get_global_rect().get_center())
+		for i in 12:
+			await process_frame
+	_expect(_rvq_seen().has("rook") and _rvq_seen().has("sparks") and not _rvq_seen().has("frost"), "rv_q_chips: the tap adds his name to the list (%s)" % str(_rvq_seen()))
+	# ---- 4. FOUND IN REVIEW: a chip fitted at Lv.5-9 wrote the weapon's row with an empty slot 1, so at Lv.10 the
+	# weapon no longer took its second shape by itself. The drawer is open on the Lv.7 weapon, Frag (owned) picked: FIT
+	# pressed for real; then the same save read at Lv.10, and the player's own choice at Lv.10 kept.
+	var scls := Arsenal.first("sparks")
+	var go := wl.find_child("ChipGo", true, false) as Button
+	_expect(go != null and String(go.text).to_upper().contains("FIT") and not go.disabled, "rv_q_chips: the drawer of the Lv.7 weapon offers FIT for the chip he owns (%s)" % (String(go.text) if go != null else "no button"))
+	if go != null:
+		_rvq_tap(go.get_global_rect().get_center())
+		for i in 20:
+			await process_frame
+	var fs := Progress.read()
+	_expect(Array(Chips.fitted(fs, "sparks", scls, 7)) == ["", "", "", "frag"] and (Chips.live(fs, "sparks", scls, 7).chips as Array).size() == 1 and int(Chips.live(fs, "sparks", scls, 7).form) == 1, "rv_q_chips: FIT pressed at Lv.7: Frag is in the round socket, the weapon still in its first shape (%s)" % str(Chips.fitted(fs, "sparks", scls, 7)))
+	_expect(Array(Chips.fitted(fs, "sparks", scls, 9)) == ["", "", "", "frag"] and Array(Chips.fitted(fs, "sparks", scls, 10)) == ["shape2", "", "", "frag"] and int(Chips.live(fs, "sparks", scls, 10).form) == 2, "rv_q_chips: at Lv.10 that weapon takes its second shape by itself, as a weapon nobody touched does (%s)" % str(Chips.fitted(fs, "sparks", scls, 10)))
+	_expect(Chips.fit(fs, "sparks", scls, 8, Chips.CHIP_SLOT, "") and Array(Chips.fitted(fs, "sparks", scls, 8)) == ["", "", "", ""] and Array(Chips.fitted(fs, "sparks", scls, 10)) == ["shape2", "", "", ""], "rv_q_chips: the chip taken out again below Lv.10: the shape still comes at Lv.10")
+	_expect(Chips.fit(fs, "sparks", scls, 10, 0, "") and Array(Chips.fitted(fs, "sparks", scls, 10)) == ["", "", "", ""] and Chips.fit(fs, "sparks", scls, 10, Chips.CHIP_SLOT, "frag") and Array(Chips.fitted(fs, "sparks", scls, 12)) == ["", "", "", "frag"], "rv_q_chips: a shape he takes out himself at Lv.10 stays out (his choice, as before)")
+	if is_instance_valid(wl):
+		wl.queue_free()
+	gp.queue_free()
+	for i in 3:
+		await process_frame
+	Progress.write(keep)
+	DevTools.on = dev0
+	print("rv_q_chips: checked (%d failures)" % [fails - f0])
+# ==== END RV_Q_CHIPS ====
+# ==== Q_AIM: "Aim for this" (DECISION 10.i; REVIEW-q_aim.md) ====
+# One evolution a hero marked in the card book; its two cards come up more often in a fight's picks (Cards.AIM_W),
+# never for certain; saved per hero; a quiet mark, a third-rank toggle.
+func _check_q_aim() -> void:
+	var keep := Progress.read()
+	var dev0: bool = DevTools.on
+	var f0 := fails
+	var w0: float = Cards.AIM_W
+	var t0: String = Cards.AIM_TEST
+	Cards.AIM_TEST = ""
+	# 1. the save helpers: one aim a hero, a toggle, his own signature only
+	var a1 := Cards.aim_put({}, "rook", "storm_volley")
+	_expect(Cards.aim_of({"evo_aim": a1}, "rook") == "storm_volley" and Cards.aim_of({"evo_aim": a1}, "frost") == "" and Cards.aim_of({}, "rook") == "" and Cards.aim_of({"evo_aim": 5}, "rook") == "", "q_aim: an aim is kept per hero; an old or broken save has none")
+	var a2 := Cards.aim_put({"evo_aim": a1}, "rook", "railstorm")
+	var a3 := Cards.aim_put({"evo_aim": a2}, "rook", "railstorm")
+	_expect(String(a2.get("rook", "")) == "railstorm" and a2.size() == 1 and not a3.has("rook"), "q_aim: marking another evolution moves the aim (one a hero), marking the same one again clears it")
+	_expect(Cards.aim_put({}, "rook", "sig_frost").is_empty() and Cards.aim_of({"evo_aim": {"rook": "sig_frost"}}, "rook") == "" and Cards.aim_of({"evo_aim": {"rook": "burst_fire"}}, "rook") == "" and Cards.aim_ok("sig_rook", "rook"), "q_aim: another hero's signature or a plain card cannot be the aim")
+	# 2. the weight: x AIM_W on the recipe's two cards while the recipe needs them, nothing else moves, EVO_MAIN_W kept
+	_expect(is_equal_approx(Cards.AIM_W, 1.3), "q_aim: the aim weight is x1.3 (%.2f)" % Cards.AIM_W)
+	var main := String(Cards.FUSIONS.storm_volley.parts[0])
+	var part := String(Cards.FUSIONS.storm_volley.parts[1])
+	var ok_w := true
+	for lv in [{}, {main: 1}, {main: 2}]:
+		for id in Cards.CARDS:
+			var sid := String(id)
+			var base_w := Cards._weight(lv, sid, "rook", 20)
+			var aim_w := Cards._weight(lv, sid, "rook", 20, "storm_volley")
+			var want: float = base_w * (Cards.AIM_W if (sid == main or sid == part) else 1.0)
+			if not is_equal_approx(aim_w, want):
+				ok_w = false
+	_expect(ok_w, "q_aim: only the aimed recipe's main card and partner weigh more (x AIM_W on top of the weight they had), every other card as before")
+	var held := {main: Cards.evo_level(main), part: 1}
+	_expect(is_equal_approx(Cards._weight(held, main, "rook", 20, "storm_volley"), Cards._weight(held, main, "rook", 20)) and is_equal_approx(Cards._weight(held, part, "rook", 20, "storm_volley"), Cards._weight(held, part, "rook", 20)), "q_aim: no extra weight once the recipe has what it needs (main card at its level, partner taken once)")
+	var fw := String(Cards.FUSIONS.flak_wall.parts[0])
+	_expect(is_equal_approx(Cards._weight({}, fw, "rook", 5, "flak_wall"), Cards._weight({}, fw, "rook", 5)), "q_aim: an evolution not yet open at his level gives no weight (no level is skipped)")
+	_expect(is_equal_approx(Cards._weight({main: 1, "storm_volley": 1}, main, "rook", 20, "storm_volley"), Cards._weight({main: 1, "storm_volley": 1}, main, "rook", 20)), "q_aim: no weight once the aimed evolution is taken")
+	# a preference, not a guarantee: over many first picks the main card comes up more often with the aim, and not every time
+	var rg := RandomNumberGenerator.new()
+	rg.seed = 11
+	var n_no := 0
+	var n_aim := 0
+	for i in 600:
+		n_no += 1 if Cards.draw({}, 3, rg, 2, false, [], "rook", 0, 20).has(main) else 0
+		n_aim += 1 if Cards.draw({}, 3, rg, 2, false, [], "rook", 0, 20, "storm_volley").has(main) else 0
+	_expect(n_aim > n_no and n_aim < 600, "q_aim: the aimed main card is offered more often in a first pick, never every time (%d against %d of 600)" % [n_aim, n_no])
+	# 3. the fight reads the aim from the save and passes it to the draw; nothing is dealt into a slot for it
+	var src := FileAccess.get_file_as_string("res://battle.gd")
+	_expect(src.count("Cards.aim_of(") == 1 and src.count("_hero_lv, _aim)") == 1, "q_aim: battle.gd reads the aim once and hands it to the one draw")
+	# 4. the card book: the toggle on an open evolution's sheet, saved per hero, the quiet mark on its row
+	DevTools.on = false
+	var clean := keep.duplicate(true)
+	clean.erase("evo_aim")
+	clean["dev_mode"] = false
+	Progress.write(clean)
+	var host := Control.new()
+	host.size = Vector2(480, 960)
+	root.add_child(host)
+	await process_frame
+	var book := HeroCards.show(host, "rook", Progress.read())
+	await process_frame
+	var ctx: Dictionary = book.get_meta("ctx")
+	(book.get_meta("pick_tab") as Callable).call(Cards.KIND_ORDER.find("evo"))
+	await process_frame
+	var body := book.get_meta("body") as Control
+	var shown := 0
+	for m in body.find_children("AimMark", "TextureRect", true, false):
+		shown += 1 if (m as Control).visible else 0
+	_expect(shown == 0 and body.find_children("AimMark", "TextureRect", true, false).size() == HeroCards.evolutions("rook").size(), "q_aim: no aim set: every row carries the mark, none shows it")
+	var d := HeroCards.detail(host, "sig_rook", ctx)
+	await process_frame
+	var lay: Control = d.layer
+	var tg := lay.find_child("AimToggle", true, false) as Button
+	_expect(tg != null and tg.text == HeroCards.AIM_OFF and tg.size.y >= 50.0, "q_aim: an open evolution's sheet has the Aim for this toggle, 50 to the touch")
+	if tg != null:
+		tg.pressed.emit()
+		await process_frame
+		_expect(tg.text == HeroCards.AIM_ON and Cards.aim_of(Progress.read(), "rook") == "sig_rook" and String(ctx.get("aim", "")) == "sig_rook", "q_aim: a tap marks it and the save carries it for this hero")
+		var on_row := body.find_child("Recipe_sig_rook", true, false)
+		var mk := (on_row.find_child("AimMark", true, false) as Control) if on_row != null else null
+		shown = 0
+		for m in body.find_children("AimMark", "TextureRect", true, false):
+			shown += 1 if (m as Control).visible else 0
+		_expect(mk != null and mk.visible and shown == 1, "q_aim: the aimed row, and only it, wears the small mark (%d shown)" % shown)
+		tg.pressed.emit()
+		await process_frame
+		_expect(tg.text == HeroCards.AIM_OFF and Cards.aim_of(Progress.read(), "rook") == "" and mk != null and not mk.visible, "q_aim: a second tap clears it, in the save and on the row")
+	UIKit.close_sheet(lay)
+	var low: Dictionary = ctx.duplicate()   # (the same book for a Rook at level 1: Flak Wall opens at 20)
+	low["lvl"] = 1
+	low.erase("layer")
+	_expect(HeroCards._why("flak_wall", low) != "", "q_aim: (the check needs Flak Wall locked for a level 1 Rook)")
+	var d2 := HeroCards.detail(host, "flak_wall", low)
+	await process_frame
+	_expect((d2.layer as Control).find_child("AimToggle", true, false) == null, "q_aim: an evolution not open yet for this hero cannot be marked")
+	UIKit.close_sheet(d2.layer)
+	var d3 := HeroCards.detail(host, main, ctx)
+	await process_frame
+	_expect((d3.layer as Control).find_child("AimToggle", true, false) == null, "q_aim: a plain card's sheet has no toggle")
+	UIKit.close_sheet(d3.layer)
+	book.queue_free()
+	host.queue_free()
+	await process_frame
+	Cards.AIM_W = w0
+	Cards.AIM_TEST = t0
+	Progress.write(keep)
+	DevTools.on = dev0
+	print("q_aim: checked (%d failures)" % [fails - f0])
+# ==== END Q_AIM ====
+
+# ==== RV_Q_AIM: the review of q_aim, "Aim for this" (REVIEW-rv_q_aim.md) ====
+# What the review fixed or pinned: a damaged aim record (a number, a list) is "no aim", never a script error at a
+# fight's start; the toggle's ON state is the kit's selected look, not one word; the fight's mark asks the same
+# "within reach" test as the weight; real presses and fast double taps leave the button, the row and the save agreeing.
+func _check_rv_q_aim() -> void:
+	var keep := Progress.read()
+	var dev0: bool = DevTools.on
+	var f0 := fails
+	var t0: String = Cards.AIM_TEST
+	Cards.AIM_TEST = ""
+	# 1. damaged records
+	var ok_b := true
+	for broken in [5, 2.5, "storm_volley", ["rook"], {"rook": 7}, {"rook": 7.0}, {"rook": ["storm_volley"]}, {"rook": {"a": 1}}, {"rook": null}, {"rook": true}]:
+		if Cards.aim_of({"evo_aim": broken}, "rook") != "":
+			ok_b = false
+		var put := Cards.aim_put({"evo_aim": broken}, "rook", "storm_volley")
+		if typeof(put.get("rook")) != TYPE_STRING or String(put.get("rook")) != "storm_volley":
+			ok_b = false
+	_expect(ok_b, "rv_q_aim: a damaged aim record (a number, a list, nothing) reads as no aim and the next tap writes a clean one")
+	# 2. never a guarantee, even with both cards weighted: many first picks show neither card of the aim
+	var rg := RandomNumberGenerator.new()
+	rg.seed = 5
+	var main := String(Cards.FUSIONS.storm_volley.parts[0])
+	var part := String(Cards.FUSIONS.storm_volley.parts[1])
+	var neither := 0
+	for i in 800:
+		var p := Cards.draw({}, 3, rg, 2, false, [], "rook", 0, 20, "storm_volley")
+		neither += 1 if not p.has(main) and not p.has(part) else 0
+	_expect(neither > 80, "rv_q_aim: a first pick often shows neither card of the aimed recipe (%d of 800): a preference, not a guarantee" % neither)
+	# 3. the fight: the mark asks the weight's own test; the Expedition's between-fight deck is not touched
+	var src := FileAccess.get_file_as_string("res://battle.gd")
+	_expect(src.contains("Cards.within_reach(_aim, _hero_id, _hero_lv) and (id == _aim or Cards.aim_needs(id, _aim, card_levels))"), "rv_q_aim: the pick card's mark shows only while the aim is within the hero's reach (as the weight)")
+	var rsrc := FileAccess.get_file_as_string("res://runs.gd")
+	_expect(rsrc.count("Cards.draw(") == 2 and not rsrc.contains("aim_of"), "rv_q_aim: (pinned) the Expedition board's own card picks do not read the aim")
+	# 4. the toggle under real presses
+	DevTools.on = false
+	var clean := keep.duplicate(true)
+	clean.erase("evo_aim")
+	clean["dev_mode"] = false
+	clean["hints_on"] = false
+	Progress.write(clean)
+	var host := Control.new()
+	host.size = root.get_visible_rect().size   # (the smoke's own screen, 480 x 800: a sheet built for a taller one would hang its toggle below the glass)
+	root.add_child(host)
+	await process_frame
+	var book := HeroCards.show(host, "rook", Progress.read())
+	await process_frame
+	var ctx: Dictionary = book.get_meta("ctx")
+	(book.get_meta("pick_tab") as Callable).call(Cards.KIND_ORDER.find("evo"))
+	await process_frame
+	var d := HeroCards.detail(host, "sig_rook", ctx)
+	for i in 40:
+		await process_frame
+	var lay: Control = d.layer
+	var tg := lay.find_child("AimToggle", true, false) as Button
+	_expect(tg != null, "rv_q_aim: the toggle is on his signature's sheet")
+	if tg != null:
+		var c := tg.get_global_rect().get_center()
+		_expect(root.get_visible_rect().has_point(c), "rv_q_aim: the toggle is on the screen (%s)" % c)
+		var off_look: StyleBox = tg.get_theme_stylebox("normal")
+		_sw_ev_down(c)
+		await process_frame
+		_sw_ev_up(c)
+		await process_frame
+		await process_frame
+		var on_look := tg.get_theme_stylebox("normal") as StyleBoxFlat
+		_expect(tg.text == HeroCards.AIM_ON and Cards.aim_of(Progress.read(), "rook") == "sig_rook", "rv_q_aim: one real press marks the aim (text '%s', save '%s')" % [tg.text, Cards.aim_of(Progress.read(), "rook")])
+		_expect(on_look != null and on_look != off_look and on_look.bg_color.is_equal_approx(UIKit.T_SEL_FILL) and on_look.border_color.is_equal_approx(UIKit.T_SELECT), "rv_q_aim: ON wears the kit's selected fill and edge (not gold, not a word alone)")
+		# a fast double tap: two presses on following frames (on -> off -> on)
+		for k in 2:
+			_sw_ev_down(c)
+			_sw_ev_up(c)
+			await process_frame
+		await process_frame
+		var on_now := tg.text == HeroCards.AIM_ON
+		var body := book.get_meta("body") as Control
+		var shown: Array = []
+		for m in body.find_children("AimMark", "TextureRect", true, false):
+			if (m as Control).visible:
+				shown.append(String(m.get_meta("evo", "")))
+		var sv_aim := Cards.aim_of(Progress.read(), "rook")
+		_expect((sv_aim == "sig_rook") == on_now and shown == (["sig_rook"] if on_now else []) and (tg.get_theme_stylebox("normal") == on_look) == on_now, "rv_q_aim: after a fast double tap the button, the row's mark and the save agree (button %s, save '%s', marks %s)" % ["on" if on_now else "off", sv_aim, shown])
+		_expect(on_now, "rv_q_aim: a fast double tap is two taps (off, then on again), none lost and none doubled")
+		if on_now:
+			_sw_ev_down(c)
+			_sw_ev_up(c)
+			await process_frame
+			await process_frame
+			_expect(tg.text == HeroCards.AIM_OFF and tg.get_theme_stylebox("normal") == off_look and Cards.aim_of(Progress.read(), "rook") == "", "rv_q_aim: OFF again puts the plain outline back and clears the save")
+	UIKit.close_sheet(lay)
+	book.queue_free()
+	host.queue_free()
+	await process_frame
+	Cards.AIM_TEST = t0
+	Progress.write(keep)
+	DevTools.on = dev0
+	print("rv_q_aim: checked (%d failures)" % [fails - f0])
+# ==== END RV_Q_AIM ====
+# ==== Q_BOSS: big bosses hover lower, out from under their health bar; the Salvage Queen's sweep warns 0.6 s ====
+# (DESIGN-DECISIONS 10.k; REVIEW-q_boss.md; pictures: tools/dev/q_boss_shots.sh)
+func _check_q_boss() -> void:
+	var f0 := fails
+	var B = load("res://battle.gd")
+	var src := FileAccess.get_file_as_string("res://battle.gd")
+	var bn = B.new()
+	var low0: bool = B.BOSS_LOW
+	B.BOSS_LOW = true
+	var bar_end := 70.0 + 74.0 + 8.0 + 3.0   # HUD_H + the bar under a card row + its height + its frame
+	_expect(float(B.BOSS_TOP_LINE) >= bar_end and float(B.BOSS_TOP_LINE) <= bar_end + 12.0, "q_boss: a boss's top is kept just under the boss bar's frame (%.0f, the frame ends at %.0f)" % [float(B.BOSS_TOP_LINE), bar_end])
+	var bad := ""
+	for bid in ["hive_mother", "queen", "caldera", "monolith", "stormheart", "prime", "thornwing", "smelter", "refractor", "tempest", "overseer"]:
+		var mini: bool = not (B.BOSS_TOP_BIG as Array).has(bid)
+		var e := {"type": bid, "mini": mini}
+		var y: float = bn._boss_hover_y(e, false)
+		var ya: float = bn._boss_hover_y(e, true)
+		if not (B.BOSS_TOP as Dictionary).has(bid) or y - float(B.BOSS_TOP[bid]) < float(B.BOSS_TOP_LINE) - 0.01 or y < 210.0 or y > 335.0 or ya < y or ya < 290.0 or ya > 335.0:
+			bad += " %s %.0f/%.0f" % [bid, y, ya]
+	_expect(bad == "", "q_boss: every planet boss and mini-boss hovers with its top under the bar, never higher than before (210), never lower than 335; angry she is at 290 or where she already was" + bad)
+	_expect(is_equal_approx(bn._boss_hover_y({"type": "hive_mother"}, false), 248.0) and is_equal_approx(bn._boss_hover_y({"type": "prime"}, false), 332.0) and is_equal_approx(bn._boss_hover_y({"type": "hive_mother"}, true), 290.0) and is_equal_approx(bn._boss_hover_y({"type": "thornwing", "mini": true}, true), 318.0),
+		"q_boss: the Hive Mother hovers at 248 (was 210) and 290 when angry (as before; the Thornwing 318, as before); the Sentinel, the tallest, at 332")
+	var young: float = bn._boss_hover_y({"type": "prime", "mini": true}, false)
+	_expect(young < bn._boss_hover_y({"type": "prime"}, false) and young >= float(B.BOSS_TOP_LINE) + 172.0 * 0.75, "q_boss: a young boss, drawn smaller, hovers higher than the grown one (%.0f)" % young)
+	_expect(is_equal_approx(bn._boss_hover_y({"type": "caldera", "side": 1}, false) - bn._boss_hover_y({"type": "caldera"}, false), float(B.BOSS_TOP_PAIR)), "q_boss: one of a Boss Rush pair clears the second bar too")
+	_expect(float(B.WRECKER_HOVER_Y) - 26.0 - 94.0 >= float(B.BOSS_TOP_LINE) and src.contains("if BOSS_LOW else WRECKER_HOVER_OLD"),"q_boss: the Wrecker's rotors stay under its bar at the top of its bob (%.0f, was 150)" % float(B.WRECKER_HOVER_Y))
+	var en_at := src.find("func _boss_enter_step(")
+	var en := src.substr(en_at, src.find("\nfunc ", en_at + 10) - en_at)
+	_expect(en.contains("lerpf(land_y + 10.0, land_y,") and not en.contains("210.0") and src.contains("var hover_y := _boss_hover_y(e, enraged)"), "q_boss: she lands where she hovers (no jump after the entrance)")
+	B.BOSS_LOW = false
+	_expect(is_equal_approx(bn._boss_hover_y({"type": "queen"}, false), 210.0) and is_equal_approx(bn._boss_hover_y({"type": "queen"}, true), 290.0) and is_equal_approx(bn._boss_hover_y({"type": "thornwing", "mini": true}, false), 238.0),
+		"q_boss: SIM_BOSS_LOW=0 is the old fight (210, 290 angry, the Thornwing 238)")
+	B.BOSS_LOW = low0
+	# ---- the Salvage Queen's sweep
+	_expect(is_equal_approx(float(B.QUEEN_SWEEP_WARN), 0.6) or OS.get_environment("SIM_QUEEN_WARN") != "", "q_boss: the Salvage Queen's sweep warns 0.6 s (was 0.45)")
+	var q := {"type": "queen", "pos": Vector2(240.0, 306.0), "hp": 10.0, "hp_max": 10.0}
+	var started: bool = bn._boss_sig_start(q, false, "rivet")
+	_expect(started and q.has("sig") and String(q.sig.kind) == "sweep" and is_equal_approx(float(q.sig.t), float(B.QUEEN_SWEEP_WARN)) and is_equal_approx(float(q.sig.max), float(B.QUEEN_SWEEP_WARN)) and int(q.sig.left) == 8,
+		"q_boss: her sweep starts with the warning (its glow fills over the same time), then the same 8 rivets")
+	_expect(src.contains("\t\t\"sweep\":\n\t\t\tfor h in hs:\n\t\t\t\tif not _bfx_charge(h, k, col, 52.0):"), "q_boss: the warning is the glow at her gun ports that was there (no new picture, no text)")
+	bn.free()
+	print("q_boss: checked (%d failures)" % [fails - f0])
+# ==== END Q_BOSS ====
+
+# ==== RV_Q_BOSS: the review of q_boss (REVIEW-rv_q_boss.md; pictures: tools/dev/rv_q_boss_pair.gd) ====
+func _check_rv_q_boss() -> void:
+	var f0 := fails
+	var B = load("res://battle.gd")
+	var src := FileAccess.get_file_as_string("res://battle.gd")
+	var bn = B.new()
+	var low0: bool = B.BOSS_LOW
+	B.BOSS_LOW = true
+	# every enemy that moves as a boss has its own reach in the table (a new boss without one would sit at a guess)
+	var missing := ""
+	for id in StageData.ENEMIES:
+		if String(StageData.ENEMIES[id].get("move", "")) == "boss" and not (B.BOSS_TOP as Dictionary).has(String(id)):
+			missing += " " + String(id)
+	_expect(missing == "", "rv_q_boss: every boss has its reach in BOSS_TOP" + missing)
+	# a Boss Rush pair: two bars (the second ends 26 px lower); a young boss; no boss rises when it turns angry
+	var bar1 := 155.0
+	var bar2 := bar1 + 26.0
+	var bad := ""
+	var lowest := 0.0
+	for id in B.BOSS_TOP:
+		var big: bool = (B.BOSS_TOP_BIG as Array).has(String(id))
+		var top: float = float(B.BOSS_TOP[id]) * (float(B.BOSS_TOP_YOUNG) if big else 1.0)
+		for angry in [false, true]:
+			var y: float = bn._boss_hover_y({"type": id, "mini": true, "side": 1.0}, angry)
+			if y - top < bar2:
+				bad += " %s pair %.0f" % [String(id), y]
+			lowest = maxf(lowest, bn._boss_hover_y({"type": id, "mini": not big, "side": 1.0}, angry))
+		var yy: float = bn._boss_hover_y({"type": id, "mini": true}, false)
+		if yy - top < bar1 or yy > bn._boss_hover_y({"type": id, "mini": not big}, false) + 0.01:
+			bad += " %s young %.0f" % [String(id), yy]
+		if bn._boss_hover_y({"type": id, "mini": not big}, true) < bn._boss_hover_y({"type": id, "mini": not big}, false):
+			bad += " %s rises when angry" % String(id)
+	_expect(bad == "", "rv_q_boss: young bosses and Boss Rush pairs sit under their bar (two bars for a pair), and no boss rises when it turns angry" + bad)
+	_expect(lowest <= 360.0, "rv_q_boss: no boss hovers lower than 360 in any case (%.0f)" % lowest)
+	_expect(src.contains("var hover_y: float = (WRECKER_HOVER_Y + (BOSS_TOP_PAIR if e.has(\"side\") else 0.0)) if BOSS_LOW else WRECKER_HOVER_OLD") and float(B.WRECKER_HOVER_Y) + float(B.BOSS_TOP_PAIR) - 26.0 - 94.0 >= bar2,
+		"rv_q_boss: the Wrecker of a Boss Rush pair keeps its rotors under the second bar too (review fix)")
+	# nothing else moved: the other bosses' warnings, the angry height, the Thornwing's drop, the Queen's rivets
+	_expect(is_equal_approx(float(B.SIG_WARN), 0.7) and is_equal_approx(float(B.BEAM_SIG_WARN), 0.9) and is_equal_approx(float(B.BOSS_HOVER_ANGRY), 290.0) and is_equal_approx(float(B.THORN_HOVER_DROP), 28.0),
+		"rv_q_boss: the other warnings (0.7, beam 0.9), the angry height (290) and the Thornwing's drop (28) are as they were")
+	var q := {"type": "queen", "pos": Vector2(240.0, 320.0), "hp": 4.0, "hp_max": 10.0}
+	bn._boss_sig_start(q, true, "rivet")
+	_expect(q.has("sig") and int(q.sig.left) == 10 and is_equal_approx(float(q.sig.t), float(B.QUEEN_SWEEP_WARN)), "rv_q_boss: angry, her sweep warns as long and throws the same 10 rivets")
+	B.BOSS_LOW = low0
+	bn.free()
+	print("rv_q_boss: checked (%d failures)" % [fails - f0])
+# ==== END RV_Q_BOSS ====
 
 # ==== GAS (decision 10.d, REVIEW-gas.md): the Thornwing's poison is Luna's gas. Looks only: the wall hurts where and
 # what it did; the gas ends on the lane's edges and on the line that hurts; the vine wall is still there behind the

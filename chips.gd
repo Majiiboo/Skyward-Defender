@@ -21,7 +21,7 @@ class_name Chips
 
 const SLOT_LEVELS := [10, 20, 30]
 const CHIP_SLOT := 3            # the fourth slot: general chips only
-const CHIP_SLOT_LEVEL := 10     # it opens with the first own slot (a named number for the balance pass)
+const CHIP_SLOT_LEVEL := 5      # (decision 10.h, 10 Dec 2026: it was 10, with the first own slot; a named number for the balance pass)
 const SLOT_COUNT := 4
 const RATE := {"sidearm": 1.0, "twin": 1.0, "main": 3.0, "heavy": 0.4}
 const SPECIAL := "special"
@@ -313,6 +313,14 @@ static func fit(save: Dictionary, hid: String, cls: String, level: int, slot: in
 	var c := read(save)
 	var row: Array = fitted(save, hid, cls, level)
 	row[slot] = id
+	# (review of q_chips, decision 10.h) A chip put into the round socket while NONE of the weapon's own slots is open
+	# yet (Lv.5-9) writes this weapon's row for the first time, with slot 1 empty: at Lv.10 the weapon would then NOT
+	# take its second shape by itself (a written row wins over defaults()), and the player who used the early socket
+	# would have to find FIT for a shape everyone else gets. So such a row keeps the first own chip in slot 1: fitted()
+	# hides it below its level and shows it from that level on, exactly as an untouched weapon. Once an own slot is
+	# open the row is his choice again (taking the shape out at Lv.10 stays taken out).
+	if slots(level) == 0:
+		row[0] = OWN[0]
 	c.fit[Arsenal.key(hid, cls)] = row
 	save["chips"] = c
 	return true

@@ -6032,11 +6032,15 @@ func _weapons_screen(old: Control = null) -> void:
 		var ms_is := Chips.slots(_lvl(item_was))
 		if ms_is > ms_was:   # a chip slot opened, and the weapon s own chip for it
 			var own_new: String = Chips.OWN[ms_is - 1]
-			var also_chip := not Chips.slot_open(lv_was, Chips.CHIP_SLOT) and Chips.slot_open(_lvl(item_was), Chips.CHIP_SLOT)   # (Lv.10: the round chip slot opens too)
+			var also_chip := not Chips.slot_open(lv_was, Chips.CHIP_SLOT) and Chips.slot_open(_lvl(item_was), Chips.CHIP_SLOT)   # (the round chip slot opens too: only when several levels come at once, it is at Lv.5 since decision 10.h)
 			Moment.show(self, {"title": "CHIP SLOT %d" % ms_is,
 				"text": "%s Lv.%d. New chip: %s. %s%s" % [GearData.weapon_name(item_was, _hero_id()), int(Chips.SLOT_LEVELS[ms_is - 1]), Chips.chip_name(own_new, _hero_id(), item_was), Chips.text(own_new, _hero_id(), item_was),
 					"\nPlus a slot for any chip." if also_chip else ""], "tex": _side_pic(_hero_id()),
-				"col": Chips.color(own_new), "chip": "NEW SLOT", "go_text": "GOT IT"}))
+				"col": Chips.color(own_new), "chip": "NEW SLOT", "go_text": "GOT IT"})
+		elif not Chips.slot_open(lv_was, Chips.CHIP_SLOT) and Chips.slot_open(_lvl(item_was), Chips.CHIP_SLOT):
+			# THE ROUND SOCKET BY ITSELF (decision 10.h: weapon Lv.5, it came with the first own slot at Lv.10 before)
+			Moment.show(self, {"title": "CHIP SLOT", "text": "%s Lv.%d. A slot for any chip you buy." % [GearData.weapon_name(item_was, _hero_id()), Chips.CHIP_SLOT_LEVEL],
+				"tex": _side_pic(_hero_id()), "col": UIKit.CYAN, "chip": "NEW SLOT", "go_text": "GOT IT"}))
 	v.add_child(ub)
 	_ws_fx = ""
 	UIKit.cross_fade(old, layer)   # the rebuilt page fades in over the old one: what changed cross-fades, the rest never flickers
@@ -7575,8 +7579,32 @@ func _mastery_track(key: String) -> Control:
 	return box
 
 # the sockets under the weapon: his three (hexes: the weapon's own chips, the Specialty or a chip) and, set apart after
-# a thin line, the round CHIP SLOT (Chips.CHIP_SLOT, from weapon Lv.10: general chips only; LONGEVITY-MAP.md item 3a).
-# A tap opens the drawer for that one
+# a thin line, the round CHIP SLOT (Chips.CHIP_SLOT, from weapon Lv.5 since decision 10.h: general chips only;
+# LONGEVITY-MAP.md item 3a). A tap opens the drawer for that one
+#
+# THE ROUND SOCKET'S NEW CHIP (decision 10.h, 10 Dec 2026): the socket wears NEW until he taps it once, per hero. Save
+# "new_seen" category SOCK_CAT, keys = hero ids. The first ask takes every hero whose weapon already had the socket
+# under the old rule (Lv.SOCK_WAS) as seen, so an old save gets NEW only on the weapons at Lv.5-9 that gain it now.
+const SOCK_CAT := "wsock"
+const SOCK_WAS := 10
+func _sock_new(hid: String) -> bool:
+	if DevTools.on:
+		return false
+	var d := _read()
+	if d.is_empty():
+		return false
+	var all: Dictionary = d.get("new_seen", {})
+	if not all.has(SOCK_CAT):
+		var had: Array = []
+		var a := Arsenal.read(d)
+		for h in Heroes.read(d).owned:
+			if a.has(String(h)) and Arsenal.level(a, String(h), Arsenal.equipped(a, String(h))) >= SOCK_WAS:
+				had.append(String(h))
+		all[SOCK_CAT] = had
+		d["new_seen"] = all
+		if not d.has(VIEW_MARK):
+			_write_data(d)
+	return not Array(all[SOCK_CAT]).has(hid)
 func _chip_sockets(wlayer: Control, hid: String, item: String) -> Control:
 	var cls := GearData.weapon_class(item)
 	var lv := _lvl(item)
@@ -7625,9 +7653,15 @@ func _chip_sockets(wlayer: Control, hid: String, item: String) -> Control:
 			s.note = "Any chip"
 			s.note_col = Color(UIKit.CYAN, 0.8)
 		UIKit.dot(s, s.plus and can_fill)   # an empty socket you could fill right now
+		var sock_new: bool = chip_slot and open and _sock_new(hid)   # (10.h) the round socket he has not looked into yet
+		if sock_new:
+			_pin_new(s, Vector2(-2, -4))
 		var slot := i
 		s.pressed.connect(func():
 			if open:
+				if sock_new:
+					Unlocks.opened({}, SOCK_CAT, hid)
+					UIKit.unpin_new(s)
 				_chip_sheet(wlayer, hid, item, slot)
 			else:
 				_milestone_toast("This chip slot opens at weapon Lv.%d" % Chips.slot_level(slot)))

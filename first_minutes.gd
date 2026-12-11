@@ -20,7 +20,9 @@ extends RefCounted
 const KEY := "fm"
 const PICK := "fm_pick"
 const WALK := "base1"
-const TRIO := ["shield_gen", "repair_bay", "armory"]   # in Base.ORDER order
+const TRIO := ["shield_gen", "repair_bay", "armory"]   # in Base.ORDER order (the lock-back rule reads this one)
+const SHOW := ["shield_gen", "armory", "repair_bay"]   # the order the three cards STAND in (10.l, as settled; only the look)
+const FORCE := "fm_force"         # root meta: the Base page is to open with the choice of three up (lead)
 const BACK_STAGE := [5, 8]        # the two not chosen open after these stages, in Base.ORDER order ...
 const BACK_COST := [800, 1500]    # ... for these coins (the prices of the second and third building before 10 Dec)
 const OPEN_AFTER := 1             # the Base page opens once this stage is cleared (an older save: Unlocks' own stage)
@@ -62,6 +64,34 @@ static func owns_any(save: Dictionary) -> bool:
 # the first building is still to be chosen: the empty pad opens the choice of three (base_tab.gd first_build)
 static func choosing(save: Dictionary) -> bool:
 	return is_new(save) and picked(save) == "" and not owns_any(save) and int(save.get("stage_unlocked", 1)) > OPEN_AFTER and not DevTools.on
+
+# EVERY NEW PLAYER ENDS UP WITH A FIRST BUILDING (DESIGN-DECISIONS 10.l, Rudy 10 Dec: "Yes, always build").
+# A new save that has won stage 1 and owns no building cannot start a fight: whatever would start one (Home's FIGHT,
+# the Campaign map, a mode, Today's Mission, an Expedition, "Next stage" / "Play again" on an end card, "Continue" on
+# the crash question) takes him to the Base page with the choice of three already up instead (lead). It does not
+# matter how he got here: SKIP on the walk (the walk's "pick" step is a "must", guide_walk.gd), a walk skipped under
+# the rule before 10.l, a FIGHT tapped past the walk. The building stays free; Store, Heroes and Quests stay open.
+# Once a building stands this is never true again. An older save (fm = 0) and dev mode: never.
+static func must_build(save: Dictionary) -> bool:
+	return choosing(save)
+
+# THE ONE DOOR: every way into a fight asks this before it charges or writes anything (Energy.try_play does it for
+# all that pay Fuel; hub.gd's crash question and run_map.gd's stops ask it themselves). True = no fight now, he is
+# on his way to the choice. `from` = any node of the page asking (null or outside the tree, a tool: never gated).
+static func gate(from: Node) -> bool:
+	if from == null or not is_instance_valid(from) or not from.is_inside_tree():
+		return false
+	if not must_build(Progress.read()):
+		return false
+	lead(from)
+	return true
+
+# to the Base page, the choice of three open (hub.gd _fm_force_tick opens it once the page stands)
+static func lead(from: Node) -> void:
+	var root := from.get_tree().root
+	root.set_meta("gear_page", 1)
+	root.set_meta(FORCE, true)
+	UIKit.to_tab(from, "NavGear")
 
 # the two of TRIO not chosen, in Base.ORDER order ([] = nothing chosen yet)
 static func others(save: Dictionary) -> Array:

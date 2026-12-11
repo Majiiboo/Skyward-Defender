@@ -532,8 +532,58 @@ static func partner_for(id: String, levels: Dictionary, hero: String = "", hero_
 # hold: with about 19 picks a stage, a build has to be able to come together.
 static var EVO_MAIN_W := 3.0      # (dials for the simulator: SIM_EVO_MAIN_W / SIM_EVO_PARTNER_W)
 static var EVO_PARTNER_W := 4.0
-static func _weight(levels: Dictionary, id: String, hero: String = "", hero_level: int = 99) -> float:
+# ---- AIM FOR THIS (DECISION 10.i, 10 Dec; REVIEW-q_aim.md). ONE evolution a hero can be marked as the player's aim in
+# the card book (hero_cards.gd). In a fight the two cards of that recipe, its MAIN card and its PARTNER, are offered
+# more often: their draw weight x AIM_W, on top of everything else (EVO_MAIN_W, EVO_PARTNER_W and the rest stay as
+# they are). A PREFERENCE, NEVER A GUARANTEE: nothing is dealt into a slot, no level or rule is skipped; the weight
+# only counts while the card is still NEEDED for the recipe (the main card under its evolution level, the partner
+# not yet taken) and the evolution is one this hero can be offered now (within_reach) and has not taken.
+# Save "evo_aim": {<hero id>: <evolution id>}.
+static var AIM_W := 1.3           # how much more often the aimed recipe's two cards come up (simulator: SIM_AIM_W)
+const AIM_KEY := "evo_aim"
+static var AIM_TEST := ""         # the simulator's aim (SIM_AIM; "sig" = the hero's own signature): read instead of the save when set
+
+# may this hero aim at this evolution: a shared one, or his own signature
+static func aim_ok(id: String, hero: String) -> bool:
+	return FUSIONS.has(id) and (not id.begins_with("sig_") or id == "sig_" + hero)
+
+# the evolution this hero aims for ("" = none)
+static func aim_of(save: Dictionary, hero: String) -> String:
+	if AIM_TEST != "":
+		var t: String = ("sig_" + hero) if AIM_TEST == "sig" else AIM_TEST
+		return t if aim_ok(t, hero) else ""
+	var all = save.get(AIM_KEY, {})
+	if typeof(all) != TYPE_DICTIONARY:
+		return ""
+	var got = (all as Dictionary).get(hero, "")   # (rv_q_aim: a record that is not a name, e.g. a number in a damaged save, is no aim: String(7) is a script error, and this is read at a fight's start)
+	var id: String = got if typeof(got) == TYPE_STRING else ""
+	return id if aim_ok(id, hero) else ""
+
+# the save's aims with this hero's set to `id` ("" or the one he already has = cleared: one aim a hero, a toggle),
+# for the caller to write back under AIM_KEY
+static func aim_put(save: Dictionary, hero: String, id: String) -> Dictionary:
+	var v = save.get(AIM_KEY, {})
+	var all: Dictionary = (v as Dictionary).duplicate() if typeof(v) == TYPE_DICTIONARY else {}
+	var had = all.get(hero, "")
+	if id == "" or (typeof(had) == TYPE_STRING and String(had) == id) or not aim_ok(id, hero):
+		all.erase(hero)
+	else:
+		all[hero] = id
+	return all
+
+# is `id` a card of the aimed recipe that the recipe still needs (the main card under its level, the partner not taken)
+static func aim_needs(id: String, aim: String, levels: Dictionary) -> bool:
+	if aim == "" or not FUSIONS.has(aim) or levels.has(aim):
+		return false
+	var parts: Array = FUSIONS[aim].parts
+	if id == String(parts[0]):
+		return CARDS.has(id) and int(levels.get(id, 0)) < evo_level(id)
+	return id == String(parts[1]) and int(levels.get(id, 0)) == 0
+
+static func _weight(levels: Dictionary, id: String, hero: String = "", hero_level: int = 99, aim: String = "") -> float:
 	var w := float(WEIGHTS[CARDS[id].rarity])
+	if aim != "" and within_reach(aim, hero, hero_level) and aim_needs(id, aim, levels):
+		w *= AIM_W
 	# EVOLUTIONS WITHIN REACH (2026-12-02: with the main card + partner rule the test player took about 0.3 evolutions a
 	# fight where the stages were tuned for 4 to 6): a main card he has started comes back more often, and so does
 	# the partner of a main card he holds (battle _offer also deals that partner once the main card is at its top).
@@ -551,7 +601,7 @@ static func _weight(levels: Dictionary, id: String, hero: String = "", hero_leve
 # run_level: cards with "from_level" only show up from that run level on.
 # mounted: the turret types on the base (turret cards need theirs). hero: the hero on duty
 # (his own card only shows up for him).
-static func draw(levels: Dictionary, count: int = 3, rng: RandomNumberGenerator = null, run_level: int = 99, has_turret: bool = true, mounted: Array = [], hero: String = "", talents: int = 99, hero_level: int = 99) -> Array:
+static func draw(levels: Dictionary, count: int = 3, rng: RandomNumberGenerator = null, run_level: int = 99, has_turret: bool = true, mounted: Array = [], hero: String = "", talents: int = 99, hero_level: int = 99, aim: String = "") -> Array:
 	if rng == null:
 		rng = RandomNumberGenerator.new()
 		rng.randomize()
@@ -563,11 +613,11 @@ static func draw(levels: Dictionary, count: int = 3, rng: RandomNumberGenerator 
 	while picks.size() < count and pool.size() > 0:
 		var total := 0.0
 		for id in pool:
-			total += _weight(levels, id, hero, hero_level)
+			total += _weight(levels, id, hero, hero_level, aim)
 		var r := rng.randf() * total
 		var chosen: String = pool[pool.size() - 1]
 		for id in pool:
-			r -= _weight(levels, id, hero, hero_level)
+			r -= _weight(levels, id, hero, hero_level, aim)
 			if r <= 0.0:
 				chosen = id
 				break

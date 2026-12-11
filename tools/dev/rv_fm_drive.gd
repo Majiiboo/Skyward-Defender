@@ -71,6 +71,8 @@ func _initialize() -> void:
 	var patch: Variant = JSON.parse_string(OS.get_environment("RW_PATCH")) if OS.get_environment("RW_PATCH") != "" else null
 	if typeof(patch) == TYPE_DICTIONARY:
 		d.merge(patch as Dictionary, true)
+	for k in OS.get_environment("RW_DROP").split(",", false):   # (review of fmb) RW_DROP=fm: keys taken OUT of the save ("a save of an old build")
+		d.erase(k)
 	if sv != "" or typeof(patch) == TYPE_DICTIONARY:
 		var out := FileAccess.open("user://skybound_save.json", FileAccess.WRITE)
 		out.store_string(JSON.stringify(d))
