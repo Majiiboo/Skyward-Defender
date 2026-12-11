@@ -345,9 +345,12 @@ static func _fill_all(v: VBoxContainer, _stage: int, save: Dictionary) -> void:
 		ei.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		ei.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		er.add_child(ei)
-		var el_l := UIKit.label("%s  ·  you have %d" % [Materials.name_of(ess), int(Materials.read(save).get(ess, 0))], 11, UIKit.SOFT)
-		el_l.clip_text = true
+		# (w1_store, audit finding 8: "Electric Essence · you have 0" was cut to "you l" by the hero faces on the rows
+		# with four heroes. The essence's own picture and how many he holds always fit; its name is on the sheet a tap opens.)
+		var el_l := UIKit.title(str(int(Materials.read(save).get(ess, 0))), 13, UIKit.T_TEXT2)
+		el_l.name = "Have"
 		el_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		el_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		er.add_child(el_l)
 		er.mouse_filter = Control.MOUSE_FILTER_PASS
 		Sources.tap(er, ess)   # a tap: every place it drops (sources.gd)

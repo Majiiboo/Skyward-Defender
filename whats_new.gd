@@ -87,6 +87,37 @@ static func kind_icon(kind: String) -> Texture2D:
 	var p := String(KIND_ICON.get(kind, KIND_ICON.world))
 	return load(p) if ResourceLoader.exists(p) else null
 
+# A LINE'S PICTURE BY ITS TOPIC (w1_store, audit finding 13: five of eight lines wore the same purple planet). A line
+# that is not a fix, a balance change or hero news ("world") looks at its own words: the fight, the Store, the base,
+# rewards, the menus; each has a picture that is already in the game. Nothing matched: the planet, as before. The
+# line's KIND (the history file, the tools) is untouched: this only chooses the picture.
+const TOPICS := ["fight", "store", "base", "reward", "menu"]
+const TOPIC_ICON := {"fight": "res://icons/ic_kills.png", "store": "res://icons/ic_pack.png", "base": "res://icons/ic_base.png",
+	"reward": "res://icons/ic_gift.png", "menu": "res://icons/tab_daily.png"}
+const TOPIC_WORDS := {
+	"fight": ["fight", "boss", "enem", "bug", "shot", "wave", "thornwing", "card", "combat", "battle", "auto", "abilit"],
+	"store": ["store", "pod", "shop", "crystal", "coin", "deal", "pack", "keycard", "supplies"],
+	"base": ["base", "building", "drone", "forge", "research", "lab"],
+	"reward": ["reward", "gift", "prize", "welcome", "patrol", "quest", "troph", "milestone", "collection"],
+	"menu": ["menu", "home", "page", "tab", "button", "setting", "screen", "campaign", "map"],
+}
+static func topic_of(head: String, text: String = "") -> String:
+	for part in [" " + head.to_lower(), " " + text.to_lower()]:
+		if String(part) == " ":
+			continue
+		for k in TOPICS:
+			for w in TOPIC_WORDS[k]:
+				if _has_word(String(part), String(w), true):
+					return String(k)
+	return ""
+
+static func line_icon(kind: String, head: String, text: String) -> Texture2D:
+	if kind == "world":
+		var p := String(TOPIC_ICON.get(topic_of(head, text), ""))
+		if p != "" and ResourceLoader.exists(p):
+			return load(p)
+	return kind_icon(kind)
+
 # the history shows in test builds only
 static func history_on() -> bool:
 	return not BuildInfo.store() and not BuildInfo.REAL_PURCHASES
@@ -175,7 +206,7 @@ static func _line_row(kind: String, head: String, text: String, big: bool) -> HB
 	h.add_theme_constant_override("separation", 10)
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var ic := TextureRect.new()
-	ic.texture = kind_icon(kind)
+	ic.texture = line_icon(kind, head, text)
 	ic.custom_minimum_size = Vector2(26, 26) if big else Vector2(22, 22)
 	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED

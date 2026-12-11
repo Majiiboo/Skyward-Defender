@@ -312,6 +312,9 @@ func _initialize() -> void:
 	_check_pn_home()
 	# ---- end PN_HOME ----
 	_check_rv_pn_home()   # (the review of pn_home)
+	# ---- W1_STORE: Store sub-tabs, Milestones as the Trophy Wall, small menus (AUDIT-au_store.md; REVIEW-w1_store.md) ----
+	await _check_w1_store()
+	# ---- end W1_STORE ----
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -9070,13 +9073,17 @@ func _check_supplies_page() -> void:
 	for c in page.get_children():
 		if String(c.name).begins_with("Head"):
 			heads.append(String(c.name))
-	_expect(heads == ["HeadSale", "HeadWeek", "HeadMonth", "HeadCoins", "HeadFuel", "HeadParts", "HeadSpecial"], "Supplies: one page, Today, This week, This month, Coins, Fuel, Parts, Special parts in order (%s)" % str(heads))
-	var clock := page.find_child("SaleClock", true, false) as Label
-	_expect(clock != null and clock.text.begins_with("Ends in "), "Supplies: Today says how long it has left")
+	# (w1_store: Supplies is three sub-tabs now, Free & deals | Coins & Fuel | Parts; a link opens the sub-tab that holds its section)
+	_expect(heads == ["HeadParts", "HeadSpecial"] and int(st.get("_supply_sub")) == 2 and page.get_node_or_null("SupplySubs") != null, "Supplies: a link to Special parts opens the Parts sub-tab, Parts and Special parts under it (%s)" % str(heads))
 	var ks := KineticScroll.of(page)
 	var sp := page.get_node_or_null("HeadSpecial") as Control
-	var at_special: bool = ks != null and sp != null and (absf(ks.scroll_y - (sp.position.y - 4.0)) < 2.0 or ks.scroll_y >= ks.max_scroll() - 1.0) and ks.scroll_y > 0.0
+	var at_special: bool = ks != null and sp != null and sp.is_visible_in_tree() and (absf(ks.scroll_y - (sp.position.y - 4.0)) < 2.0 or ks.scroll_y >= ks.max_scroll() - 1.0)
 	_expect(at_special, "Supplies: a link to Special parts opens the page there (at %.0f, header at %.0f)" % [ks.scroll_y if ks != null else -1.0, sp.position.y if sp != null else -1.0])
+	st.set("_supply_sub", 0)
+	st.call("_fill", "sub", -1)
+	await process_frame
+	var clock := page.find_child("SaleClock", true, false) as Label
+	_expect(clock != null and clock.text.begins_with("Ends in ") and page.get_node_or_null("HeadSale") != null and page.get_node_or_null("HeadDeals") != null, "Supplies: Free & deals holds today's deals, which say how long they have left")
 	_expect(_gold_buttons(page).size() <= 1, "Supplies: at most one gold thing")
 	var coins0 := int(Progress.read().get("coins", 0))
 	await st.call("_buy", STORE.OFFERS[1])
@@ -9502,6 +9509,9 @@ func _check_store_numbers() -> void:
 	for i in 6:
 		await process_frame
 	var page: VBoxContainer = st.get("_page")
+	st.set("_supply_sub", 1)   # (w1_store: the coin packs live on the Coins sub-tab)
+	st.call("_fill", "sub", 1)
+	await process_frame
 	var texts: Array = []
 	for l in page.find_children("*", "Label", true, false):
 		texts.append(String((l as Label).text))
@@ -13725,23 +13735,27 @@ func _check_store_7dec() -> void:
 	for i in 6:
 		await process_frame
 	var page: VBoxContainer = st.get("_page")
-	_expect(int(st.get("tab")) == 1 and page.get_node_or_null("HeadMonth") != null and page.get_node_or_null("SeasonPass") != null, "store: the old Offers > Monthly link opens Supplies at This month with the Season Pass")
+	# (w1_store: the free packs share one row, the Season Pass banner carries the season's clock; no This week / This month headers)
+	_expect(int(st.get("tab")) == 1 and int(st.get("_supply_sub")) == 0 and page.get_node_or_null("SeasonPass") != null, "store: the old Offers > Monthly link opens Supplies > Free & deals, with the Season Pass")
 	var clocks_ok := true
-	for k in ["SaleClock", "ClockWeek", "ClockMonth"]:
+	for k in ["SaleClock", "ClockMonth"]:
 		var cl := page.find_child(String(k), true, false) as Label
 		clocks_ok = clocks_ok and cl != null and cl.text.begins_with("Ends in ") and not cl.text.contains(":")
-	_expect(clocks_ok, "store: Today, This week and This month each say how long is left")
+	_expect(clocks_ok, "store: today's deals and the season each say how long is left")
 	var tf := page.get_node_or_null("TodayFree")
-	_expect(tf != null and String(tf.get_child(0).name) == "Pack_daily" and page.get_node_or_null("MonthGrid") != null and String(page.get_node("MonthGrid").get_child(0).name) == "Pack_monthly" and String(page.get_node("WeekGrid").get_child(0).name) == "Pack_weekly", "store: each section's free pack comes first")
+	var free_names: Array = []
+	for fc in (tf.get_children() if tf != null else []):
+		free_names.append(String(fc.name))
+	_expect(free_names == ["Pack_daily", "DailySpin", "Pack_weekly", "Pack_monthly"] and tf is GridContainer and (tf as GridContainer).columns == 4, "store: the free things share one row, the Daily Pack first (%s)" % str(free_names))
 	var tiles_ok := true
 	var n_tiles := 0
 	for g in page.get_children():
 		if g is GridContainer:
-			tiles_ok = tiles_ok and (g as GridContainer).columns == 3
+			tiles_ok = tiles_ok and g.get_child_count() % (g as GridContainer).columns == 0   # (w1_store: no hole in any row)
 			for t in g.get_children():
 				n_tiles += 1
 				tiles_ok = tiles_ok and absf((t as Control).custom_minimum_size.y - float(STORE.TILE_H)) < 0.5 and t.find_child("TileName", true, false) != null
-	_expect(tiles_ok and n_tiles >= 12, "store: Supplies is one tile, 3 across, one height (%d tiles)" % n_tiles)
+	_expect(tiles_ok and n_tiles >= 7, "store: Supplies is one tile, one height, every row full (%d tiles)" % n_tiles)
 	var daily := page.find_child("Pack_daily", true, false)
 	var peek: Button = null
 	var limit_txt := ""
@@ -19479,9 +19493,9 @@ func _check_pn_home() -> void:
 	var r_wide: Rect2 = bb.pic_rect()
 	var sl: Rect2 = STORE.BeaconBanner.SLICE
 	var ptex := load(BeaconPage.PLATFORM) as Texture2D
-	_expect(ptex != null and sl.end.x <= ptex.get_width() and sl.end.y <= ptex.get_height() and is_equal_approx(r_phone.size.x, 448.0) and is_equal_approx(r_phone.position.x, 0.0)
-		and r_wide.size.x < 832.0 and is_equal_approx(r_wide.end.x, 832.0) and absf(r_wide.size.x / r_wide.size.y - sl.size.x / sl.size.y) < 0.01 and absf(448.0 / float(STORE.BANNER_H) - sl.size.x / sl.size.y) < 0.01,
-		"pn_home: the banner's picture is Luna's beacon platform, cut to its disc: the whole card on a phone, never stretched on a wide screen (at the card's right)")
+	_expect(ptex != null and sl.end.x <= ptex.get_width() and sl.end.y <= ptex.get_height() and r_phone.size.x <= 448.0
+		and r_wide.size.x < 832.0 and is_equal_approx(r_wide.end.x, 832.0) and absf(r_wide.size.x / r_wide.size.y - sl.size.x / sl.size.y) < 0.01 and absf(r_phone.size.x / r_phone.size.y - sl.size.x / sl.size.y) < 0.01 and is_equal_approx(r_phone.end.x, 448.0) and r_phone.size.x >= 448.0 * 0.7,
+		"pn_home: the banner's picture is Luna's beacon platform, cut to its disc: never stretched, at the card's right, most of the card on a phone (w1_store: the banner is 150 tall)")
 	bb.free()
 	ban.free()
 	st.free()
@@ -19519,3 +19533,267 @@ func _check_rv_pn_home() -> void:
 		"rv_pn_home: tools/dev/rv_tap_drive.gd stops without an override.cfg of its own save folder")
 	print("rv_pn_home: checked (%d failures)" % [fails - f0])
 # ==== END RV_PN_HOME ====
+
+# ==== W1_STORE (AUDIT-au_store.md findings 2, 3, 6-13; REVIEW-w1_store.md): the Store's tabs without holes or long
+# scrolls, Quests > Milestones as the Trophy Wall (the rewards unchanged), the Collection's shapes, the Fuel sheet's
+# gold, the Patrol page's empty store, What's New's pictures. Display only: the prices are checked not to have moved. ====
+func _check_w1_store() -> void:
+	var f0 := fails
+	var keep := Progress.read()
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	var now := int(Time.get_unix_time_from_system())
+	var STORE = load("res://store.gd")
+	# ---- nothing that costs or pays moved
+	var prices: Array = []
+	for o in STORE.OFFERS:
+		prices.append(int(o.price))
+	var pack_prices: Array = []
+	for p in STORE.PACKS:
+		pack_prices.append(String(p[2]))
+	_expect(prices == [30, 60, 90, 200, 400, 750] and pack_prices == ["$1.99", "$0.99", "$4.99", "$9.99", "$19.99", "$49.99", "$99.99", "$2.99"] and Energy.REFILL_PRICE == 50 and Energy.REFILL == 30,
+		"w1_store: the coin packs, the crystal packs and the Fuel top-up cost what they cost (%s)" % str(prices))
+	_expect(Progress.TROPHY_REWARD == [{"crystals": 5}, {"crystals": 15}, {"crystals": 40}] and Progress.TROPHIES.size() == 10 and Array(Codex.CRYSTALS) == [10, 15, 25, 50],
+		"w1_store: the milestones and the Collection pay what they paid")
+	# ---- finding 2: Supplies in three sub-tabs, every row full
+	var kinds_ok := true
+	for k in STORE.SUPPLY_KINDS:
+		kinds_ok = kinds_ok and Dictionary(STORE.SUPPLY_SUB).has(String(k))
+	_expect(kinds_ok and int(STORE._cols_for(4)) == 2 and int(STORE._cols_for(3)) == 3 and int(STORE._cols_for(6)) == 3 and int(STORE._cols_for(2)) == 2 and int(STORE._cols_for(1)) == 1,
+		"w1_store: every old Supplies section has its sub-tab; four tiles stand two by two, never three and one")
+	Progress.write({"stage_unlocked": 40, "selected_stage": 39, "coins": 5000, "crystals": 800, "hints_on": false, "tips": ["calendar"], "energy": 20, "energy_t": now,
+		"attend": {"day": 4, "last": Progress.today()}, "month": {"n": 13, "owed": []}, "store_free": {"chest_u": now}})
+	root.set_meta("store_tab", "Supplies")
+	var st: Control = (load("res://store.tscn") as PackedScene).instantiate()
+	root.add_child(st)
+	for i in 4:
+		await process_frame
+	var page: VBoxContainer = st.get("_page")
+	var subs: bool = page.get_node_or_null("SupplySubs") != null
+	var full_rows := true
+	var seen_tiles := 0
+	var lone_ok := true
+	for sub in 3:
+		st.set("_supply_sub", sub)
+		st.call("_fill", "sub", 1)
+		await process_frame
+		for g in page.get_children():
+			if g is GridContainer and not g.is_queued_for_deletion():
+				full_rows = full_rows and g.get_child_count() > 0 and g.get_child_count() % (g as GridContainer).columns == 0
+				seen_tiles += g.get_child_count()
+		if sub == 1:
+			var fuel := page.find_child("FuelRefill", true, false) as Control
+			lone_ok = lone_ok and fuel != null and fuel.get_parent() == page and _texts_of(fuel).contains("+%d %s" % [Energy.REFILL, Energy.WORD])
+		_expect(page.get_child(0) != null and String(page.get_child(0).name) == "SupplySubs" and _gold_buttons(page).size() <= 1, "w1_store: Supplies sub-tab %d keeps the sub-tab row on top and one gold thing at most" % sub)
+	_expect(subs and page.get_node_or_null("SupplySubs") != null and full_rows and seen_tiles >= 4 + 3 + 6 + 4 and lone_ok,
+		"w1_store: Supplies is three sub-tabs, every row of tiles full, the Fuel top-up one wide card (%d tiles; %s %s %s)" % [seen_tiles, str(subs), str(full_rows), str(lone_ok)])
+	st.queue_free()
+	await process_frame
+	# an early player: the Daily Pack alone is one wide card, and one line says what opens next
+	Progress.write({"stage_unlocked": 5, "selected_stage": 5, "coins": 900, "crystals": 60, "hints_on": false, "tips": ["calendar"]})
+	root.set_meta("store_tab", "Supplies")
+	var st2: Control = (load("res://store.tscn") as PackedScene).instantiate()
+	root.add_child(st2)
+	for i in 4:
+		await process_frame
+	var page2: VBoxContainer = st2.get("_page")
+	var tf := page2.get_node_or_null("TodayFree")
+	var daily := page2.find_child("Pack_daily", true, false) as Control
+	_expect(tf != null and not (tf is GridContainer) and daily != null and daily.find_child("Peek", true, false) != null and daily.find_child("WidePic", true, false) != null and page2.get_node_or_null("SupplyNext") != null,
+		"w1_store: early on the Daily Pack is one wide card with its '?' peek, and one line names what opens next")
+	# ---- finding 6: Crystals
+	st2.call("_prep_tab", 3, true)
+	await process_frame
+	var cp: Node = (st2.get("_tab_pages") as Array)[3]
+	var soon_n := 0
+	for l in cp.find_children("*", "Label", true, false):
+		soon_n += 1 if (l as Label).text == "Coming soon" else 0
+	var names := {}
+	var grid := cp.find_child("CrystalPacks", true, false)
+	for t in (grid.get_children() if grid != null else []):
+		var tn := t.find_child("TileName", true, false) as Label
+		if tn != null:
+			names[tn.text] = true
+	var sp := cp.find_child("SpeedPack", true, false)
+	_expect((BuildInfo.REAL_PURCHASES or soon_n == 1) and names.size() == 6 and not names.has("Crystals") and grid != null and grid.get_child_count() == 6 and sp != null and sp.get_parent() == cp,
+		"w1_store: Crystals says Coming soon once, six packs with six names, the Speed Pack a wide card under them (%d x Coming soon, %s)" % [soon_n, str(names.keys())])
+	_expect(STORE.pack_amount("Crystals x10000") == 10000 and String(STORE.crystal_name(10000)) == "Crystal Vault" and STORE.crystal_pile(10000) != null, "w1_store: the pack names are display only (PACKS keeps its rows)")
+	# ---- finding 7: Looks
+	if not Skins.store_items(Progress.read()).is_empty():
+		st2.call("_prep_tab", 2, true)
+		await process_frame
+		var lp: Node = (st2.get("_tab_pages") as Array)[2]
+		var lg := lp.find_child("LooksGrid", true, false) as GridContainer
+		var cards := lp.find_children("LookItem_*", "Button", true, false)
+		var tall := true
+		for c in cards:
+			var stage_c := c.get_node_or_null("Stage")
+			tall = tall and (c as Control).custom_minimum_size.y >= 200.0 and stage_c != null and stage_c.get("tex") != null and c.find_child("LookPill", true, false) != null
+		_expect(cards.size() == Skins.store_items(Progress.read()).size() and tall and (lg == null or (lg.columns == 2 and lg.get_child_count() % 2 == 0)) and lp.find_child("LooksHead", true, false) != null,
+			"w1_store: the wardrobe: a tall card a look with its pose on a stage, two across, no hole (%d looks)" % cards.size())
+	st2.queue_free()
+	await process_frame
+	# ---- finding 10: Pods under the Recruit banner
+	Progress.write({"stage_unlocked": 15, "selected_stage": 14, "coins": 900, "crystals": 60, "hints_on": false, "tips": ["calendar"],
+		"attend": {"day": 4, "last": Progress.today()}, "month": {"n": 13, "owed": []}, "store_free": {"chest_u": now}})
+	var st3: Control = (load("res://store.tscn") as PackedScene).instantiate()
+	root.add_child(st3)
+	for i in 4:
+		await process_frame
+	var pods: VBoxContainer = st3.get("_page")
+	var gift := pods.get_node_or_null("GiftCard") as Control
+	var ban := pods.get_node_or_null("RecruitBanner") as Control
+	var need := 0.0
+	var pod_n := 0
+	for c in pods.get_children():
+		if pod_n < 3:
+			need += (c as Control).custom_minimum_size.y + 10.0
+		if c is Button and c != gift and c != ban and (c as Control).custom_minimum_size.y >= 140.0:
+			pod_n += 1
+	_expect(ban != null and is_equal_approx(float(STORE.BANNER_H), 150.0) and gift != null and gift.has_meta("slim") and is_equal_approx(gift.custom_minimum_size.y, float(STORE.GIFT_LINE_H))
+		and float(STORE.GIFT_LINE_H) >= 50.0 and pod_n == 3 and need <= 710.0,
+		"w1_store: Pods: the banner 150 tall, the gifts one slim line once today's is taken, the three pods within the first screen (%.0f px)" % need)
+	st3.queue_free()
+	await process_frame
+	Progress.write({"stage_unlocked": 15, "selected_stage": 14, "coins": 900, "crystals": 60, "hints_on": false, "tips": ["calendar"],
+		"attend": {"day": 4, "last": Progress.today() - 1}, "month": {"n": 13, "owed": []}, "store_free": {"chest_u": now}})
+	var st4: Control = (load("res://store.tscn") as PackedScene).instantiate()
+	root.add_child(st4)
+	for i in 4:
+		await process_frame
+	var gift2 := (st4.get("_page") as Node).get_node_or_null("GiftCard") as Control
+	_expect(gift2 != null and not gift2.has_meta("slim") and gift2.custom_minimum_size.y <= 128.0 and gift2.find_child("GiftToday", true, false) != null, "w1_store: with a gift to take the gifts card stands tall, today's cell on it")
+	st4.queue_free()
+	await process_frame
+	# ---- finding 11: the Fuel sheet
+	var full := {}
+	Energy.refill_offer(full, {"crystals": 100, "energy": Energy.MAX}, Callable())
+	var low := {}
+	Energy.refill_offer(low, {"crystals": 100, "energy": 10}, Callable())
+	var short := {}
+	Energy.refill_offer(short, {"crystals": 100, "energy": Energy.MAX}, Callable(), true)
+	_expect(full.has("second") and not full.has("main") and low.has("main") and short.has("main") and String((full.second as Array)[0]) == Energy.refill_label(),
+		"w1_store: a full Fuel bar offers the top-up as the dark second button, never in gold; a low bar and the 'not enough' sheet keep the gold")
+	# ---- finding 3: Quests > Milestones is the Trophy Wall, and pays as the medals did
+	var ms := {"stage_unlocked": 34, "selected_stage": 33, "coins": 100, "crystals": 50, "hints_on": false, "stats": {"kills": 4000.0, "gems": 600.0}}
+	Progress.write(ms)
+	var want_all := 0
+	var want_hunter := 0
+	for t in Progress.trophies(Progress.read()):
+		for tier in range(int(t.claimed), int(t.reached)):
+			want_all += int(Progress.TROPHY_REWARD[tier].crystals)
+			if String(t.def.id) == "t_hunter":
+				want_hunter += int(Progress.TROPHY_REWARD[tier].crystals)
+	root.set_meta("quests_tab", 2)
+	var qp: Control = (load("res://quests.tscn") as PackedScene).instantiate()
+	root.add_child(qp)
+	for i in 4:
+		await process_frame
+	var lst: VBoxContainer = qp.get("_list")
+	var wall := lst.find_child("TrophyWall", true, false) as Control
+	var hunter: Node = wall.find_child("Trophy_t_hunter", true, false) if wall != null else null
+	var claims: Node = wall.get_node_or_null("Claims") if wall != null else null
+	_expect(wall != null and bool(wall.get("embed")) and lst.find_child("TrophyGrid", true, false) == null and wall.find_child("Room", true, false) != null and wall.find_child("Explorer", true, false) != null
+		and hunter != null and hunter.get_node_or_null("Owed") != null and wall.custom_minimum_size.y > 500.0 and wall.find_child("BackButton", true, false) == null,
+		"w1_store: Quests > Milestones is the Trophy Wall itself (room, plaques, statues, the Explorer row), no medal grid; a trophy with crystals waiting wears its pill")
+	_expect(claims != null and claims.get_node_or_null("Claim_t_gems") != null and wall.find_child("Trophy_t_gems", true, false) == null and want_hunter == 20 and want_all > want_hunter,
+		"w1_store: a milestone on a shelf that is not on show still waits for Claim all (%d crystals over all)" % want_all)
+	if wall != null and hunter != null:
+		wall.call("_stand_tap", "t_hunter")
+		await process_frame
+		await process_frame
+		var after := Progress.read()
+		_expect(int(after.crystals) == 50 + want_hunter and int(Dictionary(after.get("trophies_claimed", {})).get("t_hunter", 0)) == 2 and hunter.get_node_or_null("Owed") == null and qp.get_node_or_null("Sheet") == null,
+			"w1_store: a tap on a trophy with crystals waiting pays exactly its tiers (+%d), once, and opens no sheet" % want_hunter)
+		wall.call("_stand_tap", "t_hunter")
+		await process_frame
+		_expect(int(Progress.read().crystals) == 50 + want_hunter, "w1_store: a second tap pays nothing more (it opens the trophy's sheet)")
+		await qp.call("_claim_all")
+		for i in 3:
+			await process_frame
+		var done := Progress.read()
+		var all_taken := true
+		for t in Progress.trophies(done):
+			all_taken = all_taken and int(t.claimed) == int(t.reached)
+		_expect(int(done.crystals) == 50 + want_all and all_taken and int(done.coins) == 100, "w1_store: Claim all pays every waiting milestone, the Explorer row and the other shelves too (%d of %d)" % [int(done.crystals) - 50, want_all])
+	qp.queue_free()
+	await process_frame
+	# opened as its own page the wall still shows no reward and pays nothing
+	Progress.write(ms)
+	var pg: Control = (load("res://trophy_wall.tscn") as PackedScene).instantiate()
+	root.add_child(pg)
+	await process_frame
+	await process_frame
+	_expect(not bool(pg.get("embed")) and pg.find_children("Owed", "", true, false).is_empty() and pg.find_child("Explorer", true, false) == null and pg.find_child("BackButton", true, false) != null
+		and int(Progress.read().crystals) == 50, "w1_store: Home > Profile > Trophies is the same wall, for show: no pills, nothing paid")
+	pg.queue_free()
+	await process_frame
+	# ---- finding 9: the Collection
+	Progress.write({"stage_unlocked": 5, "selected_stage": 5, "coins": 900, "crystals": 60, "hints_on": false})
+	root.set_meta("quests_tab", 4)
+	var qc: Control = (load("res://quests.tscn") as PackedScene).instantiate()
+	root.add_child(qc)
+	for i in 4:
+		await process_frame
+	var book := (qc.get("_list") as Node).find_child("BookGrid", true, false)
+	var marks := 0
+	var near := 0
+	var unknown := 0
+	for t in (book.get_children() if book != null else []):
+		unknown += 1 if t.has_meta("unknown") else 0
+		for l in t.find_children("*", "Label", true, false):
+			marks += 1 if (l as Label).text == "???" else 0
+			near += 1 if String(l.name) == "EntryNear" and (l as Label).text == String(StageData.AREAS[0].name) else 0
+	var qsrc := FileAccess.get_file_as_string("res://quests.gd")
+	_expect(book != null and unknown > 0 and marks == 0 and near > 0 and near < unknown and qsrc.contains("draw_texture_rect(gem, Rect2(tx, y + 13.0, gw, gw)"),
+		"w1_store: Collection: no '???' under the shapes, the ones on this planet say where (%d of %d), the track's amounts carry the crystal" % [near, unknown])
+	qc.queue_free()
+	await process_frame
+	# ---- finding 12: the Patrol page with nothing stored, and with something
+	var PP = load("res://patrol_page.gd")
+	Progress.write({"stage_unlocked": 5, "selected_stage": 5, "coins": 0, "crystals": 0, "energy": 30, "energy_t": now, "hints_on": false, "last_seen": now, "seen_build": BuildInfo.BUILD,
+		"patrol": {"stage": 4, "since": now, "stored_s": 0.0, "store": {}, "day": Patrol.today()}})
+	var pp: Control = (load("res://patrol_page.tscn") as PackedScene).instantiate()
+	root.add_child(pp)
+	await process_frame
+	var first_s := float(PP.first_loot_s(Progress.read(), Patrol.read(Progress.read())))
+	_expect(pp.find_child("FirstLoot", true, false) != null and pp.find_child("Loot", true, false) == null and _texts_of(pp.find_child("FirstLoot", true, false)).contains("First loot in ") and first_s > 0.0 and first_s < 3600.0
+		and _gold_buttons(pp).size() <= 1, "w1_store: an empty Patrol store is one line (First loot in ...), not ten dark boxes (%.0f s)" % first_s)
+	pp.queue_free()
+	await process_frame
+	Progress.write({"stage_unlocked": 5, "selected_stage": 5, "coins": 0, "crystals": 0, "energy": 30, "energy_t": now, "hints_on": false, "last_seen": now, "seen_build": BuildInfo.BUILD,
+		"patrol": {"stage": 4, "since": now, "stored_s": 3600.0, "store": {"coins": 40.0}, "day": Patrol.today()}})
+	var pp2: Control = (load("res://patrol_page.tscn") as PackedScene).instantiate()
+	root.add_child(pp2)
+	await process_frame
+	var loot := pp2.find_child("Loot", true, false)
+	var quiet := true
+	var empties := 0
+	for sl in (loot.get_children() if loot != null else []):
+		if sl.has_meta("empty"):
+			empties += 1
+			var esb := (sl as Button).get_theme_stylebox("normal") as StyleBoxFlat
+			quiet = quiet and esb != null and esb.bg_color.a < 0.5 and esb.bg_color.r > 0.05
+	_expect(loot != null and loot.get_child_count() == 10 and empties == 9 and quiet and pp2.find_child("FirstLoot", true, false) == null, "w1_store: with loot stored the ten slots stand, the empty ones the kit's quiet see-through alloy, not flat black")
+	pp2.queue_free()
+	await process_frame
+	# ---- finding 8: the Field Guide's essence line; finding 13: What's New's pictures
+	var esrc := FileAccess.get_file_as_string("res://elements_chart.gd")
+	_expect(not esrc.contains("you have %d") and esrc.contains("el_l.name = \"Have\""), "w1_store: Field Guide > Elements: the essence is its picture and a number (no line for the hero faces to cut)")
+	var pics := {}
+	var planets := 0
+	for n in WhatsNew.NOTES:
+		var k := WhatsNew.kind_of(String(n[0]), String(n[1]))
+		var tex := WhatsNew.line_icon(k, String(n[0]), String(n[1]))
+		if tex != null:
+			pics[tex.resource_path] = true
+			planets += 1 if tex.resource_path == String(WhatsNew.KIND_ICON.world) else 0
+	_expect(WhatsNew.topic_of("Bosses", "Half health") == "fight" and WhatsNew.topic_of("Rewards", "Boxes show only what you got.") == "reward" and WhatsNew.topic_of("Store", "") == "store"
+		and WhatsNew.topic_of("Odds and ends") == "" and WhatsNew.line_icon("fix", "Bosses", "") == WhatsNew.kind_icon("fix") and pics.size() >= 3 and planets <= 2,
+		"w1_store: What's New picks a line's picture by its topic (%d pictures over %d lines, %d planets)" % [pics.size(), WhatsNew.NOTES.size(), planets])
+	for tp in WhatsNew.TOPIC_ICON:
+		_expect(ResourceLoader.exists(String(WhatsNew.TOPIC_ICON[tp])), "w1_store: the picture of topic %s is in the game" % String(tp))
+	Progress.write(keep)
+	DevTools.on = dev0
+	print("w1_store: checked (%d failures)" % [fails - f0])
+# ==== END W1_STORE ====

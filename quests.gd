@@ -1904,44 +1904,12 @@ func _claim_hq(card: Control, hid: String) -> void:
 
 # ------------------------------------------------------------------ TROPHIES
 
-# A trophy medal: a ring in the tier's colour round the picture of what it counts (a dark shape while no
-# tier is reached), three small tier lights under it. Luna can paint real trophy art later.
-class Medal extends Control:
-	var tier := 0
-	var tex: Texture2D = null
-	# Luna's medal frames (icons/trophy_<tier>.png, cut by tools/cut_luna67.gd: one box for the three,
-	# the middle see-through). HOLE_C / HOLE_R = the middle, as shares of the frame's side (the cutter prints them).
-	const FRAMES := ["trophy_bronze", "trophy_silver", "trophy_gold"]
-	const HOLE_C := Vector2(0.498, 0.554)
-	const HOLE_R := 0.254
-	func _draw() -> void:
-		var frame: Texture2D = UIKit.ic(FRAMES[clampi(tier, 1, 3) - 1])
-		if frame != null:
-			var side := minf(size.x, size.y - 10.0)
-			var at := Vector2((size.x - side) * 0.5, 0.0)
-			var hc := at + HOLE_C * side
-			var hr := HOLE_R * side
-			draw_circle(hc, hr + 1.0, Color(0.06, 0.09, 0.16))
-			if tex != null:   # what the trophy counts, in the middle, under the ring
-				var fs := tex.get_size()
-				var fk := (hr * 1.9) / maxf(fs.x, fs.y)
-				draw_texture_rect(tex, Rect2(hc - fs * fk * 0.5, fs * fk), false, Color.WHITE if tier > 0 else Color(0, 0, 0, 0.5))
-			draw_texture_rect(frame, Rect2(at, Vector2(side, side)), false, Color.WHITE if tier > 0 else Color(0.2, 0.25, 0.36, 0.9))   # no tier yet: the frame as a dark shape
-			for i in 3:
-				draw_circle(Vector2(size.x * 0.5 + (i - 1) * 11.0, size.y - 4.0), 3.0, Progress.TIER_COLORS[i] if i < tier else Color(1, 1, 1, 0.14))
-			return
-		var r := minf(size.x, size.y - 12.0) * 0.5 - 2.0
-		var c := Vector2(size.x * 0.5, r + 2.0)
-		var col: Color = Progress.TIER_COLORS[tier - 1] if tier > 0 else Color(1, 1, 1, 0.16)
-		draw_circle(c, r, Color(col, 0.14) if tier > 0 else Color(0.086, 0.137, 0.227))
-		draw_arc(c, r, 0.0, TAU, 48, col, 2.5 if tier > 0 else 1.5, true)
-		if tex != null:
-			var ts := tex.get_size()
-			var k := (r * 1.25) / maxf(ts.x, ts.y)
-			var rect := Rect2(c - ts * k * 0.5, ts * k)
-			draw_texture_rect(tex, rect, false, Color.WHITE if tier > 0 else Color(0, 0, 0, 0.5))
-		for i in 3:
-			draw_circle(Vector2(c.x + (i - 1) * 11.0, size.y - 4.0), 3.0, Progress.TIER_COLORS[i] if i < tier else Color(1, 1, 1, 0.14))
+# QUESTS > MILESTONES IS THE TROPHY WALL (w1_store, audit finding 3). The grid of medals that stood here (class Medal,
+# _trophy_tile, a sheet of its own) showed the Trophy Wall's achievements a second time, worse: the wall is embedded
+# instead (trophy_wall.gd, `embed`): Luna's statues on their plinths, the spotlight, the boss plaques. WHAT PAYS IS
+# UNCHANGED: the ten milestones of Progress.TROPHIES, Progress.claim_trophy, Progress.TROPHY_REWARD, the summary
+# card's count and its Claim all. A trophy with crystals waiting wears a gold pill; a tap takes them (_claim_trophy).
+var _wall: TrophyWall = null
 
 func _trophy(id: String) -> Dictionary:
 	for t in Progress.trophies(d):
@@ -1987,59 +1955,24 @@ func _tile_body(b: Button, pad: float = 7.0) -> VBoxContainer:
 	b.add_child(v)
 	return v
 
-func _trophy_tile(id: String, _i: int = 0) -> Control:
-	var t := _trophy(id)
-	var owed := trophy_owed(t)
-	var reached := int(t.reached)
-	var b := _tile_button("ready" if owed > 0 else ("go" if reached > 0 else "done"), 128.0)
-	b.name = "Trophy_" + id
-	var v := _tile_body(b)
-	var medal := Medal.new()
-	medal.tier = reached
-	medal.tex = stat_pic(String(t.def.stat), 0.0)
-	medal.custom_minimum_size = Vector2(0, 70)
-	medal.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.add_child(medal)
-	var nl := UIKit.label(String(t.def.name), 12, UIKit.TEXT if reached > 0 else UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
-	nl.clip_text = true
-	v.add_child(nl)
-	var sp := Control.new()
-	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.add_child(sp)
-	if owed > 0:
-		var pill := PanelContainer.new()
-		pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		pill.add_theme_stylebox_override("panel", UIKit.pill(Color(UIKit.GOLD, 0.14) if _many_ready else UIKit.GOLD, 12, Vector2(10, 3)))
-		var am := UIKit.amount(UIKit.ic("ic_crystal", "ui_crystal"), owed, UIKit.GOLD if _many_ready else UIKit.GOLD_INK, 15.0, 12)
-		pill.add_child(am)
-		v.add_child(pill)
-		_breathe(b)
-		b.set_meta("claim", func(): _claim_trophy(b, id))
-		b.pressed.connect(func(): _claim_trophy(b, id))
-	else:
-		var next := mini(reached, 2)
-		var goal := float(t.def.tiers[next])
-		var colr: Color = GREEN if reached >= 3 else UIKit.CYAN
-		var bar := _bar("t:%s:%d" % [id, next], 1.0 if reached >= 3 else float(t.value) / goal, colr, 6.0)
-		v.add_child(bar)
-		b.pressed.connect(func(): _trophy_sheet(id))
-	return b
-
 static func _short_num(v: float) -> String:   # 20000 -> "20k" (a tile is narrow)
 	if v >= 10000.0:
 		return "%dk" % int(v / 1000.0)
 	return nice(v)
 
-func _claim_trophy(tile: Control, id: String) -> void:
-	if not is_instance_valid(tile) or not tile.has_meta("claim"):
+# a milestone's crystals are taken: `holder` is the wall's claim node of it (it carries the "claim" Claim all calls)
+func _claim_trophy(holder: Node, id: String) -> void:
+	if not is_instance_valid(holder) or not holder.has_meta("claim"):
 		return
-	tile.remove_meta("claim")
+	holder.remove_meta("claim")
 	var owed := trophy_owed(_trophy(id))
+	if owed <= 0:
+		return
+	var from: Control = _wall.claim_from(id) if _wall != null and is_instance_valid(_wall) else null
 	d = Progress.claim_trophy(id)
-	_pay_fx(tile, {"crystals": owed})
-	_swap(tile, _trophy_tile(id))
+	_pay_fx(from, {"crystals": owed})
+	if _wall != null and is_instance_valid(_wall):
+		_wall.paid(id)
 	if not _busy:
 		_after_claim()
 
@@ -2057,79 +1990,30 @@ func _trophies() -> void:
 			tiers += int(t.reached)
 			if int(t.claimed) < int(t.reached):
 				ready += 1
-		return _sum_row(_pic_frame(UIKit.ic("tab_trophies", "ic_rank"), 56.0), "%d / %d medals" % [tiers, ts.size() * 3], "", float(tiers) / float(maxi(ts.size() * 3, 1)), ready, "sum:trophies"))
-	var grid := GridContainer.new()
-	grid.name = "TrophyGrid"
-	grid.columns = 3
-	grid.add_theme_constant_override("h_separation", 8)
-	grid.add_theme_constant_override("v_separation", 8)
-	var ts := Progress.trophies(d)
-	# ready ones first, then the ones you hold, then the rest (the table's order inside each)
-	var order: Array = []
-	for pass_i in 3:
-		for t in ts:
-			var k := 0 if int(t.claimed) < int(t.reached) else (1 if int(t.reached) > 0 else 2)
-			if k == pass_i:
-				order.append(String(t.def.id))
-	var i := 0
-	for id in order:
-		grid.add_child(_trophy_tile(id, i))
-		i += 1
-	_list.add_child(grid)
-
-# the small sheet a trophy opens: the medal big, its name, what it counts, the three tiers and what each pays
-func _trophy_sheet(id: String) -> void:
-	var t := _trophy(id)
-	if t.is_empty():
-		return
-	var made := _sheet(String(t.def.name))
-	var layer: Control = made[0]
-	var v: VBoxContainer = made[1]
-	var reached := int(t.reached)
-	var medal := Medal.new()
-	medal.tier = reached
-	medal.tex = stat_pic(String(t.def.stat), 0.0)
-	medal.custom_minimum_size = Vector2(0, 124)
-	v.add_child(medal)
-	var next := mini(reached, 2)
-	var goal := float(t.def.tiers[next])
-	var val := float(t.value)
-	v.add_child(UIKit.label(String(t.def.text), 14, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER))
-	var br := HBoxContainer.new()
-	br.add_theme_constant_override("separation", 8)
-	br.add_child(_bar("ts:" + id, 1.0 if reached >= 3 else val / goal, GREEN if reached >= 3 else UIKit.CYAN, 10.0))
-	br.add_child(UIKit.title("%s / %s" % [nice(minf(val, goal)), nice(goal)], 12, UIKit.TEXT))
-	v.add_child(br)
-	for i in 3:
-		var p := PanelContainer.new()
-		var sb := UIKit.box(Color(NAVY, 0.9 if i < reached else 0.45), Color(0, 0, 0, 0), 14, 0)
-		sb.set_content_margin_all(10)
-		p.add_theme_stylebox_override("panel", sb)
-		var h := HBoxContainer.new()
-		h.add_theme_constant_override("separation", 10)
-		var dot := Control.new()
-		dot.custom_minimum_size = Vector2(14, 14)
-		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		var dc: Color = Progress.TIER_COLORS[i]
-		dot.draw.connect(func(): dot.draw_circle(dot.size * 0.5, 7.0, dc))
-		h.add_child(dot)
-		var nm := UIKit.label("%s  ·  %s" % [String(Progress.TIER_NAMES[i]), nice(float(t.def.tiers[i]))], 14, UIKit.TEXT if i < reached else UIKit.SOFT)
-		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		h.add_child(nm)
-		h.add_child(_reward_chips(Progress.TROPHY_REWARD[i], 15.0, i < int(t.claimed)))
-		var stl := UIKit.title("Taken" if i < int(t.claimed) else ("Ready" if i < reached else ""), 11, GREEN if i < int(t.claimed) else UIKit.GOLD)
-		stl.custom_minimum_size = Vector2(44, 0)
-		stl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		h.add_child(stl)
-		p.add_child(h)
-		v.add_child(p)
-	if reached < 3:
-		var go := UIKit.teal_button("Go", 14)
-		var stat := String(t.def.stat)
-		go.pressed.connect(func():
-			UIKit.close_sheet(layer)
-			_go(stat))
-		v.add_child(go)
+		return _sum_row(_pic_frame(UIKit.ic("tab_trophies", "ic_rank"), 56.0), "%d / %d milestones" % [tiers, ts.size() * 3], "", float(tiers) / float(maxi(ts.size() * 3, 1)), ready, "sum:trophies"))
+	# the shelf on show: the one it was on (a refill keeps it), else the first with crystals waiting, else Battle
+	var shelf := -1
+	if _wall != null and is_instance_valid(_wall):
+		shelf = int(_wall.get("_shelf"))
+	if shelf < 0:
+		shelf = 0
+		var first := 99
+		for t1 in Progress.trophies(d):
+			var on_wall := Trophies.def_of(String(t1.def.id))
+			if int(t1.claimed) < int(t1.reached) and not on_wall.is_empty():
+				first = mini(first, int(on_wall.shelf))
+		if first < 99:
+			shelf = first
+	_wall = TrophyWall.new()
+	_wall.name = "TrophyWall"
+	_wall.set("_shelf", shelf)
+	_wall.embed = true
+	_wall.sheet_host = self
+	_wall.many = _many_ready
+	_wall.on_claim = _claim_trophy
+	_wall.on_go = _go
+	_list.add_child(_wall)
+	d = Progress.read()   # (the wall keeps its own notes in the save: the days tiers were reached; this page's copy follows)
 
 # ------------------------------------------------------------------ COLLECTION (Codex)
 
@@ -2155,9 +2039,16 @@ class RewardTrack extends Control:
 			draw_circle(c, 6.0, col)
 			if i < claimed:   # a tick
 				draw_polyline(PackedVector2Array([c + Vector2(-3, 0), c + Vector2(-1, 2.5), c + Vector2(3, -2.5)]), Color(0.035, 0.06, 0.12), 1.8, true)
-			var txt := "+%d" % int(Codex.CRYSTALS[i])
+			# (w1_store, audit finding 9: "+10" of what? The crystal's own picture stands in front of each amount.)
+			var txt := "%d" % int(Codex.CRYSTALS[i])
 			var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
-			draw_string(font, Vector2(c.x - tw * 0.5, y + 24.0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, UIKit.GOLD if (i >= claimed and i < reached) else Color(UIKit.SOFT, 0.55 if i < claimed else 1.0))
+			var gem: Texture2D = UIKit.ic("ic_crystal", "ui_crystal")
+			var gw := 13.0 if gem != null else 0.0
+			var tx := minf(c.x - (gw + 2.0 + tw) * 0.5, size.x - (gw + 2.0 + tw))   # (the last one stays inside the card)
+			var tcol: Color = UIKit.GOLD if (i >= claimed and i < reached) else Color(UIKit.SOFT, 0.55 if i < claimed else 1.0)
+			if gem != null:
+				draw_texture_rect(gem, Rect2(tx, y + 13.0, gw, gw), false, Color(1, 1, 1, 0.55 if i < claimed else 1.0))
+			draw_string(font, Vector2(tx + gw + 2.0, y + 24.0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, tcol)
 
 func _collection_sum() -> Control:
 	var cnt := Codex.count(d, _book_cat)
@@ -2265,25 +2156,61 @@ func _entry_tile(e: Dictionary, _i: int) -> Control:
 	var holder := Control.new()
 	holder.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var tr := _pic(e.tex, 0.0, not e.have)
+	var tr := _pic(e.tex, 0.0, false)
 	tr.set_anchors_preset(Control.PRESET_FULL_RECT)
 	holder.add_child(tr)
+	# (w1_store, audit finding 9: a wall of black shapes, each with "?" on it AND "???" under it.) Something still to
+	# find is the quiet outline of its own shape (the same shade as an unearned trophy on the Wall), the whole tile
+	# its room, one small "?" in the corner and no "???" line. The ones you can meet on the planet you are on say
+	# where, in one word: the planet's name.
+	var near := "" if e.have else _entry_near(_book_cat, String(e.id))
 	if not e.have:
-		var q := UIKit.title("?", 24, Color(1, 1, 1, 0.35), HORIZONTAL_ALIGNMENT_CENTER)
-		q.set_anchors_preset(Control.PRESET_FULL_RECT)
-		q.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		tr.material = shape_mat()
+		b.set_meta("unknown", true)
+		var q := UIKit.title("?", 13, Color(UIKit.T_TEXT2, 0.75), HORIZONTAL_ALIGNMENT_RIGHT)
+		q.name = "Unknown"
+		q.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		q.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+		q.offset_left = -16.0
+		q.offset_right = -2.0
+		q.offset_top = -2.0
+		q.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		holder.add_child(q)
 	v.add_child(holder)
-	var nl := UIKit.label(String(e.name) if e.have else "???", 10, UIKit.TEXT if e.have else UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
-	nl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # a long name ("Shield Generator") takes a second line
-	nl.max_lines_visible = 2
-	nl.custom_minimum_size = Vector2(0, 30)
-	nl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	nl.add_theme_constant_override("line_spacing", -3)
-	v.add_child(nl)
+	if e.have or near != "":
+		var nl := UIKit.label(String(e.name) if e.have else near, 10, UIKit.TEXT if e.have else UIKit.CYAN, HORIZONTAL_ALIGNMENT_CENTER)
+		nl.name = "EntryName" if e.have else "EntryNear"
+		nl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # a long name ("Shield Generator") takes a second line
+		nl.max_lines_visible = 2
+		nl.custom_minimum_size = Vector2(0, 30 if e.have else 16)
+		nl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		nl.add_theme_constant_override("line_spacing", -3)
+		v.add_child(nl)
 	var cat := _book_cat
 	b.pressed.connect(func(): _entry_sheet(cat, e))
 	return b
+
+# the outline of a picture's own shape, in one quiet shade (what is still to find): one shared material, the picture's
+# own alpha (Luna's art is only tinted, as the Trophy Wall does for a trophy not earned yet: TrophyWall.outline)
+static var _shape_mat: ShaderMaterial = null
+static func shape_mat() -> ShaderMaterial:
+	if _shape_mat == null:
+		var sh := Shader.new()
+		sh.code = "shader_type canvas_item;\nuniform vec4 tint : source_color = vec4(0.16, 0.23, 0.29, 1.0);\nvoid fragment() {\n\tCOLOR = vec4(tint.rgb, COLOR.a * tint.a);\n}\n"
+		_shape_mat = ShaderMaterial.new()
+		_shape_mat.shader = sh
+		var c: Color = UIKit.T_PANEL * 0.25 + UIKit.T_BORDER * 0.75
+		_shape_mat.set_shader_parameter("tint", Color(c.r, c.g, c.b, 0.95))
+	return _shape_mat
+
+# an enemy or boss not met yet that lives on the planet he is on: that planet's name ("" = not here, or another page)
+func _entry_near(cat: String, id: String) -> String:
+	if cat != "enemies" and cat != "bosses":
+		return ""
+	var ai := StageData.area_index(int(d.get("stage_unlocked", 1)))
+	if StageData.family_of(id) != ai:
+		return ""
+	return String(StageData.AREAS[ai].get("name", ""))
 
 # what the book says about an entry (one line), and where an entry you lack is found
 static func entry_line(cat: String, id: String, have: bool) -> String:
@@ -2312,7 +2239,10 @@ func _entry_sheet(cat: String, e: Dictionary) -> void:
 	var fs := UIKit.box(Color(NAVY, 0.9), Color(0, 0, 0, 0), 22, 0)
 	fs.set_content_margin_all(10)
 	frame.add_theme_stylebox_override("panel", fs)
-	frame.add_child(_pic(e.tex, 130.0, not e.have))
+	var big := _pic(e.tex, 130.0, false)
+	if not e.have:
+		big.material = shape_mat()   # (the same quiet outline as its tile)
+	frame.add_child(big)
 	v.add_child(frame)
 	var chips := HBoxContainer.new()
 	chips.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -2459,8 +2389,9 @@ func _dbg_done() -> void:   # open the "Done" group
 	if g != null:
 		(g.get_child(0).get_child(0) as Button).pressed.emit()
 
-func _dbg_trophy(i: String = "0") -> void:   # the sheet of the i-th trophy in the table
-	_trophy_sheet(String(Progress.TROPHIES[clampi(int(i), 0, Progress.TROPHIES.size() - 1)].id))
+func _dbg_trophy(i: String = "0") -> void:   # the sheet of the i-th milestone in the table (on the embedded wall)
+	if _wall != null and is_instance_valid(_wall):
+		_wall.call("_stand_tap", String(Progress.TROPHIES[clampi(int(i), 0, Progress.TROPHIES.size() - 1)].id))
 
 func _dbg_entry(i: String = "0") -> void:   # the sheet of the i-th entry of the open Collection category
 	var es := Codex.entries(d, _book_cat)
