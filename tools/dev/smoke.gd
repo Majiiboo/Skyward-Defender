@@ -342,6 +342,7 @@ func _initialize() -> void:
 	_check_q_boss()   # (q_boss: bosses out from under their health bar, the Salvage Queen's sweep warning; REVIEW-q_boss.md)
 	_check_rv_q_boss()   # (the review of q_boss; REVIEW-rv_q_boss.md)
 	await _check_w2_base()   # (w2_base: the Base page premium pass; REVIEW-w2_base.md)
+	await _check_rv_w2_base()   # (the review of w2_base; REVIEW-rv_w2_base.md)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -22524,3 +22525,61 @@ func _check_w2_base() -> void:
 	Progress.write(keep)
 	print("w2_base: checked (%d failures)" % [fails - f0])
 # ==== END W2_BASE ====
+
+# ==== RV_W2_BASE (10 Dec: the review of w2_base; REVIEW-rv_w2_base.md) ====
+# The build moment's flight is its own timed curve (T_UPGRADE) so the building touches down AS the light falls (the
+# shared fly spring kept the picture resting on the pad about 0.3 s first); the new words and roles are display only
+# (the fight reads none of them); a short wallet shows an unbuilt building's corner price in the warning colour; a pip
+# answers a real double tap with a toast and changes nothing.
+func _check_rv_w2_base() -> void:
+	var keep := Progress.read()
+	var dev0: bool = DevTools.on
+	DevTools.on = false
+	var f0 := fails
+	var src := FileAccess.get_file_as_string("res://base_tab.gd")
+	var a := src.find("func _build_moment(")
+	var e := src.find("\nfunc ", a + 10)
+	var body_src := src.substr(a, e - a) if a >= 0 else ""
+	_expect(body_src.contains("\"BuildFlight\"") and body_src.contains("T_UPGRADE") and not body_src.contains("TabKit.fly("),
+		"rv_w2_base: the build flight is its own T_UPGRADE curve (not the shared fly spring that rested on the pad)")
+	_expect(body_src.contains("tw.finished.connect"), "rv_w2_base: the landing follows the flight's own end (gone with the page, never late)")
+	var fight := FileAccess.get_file_as_string("res://battle.gd")
+	_expect(not fight.contains("Base.ROLE") and not fight.contains("Base.covers") and not fight.contains("line_tiny") and not fight.contains("LINE_TINY"),
+		"rv_w2_base: the fight reads none of the new display words or roles")
+	# a poor save: a pip's double tap changes nothing; the corner price of an unbuilt building is the warning colour
+	var poor := {"hints_on": false, "stage_unlocked": 27, "selected_stage": 25, "coins": 100, "crystals": 0, "pilot_xp": 0,
+		"parts": {}, "hero": {"selected": "rook", "owned": ["rook"], "levels": {"rook": 3}, "tiers": {"rook": 1}},
+		"base": {"slots": ["shield_gen", "medbay", "", ""], "levels": {"shield_gen": 2, "medbay": 1}}}
+	var gp: Control = await _w2b_page(poor)
+	gp.call("_dbg_base", "pod", "0")
+	await process_frame
+	var bt: Node = gp.get("_base_tab")
+	var deck: BaseDeck = bt.get("_deck")
+	var cover := deck.get_node_or_null("Cover") if deck != null else null
+	_expect(cover != null and bool(cover.get_node("Cover_base").get_meta("lit")) and bool(cover.get_node("Cover_hero").get_meta("lit")) and not bool(cover.get_node("Cover_attack").get_meta("lit")),
+		"rv_w2_base: Shield + Med Bay fielded: Base and Hero lit, Attack dark")
+	var before := JSON.stringify(Progress.read())
+	if cover != null:
+		(cover.get_node("Cover_attack") as Button).pressed.emit()
+		(cover.get_node("Cover_attack") as Button).pressed.emit()
+	await process_frame
+	_expect(JSON.stringify(Progress.read()) == before, "rv_w2_base: a double tap on a pip changes nothing in the save")
+	gp.call("_dbg_base", "sub", "1")
+	await process_frame
+	var grid: GridContainer = bt.get("_grid")
+	var red := false
+	for c in grid.get_children():
+		if String(c.get_meta("id", "")) == "armory":
+			var pc := c.find_child("PriceCorner", false, false)
+			if pc != null:
+				for l in pc.find_children("*", "Label", true, false):
+					if (l as Label).get_theme_color("font_color").is_equal_approx(TabKit.PG_SHORT):
+						red = true
+	_expect(red, "rv_w2_base: 100 coins: the Armory's corner price is in the warning colour")
+	gp.queue_free()
+	await process_frame
+	DevTools.on = dev0
+	BaseTab.sub = 0
+	Progress.write(keep)
+	print("rv_w2_base: checked (%d failures)" % [fails - f0])
+# ==== END RV_W2_BASE ====

@@ -1768,7 +1768,26 @@ func _build_moment(id: String, at: int, from_pt: Vector2) -> void:
 		deck.land(at)
 		Sfx.play("unlock")
 		Haptic.confirm()
-	TabKit.fly(host, Base.pic(id, 1), from_pt - host.get_global_rect().position, _deck.pod_screen(at) - host.get_global_rect().position, 92.0, 46.0, land)
+	# (rv_w2_base) its own timed flight, T_UPGRADE long: it touches down AS the light falls. TabKit.fly's spring waits to
+	# settle within a pixel, so the picture sat on the pad about 0.3 s before the landing began (a visible hitch).
+	var o: Vector2 = host.get_global_rect().position
+	var fl := TabKit.pic(Base.pic(id, 1), 92.0)
+	fl.name = "BuildFlight"
+	fl.size = Vector2(92, 92)
+	fl.z_index = 40
+	fl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fl.pivot_offset = Vector2(46, 46)
+	fl.position = from_pt - o - Vector2(46, 46)
+	host.add_child(fl)
+	var tw: Tween = UIKit.mo().timed(fl, "position", _deck.pod_screen(at) - o - Vector2(46, 46), UIKit.MotionT.T_UPGRADE, UIKit.MotionT.STANDARD)
+	UIKit.mo().timed(fl, "scale", Vector2(0.5, 0.5), UIKit.MotionT.T_UPGRADE, UIKit.MotionT.STANDARD)
+	if tw == null:
+		fl.queue_free()
+		land.call()
+		return
+	tw.finished.connect(func() -> void:   # (the tween lives on the picture: the page gone, it never fires)
+		fl.queue_free()
+		land.call())
 
 # a building built with no free pod: for half a second the buttons that take BUILD's place in its sheet take no tap
 var _built_ms := -100000
