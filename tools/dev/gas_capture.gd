@@ -70,7 +70,9 @@ func _process(_d: float) -> bool:
 		b._dbg_thorn("wall")
 		b.soldier_pos.x = float(_env("GAS_HERO_X", "200"))
 		if b.enemies[0].has("sig"):   # the same lane in every run, whatever the dice said: a short slide to his right
-			b.enemies[0].sig.gap = b.soldier_pos.x + 130.0
+			b.enemies[0].sig.gap = b.soldier_pos.x + float(_env("GAS_GAP", "130"))
+		if _env("GAS_OVERLAY", "0") == "1":
+			_overlay_on()
 	_frame += 1
 	if _grab.has(_frame - 2):
 		var p := "res://%s/%s.png" % [_out, String(_grab[_frame - 2])]
@@ -94,6 +96,41 @@ func _process(_d: float) -> bool:
 		b.soldier_pos = keep
 	_sim += 1
 	b.queue_redraw()
+	if _ov != null:
+		_ov.queue_redraw()
 	if _sim >= int(_due[0]):
 		_grab[_frame] = "%s%03d" % [_env("GAS_TAG", "gas_"), int(_due.pop_front())]
 	return false
+
+# ---- rv_gas: WHAT HURTS, drawn over the picture (GAS_OVERLAY=1; this tool only, nothing of it is in the game).
+# For every wall: RED = where the hero's MIDDLE is hurt (battle.gd _thorn_tick: within THORN_WALL_H / 2 + 8 of the
+# wall's middle, more than THORN_GAP / 2 - 10 from the lane's middle); WHITE = the same as a solid thing the hero's
+# body (28 x 16) would touch; BLUE = the lane's two edges; the yellow cross = the hero's middle. Faint = a wall
+# that no longer hurts (thinning away, or it has hit once). GAS_GAP=n: the lane's middle this far from the hero (130).
+var _ov: Node2D = null
+
+func _overlay_on() -> void:
+	_ov = Node2D.new()
+	_ov.z_index = 4000
+	b.add_child(_ov)
+	_ov.draw.connect(_overlay_draw)
+
+func _overlay_draw() -> void:
+	var fw: float = b.FIELD_W
+	for w in b._thorn_walls:
+		var y: float = float(w.y)
+		var g: float = float(w.gap)
+		var live: bool = float(w.fade) >= 1.0 and not bool(w.hit)
+		var red := Color(1.0, 0.15, 0.15, 0.95 if live else 0.35)
+		var hh: float = b.THORN_WALL_H * 0.5 + 8.0
+		var hx: float = b.THORN_GAP * 0.5 - 10.0
+		_ov.draw_rect(Rect2(0.0, y - hh, g - hx, hh * 2.0), red, false, 1.0)
+		_ov.draw_rect(Rect2(g + hx, y - hh, fw - g - hx, hh * 2.0), red, false, 1.0)
+		var wh := Color(1.0, 1.0, 1.0, 0.8 if live else 0.3)
+		_ov.draw_rect(Rect2(0.0, y - hh + 8.0, g - hx - 14.0, hh * 2.0 - 16.0), wh, false, 1.0)
+		_ov.draw_rect(Rect2(g + hx + 14.0, y - hh + 8.0, fw - g - hx - 14.0, hh * 2.0 - 16.0), wh, false, 1.0)
+		for sx: float in [g - b.THORN_GAP * 0.5, g + b.THORN_GAP * 0.5]:
+			_ov.draw_line(Vector2(sx, y - 60.0), Vector2(sx, y + 60.0), Color(0.3, 0.7, 1.0, 0.9), 1.0)
+	var p: Vector2 = b.soldier_pos
+	_ov.draw_line(p - Vector2(5.0, 0.0), p + Vector2(5.0, 0.0), Color(1.0, 1.0, 0.2), 1.0)
+	_ov.draw_line(p - Vector2(0.0, 5.0), p + Vector2(0.0, 5.0), Color(1.0, 1.0, 0.2), 1.0)

@@ -6,6 +6,7 @@ extends SceneTree
 # the lines must be the same, letter for letter. (The hero and the base cannot die, so every run is as long.)
 #   cp tools/sim_override.cfg override.cfg   (it writes a save: never without it)
 #   (FT_SU=n: the save has cleared up to stage n-1, so AUTO flies on stage 3: rv_fm1)
+#   (FT_LV / FT_TIER / FT_WLV: a weaker kit, so a boss lives long enough to use every attack: rv_gas)
 #   FT_HERO=rook FT_STAGE=12 FT_FRAMES=2400 FT_SEED=1 godot --headless --path . --script res://tools/dev/rv_fight_trace.gd
 const DT := 1.0 / 60.0
 var b: Node = null
@@ -33,8 +34,8 @@ func _initialize() -> void:
 	var cls := String(Arsenal.first(_hid))
 	var d := {"selected_stage": stage, "selected_elite": false, "stage_unlocked": maxi(stage, int(_env("FT_SU", "0"))), "pilot_xp": 100000, "areas_briefed": [0, 1, 2, 3, 4, 5],
 		"coins": 0, "auto_play": true, "sound_on": false, "music_on": false, "perf": "balanced",
-		"hero": {"selected": _hid, "owned": ["rook", _hid] if _hid != "rook" else ["rook"], "levels": {_hid: 12}, "def": {_hid: 1}, "tiers": {_hid: 4}, "shards": {}},
-		"arsenal": {_hid: {"equipped": cls, "owned": Arsenal.ORDER.duplicate(), "levels": {cls: 3}}},
+		"hero": {"selected": _hid, "owned": ["rook", _hid] if _hid != "rook" else ["rook"], "levels": {_hid: int(_env("FT_LV", "12"))}, "def": {_hid: 1}, "tiers": {_hid: int(_env("FT_TIER", "4"))}, "shards": {}},
+		"arsenal": {_hid: {"equipped": cls, "owned": Arsenal.ORDER.duplicate(), "levels": {cls: int(_env("FT_WLV", "3"))}}},
 		"turrets": {"loadout": ["", "", "", ""]},
 		"base": {"slots": ["shield_gen", "repair_bay", "armory", "hangar"], "levels": {"shield_gen": 6, "repair_bay": 6, "armory": 6, "hangar": 6}},
 		"drone": {"body": "striker", "pod": "beam", "level": 6}}
@@ -64,7 +65,7 @@ func _process(_d: float) -> bool:
 	if _frame >= _frames:
 		_done = true
 		_line()
-		print("FT END hero %s  PILOT_HEIGHT %s" % [_hid, b.PILOT_HEIGHT])
+		print("FT END hero %s  PILOT_HEIGHT %s  thorn %s" % [_hid, b.PILOT_HEIGHT, str(b.get("stat_thorn"))])
 		quit()
 		return false
 	_frame += 1
@@ -80,7 +81,7 @@ func _process(_d: float) -> bool:
 	if b.stage_cleared or b.game_over or b.paused:
 		_done = true
 		_line()
-		print("FT STOPPED at frame %d (cleared %s, over %s, paused %s)" % [_frame, b.stage_cleared, b.game_over, b.paused])
+		print("FT STOPPED at frame %d (cleared %s, over %s, paused %s) thorn %s" % [_frame, b.stage_cleared, b.game_over, b.paused, str(b.get("stat_thorn"))])
 		quit()
 		return false
 	b._process(DT)

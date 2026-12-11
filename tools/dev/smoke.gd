@@ -332,6 +332,7 @@ func _initialize() -> void:
 	# ---- end W1_STORE ----
 	await _check_rv_w1_store()   # (the review of w1_store)
 	_check_gas()   # (decision 10.d: the Thornwing's poison is gas; REVIEW-gas.md)
+	_check_rv_gas()   # (the review of the gas; REVIEW-rv_gas.md)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -21326,7 +21327,7 @@ func _check_gas() -> void:
 	var gl := 200.0
 	_expect(is_zero_approx(bn._thorn_ramp([[gl, gl - float(B.THORN_GAS_EDGE)]], gl)) and is_zero_approx(bn._thorn_ramp([[gl, gl - float(B.THORN_GAS_EDGE)]], gl + 20.0)) and is_equal_approx(bn._thorn_ramp([[gl, gl - float(B.THORN_GAS_EDGE)]], gl - float(B.THORN_GAS_EDGE)), 1.0)
 		and float(B.THORN_GAS_EDGE) <= 30.0 and float(B.THORN_GAS_FIRST) - float(B.THORN_GAS_PUFF.y) * 0.5 >= -6.0 and float(B.THORN_GAS_COL_IN) - float(B.THORN_GAS_COL) * 0.5 >= -9.0,
-		"gas: every piece thins to nothing over %.0f px and is gone on the lane's edge; no puff and no column reaches into the lane" % float(B.THORN_GAS_EDGE))
+		"gas: every piece thins to nothing over %.0f px and is gone at the lane (rv_gas: a few px inside its edge, see the rv_gas block); no puff and no column reaches into the lane" % float(B.THORN_GAS_EDGE))
 	# the pictures: smoke with soft edges (no hard matte), the rim where the fight thinks it is
 	var fr: Image = (bn._thorn_gas_front as Texture2D).get_image()
 	var edge := 0.0
@@ -21369,3 +21370,53 @@ func _check_gas() -> void:
 	bo.free()
 	print("gas: checked (%d failures)" % [fails - f0])
 # ==== END GAS ====
+
+# ==== RV_GAS: the review of the Thornwing's gas (REVIEW-rv_gas.md) ====
+# What the review changed, held in place: one cloud (her puffs tinted to the front's hue and fainter), her front
+# piece and the wisp never out of their own shape by more than about a fifth, the gas showing where the hero is
+# hurt at the lane, no drops for now, the wisp where the cloud's rim will be; and nothing of the review's tools in the game.
+func _check_rv_gas() -> void:
+	var f0 := fails
+	var B = load("res://battle.gd")
+	var src := FileAccess.get_file_as_string("res://battle.gd")
+	var g_at := src.find("THE POISON IS GAS")
+	var dw_at := src.find("func _thorn_draw_walls(")
+	var gsrc := src.substr(g_at, dw_at - g_at)
+	# one cloud, not a hedge
+	var tint: Color = B.THORN_GAS_TINT
+	_expect(tint.r > 1.2 and tint.b < 0.85 and is_equal_approx(tint.g, 1.0) and float(B.THORN_GAS_PUFF_A) <= 0.65 and float(B.THORN_GAS_PUFF_A) >= 0.4 and float(B.THORN_GAS_COL_A) <= 0.85
+		and gsrc.contains("Color(THORN_GAS_TINT, al * THORN_GAS_PUFF_A)") and gsrc.contains("Color(THORN_GAS_TINT, alpha * THORN_GAS_COL_A)"),
+		"rv_gas: her puffs and lane columns are tinted to the front piece's hue and fainter (%.2f / %.2f), so the wall reads as one cloud, not a row of bushes" % [float(B.THORN_GAS_PUFF_A), float(B.THORN_GAS_COL_A)])
+	# her art keeps its shape: the front piece (4 wide to 1 tall as painted), at birth, full grown, behind, thinning away
+	var own: float = float(B.THORN_GAS_FRONT.x) / 4.0
+	var flat: float = float(B.THORN_GAS_FRONT.y) * 0.9 / own
+	var tall: float = float(B.THORN_GAS_FRONT.y) * float(B.THORN_GAS_BACK.x) * 1.08 / own
+	_expect(gsrc.contains("var fsw: float = lerpf(0.9, 1.0, smoothstep(0.0, 1.0, u)) * (1.0 + 0.08 * gone)") and gsrc.contains("THORN_GAS_FRONT.y * THORN_GAS_BACK.x * fsw") and gsrc.contains("var fh: float = THORN_GAS_FRONT.y * fsw * (1.0 + 0.05")
+		and not gsrc.contains("THORN_GAS_FRONT.y * swell") and flat >= 0.79 and tall <= 1.21 and gsrc.contains("var fa: float = a * lerpf(0.3, 1.0, smoothstep(0.0, 1.0, u))"),
+		"rv_gas: her front piece is never squashed or stretched by more than about a fifth (%.2f to %.2f of its painted height); at birth it thickens in strength, not in height" % [flat, tall])
+	var fr_h := 160.0   # tools/cut_thorn_gas.gd FRONT_SIZE
+	var strip: float = (float(B.THORN_GAS_WISP_V.x) + float(B.THORN_GAS_WISP_V.y)) * fr_h * float(B.THORN_GAS_WISP.x) / 640.0
+	_expect(FileAccess.get_file_as_string("res://tools/cut_thorn_gas.gd").contains("const FRONT_SIZE := Vector2i(640, 160)") and absf(float(B.THORN_GAS_WISP.y) / strip - 1.0) < 0.2
+		and gsrc.contains("var top: float = y + THORN_GAS_RIM_Y - THORN_GAS_WISP.y * THORN_GAS_WISP_V.x / (THORN_GAS_WISP_V.x + THORN_GAS_WISP_V.y)"),
+		"rv_gas: the warning's wisp is a thin strip of her rim in its own shape (%.1f px of picture shown %.0f tall), lying where the cloud's bright rim will be" % [strip, float(B.THORN_GAS_WISP.y)])
+	_expect(gsrc.contains("_thorn_gas_column(gl if side == 0 else gr, y + THORN_GAS_RIM_Y - cs * 0.4, side, cs,"), "rv_gas: the warning's two small columns stand on the wisp at the lane's sides")
+	# what you see is what hurts, at the lane: the hero is hurt once his side (14 from his middle) is 4 px past the gap's edge
+	var bn = B.new()
+	var gl := 200.0
+	var el: float = gl + float(B.THORN_GAS_LANE_IN)
+	var hurt_side: float = gl - (14.0 - 10.0)
+	var seen: float = bn._thorn_ramp([[el, el - float(B.THORN_GAS_EDGE)]], hurt_side)
+	_expect(float(B.THORN_GAS_LANE_IN) >= 0.0 and float(B.THORN_GAS_LANE_IN) <= 6.0 and float(B.THORN_GAS_EDGE) <= 20.0 and seen >= 0.35 and is_zero_approx(bn._thorn_ramp([[el, el - float(B.THORN_GAS_EDGE)]], el))
+		and gsrc.contains("var ramps: Array = [[[el, el - THORN_GAS_EDGE]], [[er, er + THORN_GAS_EDGE]]]") and gsrc.contains("var x1: Array = [minf(xr, el), minf(xr, FIELD_W + THORN_SIDE)]") and gsrc.contains("var x0: Array = [maxf(xl, -THORN_SIDE), maxf(xl, er)]"),
+		"rv_gas: where the hero's side starts to be hurt the gas is %.0f%% there (it was too thin to see); it is gone %.0f px inside the lane's edge, the lane's middle %.0f px stay clear" % [seen * 100.0, float(B.THORN_GAS_LANE_IN), float(B.THORN_GAP) - 2.0 * float(B.THORN_GAS_LANE_IN)])
+	bn.free()
+	_expect(int(B.THORN_GAS_DRIPS) == 0, "rv_gas: no drops under the cloud for now (her three are low-quality copies; asked of Luna as clean pictures)")
+	# nothing of the review's tools or trials in the game; the fight's rule still reads nothing of the gas
+	var cap := FileAccess.get_file_as_string("res://tools/dev/gas_capture.gd")
+	var ft := FileAccess.get_file_as_string("res://tools/dev/rv_fight_trace.gd")
+	_expect(not src.contains("GAS_OVERLAY") and not src.contains("get_environment(\"GX\")") and cap.contains("GAS_OVERLAY") and cap.contains("func _overlay_draw()") and ft.contains("FT_LV") and ft.contains("stat_thorn"),
+		"rv_gas: the picture of what hurts is drawn by the capture tool only; the seeded trace can play a weaker kit and prints the Thornwing's walls")
+	_expect(not gsrc.contains("rng.") and not gsrc.contains("randf") and not gsrc.contains("soldier_pos") and not gsrc.contains("_hurt_pilot") and not gsrc.contains("w.hit ="),
+		"rv_gas: the gas block still rolls no dice, hurts nobody and does not read where the hero is")
+	print("rv_gas: checked (%d failures)" % [fails - f0])
+# ==== END RV_GAS ====
