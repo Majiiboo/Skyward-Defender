@@ -341,6 +341,7 @@ func _initialize() -> void:
 	await _check_rv_q_aim()   # (the review of q_aim)
 	_check_q_boss()   # (q_boss: bosses out from under their health bar, the Salvage Queen's sweep warning; REVIEW-q_boss.md)
 	_check_rv_q_boss()   # (the review of q_boss; REVIEW-rv_q_boss.md)
+	_check_w2_boss()   # (w2_boss: bosses speak before they strike; REVIEW-w2_boss.md)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -22353,3 +22354,86 @@ func _check_rv_q_boss() -> void:
 	bn.free()
 	print("rv_q_boss: checked (%d failures)" % [fails - f0])
 # ==== END RV_Q_BOSS ====
+
+# ==== W2_BOSS: bosses speak before they strike (REVIEW-w2_boss.md; pictures: tools/dev/w2_boss_shots.gd) ====
+func _check_w2_boss() -> void:
+	var f0 := fails
+	var B = load("res://battle.gd")
+	var src := FileAccess.get_file_as_string("res://battle.gd")
+	var bn = B.new()
+	var on0: bool = B.W2B
+	B.W2B = true
+	# no attack's real timing moved (the pose reads the timers, it never sets them)
+	_expect(is_equal_approx(float(B.HM_WARN), 0.6) and is_equal_approx(float(B.SIG_WARN), 0.7) and is_equal_approx(float(B.BEAM_SIG_WARN), 0.9) and is_equal_approx(float(B.ORB_CHARGE), 0.9)
+		and is_equal_approx(float(B.BOSS_LOCK_HOLD), 0.3) and is_equal_approx(float(B.THORN_REAR), 0.65) and is_equal_approx(float(B.HIT_FLINCH_T), 0.12),
+		"w2_boss: every warning keeps its time (0.6, 0.7, beam 0.9, charge 0.9, mark hold 0.3, Thornwing 0.65) and the flinch its 0.12 s")
+	var at := src.find("func _w2b_target(")
+	var body := src.substr(at, src.find("\nfunc ", at + 10) - at)
+	var wd_at := src.find("func _w2b_wind(")
+	var wd := src.substr(wd_at, src.find("\nfunc ", wd_at + 10) - wd_at)
+	_expect(at > 0 and not body.contains(".t =") and not body.contains("atk_t =") and not body.contains("e.erase") and not wd.contains("atk_") and not wd.contains("sig."),
+		"w2_boss: the wind-up only reads the timers (no timer, shot or state is written)")
+	# the pose follows the wind-up of each kind of attack
+	var fan := {"type": "caldera", "arrived": true, "atk_t": 0.3, "atk_n": 1}   # BOSS_ROUND[1] = fan
+	_expect(is_equal_approx(bn._w2b_target(fan), 0.5), "w2_boss: halfway through the warning before a fan she is half open (%.2f)" % bn._w2b_target(fan))
+	var nomark := {"type": "caldera", "arrived": true, "atk_t": 0.3, "atk_n": 0}   # aim next: its mark is its warning
+	_expect(bn._w2b_target(nomark) == 0.0, "w2_boss: no opening before a mark is placed (the mark is its own warning)")
+	var lk := {"type": "monolith", "arrived": true, "lock": {"t": 0.5, "max": 1.0}}
+	var lk2 := {"type": "monolith", "arrived": true, "lock": {"t": 0.0, "max": 1.0}}
+	_expect(bn._w2b_target(lk) > 0.2 and bn._w2b_target(lk) < 0.35 and bn._w2b_target(lk2) == 1.0, "w2_boss: she leans in as a mark follows, and opens fully once it stands still")
+	var sl := {"type": "monolith", "arrived": true, "sig": {"kind": "slash", "t": 0.6, "max": B.SIG_WARN}}
+	var sl2 := {"type": "monolith", "arrived": true, "sig": {"kind": "slash", "t": 0.595, "max": B.SIG_WARN * 0.85}}
+	_expect(bn._w2b_target(sl) == 1.0 and bn._w2b_target(sl2) < 0.01, "w2_boss: open through her own move's first wind-up; shut on the slash, opening again for the next")
+	var bm := {"type": "prime", "arrived": true, "sig": {"kind": "beam", "t": 0.5, "max": 0.9, "sweep": -1.0}}
+	var ch := {"type": "stormheart", "arrived": true, "charge": {"t": 0.4, "max": 0.9, "n": 2, "left": 2}}
+	_expect(bn._w2b_target(bm) == 1.0 and bn._w2b_target(ch) == 1.0, "w2_boss: open while the Sentinel's beam and the Stormheart's balls build")
+	var tw := {"type": "thornwing", "arrived": true, "atk_t": 0.3, "atk_n": 0, "mini": true}
+	var lay := {"type": "caldera", "arrived": true, "atk_t": 0.3, "atk_n": 1, "laying": 1.0}
+	_expect(bn._w2b_target(tw) == 0.0 and bn._w2b_target(lay) == 0.0, "w2_boss: the Thornwing keeps its own rear; a boss laying her brood keeps that pose")
+	# shown: it opens no faster than W2B_RISE and shuts over W2B_RELEASE
+	var w := {"type": "caldera", "arrived": true, "lock": {"t": 0.0, "max": 1.0}}
+	bn.time_alive = 10.0
+	bn._w2b_wind(w)
+	bn.time_alive = 10.05
+	var v1: float = bn._w2b_wind(w)
+	w.erase("lock")
+	bn.time_alive = 10.1
+	var v2: float = bn._w2b_wind(w)
+	_expect(v1 > 0.3 and v1 < 0.4 and v2 < 0.01, "w2_boss: it opens over 0.15 s and snaps shut over 0.1 s (%.2f, %.2f)" % [v1, v2])
+	B.W2B = false
+	bn.time_alive = 11.0
+	_expect(bn._w2b_wind({"type": "caldera", "arrived": true, "lock": {"t": 0.0, "max": 1.0}}) == 0.0, "w2_boss: SIM_W2B=0 is the old look")
+	B.W2B = true
+	# a hit: at most one small pulse every 0.25 s
+	var h := {"type": "caldera", "hit_t": 0.12}
+	bn.time_alive = 20.0
+	bn._w2b_hit_k(h)
+	bn.time_alive = 20.06
+	var peak: float = bn._w2b_hit_k(h)
+	bn.time_alive = 20.15
+	h.hit_t = 0.12
+	var again: float = bn._w2b_hit_k(h)
+	bn.time_alive = 20.26
+	bn._w2b_hit_k(h)
+	bn.time_alive = 20.32
+	var next: float = bn._w2b_hit_k(h)
+	_expect(peak > 0.99 and again == 0.0 and next > 0.2, "w2_boss: one pulse, none for a hit 0.15 s later, the next from 0.26 s (%.2f %.2f %.2f)" % [peak, again, next])
+	_expect(float(B.W2B_HIT_SHRINK) <= 0.03 and float(B.W2B_HIT_BRIGHT) <= 0.25, "w2_boss: a boss's hit pulse is 3% and a quarter brighter at most (was 16% and 2.8 times)")
+	var de_at := src.find("func _draw_enemy(")
+	var de := src.substr(de_at, src.find("\nfunc ", de_at + 10) - de_at)
+	_expect(de.contains("size *= 1.0 - 0.16 * fk") and de.contains("var sz_hands: float = size") and de.contains("e[\"dsz\"] = sz_hands * (0.68 if e.get(\"mini\", false) else 0.9)"),
+		"w2_boss: ordinary bugs keep their blink, and a boss's hands are measured at the old size (her shots leave where they did)")
+	# the warning pen: thicker and brighter, the same shapes
+	bn._wq.clear()
+	bn._wq.append([0, Vector2.ZERO, Vector2(10, 0), Color(1.0, 0.2, 0.28, 0.5), 1.0])
+	bn._wq.append([1, Vector2.ZERO, 20.0, 0.0, TAU, 20, Color(1.0, 0.2, 0.28, 0.5), 1.6])
+	bn._w2b_pen({"type": "prime"}, 0)
+	var c0: Color = bn._wq[0][3]
+	_expect(bn._wq.size() == 2 and float(bn._wq[0][4]) >= 2.0 and float(bn._wq[1][7]) >= 2.5 and c0.g > 0.4 and c0.a > 0.6 and int(bn._wq[1][5]) == 20 and is_equal_approx(float(bn._wq[1][2]), 20.0),
+		"w2_boss: a boss's warning line is 2 px or more, its ring 2.5 px or more, the Sentinel's red lifted toward white; same place and shape")
+	_expect(src.contains("_w2b_warn(e, size)   # the Queens") and src.contains("if not _w2b_ramp(e, size, k, rc):"), "w2_boss: every boss warning goes through the pen; Rook's beam ring is a soft light on a boss")
+	bn._wq.clear()
+	B.W2B = on0
+	bn.free()
+	print("w2_boss: checked (%d failures)" % [fails - f0])
+# ==== END W2_BOSS ====
