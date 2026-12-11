@@ -555,7 +555,8 @@ static func aim_of(save: Dictionary, hero: String) -> String:
 	var all = save.get(AIM_KEY, {})
 	if typeof(all) != TYPE_DICTIONARY:
 		return ""
-	var id := String((all as Dictionary).get(hero, ""))
+	var got = (all as Dictionary).get(hero, "")   # (rv_q_aim: a record that is not a name, e.g. a number in a damaged save, is no aim: String(7) is a script error, and this is read at a fight's start)
+	var id: String = got if typeof(got) == TYPE_STRING else ""
 	return id if aim_ok(id, hero) else ""
 
 # the save's aims with this hero's set to `id` ("" or the one he already has = cleared: one aim a hero, a toggle),
@@ -563,7 +564,8 @@ static func aim_of(save: Dictionary, hero: String) -> String:
 static func aim_put(save: Dictionary, hero: String, id: String) -> Dictionary:
 	var v = save.get(AIM_KEY, {})
 	var all: Dictionary = (v as Dictionary).duplicate() if typeof(v) == TYPE_DICTIONARY else {}
-	if id == "" or String(all.get(hero, "")) == id or not aim_ok(id, hero):
+	var had = all.get(hero, "")
+	if id == "" or (typeof(had) == TYPE_STRING and String(had) == id) or not aim_ok(id, hero):
 		all.erase(hero)
 	else:
 		all[hero] = id

@@ -332,6 +332,7 @@ func _initialize() -> void:
 	# ---- end W1_STORE ----
 	await _check_rv_w1_store()   # (the review of w1_store)
 	await _check_q_aim()   # Q_AIM: "Aim for this" (DECISION 10.i; REVIEW-q_aim.md)
+	await _check_rv_q_aim()   # (the review of q_aim)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -21364,3 +21365,102 @@ func _check_q_aim() -> void:
 	DevTools.on = dev0
 	print("q_aim: checked (%d failures)" % [fails - f0])
 # ==== END Q_AIM ====
+
+# ==== RV_Q_AIM: the review of q_aim, "Aim for this" (REVIEW-rv_q_aim.md) ====
+# What the review fixed or pinned: a damaged aim record (a number, a list) is "no aim", never a script error at a
+# fight's start; the toggle's ON state is the kit's selected look, not one word; the fight's mark asks the same
+# "within reach" test as the weight; real presses and fast double taps leave the button, the row and the save agreeing.
+func _check_rv_q_aim() -> void:
+	var keep := Progress.read()
+	var dev0: bool = DevTools.on
+	var f0 := fails
+	var t0: String = Cards.AIM_TEST
+	Cards.AIM_TEST = ""
+	# 1. damaged records
+	var ok_b := true
+	for broken in [5, 2.5, "storm_volley", ["rook"], {"rook": 7}, {"rook": 7.0}, {"rook": ["storm_volley"]}, {"rook": {"a": 1}}, {"rook": null}, {"rook": true}]:
+		if Cards.aim_of({"evo_aim": broken}, "rook") != "":
+			ok_b = false
+		var put := Cards.aim_put({"evo_aim": broken}, "rook", "storm_volley")
+		if typeof(put.get("rook")) != TYPE_STRING or String(put.get("rook")) != "storm_volley":
+			ok_b = false
+	_expect(ok_b, "rv_q_aim: a damaged aim record (a number, a list, nothing) reads as no aim and the next tap writes a clean one")
+	# 2. never a guarantee, even with both cards weighted: many first picks show neither card of the aim
+	var rg := RandomNumberGenerator.new()
+	rg.seed = 5
+	var main := String(Cards.FUSIONS.storm_volley.parts[0])
+	var part := String(Cards.FUSIONS.storm_volley.parts[1])
+	var neither := 0
+	for i in 800:
+		var p := Cards.draw({}, 3, rg, 2, false, [], "rook", 0, 20, "storm_volley")
+		neither += 1 if not p.has(main) and not p.has(part) else 0
+	_expect(neither > 80, "rv_q_aim: a first pick often shows neither card of the aimed recipe (%d of 800): a preference, not a guarantee" % neither)
+	# 3. the fight: the mark asks the weight's own test; the Expedition's between-fight deck is not touched
+	var src := FileAccess.get_file_as_string("res://battle.gd")
+	_expect(src.contains("Cards.within_reach(_aim, _hero_id, _hero_lv) and (id == _aim or Cards.aim_needs(id, _aim, card_levels))"), "rv_q_aim: the pick card's mark shows only while the aim is within the hero's reach (as the weight)")
+	var rsrc := FileAccess.get_file_as_string("res://runs.gd")
+	_expect(rsrc.count("Cards.draw(") == 2 and not rsrc.contains("aim_of"), "rv_q_aim: (pinned) the Expedition board's own card picks do not read the aim")
+	# 4. the toggle under real presses
+	DevTools.on = false
+	var clean := keep.duplicate(true)
+	clean.erase("evo_aim")
+	clean["dev_mode"] = false
+	clean["hints_on"] = false
+	Progress.write(clean)
+	var host := Control.new()
+	host.size = root.get_visible_rect().size   # (the smoke's own screen, 480 x 800: a sheet built for a taller one would hang its toggle below the glass)
+	root.add_child(host)
+	await process_frame
+	var book := HeroCards.show(host, "rook", Progress.read())
+	await process_frame
+	var ctx: Dictionary = book.get_meta("ctx")
+	(book.get_meta("pick_tab") as Callable).call(Cards.KIND_ORDER.find("evo"))
+	await process_frame
+	var d := HeroCards.detail(host, "sig_rook", ctx)
+	for i in 40:
+		await process_frame
+	var lay: Control = d.layer
+	var tg := lay.find_child("AimToggle", true, false) as Button
+	_expect(tg != null, "rv_q_aim: the toggle is on his signature's sheet")
+	if tg != null:
+		var c := tg.get_global_rect().get_center()
+		_expect(root.get_visible_rect().has_point(c), "rv_q_aim: the toggle is on the screen (%s)" % c)
+		var off_look: StyleBox = tg.get_theme_stylebox("normal")
+		_sw_ev_down(c)
+		await process_frame
+		_sw_ev_up(c)
+		await process_frame
+		await process_frame
+		var on_look := tg.get_theme_stylebox("normal") as StyleBoxFlat
+		_expect(tg.text == HeroCards.AIM_ON and Cards.aim_of(Progress.read(), "rook") == "sig_rook", "rv_q_aim: one real press marks the aim (text '%s', save '%s')" % [tg.text, Cards.aim_of(Progress.read(), "rook")])
+		_expect(on_look != null and on_look != off_look and on_look.bg_color.is_equal_approx(UIKit.T_SEL_FILL) and on_look.border_color.is_equal_approx(UIKit.T_SELECT), "rv_q_aim: ON wears the kit's selected fill and edge (not gold, not a word alone)")
+		# a fast double tap: two presses on following frames (on -> off -> on)
+		for k in 2:
+			_sw_ev_down(c)
+			_sw_ev_up(c)
+			await process_frame
+		await process_frame
+		var on_now := tg.text == HeroCards.AIM_ON
+		var body := book.get_meta("body") as Control
+		var shown: Array = []
+		for m in body.find_children("AimMark", "TextureRect", true, false):
+			if (m as Control).visible:
+				shown.append(String(m.get_meta("evo", "")))
+		var sv_aim := Cards.aim_of(Progress.read(), "rook")
+		_expect((sv_aim == "sig_rook") == on_now and shown == (["sig_rook"] if on_now else []) and (tg.get_theme_stylebox("normal") == on_look) == on_now, "rv_q_aim: after a fast double tap the button, the row's mark and the save agree (button %s, save '%s', marks %s)" % ["on" if on_now else "off", sv_aim, shown])
+		_expect(on_now, "rv_q_aim: a fast double tap is two taps (off, then on again), none lost and none doubled")
+		if on_now:
+			_sw_ev_down(c)
+			_sw_ev_up(c)
+			await process_frame
+			await process_frame
+			_expect(tg.text == HeroCards.AIM_OFF and tg.get_theme_stylebox("normal") == off_look and Cards.aim_of(Progress.read(), "rook") == "", "rv_q_aim: OFF again puts the plain outline back and clears the save")
+	UIKit.close_sheet(lay)
+	book.queue_free()
+	host.queue_free()
+	await process_frame
+	Cards.AIM_TEST = t0
+	Progress.write(keep)
+	DevTools.on = dev0
+	print("rv_q_aim: checked (%d failures)" % [fails - f0])
+# ==== END RV_Q_AIM ====

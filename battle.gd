@@ -394,7 +394,7 @@ var _chain_mult := 1.0
 var _chain_every := 5             # Chain Spark: every Nth shot chains (4 from its third level)
 var _hero_lv := 1                 # the hero s level: which cards and evolutions he has unlocked (Cards.UNLOCK)
 var _aim := ""                    # AIM FOR THIS (10.i): the evolution marked in his card book (Cards.aim_of; "" = none): a draw weight only, never a dealt card
-var _hero_picks := 0            # hero cards taken this stage: every third earns an evolution pick
+var _hero_picks := 0              # hero cards taken this stage: every third earns an evolution pick
 var _evo_due := 0                 # evolution picks owed
 var _burst_pen := 0.35            # how much each extra burst shot slows the trigger (Burst Fire level 3: 0.28)
 var _twin_dmg := 1.0               # Twin Trigger: how hard the twin hits (1.4 from its third level, 1.8 at the top)
@@ -6899,7 +6899,8 @@ func _make_card(id: String, pos: Vector2, size: Vector2) -> Control:
 		bt.tween_property(badge, "modulate:a", 1.0, 0.8).set_trans(Tween.TRANS_SINE)
 	# AIM MARK (10.i): a card the aimed recipe still needs, and the aimed evolution itself, wears the small kit
 	# crosshair in its top left corner (beside the partner badge when that is there). No words, no motion.
-	if _aim != "" and (id == _aim or Cards.aim_needs(id, _aim, card_levels)):
+	# (rv_q_aim: only while the aim is within his reach, the same test the draw's weight makes: no mark that promises nothing)
+	if _aim != "" and Cards.within_reach(_aim, _hero_id, _hero_lv) and (id == _aim or Cards.aim_needs(id, _aim, card_levels)):
 		var atex: Texture2D = UIKit.ic("st_aim")
 		if atex != null:
 			var am := TextureRect.new()

@@ -687,9 +687,16 @@ static func _aim_toggle(host: Control, id: String, ctx: Dictionary) -> VBoxConta
 	var l := UIKit.label(AIM_LINE, 12, UIKit.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
 	l.name = "AimLine"
 	v.add_child(l)
+	# (rv_q_aim: ON used to differ from OFF by one word only. ON is now the kit's SELECTED look, the selection-blue
+	# fill and edge of UIKit.T_SEL_FILL / T_SELECT: still an outline-rank control, never gold, and it reads at a glance)
+	var off_box: StyleBox = b.get_theme_stylebox("normal")
+	var on_box: StyleBoxFlat = UIKit.box(UIKit.T_SEL_FILL, UIKit.T_SELECT, 14)
 	var paint := func() -> void:
 		var on := aim_now(ctx) == id
 		b.text = AIM_ON if on else AIM_OFF
+		b.set_meta("aim_on", on)
+		for st in ["normal", "hover", "pressed"]:
+			b.add_theme_stylebox_override(st, on_box if on else off_box)
 		b.self_modulate = Color(1, 1, 1, 1.0) if on else Color(1, 1, 1, 0.82)
 		l.modulate.a = 1.0 if on else 0.7
 	paint.call()
