@@ -339,6 +339,8 @@ func _initialize() -> void:
 	await _check_rv_q_chips()   # (the review of it, REVIEW-rv_q_chips.md)
 	await _check_q_aim()   # Q_AIM: "Aim for this" (DECISION 10.i; REVIEW-q_aim.md)
 	await _check_rv_q_aim()   # (the review of q_aim)
+	_check_q_boss()   # (q_boss: bosses out from under their health bar, the Salvage Queen's sweep warning; REVIEW-q_boss.md)
+	_check_rv_q_boss()   # (the review of q_boss; REVIEW-rv_q_boss.md)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -22261,3 +22263,93 @@ func _check_rv_q_aim() -> void:
 	DevTools.on = dev0
 	print("rv_q_aim: checked (%d failures)" % [fails - f0])
 # ==== END RV_Q_AIM ====
+# ==== Q_BOSS: big bosses hover lower, out from under their health bar; the Salvage Queen's sweep warns 0.6 s ====
+# (DESIGN-DECISIONS 10.k; REVIEW-q_boss.md; pictures: tools/dev/q_boss_shots.sh)
+func _check_q_boss() -> void:
+	var f0 := fails
+	var B = load("res://battle.gd")
+	var src := FileAccess.get_file_as_string("res://battle.gd")
+	var bn = B.new()
+	var low0: bool = B.BOSS_LOW
+	B.BOSS_LOW = true
+	var bar_end := 70.0 + 74.0 + 8.0 + 3.0   # HUD_H + the bar under a card row + its height + its frame
+	_expect(float(B.BOSS_TOP_LINE) >= bar_end and float(B.BOSS_TOP_LINE) <= bar_end + 12.0, "q_boss: a boss's top is kept just under the boss bar's frame (%.0f, the frame ends at %.0f)" % [float(B.BOSS_TOP_LINE), bar_end])
+	var bad := ""
+	for bid in ["hive_mother", "queen", "caldera", "monolith", "stormheart", "prime", "thornwing", "smelter", "refractor", "tempest", "overseer"]:
+		var mini: bool = not (B.BOSS_TOP_BIG as Array).has(bid)
+		var e := {"type": bid, "mini": mini}
+		var y: float = bn._boss_hover_y(e, false)
+		var ya: float = bn._boss_hover_y(e, true)
+		if not (B.BOSS_TOP as Dictionary).has(bid) or y - float(B.BOSS_TOP[bid]) < float(B.BOSS_TOP_LINE) - 0.01 or y < 210.0 or y > 335.0 or ya < y or ya < 290.0 or ya > 335.0:
+			bad += " %s %.0f/%.0f" % [bid, y, ya]
+	_expect(bad == "", "q_boss: every planet boss and mini-boss hovers with its top under the bar, never higher than before (210), never lower than 335; angry she is at 290 or where she already was" + bad)
+	_expect(is_equal_approx(bn._boss_hover_y({"type": "hive_mother"}, false), 248.0) and is_equal_approx(bn._boss_hover_y({"type": "prime"}, false), 332.0) and is_equal_approx(bn._boss_hover_y({"type": "hive_mother"}, true), 290.0) and is_equal_approx(bn._boss_hover_y({"type": "thornwing", "mini": true}, true), 318.0),
+		"q_boss: the Hive Mother hovers at 248 (was 210) and 290 when angry (as before; the Thornwing 318, as before); the Sentinel, the tallest, at 332")
+	var young: float = bn._boss_hover_y({"type": "prime", "mini": true}, false)
+	_expect(young < bn._boss_hover_y({"type": "prime"}, false) and young >= float(B.BOSS_TOP_LINE) + 172.0 * 0.75, "q_boss: a young boss, drawn smaller, hovers higher than the grown one (%.0f)" % young)
+	_expect(is_equal_approx(bn._boss_hover_y({"type": "caldera", "side": 1}, false) - bn._boss_hover_y({"type": "caldera"}, false), float(B.BOSS_TOP_PAIR)), "q_boss: one of a Boss Rush pair clears the second bar too")
+	_expect(float(B.WRECKER_HOVER_Y) - 26.0 - 94.0 >= float(B.BOSS_TOP_LINE) and src.contains("if BOSS_LOW else WRECKER_HOVER_OLD"),"q_boss: the Wrecker's rotors stay under its bar at the top of its bob (%.0f, was 150)" % float(B.WRECKER_HOVER_Y))
+	var en_at := src.find("func _boss_enter_step(")
+	var en := src.substr(en_at, src.find("\nfunc ", en_at + 10) - en_at)
+	_expect(en.contains("lerpf(land_y + 10.0, land_y,") and not en.contains("210.0") and src.contains("var hover_y := _boss_hover_y(e, enraged)"), "q_boss: she lands where she hovers (no jump after the entrance)")
+	B.BOSS_LOW = false
+	_expect(is_equal_approx(bn._boss_hover_y({"type": "queen"}, false), 210.0) and is_equal_approx(bn._boss_hover_y({"type": "queen"}, true), 290.0) and is_equal_approx(bn._boss_hover_y({"type": "thornwing", "mini": true}, false), 238.0),
+		"q_boss: SIM_BOSS_LOW=0 is the old fight (210, 290 angry, the Thornwing 238)")
+	B.BOSS_LOW = low0
+	# ---- the Salvage Queen's sweep
+	_expect(is_equal_approx(float(B.QUEEN_SWEEP_WARN), 0.6) or OS.get_environment("SIM_QUEEN_WARN") != "", "q_boss: the Salvage Queen's sweep warns 0.6 s (was 0.45)")
+	var q := {"type": "queen", "pos": Vector2(240.0, 306.0), "hp": 10.0, "hp_max": 10.0}
+	var started: bool = bn._boss_sig_start(q, false, "rivet")
+	_expect(started and q.has("sig") and String(q.sig.kind) == "sweep" and is_equal_approx(float(q.sig.t), float(B.QUEEN_SWEEP_WARN)) and is_equal_approx(float(q.sig.max), float(B.QUEEN_SWEEP_WARN)) and int(q.sig.left) == 8,
+		"q_boss: her sweep starts with the warning (its glow fills over the same time), then the same 8 rivets")
+	_expect(src.contains("\t\t\"sweep\":\n\t\t\tfor h in hs:\n\t\t\t\tif not _bfx_charge(h, k, col, 52.0):"), "q_boss: the warning is the glow at her gun ports that was there (no new picture, no text)")
+	bn.free()
+	print("q_boss: checked (%d failures)" % [fails - f0])
+# ==== END Q_BOSS ====
+
+# ==== RV_Q_BOSS: the review of q_boss (REVIEW-rv_q_boss.md; pictures: tools/dev/rv_q_boss_pair.gd) ====
+func _check_rv_q_boss() -> void:
+	var f0 := fails
+	var B = load("res://battle.gd")
+	var src := FileAccess.get_file_as_string("res://battle.gd")
+	var bn = B.new()
+	var low0: bool = B.BOSS_LOW
+	B.BOSS_LOW = true
+	# every enemy that moves as a boss has its own reach in the table (a new boss without one would sit at a guess)
+	var missing := ""
+	for id in StageData.ENEMIES:
+		if String(StageData.ENEMIES[id].get("move", "")) == "boss" and not (B.BOSS_TOP as Dictionary).has(String(id)):
+			missing += " " + String(id)
+	_expect(missing == "", "rv_q_boss: every boss has its reach in BOSS_TOP" + missing)
+	# a Boss Rush pair: two bars (the second ends 26 px lower); a young boss; no boss rises when it turns angry
+	var bar1 := 155.0
+	var bar2 := bar1 + 26.0
+	var bad := ""
+	var lowest := 0.0
+	for id in B.BOSS_TOP:
+		var big: bool = (B.BOSS_TOP_BIG as Array).has(String(id))
+		var top: float = float(B.BOSS_TOP[id]) * (float(B.BOSS_TOP_YOUNG) if big else 1.0)
+		for angry in [false, true]:
+			var y: float = bn._boss_hover_y({"type": id, "mini": true, "side": 1.0}, angry)
+			if y - top < bar2:
+				bad += " %s pair %.0f" % [String(id), y]
+			lowest = maxf(lowest, bn._boss_hover_y({"type": id, "mini": not big, "side": 1.0}, angry))
+		var yy: float = bn._boss_hover_y({"type": id, "mini": true}, false)
+		if yy - top < bar1 or yy > bn._boss_hover_y({"type": id, "mini": not big}, false) + 0.01:
+			bad += " %s young %.0f" % [String(id), yy]
+		if bn._boss_hover_y({"type": id, "mini": not big}, true) < bn._boss_hover_y({"type": id, "mini": not big}, false):
+			bad += " %s rises when angry" % String(id)
+	_expect(bad == "", "rv_q_boss: young bosses and Boss Rush pairs sit under their bar (two bars for a pair), and no boss rises when it turns angry" + bad)
+	_expect(lowest <= 360.0, "rv_q_boss: no boss hovers lower than 360 in any case (%.0f)" % lowest)
+	_expect(src.contains("var hover_y: float = (WRECKER_HOVER_Y + (BOSS_TOP_PAIR if e.has(\"side\") else 0.0)) if BOSS_LOW else WRECKER_HOVER_OLD") and float(B.WRECKER_HOVER_Y) + float(B.BOSS_TOP_PAIR) - 26.0 - 94.0 >= bar2,
+		"rv_q_boss: the Wrecker of a Boss Rush pair keeps its rotors under the second bar too (review fix)")
+	# nothing else moved: the other bosses' warnings, the angry height, the Thornwing's drop, the Queen's rivets
+	_expect(is_equal_approx(float(B.SIG_WARN), 0.7) and is_equal_approx(float(B.BEAM_SIG_WARN), 0.9) and is_equal_approx(float(B.BOSS_HOVER_ANGRY), 290.0) and is_equal_approx(float(B.THORN_HOVER_DROP), 28.0),
+		"rv_q_boss: the other warnings (0.7, beam 0.9), the angry height (290) and the Thornwing's drop (28) are as they were")
+	var q := {"type": "queen", "pos": Vector2(240.0, 320.0), "hp": 4.0, "hp_max": 10.0}
+	bn._boss_sig_start(q, true, "rivet")
+	_expect(q.has("sig") and int(q.sig.left) == 10 and is_equal_approx(float(q.sig.t), float(B.QUEEN_SWEEP_WARN)), "rv_q_boss: angry, her sweep warns as long and throws the same 10 rivets")
+	B.BOSS_LOW = low0
+	bn.free()
+	print("rv_q_boss: checked (%d failures)" % [fails - f0])
+# ==== END RV_Q_BOSS ====
