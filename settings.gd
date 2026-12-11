@@ -273,7 +273,23 @@ func _fill_dev() -> void:
 				HeroFight.on = v
 				_fill()),
 		])
-		if DevTools.on:
+		if DevTools.on:   # the Campaign route mock-ups (w2_campaign): Today's map, Rows or Road; kept when Dev mode goes off
+			var rk := String(d.get("dev_route", StageMap.ROUTE))
+			var words := {"current": "Today", "rows": "Rows", "road": "Road"}
+			var rb := UIKit.ghost_button(String(words.get(rk, "Today")), 13)
+			rb.name = "RouteMockButton"
+			rb.custom_minimum_size = Vector2(84, 34)
+			rb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			rb.pressed.connect(func():
+				var i := StageMap.ROUTES.find(String(Progress.read().get("dev_route", StageMap.ROUTE)))
+				_save("dev_route", StageMap.ROUTES[(i + 1) % StageMap.ROUTES.size()])
+				_fill())
+			var hair := ColorRect.new()
+			hair.color = Color(1, 1, 1, 0.06)
+			hair.custom_minimum_size = Vector2(0, 1)
+			hair.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			card.get_child(0).add_child(hair)
+			card.get_child(0).add_child(_row("Campaign route", rb, "Mock-ups to compare: Today's map, Rows (three rows a planet) or Road (one long road). Stays when Dev mode is off."))
 			var sb := _card_box()
 			sb.bg_color = Color(0.16, 0.11, 0.07, 0.94)
 			sb.border_color = Color(orange, 0.55)
