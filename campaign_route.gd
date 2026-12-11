@@ -164,7 +164,7 @@ func _scroll_for(s: int) -> float:
 	if kind == "rows":
 		var top := gc.y - gr - 18.0
 		return top if p.y - top < vh - 150.0 else p.y - vh * 0.55
-	var t := gc.y + 60.0 - vh
+	var t := gc.y + gr + 24.0 - vh   # (the whole globe above the foot, not cut in half by it: rv_w2_campaign)
 	if p.y < t + 130.0 or p.y > t + vh - 90.0:
 		return p.y - vh * 0.5
 	return t
@@ -500,7 +500,7 @@ func _draw_name(a: int) -> void:
 	var y := b.position.y + 14.0
 	if st == 0 and a > 0:
 		var line := m._land_line(a)
-		ink.draw_string(m._font, Vector2(b.position.x, y), "• " + line if false else line, al, b.size.x, 12, UIKit.TEXT)
+		ink.draw_string(m._font, Vector2(b.position.x, y), line, al, b.size.x, 12, UIKit.TEXT)
 		var lw := m._font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
 		var lx := b.position.x - 12.0
 		if al == HORIZONTAL_ALIGNMENT_CENTER:
@@ -548,7 +548,8 @@ func tap_at(at: Vector2) -> void:
 		if at.distance_to(c.p) < CHEST_R + 10.0:
 			var a := int(c.a)
 			Sfx.play("tap")
-			if m._pstate(a) > 0 and int(m._earned[a]) > int(m._taken[a]):
+			var k := int(c.k)   # (only a READY chest opens: an opened one or one still to earn shows the planet; rv_w2_campaign)
+			if m._pstate(a) > 0 and k >= int(m._taken[a]) and k < int(m._earned[a]):
 				m._claim_chest(a)
 			else:
 				m._open_planet(a)

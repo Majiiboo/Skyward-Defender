@@ -342,6 +342,7 @@ func _initialize() -> void:
 	_check_q_boss()   # (q_boss: bosses out from under their health bar, the Salvage Queen's sweep warning; REVIEW-q_boss.md)
 	_check_rv_q_boss()   # (the review of q_boss; REVIEW-rv_q_boss.md)
 	await _check_w2_campaign()   # W2_CAMPAIGN: the two route mock-ups behind StageMap.ROUTE, the boss on a boss stage's sheet (REVIEW-w2_campaign.md)
+	await _check_rv_w2_campaign()   # (the review of w2_campaign; REVIEW-rv_w2_campaign.md)
 	print("SMOKE %s  (%d failures)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(1 if fails > 0 else 0)
 
@@ -22455,3 +22456,61 @@ func _w2c_text(n: Node) -> String:
 		out += _w2c_text(c)
 	return out
 # ==== END W2_CAMPAIGN ====
+
+# ==== RV_W2_CAMPAIGN (REVIEW-rv_w2_campaign.md) ====
+# The review of w2_campaign: a tap on an OPENED star chest of a mock-up claims nothing (it used to claim the next one
+# when one was ready), a tap on the ready one claims it; the road opens with the whole planet above the foot.
+func _check_rv_w2_campaign() -> void:
+	var f0 := fails
+	var st := {}
+	for s in range(1, 11):
+		st[str(s)] = 3
+	Progress.write({"stage_unlocked": 11, "selected_stage": 11, "hints_on": false, "tips": ["campaign", "bounty"], "stars": st,
+		"campaign": {"seen_upto": 11, "chests": {"0": 1}}})
+	for kind in ["rows", "road"]:
+		var sm: Control = await _w2c_open(kind)
+		var rt = sm.get("_route")
+		if rt == null:
+			_expect(false, "rv_w2_campaign %s: the mock-up is up" % kind)
+			sm.queue_free()
+			continue
+		var t0 := Campaign.chests_taken(Progress.read(), 0)
+		var c0: Dictionary = {}
+		var c1: Dictionary = {}
+		for c in rt._chest:
+			if int(c.a) == 0 and int(c.k) == t0 - 1:
+				c0 = c
+			if int(c.a) == 0 and int(c.k) == t0:
+				c1 = c
+		_expect(t0 == 1 and not c0.is_empty() and not c1.is_empty(), "rv_w2_campaign %s: the test save has an opened and a ready chest (%d taken)" % [kind, t0])
+		if not c0.is_empty():
+			rt.tap_at(c0.p)
+			for k in 4:
+				await process_frame
+			_expect(Campaign.chests_taken(Progress.read(), 0) == t0, "rv_w2_campaign %s: a tap on an opened chest claims nothing" % kind)
+		if not c1.is_empty():
+			rt.tap_at(c1.p)
+			for k in 4:
+				await process_frame
+			_expect(Campaign.chests_taken(Progress.read(), 0) == t0 + 1, "rv_w2_campaign %s: a tap on the ready chest claims it" % kind)
+		sm.queue_free()
+		await process_frame
+		Progress.write({"stage_unlocked": 11, "selected_stage": 11, "hints_on": false, "tips": ["campaign", "bounty"], "stars": st,
+			"campaign": {"seen_upto": 11, "chests": {"0": 1}}})
+	# the road on a stage 8 save: the planet whole above the foot of the screen
+	var st8 := {}
+	for s in range(1, 8):
+		st8[str(s)] = 2
+	Progress.write({"stage_unlocked": 8, "selected_stage": 8, "hints_on": false, "tips": ["campaign", "bounty"], "stars": st8})
+	var sm2: Control = await _w2c_open("road")
+	var rt2 = sm2.get("_route")
+	if rt2 != null:
+		var sc: KineticScroll = rt2.scroll
+		var g: Array = rt2._globe[0]
+		var foot := float((g[0] as Vector2).y) + float(g[1]) - float(sc.scroll_vertical)
+		_expect(foot <= sc.size.y and foot > sc.size.y - 80.0, "rv_w2_campaign road: planet 1 stands whole above the foot (its foot %.0f in %.0f)" % [foot, sc.size.y])
+	sm2.queue_free()
+	await process_frame
+	root.remove_meta("campaign_route")
+	print("rv_w2_campaign: checked (%d failures)" % [fails - f0])
+# ==== END RV_W2_CAMPAIGN ====
